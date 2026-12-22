@@ -1,0 +1,38 @@
+import { Theme } from "../theme.slint";
+import { Nav } from "../navigation.slint";
+import { Mock, Playlist } from "../mock.slint";
+import { Heading, PillButton, ScrollPane } from "../components/controls.slint";
+import { SongTable } from "../components/songs.slint";
+
+export component PlaylistView inherits Rectangle {
+    property <Playlist> playlist: Mock.playlists[Nav.playlist];
+
+    ScrollPane {
+        HorizontalLayout {
+            padding-bottom: 20px;
+            spacing: 16px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 6px;
+                Heading {
+                    text: root.playlist.name;
+                }
+                Text {
+                    text: root.playlist.summary;
+                    color: Theme.muted;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                PillButton {
+                    text: @tr("Play");
+                    primary: true;
+                    with-play-icon: true;
+                }
+            }
+        }
+        SongTable {
+            songs: root.playlist.songs;
+        }
+    }
+}

@@ -1,0 +1,79 @@
+import { Theme } from "../theme.slint";
+import { Nav } from "../navigation.slint";
+import { Album, Mock } from "../mock.slint";
+import { Cover } from "../components/art.slint";
+import { Heading, PillButton, Pressable, ScrollPane, SectionTitle } from "../components/controls.slint";
+import { AlbumGrid } from "../components/songs.slint";
+
+export component ListenView inherits Rectangle {
+    property <Album> featured: Mock.albums[Mock.featured-album];
+
+    pane := ScrollPane {
+        Heading {
+            text: @tr("Listen");
+        }
+
+        HorizontalLayout {
+            padding-top: 28px;
+            spacing: 36px;
+            Pressable {
+                label: @tr("Open the album {}", root.featured.title);
+                width: 320px;
+                height: 320px;
+                clicked => { Nav.open-album(Mock.featured-album); }
+                Cover {
+                    width: parent.width;
+                    height: parent.height;
+                    art: root.featured.art;
+                }
+            }
+            VerticalLayout {
+                alignment: end;
+                horizontal-stretch: 1;
+                Text {
+                    text: Mock.featured-label;
+                    font-size: 17px;
+                    color: Theme.muted;
+                }
+                Text {
+                    text: root.featured.title;
+                    font-size: 88px;
+                    font-weight: 700;
+                    letter-spacing: -4px;
+                    color: Theme.ink;
+                }
+                Text {
+                    max-width: 420px;
+                    text: Mock.featured-blurb;
+                    font-size: 17px;
+                    color: Theme.ink;
+                    wrap: word-wrap;
+                }
+                Rectangle { height: 24px; }
+                HorizontalLayout {
+                    spacing: 12px;
+                    alignment: start;
+                    PillButton {
+                        text: @tr("Play");
+                        primary: true;
+                        with-play-icon: true;
+                    }
+                    PillButton {
+                        text: @tr("View album");
+                        clicked => { Nav.open-album(Mock.featured-album); }
+                    }
+                }
+            }
+        }
+
+        Rectangle { height: 40px; }
+        SectionTitle {
+            text: @tr("Played recently");
+        }
+        Rectangle { height: 14px; }
+        AlbumGrid {
+            available: pane.content-width;
+            albums: Mock.recently-played;
+        }
+    }
+}

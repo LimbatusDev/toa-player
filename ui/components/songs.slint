@@ -1,0 +1,354 @@
+import { Theme } from "../theme.slint";
+import { Nav } from "../navigation.slint";
+import { Album, Mock, SongRef } from "../mock.slint";
+import { Cover } from "art.slint";
+import { LinkButton, Pressable } from "controls.slint";
+
+export global Playing {
+    public pure function is-current(song: SongRef) -> bool {
+        return song.album == Mock.now-playing.album && song.track == Mock.now-playing.track;
+    }
+}
+
+component SongRow inherits Rectangle {
+    in property <SongRef> song;
+    property <Album> album: Mock.albums[song.album];
+    property <bool> current: Playing.is-current(song);
+
+    height: 58px;
+    background: hover.has-hover ? Theme.surface : transparent;
+
+    hover := TouchArea { }
+
+    Cover {
+        x: 8px;
+        y: (parent.height - self.height) / 2;
+        width: 42px;
+        height: 42px;
+        border-radius: 4px;
+        art: album.art;
+    }
+
+    Text {
+        x: 66px;
+        width: parent.width * 0.42 - 74px;
+        height: parent.height;
+        text: album.tracks[song.track].title;
+        font-size: 16px;
+        font-weight: current ? 700 : 500;
+        color: current ? Theme.accent : Theme.ink;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    LinkButton {
+        x: parent.width * 0.42 + 8px;
+        y: (parent.height - self.height) / 2;
+        limit: parent.width * 0.25 - 16px;
+        text: album.artist;
+        clicked => { Nav.open-artist(); }
+    }
+
+    LinkButton {
+        x: parent.width * 0.67 + 8px;
+        y: (parent.height - self.height) / 2;
+        limit: parent.width * 0.23 - 16px;
+        text: album.title;
+        clicked => { Nav.open-album(song.album); }
+    }
+
+    Text {
+        x: parent.width * 0.9;
+        width: parent.width * 0.1 - 8px;
+        height: parent.height;
+        text: album.tracks[song.track].duration;
+        color: Theme.muted;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+
+    Rectangle {
+
+        y: parent.height - 1px;
+
+        height: 1px;
+
+        background: Theme.line;
+
+    }
+}
+
+// Song, artist, album and duration columns.
+export component SongTable inherits VerticalLayout {
+    in property <[SongRef]> songs;
+
+    Rectangle {
+        height: 36px;
+        Text {
+            x: 66px;
+            height: parent.height;
+            text: @tr("Song");
+            font-size: 14px;
+            font-weight: 500;
+            color: Theme.muted;
+            vertical-alignment: center;
+        }
+        Text {
+            x: parent.width * 0.42 + 8px;
+            height: parent.height;
+            text: @tr("Artist");
+            font-size: 14px;
+            font-weight: 500;
+            color: Theme.muted;
+            vertical-alignment: center;
+        }
+        Text {
+            x: parent.width * 0.67 + 8px;
+            height: parent.height;
+            text: @tr("Album");
+            font-size: 14px;
+            font-weight: 500;
+            color: Theme.muted;
+            vertical-alignment: center;
+        }
+        Text {
+            x: parent.width * 0.9;
+            width: parent.width * 0.1 - 8px;
+            height: parent.height;
+            text: @tr("Duration");
+            font-size: 14px;
+            font-weight: 500;
+            color: Theme.muted;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+        Rectangle {
+            y: parent.height - 1px;
+            height: 1px;
+            background: Theme.line;
+        }
+    }
+
+    for song in songs: SongRow {
+        song: song;
+    }
+}
+
+export component AlbumCard inherits Pressable {
+    in property <int> index;
+    in property <length> title-size: 15px;
+    in property <length> text-gap: 10px;
+    property <Album> album: Mock.albums[index];
+
+    label: album.title;
+    clicked => { Nav.open-album(index); }
+
+    Cover {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.width;
+        art: album.art;
+    }
+
+    Text {
+        x: 0;
+        y: parent.width + root.text-gap;
+        width: parent.width;
+        text: album.title;
+        font-size: root.title-size;
+        font-weight: 600;
+        color: Theme.ink;
+        overflow: elide;
+    }
+
+    Text {
+        x: 0;
+        y: parent.width + root.text-gap + root.title-size * 1.35;
+        width: parent.width;
+        text: album.artist;
+        color: Theme.muted;
+        overflow: elide;
+    }
+}
+
+// Album cards in as many columns of at least `min-cell` as fit `available`.
+export component AlbumGrid inherits Rectangle {
+    in property <[int]> albums;
+    in property <length> available;
+    in property <length> min-cell: 150px;
+    in property <int> fixed-columns;
+    in property <length> column-gap: 20px;
+    in property <length> row-gap: 24px;
+    in property <length> title-size: 15px;
+    in property <length> text-gap: 10px;
+    property <int> columns: fixed-columns > 0 ? fixed-columns : max(1, floor((available + column-gap) / (min-cell + column-gap)));
+    property <length> cell: (available - (columns - 1) * column-gap) / columns;
+    property <length> card-height: cell + text-gap + title-size * 1.35 + 21px;
+    property <int> rows: ceil(albums.length / columns);
+
+    width: available;
+    height: rows * card-height + max(0, rows - 1) * row-gap;
+
+    for album[i] in albums: AlbumCard {
+        x: mod(i, root.columns) * (root.cell + root.column-gap);
+        y: floor(i / root.columns) * (root.card-height + root.row-gap);
+        width: root.cell;
+        height: root.card-height;
+        index: album;
+        title-size: root.title-size;
+        text-gap: root.text-gap;
+    }
+}
+
+// Numbered row on an album's track list.
+export component TrackRow inherits Pressable {
+    in property <SongRef> song;
+    property <bool> current: Playing.is-current(song);
+    property <Album> album: Mock.albums[song.album];
+
+    label: album.tracks[song.track].title;
+    height: 58px;
+    background: self.hovered ? Theme.surface : transparent;
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 18px;
+        Text {
+            width: 20px;
+            text: song.track + 1;
+            color: current ? Theme.accent : Theme.muted;
+            vertical-alignment: center;
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: album.tracks[song.track].title;
+            font-size: 17px;
+            font-weight: current ? 700 : 500;
+            color: current ? Theme.accent : Theme.ink;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Text {
+            text: album.tracks[song.track].duration;
+            color: Theme.muted;
+            vertical-alignment: center;
+        }
+    }
+
+    Rectangle {
+
+        y: parent.height - 1px;
+
+        height: 1px;
+
+        background: Theme.line;
+
+    }
+}
+
+// Row with a small cover: an artist's top songs and the queue.
+export component CoverRow inherits Pressable {
+    in property <SongRef> song;
+    in property <bool> show-artist;
+    in property <length> art-size: 42px;
+    property <bool> current: Playing.is-current(song);
+    property <Album> album: Mock.albums[song.album];
+
+    label: album.tracks[song.track].title;
+    height: show-artist ? 64px : 58px;
+    background: self.hovered ? Theme.surface : transparent;
+
+    HorizontalLayout {
+        padding-right: 8px;
+        spacing: 16px;
+        VerticalLayout {
+            alignment: center;
+            Cover {
+                width: root.art-size;
+                height: root.art-size;
+                border-radius: 4px;
+                art: album.art;
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            Text {
+                text: album.tracks[song.track].title;
+                font-size: 16px;
+                font-weight: show-artist ? 600 : current ? 700 : 500;
+                color: current && !show-artist ? Theme.accent : Theme.ink;
+                overflow: elide;
+            }
+            if show-artist: Text {
+                text: album.artist;
+                color: Theme.muted;
+                overflow: elide;
+            }
+        }
+        Text {
+            text: album.tracks[song.track].duration;
+            color: Theme.muted;
+            vertical-alignment: center;
+        }
+    }
+
+    Rectangle {
+
+        y: parent.height - 1px;
+
+        height: 1px;
+
+        background: Theme.line;
+
+    }
+}
+
+// A release on the artist page: cover, title, kind and year.
+export component ReleaseRow inherits Pressable {
+    in property <int> index;
+    property <Album> album: Mock.albums[index];
+
+    label: album.title;
+    height: 72px;
+    background: self.hovered ? Theme.surface : transparent;
+    clicked => { Nav.open-album(index); }
+
+    HorizontalLayout {
+        spacing: 16px;
+        VerticalLayout {
+            alignment: center;
+            Cover {
+                width: 58px;
+                height: 58px;
+                border-radius: 4px;
+                art: album.art;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Text {
+                text: album.title;
+                font-size: 16px;
+                font-weight: 600;
+                color: Theme.ink;
+            }
+            Text {
+                text: album.kind + ", " + album.year;
+                color: Theme.muted;
+            }
+        }
+    }
+
+    Rectangle {
+
+        y: parent.height - 1px;
+
+        height: 1px;
+
+        background: Theme.line;
+
+    }
+}

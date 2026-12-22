@@ -1,0 +1,89 @@
+import { Theme } from "../theme.slint";
+import { Nav } from "../navigation.slint";
+import { Mock } from "../mock.slint";
+import { Cover } from "../components/art.slint";
+import { PillButton, ScrollPane, SectionTitle } from "../components/controls.slint";
+import { CoverRow, ReleaseRow } from "../components/songs.slint";
+
+export component ArtistView inherits Rectangle {
+    property <bool> following;
+
+    ScrollPane {
+        Cover {
+            height: 212px;
+            art: Mock.albums[Mock.artist-cover-album].art;
+            accessible-role: image;
+            accessible-label: @tr("Artist image");
+        }
+
+        HorizontalLayout {
+            padding-top: 24px;
+            spacing: 32px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: end;
+                Text {
+                    text: Mock.artist-name;
+                    font-size: 76px;
+                    font-weight: 700;
+                    letter-spacing: -3.4px;
+                    color: Theme.ink;
+                }
+                Text {
+                    text: Mock.artist-summary;
+                    font-size: 17px;
+                    color: Theme.muted;
+                }
+            }
+            VerticalLayout {
+                alignment: end;
+                HorizontalLayout {
+                    spacing: 12px;
+                    PillButton {
+                        text: @tr("Play");
+                        primary: true;
+                        with-play-icon: true;
+                    }
+                    PillButton {
+                        text: root.following ? @tr("Following") : @tr("Follow");
+                        accessible-checked: root.following;
+                        clicked => { root.following = !root.following; }
+                    }
+                    PillButton {
+                        text: @tr("Back");
+                        clicked => { Nav.back(); }
+                    }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            padding-top: 32px;
+            spacing: 64px;
+            VerticalLayout {
+                alignment: start;
+                horizontal-stretch: 1;
+                preferred-width: 440px;
+                SectionTitle {
+                    text: @tr("Most played");
+                }
+                Rectangle { height: 6px; }
+                for song in Mock.artist-top-songs: CoverRow {
+                    song: song;
+                }
+            }
+            VerticalLayout {
+                alignment: start;
+                horizontal-stretch: 1;
+                preferred-width: 320px;
+                SectionTitle {
+                    text: @tr("Discography");
+                }
+                Rectangle { height: 6px; }
+                for release in Mock.artist-releases: ReleaseRow {
+                    index: release;
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,61 @@
+import { Theme } from "../theme.slint";
+import { Mock } from "../mock.slint";
+import { Icon, IconName } from "../components/icons.slint";
+import { Heading, ScrollPane, SectionTitle } from "../components/controls.slint";
+import { SongTable } from "../components/songs.slint";
+
+export component SearchView inherits Rectangle {
+    ScrollPane {
+        Heading {
+            text: @tr("Search");
+        }
+        Rectangle { height: 16px; }
+        Rectangle {
+            height: 72px;
+            Icon {
+                x: 0;
+                y: (parent.height - self.height) / 2;
+                name: IconName.search;
+                size: 26px;
+            }
+            query := TextInput {
+                x: 42px;
+                width: parent.width - 42px;
+                height: parent.height;
+                font-size: 28px;
+                font-weight: 500;
+                letter-spacing: -0.5px;
+                color: Theme.ink;
+                selection-background-color: Theme.surface;
+                selection-foreground-color: Theme.ink;
+                vertical-alignment: center;
+                accessible-label: @tr("Search for a song, album or artist");
+                single-line: true;
+            }
+            Text {
+                visible: query.text == "";
+                x: 42px;
+                height: parent.height;
+                text: @tr("Song, album or artist");
+                font-size: 28px;
+                font-weight: 500;
+                letter-spacing: -0.5px;
+                color: Theme.muted;
+                vertical-alignment: center;
+            }
+            Rectangle {
+                y: parent.height - 2px;
+                height: 2px;
+                background: Theme.ink;
+            }
+        }
+        Rectangle { height: 32px; }
+        SectionTitle {
+            text: @tr("Top searches");
+        }
+        Rectangle { height: 8px; }
+        SongTable {
+            songs: Mock.top-searches;
+        }
+    }
+}

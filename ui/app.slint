@@ -1,12 +1,25 @@
-import { Button, ComboBox, Palette, Slider, VerticalBox } from "std-widgets.slint";
-import { Record } from "components/record.slint";
+import { Theme } from "theme.slint";
+import { Nav, Screen } from "navigation.slint";
+import { Sidebar } from "components/sidebar.slint";
+import { PlayerBar } from "components/player-bar.slint";
+import { ListenView } from "views/listen.slint";
+import { SearchView } from "views/search.slint";
+import { LibraryView } from "views/library.slint";
+import { PlaylistView } from "views/playlist.slint";
+import { AlbumView } from "views/album.slint";
+import { ArtistView } from "views/artist.slint";
+import { NowPlayingView } from "views/now-playing.slint";
 
 export component AppWindow inherits Window {
     title: "Toa";
     icon: @image-url("../assets/branding/toa-icon.svg");
-    preferred-width: 460px;
-    min-width: 420px;
-    background: Palette.background;
+    preferred-width: 1280px;
+    preferred-height: 820px;
+    min-width: 1024px;
+    min-height: 640px;
+    background: Theme.bg;
+    default-font-family: "Figtree";
+    default-font-size: 15px;
 
     in property <string> track;
     in property <bool> playing;
@@ -42,89 +55,42 @@ export component AppWindow inherits Window {
         triggered => { root.refresh(); }
     }
 
-    VerticalBox {
-        width: min(root.width, 640px);
-        alignment: center;
-        padding: 20px;
-        spacing: 18px;
-        HorizontalLayout {
-            spacing: 16px;
-            if root.track == "": Rectangle {
-                width: 68px;
-                height: 68px;
-                border-radius: 15px;
-                background: #070B40;
-                Image {
-                    source: @image-url("../assets/branding/toa-logo.svg");
-                    width: 56px;
-                    height: 56px;
-                    image-fit: contain;
-                }
-            }
-            if root.track != "": Record { }
-            VerticalLayout {
-                horizontal-stretch: 1;
-                alignment: center;
-                spacing: 4px;
-                Text {
-                    text: root.track == "" ? @tr("No track selected") : root.track;
-                    font-size: 18px;
-                    font-weight: 600;
-                    wrap: root.track == "" ? word-wrap : no-wrap;
-                    overflow: elide;
-                    color: Palette.foreground;
-                }
-                Text {
-                    text: root.track == "" ? "MP3, FLAC, WAV, M4A, Ogg" : root.elapsed;
-                    color: Palette.foreground;
-                    opacity: 0.7;
-                    font-size: 13px;
-                }
-            }
-            VerticalLayout {
-                alignment: center;
-                horizontal-stretch: 0;
-                spacing: 6px;
-                Button {
-                    text: @tr("Open file…");
-                    primary: root.track == "";
-                    clicked => { root.open-file(); }
-                }
-                ComboBox {
-                    min-width: 110px;
-                    accessible-label: @tr("Language");
-                    model: root.languages;
-                    current-index <=> root.language-index;
-                    selected(_) => { root.language-changed(self.current-index); }
-                }
-            }
+    Rectangle {
+        y: 0;
+        height: parent.height - player.height;
+
+        Sidebar {
+            x: 0;
+            visible: !Nav.player-open;
+            languages: root.languages;
+            language-index <=> root.language-index;
+            open-file => { root.open-file(); }
+            language-changed(index) => { root.language-changed(index); }
         }
-        HorizontalLayout {
-            spacing: 10px;
-            Button {
-                text: root.playing ? @tr("Pause") : @tr("Play");
-                enabled: root.track != "";
-                primary: self.enabled;
-                clicked => { root.toggle-playback(); }
-            }
-            Button {
-                text: @tr("Stop");
-                enabled: root.can-stop;
-                clicked => { root.stop(); }
-            }
-            volume-label := Text {
-                text: @tr("Volume");
-                color: Palette.foreground;
-                vertical-alignment: center;
-            }
-            Slider {
-                horizontal-stretch: 1;
-                accessible-label: volume-label.text;
-                maximum: 1;
-                step: 0.01;
-                value <=> root.volume;
-                changed(value) => { root.volume-changed(value); }
-            }
+
+        Rectangle {
+            x: 232px;
+            width: parent.width - 232px;
+            visible: !Nav.player-open;
+
+            if Nav.screen == Screen.listen: ListenView { }
+            if Nav.screen == Screen.search: SearchView { }
+            if Nav.screen == Screen.library: LibraryView { }
+            if Nav.screen == Screen.playlist: PlaylistView { }
+            if Nav.screen == Screen.album: AlbumView { }
+            if Nav.screen == Screen.artist: ArtistView { }
         }
+
+        if Nav.player-open: NowPlayingView { }
+    }
+
+    player := PlayerBar {
+        y: parent.height - self.height;
+        track: root.track;
+        playing: root.playing;
+        elapsed: root.elapsed;
+        volume <=> root.volume;
+        toggle-playback => { root.toggle-playback(); }
+        volume-changed(value) => { root.volume-changed(value); }
     }
 }

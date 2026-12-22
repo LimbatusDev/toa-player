@@ -1,0 +1,81 @@
+import { Theme } from "../theme.slint";
+import { Nav } from "../navigation.slint";
+import { Album, Mock } from "../mock.slint";
+import { Cover } from "../components/art.slint";
+import { LinkButton, PillButton, ScrollPane, SectionTitle } from "../components/controls.slint";
+import { AlbumGrid, TrackRow } from "../components/songs.slint";
+
+export component AlbumView inherits Rectangle {
+    property <Album> album: Mock.albums[Nav.album];
+
+    pane := ScrollPane {
+        HorizontalLayout {
+            spacing: 64px;
+            alignment: start;
+
+            VerticalLayout {
+                width: 380px;
+                alignment: start;
+                Cover {
+                    height: 380px;
+                    art: root.album.art;
+                    accessible-role: image;
+                    accessible-label: @tr("Album cover");
+                }
+                Rectangle { height: 24px; }
+                Text {
+                    text: root.album.title;
+                    font-size: 40px;
+                    font-weight: 700;
+                    letter-spacing: -1.4px;
+                    color: Theme.ink;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    LinkButton {
+                        text: root.album.artist;
+                        font-size: 18px;
+                        clicked => { Nav.open-artist(); }
+                    }
+                }
+                Text {
+                    text: root.album.genre + ", " + root.album.year;
+                    color: Theme.muted;
+                }
+                Rectangle { height: 22px; }
+                HorizontalLayout {
+                    spacing: 12px;
+                    alignment: start;
+                    PillButton {
+                        text: @tr("Play");
+                        primary: true;
+                        with-play-icon: true;
+                    }
+                    PillButton {
+                        text: @tr("Back");
+                        clicked => { Nav.back(); }
+                    }
+                }
+            }
+
+            VerticalLayout {
+                width: pane.content-width - 380px - 64px;
+                alignment: start;
+                for track[i] in root.album.tracks: TrackRow {
+                    song: { album: Nav.album, track: i };
+                }
+                Rectangle { height: 40px; }
+                SectionTitle {
+                    text: @tr("Keep listening");
+                }
+                Rectangle { height: 14px; }
+                AlbumGrid {
+                    available: pane.content-width - 380px - 64px;
+                    fixed-columns: 4;
+                    albums: [mod(Nav.album + 1, 8), mod(Nav.album + 5, 8), mod(Nav.album + 6, 8), mod(Nav.album + 7, 8)];
+                }
+            }
+        }
+    }
+}

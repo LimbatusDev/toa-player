@@ -1,0 +1,254 @@
+import { Theme } from "../theme.slint";
+import { Icon, IconName } from "icons.slint";
+
+// A clickable area with a pointer cursor and a button role for screen readers.
+export component Pressable inherits Rectangle {
+    in property <string> label;
+    out property <bool> hovered: touch.has-hover;
+    out property <bool> pressed: touch.pressed;
+    callback clicked();
+
+    accessible-role: button;
+    accessible-label: label;
+    accessible-action-default => { root.clicked(); }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    @children
+}
+
+export component Heading inherits Text {
+    color: Theme.ink;
+    font-size: 34px;
+    font-weight: 700;
+    letter-spacing: -1px;
+    wrap: word-wrap;
+    accessible-role: text;
+}
+
+export component SectionTitle inherits Text {
+    color: Theme.ink;
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: -0.2px;
+}
+
+// Rounded pill button: ink on the primary one, a soft surface on the rest.
+export component PillButton inherits Pressable {
+    in property <string> text;
+    in property <bool> primary;
+    in property <bool> with-play-icon;
+
+    label: text;
+    height: 46px;
+    width: row.preferred-width;
+    border-radius: 23px;
+    background: primary ? Theme.ink : Theme.surface;
+    opacity: self.pressed ? 0.85 : 1;
+
+    row := HorizontalLayout {
+        padding-left: with-play-icon ? 18px : 22px;
+        padding-right: 22px;
+        spacing: 10px;
+        if with-play-icon: VerticalLayout {
+            alignment: center;
+            Icon {
+                name: IconName.play;
+                size: 16px;
+                color: primary ? Theme.bg : Theme.ink;
+            }
+        }
+        Text {
+            text: root.text;
+            color: primary ? Theme.bg : Theme.ink;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}
+
+// Round, icon-only button; `active` shows a pressed-in surface.
+export component IconButton inherits Pressable {
+    in property <IconName> icon;
+    in property <length> size: 44px;
+    in property <length> icon-size: 20px;
+    in property <color> icon-color: Theme.ink;
+    in property <color> fill: transparent;
+    in property <bool> active;
+    in property <bool> icon-filled;
+    in property <float> weight: 2;
+
+    width: size;
+    height: size;
+    border-radius: size / 2;
+    background: active ? Theme.surface : fill;
+    opacity: self.pressed ? 0.8 : 1;
+    accessible-checked: active;
+
+    Icon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        name: root.icon;
+        size: root.icon-size;
+        color: root.icon-color;
+        filled: root.icon-filled;
+        weight: root.weight;
+    }
+}
+
+// A text tab: bold ink when selected, muted otherwise.
+export component TabButton inherits Pressable {
+    in property <string> text;
+    in property <bool> selected;
+    in property <length> font-size: 17px;
+
+    label: text;
+    width: caption.preferred-width;
+    height: 44px;
+    accessible-checked: selected;
+
+    caption := Text {
+        x: 0;
+        height: parent.height;
+        text: root.text;
+        font-size: root.font-size;
+        font-weight: root.selected ? 700 : 500;
+        color: root.selected ? Theme.ink : Theme.muted;
+        vertical-alignment: center;
+    }
+}
+
+// Inline link, such as an artist or album name. Underlined on hover.
+export component LinkButton inherits Pressable {
+    in property <string> text;
+    in property <length> font-size: 15px;
+    in property <color> text-color: Theme.ink;
+    in property <length> limit: 10000px;
+
+    label: text;
+    width: min(caption.preferred-width, limit);
+    height: 44px;
+
+    caption := Text {
+        x: 0;
+        width: parent.width;
+        height: parent.height;
+        text: root.text;
+        font-size: root.font-size;
+        color: root.text-color;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    Rectangle {
+        visible: root.hovered;
+        x: 0;
+        y: parent.height / 2 + root.font-size * 0.62;
+        width: parent.width;
+        height: 1px;
+        background: root.text-color;
+    }
+}
+
+// Horizontal volume slider: an ink fill and a round thumb on a soft track.
+export component VolumeSlider inherits Rectangle {
+    in property <string> label;
+    in-out property <float> value;
+    callback changed(float);
+
+    width: 110px;
+    height: 44px;
+    accessible-role: slider;
+    accessible-label: label;
+    accessible-value: round(value * 100);
+    accessible-value-minimum: 0;
+    accessible-value-maximum: 100;
+    accessible-value-step: 5;
+    accessible-action-increment => { set(value + 0.05); }
+    accessible-action-decrement => { set(value - 0.05); }
+
+    function set(v: float) {
+        value = clamp(v, 0, 1);
+        changed(value);
+    }
+
+    Rectangle {
+        y: (parent.height - self.height) / 2;
+        height: 4px;
+        border-radius: 2px;
+        background: Theme.bed;
+    }
+
+    Rectangle {
+        x: 0;
+        y: (parent.height - self.height) / 2;
+        width: parent.width * root.value;
+        height: 4px;
+        border-radius: 2px;
+        background: Theme.ink;
+    }
+
+    Rectangle {
+        x: (parent.width - self.width) * root.value;
+        y: (parent.height - self.height) / 2;
+        width: 14px;
+        height: 14px;
+        border-radius: 7px;
+        background: Theme.ink;
+    }
+
+    TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down {
+                root.set(self.mouse-x / self.width);
+            }
+        }
+        moved => {
+            if self.pressed {
+                root.set(self.mouse-x / self.width);
+            }
+        }
+    }
+}
+
+// Vertical scrolling area with the design's padding and a thin scroll indicator.
+export component ScrollPane inherits Rectangle {
+    in property <length> padding-x: 40px;
+    in property <length> top-padding: 36px;
+    in property <length> bottom-padding: 24px;
+    out property <length> content-width: root.width - 2 * padding-x;
+
+    flick := Flickable {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        content-width: root.width;
+        content-height: content.preferred-height;
+
+        content := VerticalLayout {
+            width: root.width;
+            padding-left: root.padding-x;
+            padding-right: root.padding-x;
+            padding-top: root.top-padding;
+            padding-bottom: root.bottom-padding;
+            alignment: start;
+            @children
+        }
+    }
+
+    if flick.content-height > root.height: Rectangle {
+        property <length> track: root.height - 8px;
+        property <length> thumb: max(32px, track * root.height / flick.content-height);
+        x: root.width - 6px;
+        y: 4px + (track - thumb) * (-flick.content-y) / (flick.content-height - root.height);
+        width: 4px;
+        height: thumb;
+        border-radius: 2px;
+        background: Theme.line;
+    }
+}

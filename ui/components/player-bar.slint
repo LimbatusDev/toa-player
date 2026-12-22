@@ -1,0 +1,267 @@
+import { Theme } from "../theme.slint";
+import { Nav, PlayerPane } from "../navigation.slint";
+import { Album, Mock, SongRef } from "../mock.slint";
+import { Cover } from "art.slint";
+import { Icon, IconName } from "icons.slint";
+import { IconButton, Pressable, VolumeSlider } from "controls.slint";
+
+// The water-current seek strip: the played part fills with water.
+component SeekWave inherits Rectangle {
+    in property <float> progress;
+
+    height: 52px;
+    accessible-role: progress-indicator;
+    accessible-label: @tr("Position in the song");
+    accessible-value: round(progress * 100) + "%";
+
+    Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 1440;
+        viewbox-height: 52;
+        fit: fill;
+        fill: Theme.bed;
+        opacity: 0.4;
+        commands: Mock.wave-back;
+    }
+
+    Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 1440;
+        viewbox-height: 52;
+        fit: fill;
+        fill: Theme.bed;
+        commands: Mock.wave-front;
+    }
+
+    Rectangle {
+        x: 0;
+        width: parent.width * root.progress;
+        clip: true;
+
+        Path {
+            x: 0;
+            width: root.width;
+            height: root.height;
+            viewbox-width: 1440;
+            viewbox-height: 52;
+            fit: fill;
+            fill: Theme.water;
+            opacity: 0.4;
+            commands: Mock.wave-back;
+        }
+
+        Path {
+            x: 0;
+            width: root.width;
+            height: root.height;
+            viewbox-width: 1440;
+            viewbox-height: 52;
+            fit: fill;
+            fill: Theme.water;
+            commands: Mock.wave-front;
+        }
+    }
+
+    Rectangle {
+        x: parent.width * root.progress - 1px;
+        width: 2px;
+        border-radius: 1px;
+        background: Theme.ink;
+    }
+}
+
+// The bottom player: what's playing, transport controls, and volume.
+// A file opened from the sidebar replaces the mock title and time.
+export component PlayerBar inherits Rectangle {
+    in property <string> track;
+    in property <bool> playing;
+    in property <string> elapsed;
+    in-out property <float> volume;
+    callback toggle-playback();
+    callback volume-changed(float);
+
+    property <SongRef> now: Mock.now-playing;
+    property <Album> album: Mock.albums[now.album];
+    property <bool> local-file: track != "";
+    property <bool> liked: true;
+    property <bool> shuffle;
+    property <bool> repeat;
+
+    height: 128px;
+    background: Theme.bg;
+    accessible-role: groupbox;
+    accessible-label: @tr("Player");
+
+    SeekWave {
+        y: 0;
+        width: parent.width;
+        progress: Mock.progress;
+    }
+
+    Rectangle {
+        y: 52px;
+        height: 70px;
+
+        controls := HorizontalLayout {
+            x: (parent.width - self.width) / 2;
+            width: self.preferred-width;
+            spacing: 8px;
+            alignment: center;
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    label: @tr("Shuffle");
+                    icon: IconName.shuffle;
+                    active: root.shuffle;
+                    clicked => { root.shuffle = !root.shuffle; }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    label: @tr("Previous");
+                    icon: IconName.previous;
+                    icon-size: 22px;
+                }
+            }
+            HorizontalLayout {
+                padding-left: 6px;
+                padding-right: 6px;
+                VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        label: root.playing ? @tr("AppWindow" => "Pause") : @tr("AppWindow" => "Play");
+                        icon: root.playing ? IconName.pause : IconName.play-large;
+                        size: 52px;
+                        icon-size: 22px;
+                        fill: Theme.accent;
+                        icon-color: Theme.bg;
+                        clicked => { root.toggle-playback(); }
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    label: @tr("Next");
+                    icon: IconName.next;
+                    icon-size: 22px;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    label: @tr("Repeat");
+                    icon: IconName.repeat;
+                    active: root.repeat;
+                    clicked => { root.repeat = !root.repeat; }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            x: 32px;
+            width: controls.x - 32px - 24px;
+            spacing: 8px;
+            alignment: start;
+            now-button := Pressable {
+                label: @tr("Show what's playing");
+                horizontal-stretch: 1;
+                max-width: self.preferred-width;
+                clicked => { Nav.player-open = !Nav.player-open; }
+                HorizontalLayout {
+                    spacing: 14px;
+                    VerticalLayout {
+                        alignment: center;
+                        Cover {
+                            width: 54px;
+                            height: 54px;
+                            border-radius: 4px;
+                            art: root.album.art;
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Text {
+                            text: root.local-file ? root.track : root.album.tracks[root.now.track].title;
+                            font-size: 16px;
+                            font-weight: 600;
+                            color: Theme.ink;
+                            overflow: elide;
+                        }
+                        if !root.local-file: Text {
+                            text: root.album.artist;
+                            color: Theme.muted;
+                            overflow: elide;
+                        }
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    label: @tr("Like");
+                    icon: IconName.heart;
+                    icon-size: 21px;
+                    icon-filled: root.liked;
+                    accessible-checked: root.liked;
+                    clicked => { root.liked = !root.liked; }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            x: controls.x + controls.width + 24px;
+            width: parent.width - self.x - 32px;
+            spacing: 20px;
+            alignment: end;
+            Text {
+                text: root.local-file ? root.elapsed
+                    : @tr("{} of {}", Mock.elapsed, root.album.tracks[root.now.track].duration);
+                color: Theme.muted;
+                vertical-alignment: center;
+            }
+            HorizontalLayout {
+                spacing: 6px;
+                VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        label: @tr("Show lyrics");
+                        icon: IconName.lyrics;
+                        active: Nav.player-open && Nav.pane == PlayerPane.lyrics;
+                        clicked => { Nav.toggle-pane(PlayerPane.lyrics); }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        label: @tr("Show queue");
+                        icon: IconName.queue;
+                        weight: 2.2;
+                        active: Nav.player-open && Nav.pane == PlayerPane.queue;
+                        clicked => { Nav.toggle-pane(PlayerPane.queue); }
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: 10px;
+                VerticalLayout {
+                    alignment: center;
+                    Icon {
+                        name: IconName.volume;
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    VolumeSlider {
+                        label: @tr("AppWindow" => "Volume");
+                        value <=> root.volume;
+                        changed(value) => { root.volume-changed(value); }
+                    }
+                }
+            }
+        }
+    }
+}

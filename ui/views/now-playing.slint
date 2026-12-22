@@ -1,0 +1,202 @@
+import { Theme } from "../theme.slint";
+import { Nav, PlayerPane } from "../navigation.slint";
+import { Album, Mock, SongRef } from "../mock.slint";
+import { Cover } from "../components/art.slint";
+import { IconButton, LinkButton, SectionTitle, TabButton } from "../components/controls.slint";
+import { IconName } from "../components/icons.slint";
+import { CoverRow } from "../components/songs.slint";
+
+// Lyrics that scroll under soft top and bottom fades; the current line is in the accent.
+component Lyrics inherits Rectangle {
+    // Roughly where the current line sits, so it opens a third of the way down.
+    property <length> line-height: 56px;
+    property <length> current-offset: 48px + Mock.current-lyric * line-height + 2 * 28px;
+
+    flick := Flickable {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        content-width: root.width;
+        content-height: lines.preferred-height;
+        content-y: -max(0px, root.current-offset - root.height * 0.3);
+
+        lines := VerticalLayout {
+            width: root.width;
+            padding-top: 48px;
+            padding-bottom: root.height * 0.45;
+            for line[i] in Mock.lyrics: VerticalLayout {
+                padding-top: line.new-stanza && i > 0 ? 36px : 8px;
+                padding-bottom: 8px;
+                Text {
+                    text: line.text;
+                    font-size: 32px;
+                    font-weight: 700;
+                    letter-spacing: -0.8px;
+                    wrap: word-wrap;
+                    color: i == Mock.current-lyric ? Theme.accent : Theme.muted;
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        y: 0;
+        height: 40px;
+        background: @linear-gradient(180deg, Theme.bg 0%, Theme.bg.transparentize(100%) 100%);
+    }
+
+    Rectangle {
+        y: parent.height * 0.82;
+        height: parent.height * 0.18;
+        background: @linear-gradient(180deg, Theme.bg.transparentize(100%) 0%, Theme.bg 100%);
+    }
+}
+
+// Full-screen "Now playing" over the library, with the queue or the lyrics.
+export component NowPlayingView inherits Rectangle {
+    property <SongRef> now: Mock.now-playing;
+    property <Album> album: Mock.albums[now.album];
+    property <string> title: album.tracks[now.track].title;
+
+    background: Theme.bg;
+    accessible-role: groupbox;
+    accessible-label: @tr("Now playing");
+
+    // Keep clicks from reaching the screens underneath.
+    TouchArea { }
+
+    if Nav.pane == PlayerPane.queue: HorizontalLayout {
+        property <length> art-size: min(600px, root.height - 72px, root.width - 160px - 88px - 380px);
+        x: 80px;
+        y: 36px;
+        width: root.width - 160px;
+        height: root.height - 72px;
+        spacing: 88px;
+
+        VerticalLayout {
+            alignment: center;
+            Cover {
+                width: art-size;
+                height: art-size;
+                border-radius: 8px;
+                art: root.album.art;
+                accessible-role: image;
+                accessible-label: @tr("Album cover");
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Text {
+                text: root.title;
+                font-size: 64px;
+                font-weight: 700;
+                letter-spacing: -2.9px;
+                color: Theme.ink;
+                wrap: word-wrap;
+            }
+            Rectangle { height: 6px; }
+            HorizontalLayout {
+                alignment: start;
+                LinkButton {
+                    text: root.album.artist;
+                    font-size: 22px;
+                    clicked => { Nav.open-artist(); }
+                }
+            }
+            HorizontalLayout {
+                alignment: start;
+                LinkButton {
+                    text: root.album.title;
+                    font-size: 17px;
+                    text-color: Theme.muted;
+                    clicked => { Nav.open-album(root.now.album); }
+                }
+            }
+            Rectangle { height: 36px; }
+            SectionTitle {
+                text: @tr("Up next");
+            }
+            Rectangle { height: 6px; }
+            for song in Mock.up-next: CoverRow {
+                song: song;
+                show-artist: true;
+                art-size: 44px;
+            }
+        }
+    }
+
+    if Nav.pane == PlayerPane.lyrics: HorizontalLayout {
+        property <length> art-size: min(460px, root.height - 200px);
+        x: 80px;
+        y: 36px;
+        width: root.width - 160px;
+        height: root.height - 72px;
+        spacing: 88px;
+
+        VerticalLayout {
+            width: art-size;
+            alignment: center;
+            Cover {
+                height: art-size;
+                border-radius: 8px;
+                art: root.album.art;
+                accessible-role: image;
+                accessible-label: @tr("Album cover");
+            }
+            Rectangle { height: 24px; }
+            Text {
+                text: root.title;
+                font-size: 40px;
+                font-weight: 700;
+                letter-spacing: -1.4px;
+                color: Theme.ink;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                alignment: start;
+                LinkButton {
+                    text: root.album.artist;
+                    font-size: 18px;
+                    text-color: Theme.muted;
+                    clicked => { Nav.open-artist(); }
+                }
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            padding-top: 52px;
+            Lyrics {
+                vertical-stretch: 1;
+            }
+        }
+    }
+
+    HorizontalLayout {
+        x: root.width - self.width - 32px;
+        y: 28px;
+        width: self.preferred-width;
+        height: 44px;
+        spacing: 24px;
+        TabButton {
+            text: @tr("Queue");
+            selected: Nav.pane == PlayerPane.queue;
+            clicked => { Nav.pane = PlayerPane.queue; }
+        }
+        TabButton {
+            text: @tr("Lyrics");
+            selected: Nav.pane == PlayerPane.lyrics;
+            clicked => { Nav.pane = PlayerPane.lyrics; }
+        }
+        IconButton {
+            label: @tr("Close");
+            icon: IconName.close;
+            weight: 2.2;
+            fill: Theme.surface;
+            clicked => { Nav.player-open = false; }
+        }
+    }
+}

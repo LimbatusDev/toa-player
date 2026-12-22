@@ -1,0 +1,115 @@
+import { ComboBox } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Nav, Screen } from "../navigation.slint";
+import { Mock } from "../mock.slint";
+import { Logo } from "brand.slint";
+import { Icon, IconName } from "icons.slint";
+import { Pressable, TabButton } from "controls.slint";
+
+export component Sidebar inherits Rectangle {
+    in property <[string]> languages;
+    in-out property <int> language-index;
+    callback open-file();
+    callback language-changed(int);
+
+    width: 232px;
+
+    Rectangle {
+        x: parent.width - 1px;
+        width: 1px;
+        background: Theme.line;
+    }
+
+    VerticalLayout {
+        padding-top: 36px;
+        padding-left: 32px;
+        padding-right: 20px;
+        padding-bottom: 20px;
+        spacing: 32px;
+
+        Logo { }
+
+        VerticalLayout {
+            accessible-role: list;
+            accessible-label: @tr("Sections");
+            TabButton {
+                text: @tr("Listen");
+                selected: Nav.section == Screen.listen;
+                clicked => { Nav.go(Screen.listen); }
+            }
+            TabButton {
+                text: @tr("Search");
+                selected: Nav.section == Screen.search;
+                clicked => { Nav.go(Screen.search); }
+            }
+            TabButton {
+                text: @tr("Library");
+                selected: Nav.section == Screen.library;
+                clicked => { Nav.go(Screen.library); }
+            }
+        }
+
+        VerticalLayout {
+            Text {
+                text: @tr("Your playlists");
+                font-size: 14px;
+                font-weight: 500;
+                color: Theme.muted;
+            }
+            Rectangle { height: 6px; }
+            for playlist[i] in Mock.playlists: Pressable {
+                property <bool> selected: Nav.section == Screen.playlist && Nav.playlist == i;
+                label: playlist.name;
+                height: 36px;
+                accessible-checked: selected;
+                clicked => { Nav.open-playlist(i); }
+                Text {
+                    x: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    text: playlist.name;
+                    font-weight: selected ? 700 : 400;
+                    color: Theme.ink;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+        }
+
+        VerticalLayout {
+            spacing: 8px;
+            open := Pressable {
+                label: open-label.text;
+                height: 44px;
+                clicked => { root.open-file(); }
+                HorizontalLayout {
+                    spacing: 10px;
+                    VerticalLayout {
+                        alignment: center;
+                        Icon {
+                            name: IconName.add;
+                            size: 18px;
+                            color: Theme.muted;
+                        }
+                    }
+                    open-label := Text {
+                        text: @tr("AppWindow" => "Open file…");
+                        color: open.hovered ? Theme.ink : Theme.muted;
+                        font-weight: 500;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+            ComboBox {
+                accessible-label: @tr("AppWindow" => "Language");
+                model: root.languages;
+                current-index <=> root.language-index;
+                selected(_) => { root.language-changed(self.current-index); }
+            }
+        }
+    }
+}

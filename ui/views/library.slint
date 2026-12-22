@@ -1,0 +1,42 @@
+import { Nav } from "../navigation.slint";
+import { Mock } from "../mock.slint";
+import { Heading, ScrollPane, TabButton } from "../components/controls.slint";
+import { AlbumGrid, SongTable } from "../components/songs.slint";
+
+export component LibraryView inherits Rectangle {
+    pane := ScrollPane {
+        HorizontalLayout {
+            padding-bottom: 12px;
+            spacing: 32px;
+            Heading {
+                text: @tr("Library");
+                vertical-alignment: center;
+            }
+            HorizontalLayout {
+                spacing: 24px;
+                alignment: end;
+                TabButton {
+                    text: @tr("Albums");
+                    selected: !Nav.library-songs;
+                    clicked => { Nav.library-songs = false; }
+                }
+                TabButton {
+                    text: @tr("Songs");
+                    selected: Nav.library-songs;
+                    clicked => { Nav.library-songs = true; }
+                }
+            }
+        }
+        if !Nav.library-songs: AlbumGrid {
+            available: pane.content-width;
+            min-cell: 220px;
+            column-gap: 32px;
+            title-size: 16px;
+            text-gap: 12px;
+            albums: [0, 1, 2, 3, 4, 5, 6, 7];
+        }
+        if Nav.library-songs: SongTable {
+            songs: Mock.library-songs;
+        }
+    }
+}
