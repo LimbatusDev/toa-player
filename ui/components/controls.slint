@@ -4,16 +4,23 @@ import { Icon, IconName } from "icons.slint";
 // A clickable area with a pointer cursor and a button role for screen readers.
 export component Pressable inherits Rectangle {
     in property <string> label;
+    in property <bool> enabled: true;
     out property <bool> hovered: touch.has-hover;
     out property <bool> pressed: touch.pressed;
     callback clicked();
 
     accessible-role: button;
     accessible-label: label;
-    accessible-action-default => { root.clicked(); }
+    accessible-enabled: enabled;
+    accessible-action-default => {
+        if root.enabled {
+            root.clicked();
+        }
+    }
 
     touch := TouchArea {
-        mouse-cursor: pointer;
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
         clicked => { root.clicked(); }
     }
 
@@ -41,17 +48,21 @@ export component PillButton inherits Pressable {
     in property <string> text;
     in property <bool> primary;
     in property <bool> with-play-icon;
+    // Taller, roomier pill used on the welcome screens.
+    in property <bool> large;
+    // No fill and muted text, for a secondary action such as Back.
+    in property <bool> ghost;
 
     label: text;
-    height: 46px;
+    height: large ? 50px : 46px;
     width: row.preferred-width;
-    border-radius: 23px;
-    background: primary ? Theme.ink : Theme.surface;
-    opacity: self.pressed ? 0.85 : 1;
+    border-radius: self.height / 2;
+    background: ghost ? transparent : primary ? Theme.ink : Theme.surface;
+    opacity: !self.enabled ? 0.4 : self.pressed ? 0.85 : 1;
 
     row := HorizontalLayout {
-        padding-left: with-play-icon ? 18px : 22px;
-        padding-right: 22px;
+        padding-left: with-play-icon ? 18px : large && !ghost ? 28px : 22px;
+        padding-right: large && !ghost ? 28px : 22px;
         spacing: 10px;
         if with-play-icon: VerticalLayout {
             alignment: center;
@@ -63,7 +74,8 @@ export component PillButton inherits Pressable {
         }
         Text {
             text: root.text;
-            color: primary ? Theme.bg : Theme.ink;
+            color: ghost ? Theme.muted : primary ? Theme.bg : Theme.ink;
+            font-size: large ? 16px : 15px;
             font-weight: 600;
             vertical-alignment: center;
         }

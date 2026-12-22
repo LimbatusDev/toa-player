@@ -4,7 +4,7 @@ import { Nav, Screen } from "../navigation.slint";
 import { Mock } from "../mock.slint";
 import { Logo } from "brand.slint";
 import { Icon, IconName } from "icons.slint";
-import { Pressable, TabButton } from "controls.slint";
+import { LinkButton, Pressable, TabButton } from "controls.slint";
 
 export component Sidebar inherits Rectangle {
     in property <[string]> languages;
@@ -78,13 +78,11 @@ export component Sidebar inherits Rectangle {
             }
         }
 
-        Rectangle {
-            vertical-stretch: 1;
-        }
-
+        // Pinned to the bottom of the sidebar.
         VerticalLayout {
-            vertical-stretch: 0;
-            spacing: 8px;
+            vertical-stretch: 1;
+            alignment: end;
+            spacing: 4px;
             open := Pressable {
                 label: open-label.text;
                 height: 44px;
@@ -112,6 +110,14 @@ export component Sidebar inherits Rectangle {
                 model: root.languages;
                 current-index <=> root.language-index;
                 selected(_) => { root.language-changed(self.current-index); }
+            }
+            HorizontalLayout {
+                alignment: start;
+                LinkButton {
+                    text: @tr("About Toa");
+                    text-color: Theme.muted;
+                    clicked => { Nav.about-open = true; }
+                }
             }
         }
     }

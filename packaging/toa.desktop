@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Toa
+GenericName=Music Player
+GenericName[es]=Reproductor de música
+Comment=Play local music files
+Comment[es]=Reproduce archivos de música locales
+Exec=toa
+Icon=toa
+Terminal=false
+Categories=AudioVideo;Audio;Player;

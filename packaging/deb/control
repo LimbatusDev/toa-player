@@ -1,0 +1,9 @@
+Package: toa
+Version: @VERSION@
+Section: sound
+Priority: optional
+Architecture: @ARCH@
+Maintainer: LimbatusDev <contact@limbatus.com>
+Depends: libc6, libgcc-s1, libasound2t64 | libasound2, libfontconfig1, libxkbcommon0, libxkbcommon-x11-0, libx11-6, libxcursor1, libxi6, libxrandr2, libwayland-client0
+Description: Toa desktop music player
+ Play local MP3, FLAC, WAV, M4A and Ogg Vorbis files.

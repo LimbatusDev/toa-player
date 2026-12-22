@@ -1,8 +1,11 @@
 import { Palette } from "std-widgets.slint";
 
-// Colours from the Toa design. Light or dark follows the system.
+export enum ThemeMode { ink, warm, system }
+
+// Colours from the Toa design: ink (dark), warm white (light), or as the system.
 export global Theme {
-    out property <bool> light: Palette.color-scheme == ColorScheme.light;
+    in-out property <ThemeMode> mode: ThemeMode.system;
+    out property <bool> light: mode == ThemeMode.warm || (mode == ThemeMode.system && Palette.color-scheme == ColorScheme.light);
     out property <color> bg: light ? #FFF9EC : #070B40;
     out property <color> ink: light ? #070B40 : #FFF9EC;
     out property <color> muted: light ? #5A5D7A : #A8ADCF;

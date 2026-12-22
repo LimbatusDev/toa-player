@@ -249,3 +249,191 @@ msgstr "Canción, disco o artista"
 msgctxt "SearchView"
 msgid "Top searches"
 msgstr "Lo más buscado"
+
+msgctxt "Sidebar"
+msgid "About Toa"
+msgstr "Acerca de Toa"
+
+msgctxt "OnboardingView"
+msgid "Welcome"
+msgstr "Bienvenida"
+
+msgctxt "OnboardingView"
+msgid "Your music, with no noise around it."
+msgstr "Tu música, sin ruido alrededor."
+
+msgctxt "OnboardingView"
+msgid "Get started"
+msgstr "Empezar"
+
+msgctxt "OnboardingView"
+msgid "Skip"
+msgstr "Saltar"
+
+msgctxt "OnboardingView"
+msgid "Where does your music come from?"
+msgstr "¿De dónde sale tu música?"
+
+msgctxt "OnboardingView"
+msgid "Pick a source, or both. You can add others later."
+msgstr "Elige una fuente o las dos. Después puedes sumar otras."
+
+msgctxt "OnboardingView"
+msgid "This computer"
+msgstr "Esta computadora"
+
+msgctxt "OnboardingView"
+msgid "Change"
+msgstr "Cambiar"
+
+msgctxt "OnboardingView"
+msgid "Change folder"
+msgstr "Cambiar de carpeta"
+
+msgctxt "OnboardingView"
+msgid "Coming soon"
+msgstr "Próximamente"
+
+msgctxt "OnboardingView"
+msgid "Connect"
+msgstr "Conectar"
+
+msgctxt "OnboardingView"
+msgid "Connect Spotify, coming soon"
+msgstr "Conectar Spotify, próximamente"
+
+msgctxt "OnboardingView"
+msgid "More services are coming soon."
+msgstr "Pronto llegarán más servicios."
+
+msgctxt "OnboardingView"
+msgid "Continue"
+msgstr "Continuar"
+
+msgctxt "OnboardingView"
+msgid "Back"
+msgstr "Atrás"
+
+msgctxt "OnboardingView"
+msgid "Your music is here"
+msgstr "Tu música ya está aquí"
+
+msgctxt "OnboardingView"
+msgid "Finding your music"
+msgstr "Buscando tu música"
+
+msgctxt "OnboardingView"
+msgid "See the wave below? When a song plays, it shows how far along it is. Drag it to move through the song."
+msgstr "¿Ves la onda de abajo? Cuando suene una canción, te mostrará por dónde va. Arrástrala para moverte por ella."
+
+msgctxt "OnboardingView"
+msgid "Keep going while it searches"
+msgstr "Seguir mientras busca"
+
+msgctxt "OnboardingView"
+msgid "Night or day?"
+msgstr "¿De noche o de día?"
+
+msgctxt "OnboardingView"
+msgid "Choose how Toa looks. The album covers bring the rest of the colour."
+msgstr "Elige cómo se ve Toa. Las portadas ponen el resto del color."
+
+msgctxt "OnboardingView"
+msgid "Start listening"
+msgstr "Empezar a escuchar"
+
+msgctxt "OnboardingView"
+msgid "Theme"
+msgstr "Tema"
+
+msgctxt "OnboardingView"
+msgid "Ink"
+msgstr "Tinta"
+
+msgctxt "OnboardingView"
+msgid "Night blue"
+msgstr "Azul de noche"
+
+msgctxt "OnboardingView"
+msgid "Light"
+msgstr "Claro"
+
+msgctxt "OnboardingView"
+msgid "Warm white"
+msgstr "Blanco cálido"
+
+msgctxt "OnboardingView"
+msgid "Automatic"
+msgstr "Automático"
+
+msgctxt "OnboardingView"
+msgid "Like your system"
+msgstr "Como tu sistema"
+
+msgctxt "OnboardingView"
+msgid "Step {} of 4"
+msgstr "Paso {} de 4"
+
+msgctxt "AboutDialog"
+msgid "About Toa"
+msgstr "Acerca de Toa"
+
+msgctxt "AboutDialog"
+msgid "Toa is a river in eastern Cuba, the one that carries the most water on the island. It comes down from the mountains and reaches the sea near Baracoa. Its name is an Indigenous word that means frog."
+msgstr "Toa es un río del oriente de Cuba, el más caudaloso de la isla. Baja de las montañas y llega al mar cerca de Baracoa. Su nombre es una voz indígena que significa rana."
+
+msgctxt "AboutDialog"
+msgid "The player's wave is that river: it lights up wherever the song is."
+msgstr "La onda del reproductor es ese río: se ilumina por donde va la canción."
+
+msgctxt "AboutDialog"
+msgid "Version"
+msgstr "Versión"
+
+msgctxt "AboutDialog"
+msgid "Check for updates"
+msgstr "Buscar actualizaciones"
+
+msgctxt "AboutDialog"
+msgid "You're up to date"
+msgstr "Estás al día"
+
+msgctxt "AboutDialog"
+msgid "Made by"
+msgstr "Hecho por"
+
+msgctxt "AboutDialog"
+msgid "Development"
+msgstr "Desarrollo"
+
+msgctxt "AboutDialog"
+msgid "Manuel Ernesto and Reinier Hernández"
+msgstr "Manuel Ernesto y Reinier Hernández"
+
+msgctxt "AboutDialog"
+msgid "Open source"
+msgstr "Código abierto"
+
+msgctxt "AboutDialog"
+msgid "View on GitHub"
+msgstr "Ver en GitHub"
+
+msgctxt "AboutDialog"
+msgid "Close"
+msgstr "Cerrar"
+
+msgctxt "AboutDialog"
+msgid "Show the welcome again"
+msgstr "Ver la bienvenida"
+
+msgctxt "OnboardingView"
+msgid "{n} song"
+msgid_plural "{n} songs"
+msgstr[0] "{n} canción"
+msgstr[1] "{n} canciones"
+
+msgctxt "OnboardingView"
+msgid "{n} album"
+msgid_plural "{n} albums"
+msgstr[0] "{n} disco"
+msgstr[1] "{n} discos"

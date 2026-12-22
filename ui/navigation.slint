@@ -12,6 +12,14 @@ export global Nav {
     in-out property <bool> library-songs: false;
     in-out property <bool> player-open: false;
     in-out property <PlayerPane> pane: PlayerPane.queue;
+    in-out property <bool> about-open: false;
+
+    // Welcome flow: steps 0-3, or -1 once the app is showing.
+    in-out property <int> onboarding-step: 0;
+    in-out property <bool> local-source: true;
+    in-out property <int> folder: 0;
+    in-out property <int> scan: 0;
+    in-out property <bool> scanning: false;
 
     public function go(target: Screen) {
         screen = target;
@@ -53,5 +61,29 @@ export global Nav {
             player-open = true;
             pane = target;
         }
+    }
+
+    public function start-scan() {
+        scan = 0;
+        scanning = true;
+        onboarding-step = 2;
+    }
+
+    public function onboarding-back() {
+        scanning = false;
+        onboarding-step = onboarding-step == 3 && !local-source ? 1 : onboarding-step - 1;
+    }
+
+    public function finish-onboarding() {
+        scanning = false;
+        scan = 8;
+        onboarding-step = -1;
+        go(Screen.listen);
+    }
+
+    public function replay-onboarding() {
+        about-open = false;
+        scan = 0;
+        onboarding-step = 0;
     }
 }

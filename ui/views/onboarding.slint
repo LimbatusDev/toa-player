@@ -1,0 +1,716 @@
+import { Theme, ThemeMode } from "../theme.slint";
+import { Nav } from "../navigation.slint";
+import { Mock } from "../mock.slint";
+import { Cover } from "../components/art.slint";
+import { Logo } from "../components/brand.slint";
+import { PillButton, Pressable, TabButton } from "../components/controls.slint";
+
+component Checkbox inherits Rectangle {
+    in property <bool> checked;
+
+    width: 20px;
+    height: 20px;
+    border-radius: 5px;
+    border-width: checked ? 0 : 2px;
+    border-color: Theme.muted;
+    background: checked ? Theme.accent : transparent;
+
+    if checked: Path {
+        width: 14px;
+        height: 14px;
+        x: 3px;
+        y: 3px;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: Theme.bg;
+        stroke-width: 2.5px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        commands: "M 4 12.5 L 9.5 18 L 20 6";
+    }
+}
+
+component RadioDot inherits Rectangle {
+    in property <bool> checked;
+
+    width: 18px;
+    height: 18px;
+    border-radius: 9px;
+    border-width: 2px;
+    border-color: checked ? Theme.accent : Theme.muted;
+
+    if checked: Rectangle {
+        width: 8px;
+        height: 8px;
+        border-radius: 4px;
+        background: Theme.accent;
+    }
+}
+
+// The two-line name and note inside a source card.
+component SourceText inherits VerticalLayout {
+    in property <string> name;
+    in property <string> note;
+
+    alignment: center;
+    Text {
+        text: root.name;
+        font-size: 17px;
+        font-weight: 600;
+        color: Theme.ink;
+    }
+    Text {
+        text: root.note;
+        color: Theme.muted;
+        overflow: elide;
+    }
+}
+
+component SmallButton inherits Pressable {
+    in property <string> text;
+
+    height: 44px;
+    width: caption.preferred-width + 32px;
+    border-radius: 22px;
+    background: Theme.surface;
+    opacity: self.pressed ? 0.85 : 1;
+
+    caption := Text {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        text: root.text;
+        font-weight: 600;
+        color: Theme.ink;
+    }
+}
+
+component SourceIcon inherits Path {
+    width: 26px;
+    height: 26px;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    stroke: Theme.ink;
+    stroke-width: 2px * 26 / 24;
+    stroke-line-cap: round;
+    stroke-line-join: round;
+}
+
+// A miniature of the app in one theme, as drawn on the theme cards.
+component ThemePreview inherits Rectangle {
+    in property <bool> light;
+
+    background: light ? #FFF9EC : #070B40;
+    clip: true;
+
+    VerticalLayout {
+        HorizontalLayout {
+            padding: 12px;
+            padding-bottom: 0;
+            spacing: 10px;
+            VerticalLayout {
+                width: 26px;
+                spacing: 6px;
+                alignment: start;
+                Rectangle {
+                    height: 5px;
+                    border-radius: 3px;
+                    background: root.light ? #070B40 : #FFF9EC;
+                }
+                Rectangle {
+                    height: 5px;
+                    border-radius: 3px;
+                    background: root.light ? #D5D5E0 : #2A3280;
+                }
+                Rectangle {
+                    height: 5px;
+                    border-radius: 3px;
+                    background: root.light ? #D5D5E0 : #2A3280;
+                }
+            }
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: stretch;
+                VerticalLayout {
+                    alignment: start;
+                    Rectangle {
+                        height: 40px;
+                        border-radius: 3px;
+                        background: #FF6B35;
+                    }
+                }
+                VerticalLayout {
+                    alignment: start;
+                    Rectangle {
+                        height: 40px;
+                        border-radius: 3px;
+                        background: #F2A7B8;
+                    }
+                }
+            }
+        }
+        Rectangle {
+            height: 14px;
+            Rectangle {
+                x: 0;
+                width: parent.width * 0.45;
+                background: root.light ? #0B9CE8 : #0CB6FF;
+            }
+            Rectangle {
+                x: parent.width * 0.45;
+                width: parent.width * 0.55;
+                background: root.light ? #D5D5E0 : #2A3280;
+            }
+        }
+        Rectangle {
+            height: 18px;
+        }
+    }
+}
+
+component ThemeCard inherits Pressable {
+    in property <ThemeMode> mode;
+    in property <string> name;
+    in property <string> note;
+    property <bool> selected: Theme.mode == mode;
+
+    label: name;
+    height: 132px + 70px;
+    border-radius: 14px;
+    border-width: 2px;
+    border-color: selected ? Theme.accent : Theme.line;
+    clip: true;
+    accessible-role: radio-button;
+    accessible-checked: selected;
+    clicked => { Theme.mode = mode; }
+
+    if mode != ThemeMode.system: ThemePreview {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: 132px;
+        light: root.mode == ThemeMode.warm;
+    }
+
+    if mode == ThemeMode.system: HorizontalLayout {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: 132px;
+        ThemePreview {
+            light: false;
+        }
+        ThemePreview {
+            light: true;
+        }
+    }
+
+    Rectangle {
+        y: 132px;
+        height: 1px;
+        background: Theme.line;
+    }
+
+    HorizontalLayout {
+        y: 133px;
+        height: parent.height - 133px;
+        padding: 14px;
+        spacing: 10px;
+        VerticalLayout {
+            alignment: center;
+            RadioDot {
+                checked: root.selected;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Text {
+                text: root.name;
+                font-size: 16px;
+                font-weight: 600;
+                color: Theme.ink;
+            }
+            Text {
+                text: root.note;
+                color: Theme.muted;
+                overflow: elide;
+            }
+        }
+    }
+}
+
+// Eight cover tiles; covers fade in as the scan finds albums.
+component CoverSlots inherits Rectangle {
+    in property <bool> show-found;
+    in property <length> size;
+    property <length> gap: 16px;
+    property <length> cell: (size - 3 * gap) / 4;
+
+    width: size;
+    height: 2 * cell + gap;
+
+    for album[i] in Mock.library-albums: Rectangle {
+        x: mod(i, 4) * (root.cell + root.gap);
+        y: floor(i / 4) * (root.cell + root.gap);
+        width: root.cell;
+        height: root.cell;
+        border-radius: 6px;
+        background: Theme.surface;
+
+        Cover {
+            width: parent.width;
+            height: parent.height;
+            art: Mock.albums[album].art;
+            opacity: root.show-found && i < Nav.scan ? 1 : 0;
+            animate opacity { duration: 450ms; easing: ease-out; }
+        }
+    }
+}
+
+component Title inherits Text {
+    color: Theme.ink;
+    font-size: 56px;
+    font-weight: 700;
+    letter-spacing: -2.2px;
+    wrap: word-wrap;
+}
+
+component Lead inherits Text {
+    color: Theme.muted;
+    font-size: 18px;
+    wrap: word-wrap;
+}
+
+// The welcome flow: hello, music sources, scan, and theme, over a river that fills as you go.
+export component OnboardingView inherits Rectangle {
+    property <int> step: Nav.onboarding-step;
+    property <float> progress: step == 0 ? 0.10 : step == 1 ? 0.34 : step == 2 ? 0.34 + Nav.scan * 0.05 : 1.0;
+    property <bool> ready: Nav.scan >= 8;
+    property <length> wave-height: 150px;
+    // Two columns, as the design's flex: text on the left, pictures on the right.
+    property <length> available: root.width - 192px - 96px;
+    property <length> art-width: max(400px, (available - 420px - 480px) / 2 + 480px);
+    property <length> text-width: min(520px, available - art-width);
+    property <length> cards-width: max(480px, (available - 360px - 560px) / 2 + 560px);
+    property <length> look-width: min(440px, available - cards-width);
+
+    background: Theme.bg;
+    accessible-role: groupbox;
+    accessible-label: @tr("Welcome");
+
+    // Keep clicks from reaching the app underneath.
+    TouchArea { }
+
+    Timer {
+        interval: 550ms;
+        running: Nav.scanning && Nav.scan < 8;
+        triggered => {
+            Nav.scan += 1;
+            if Nav.scan >= 8 {
+                Nav.scanning = false;
+            }
+        }
+    }
+
+    // Step 1: hello
+    if step == 0: VerticalLayout {
+        y: 0;
+        height: root.height - root.wave-height;
+        padding: 24px;
+        alignment: center;
+        HorizontalLayout {
+            alignment: center;
+            Path {
+                width: 202.4px;
+                height: 230px;
+                viewbox-width: 366;
+                viewbox-height: 416;
+                fill: Theme.brand;
+                commands: "M0 64V44C0 19 20 0 43 0C54 0 65 6 82 15L330 158C353 171 366 187 366 208C366 229 353 245 330 259L249 307C272 287 282 270 282 252C282 195 195 181 131 168C100 162 86 158 86 149C86 135 137 127 137 105C137 72 26 77 0 64Z M0 78C28 85 103 85 103 104C103 118 29 126 29 158C29 198 172 189 172 235C172 273 12 310 42 416C18 414 0 395 0 370Z";
+            }
+        }
+        Rectangle { height: 30px; }
+        HorizontalLayout {
+            alignment: center;
+            Path {
+                width: 186.4px;
+                height: 74px;
+                viewbox-width: 262;
+                viewbox-height: 104;
+                fill: Theme.ink;
+                fill-rule: evenodd;
+                accessible-role: image;
+                accessible-label: "toa";
+                commands: "M14 0H39V22H66V44H39V69C39 82 49 85 64 78L71 98C63 102 57 104 48 104C24 104 14 91 14 70V44H0V22H14ZM117 18A46 43 0 1 0 117 104A46 43 0 1 0 117 18ZM117 40A21 21 0 1 1 117 82A21 21 0 1 1 117 40ZM237 28V21H262V102H237V94C230 101 221 104 211 104C187 104 169 86 169 61C169 37 187 18 211 18Q227 18 237 28ZM215 40A21 21 0 1 1 215 82A21 21 0 1 1 215 40Z";
+            }
+        }
+        Rectangle { height: 22px; }
+        Text {
+            // The tagline stays in English in every language, as in the design.
+            text: "Let the music flow.";
+            font-size: 26px;
+            letter-spacing: -0.4px;
+            color: Theme.ink;
+            horizontal-alignment: center;
+        }
+        Rectangle { height: 10px; }
+        Text {
+            text: @tr("Your music, with no noise around it.");
+            font-size: 18px;
+            color: Theme.muted;
+            horizontal-alignment: center;
+        }
+        Rectangle { height: 34px; }
+        HorizontalLayout {
+            alignment: center;
+            PillButton {
+                text: @tr("Get started");
+                primary: true;
+                large: true;
+                clicked => { Nav.onboarding-step = 1; }
+            }
+        }
+    }
+
+    // Steps 2-4 share a header with the logo and Skip.
+    if step > 0: Rectangle {
+        y: 36px;
+        height: 44px;
+        Logo {
+            x: 32px;
+            y: (parent.height - self.height) / 2;
+        }
+        TabButton {
+            x: parent.width - self.width - 32px;
+            text: @tr("Skip");
+            font-size: 16px;
+            clicked => { Nav.finish-onboarding(); }
+        }
+    }
+
+    // Step 2: where your music comes from
+    if step == 1: VerticalLayout {
+        y: 80px;
+        height: root.height - 80px - root.wave-height;
+        padding-left: 96px;
+        padding-right: 96px;
+        alignment: center;
+        HorizontalLayout {
+            spacing: 96px;
+            alignment: center;
+            VerticalLayout {
+                width: root.text-width;
+                alignment: center;
+                Title {
+                    text: @tr("Where does your music come from?");
+                }
+                Rectangle { height: 18px; }
+                Lead {
+                    text: @tr("Pick a source, or both. You can add others later.");
+                }
+                Rectangle { height: 30px; }
+
+                // This computer
+                Rectangle {
+                    height: 78px;
+                    border-radius: 14px;
+                    border-width: 2px;
+                    border-color: Nav.local-source ? Theme.accent : Theme.line;
+                    HorizontalLayout {
+                        padding-left: 20px;
+                        padding-right: 14px;
+                        spacing: 12px;
+                        Pressable {
+                            label: @tr("This computer");
+                            horizontal-stretch: 1;
+                            accessible-role: checkbox;
+                            accessible-checked: Nav.local-source;
+                            clicked => { Nav.local-source = !Nav.local-source; }
+                            HorizontalLayout {
+                                spacing: 16px;
+                                VerticalLayout {
+                                    alignment: center;
+                                    Checkbox {
+                                        checked: Nav.local-source;
+                                    }
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    SourceIcon {
+                                        commands: "M 4 5 H 20 V 16 H 4 Z M 2.5 19.5 H 21.5";
+                                    }
+                                }
+                                SourceText {
+                                    horizontal-stretch: 1;
+                                    name: @tr("This computer");
+                                    note: Mock.music-folders[Nav.folder];
+                                }
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            SmallButton {
+                                text: @tr("Change");
+                                label: @tr("Change folder");
+                                clicked => {
+                                    Nav.folder = 1 - Nav.folder;
+                                    Nav.local-source = true;
+                                }
+                            }
+                        }
+                    }
+                }
+                Rectangle { height: 12px; }
+
+                // Spotify: shown, but not available yet.
+                Rectangle {
+                    height: 78px;
+                    border-radius: 14px;
+                    border-width: 2px;
+                    border-color: Theme.line;
+                    opacity: 0.5;
+                    HorizontalLayout {
+                        padding-left: 20px;
+                        padding-right: 14px;
+                        spacing: 16px;
+                        VerticalLayout {
+                            alignment: center;
+                            SourceIcon {
+                                commands: "M 7 18.5 A 4.5 4.5 0 0 1 6.4 9.54 A 6 6 0 0 1 18 8.5 A 5 5 0 0 1 18 18.5 Z";
+                            }
+                        }
+                        SourceText {
+                            horizontal-stretch: 1;
+                            name: "Spotify";
+                            note: @tr("Coming soon");
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            SmallButton {
+                                text: @tr("Connect");
+                                label: @tr("Connect Spotify, coming soon");
+                                enabled: false;
+                            }
+                        }
+                    }
+                }
+                Rectangle { height: 14px; }
+                Text {
+                    text: @tr("More services are coming soon.");
+                    color: Theme.muted;
+                }
+                Rectangle { height: 28px; }
+                HorizontalLayout {
+                    alignment: start;
+                    PillButton {
+                        text: @tr("Continue");
+                        primary: true;
+                        large: true;
+                        enabled: Nav.local-source;
+                        clicked => { Nav.start-scan(); }
+                    }
+                    PillButton {
+                        text: @tr("Back");
+                        large: true;
+                        ghost: true;
+                        clicked => { Nav.onboarding-back(); }
+                    }
+                }
+            }
+            VerticalLayout {
+                width: root.art-width;
+                alignment: center;
+                CoverSlots {
+                    size: root.art-width;
+                    show-found: false;
+                }
+            }
+        }
+    }
+
+    // Step 3: finding your music
+    if step == 2: VerticalLayout {
+        y: 80px;
+        height: root.height - 80px - root.wave-height;
+        padding-left: 96px;
+        padding-right: 96px;
+        alignment: center;
+        HorizontalLayout {
+            spacing: 96px;
+            alignment: center;
+            VerticalLayout {
+                width: root.text-width;
+                alignment: center;
+                Title {
+                    text: root.ready ? @tr("Your music is here") : @tr("Finding your music");
+                }
+                Rectangle { height: 18px; }
+                Text {
+                    property <int> songs: Mock.scan-song-totals[Nav.scan];
+                    property <int> albums: Nav.scan;
+                    text: @tr("{n} song" | "{n} songs" % songs) + ", " + @tr("{n} album" | "{n} albums" % albums);
+                    font-size: 22px;
+                    font-weight: 600;
+                    color: Theme.ink;
+                }
+                Rectangle { height: 18px; }
+                Lead {
+                    text: @tr("See the wave below? When a song plays, it shows how far along it is. Drag it to move through the song.");
+                }
+                Rectangle { height: 32px; }
+                HorizontalLayout {
+                    alignment: start;
+                    PillButton {
+                        text: root.ready ? @tr("Continue") : @tr("Keep going while it searches");
+                        primary: true;
+                        large: true;
+                        clicked => { Nav.onboarding-step = 3; }
+                    }
+                    PillButton {
+                        text: @tr("Back");
+                        large: true;
+                        ghost: true;
+                        clicked => { Nav.onboarding-back(); }
+                    }
+                }
+            }
+            VerticalLayout {
+                width: root.art-width;
+                alignment: center;
+                CoverSlots {
+                    size: root.art-width;
+                    show-found: true;
+                }
+            }
+        }
+    }
+
+    // Step 4: night or day
+    if step == 3: VerticalLayout {
+        y: 80px;
+        height: root.height - 80px - root.wave-height;
+        padding-left: 96px;
+        padding-right: 96px;
+        alignment: center;
+        HorizontalLayout {
+            spacing: 96px;
+            alignment: center;
+            VerticalLayout {
+                width: root.look-width;
+                alignment: center;
+                Title {
+                    text: @tr("Night or day?");
+                }
+                Rectangle { height: 18px; }
+                Lead {
+                    text: @tr("Choose how Toa looks. The album covers bring the rest of the colour.");
+                }
+                Rectangle { height: 32px; }
+                HorizontalLayout {
+                    alignment: start;
+                    PillButton {
+                        text: @tr("Start listening");
+                        primary: true;
+                        large: true;
+                        clicked => { Nav.finish-onboarding(); }
+                    }
+                    PillButton {
+                        text: @tr("Back");
+                        large: true;
+                        ghost: true;
+                        clicked => { Nav.onboarding-back(); }
+                    }
+                }
+            }
+            HorizontalLayout {
+                width: root.cards-width;
+                spacing: 16px;
+                alignment: stretch;
+                accessible-role: list;
+                accessible-label: @tr("Theme");
+                VerticalLayout {
+                    alignment: center;
+                    ThemeCard {
+                        mode: ThemeMode.ink;
+                        name: @tr("Ink");
+                        note: @tr("Night blue");
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    ThemeCard {
+                        mode: ThemeMode.warm;
+                        name: @tr("Light");
+                        note: @tr("Warm white");
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    ThemeCard {
+                        mode: ThemeMode.system;
+                        name: @tr("Automatic");
+                        note: @tr("Like your system");
+                    }
+                }
+            }
+        }
+    }
+
+    // The river: it fills as you move through the steps.
+    Rectangle {
+        y: root.height - root.wave-height;
+        height: root.wave-height;
+        accessible-role: progress-indicator;
+        accessible-label: @tr("Step {} of 4", root.step + 1);
+
+        Path {
+            width: parent.width;
+            height: parent.height;
+            viewbox-width: 1440;
+            viewbox-height: 52;
+            fit: fill;
+            fill: Theme.bed;
+            opacity: 0.4;
+            commands: Mock.onboarding-wave-back;
+        }
+
+        Path {
+            width: parent.width;
+            height: parent.height;
+            viewbox-width: 1440;
+            viewbox-height: 52;
+            fit: fill;
+            fill: Theme.bed;
+            commands: Mock.onboarding-wave-front;
+        }
+
+        Rectangle {
+            x: 0;
+            width: parent.width * root.progress;
+            clip: true;
+            animate width { duration: 700ms; easing: ease; }
+
+            Path {
+                x: 0;
+                width: root.width;
+                height: root.wave-height;
+                viewbox-width: 1440;
+                viewbox-height: 52;
+                fit: fill;
+                fill: Theme.water;
+                opacity: 0.4;
+                commands: Mock.onboarding-wave-back;
+            }
+
+            Path {
+                x: 0;
+                width: root.width;
+                height: root.wave-height;
+                viewbox-width: 1440;
+                viewbox-height: 52;
+                fit: fill;
+                fill: Theme.water;
+                commands: Mock.onboarding-wave-front;
+            }
+        }
+    }
+}
