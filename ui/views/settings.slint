@@ -333,6 +333,7 @@ component ShortcutRow inherits VerticalLayout {
 }
 
 export component SettingsView inherits ScrollPane {
+    in property <string> version;
     in property <[string]> languages;
     in-out property <int> language-index;
     callback language-changed(int);
@@ -736,11 +737,82 @@ export component SettingsView inherits ScrollPane {
 
             if Nav.settings-tab == SettingsTab.general: VerticalLayout {
                 alignment: start;
-                padding-top: 8px;
-                Text {
-                    text: @tr("Coming soon");
-                    color: Theme.muted;
-                    font-size: 16px;
+
+                SettingRow {
+                    title: @tr("Open Toa on startup");
+                    subtitle: @tr("Ready whenever you want to listen");
+
+                    ToggleSwitch {
+                        label: @tr("Open Toa on startup");
+                        checked <=> Settings.open-on-startup;
+                        toggled(_) => { Settings.general-changed(); }
+                    }
+                }
+
+                SettingRow {
+                    title: @tr("Keep playing when closing the window");
+                    subtitle: @tr("To finish, quit the app");
+
+                    ToggleSwitch {
+                        label: @tr("Keep playing when closing the window");
+                        checked <=> Settings.keep-playing-on-close;
+                        toggled(_) => { Settings.general-changed(); }
+                    }
+                }
+
+                SettingRow {
+                    title: @tr("Keep mini player on top");
+                    subtitle: @tr("Stays above other windows");
+
+                    ToggleSwitch {
+                        label: @tr("Keep mini player on top");
+                        checked <=> Settings.mini-player-on-top;
+                        toggled(_) => { Settings.general-changed(); }
+                    }
+                }
+
+                SettingRow {
+                    title: @tr("Notify when the song changes");
+                    subtitle: @tr("With a system notification");
+
+                    ToggleSwitch {
+                        label: @tr("Notify when the song changes");
+                        checked <=> Settings.notify-track-change;
+                        toggled(_) => { Settings.general-changed(); }
+                    }
+                }
+
+                SettingRow {
+                    title: @tr("Update automatically");
+                    subtitle: @tr("Installs the next time you open Toa");
+
+                    ToggleSwitch {
+                        label: @tr("Update automatically");
+                        checked <=> Settings.auto-update;
+                        toggled(_) => { Settings.general-changed(); }
+                    }
+                }
+
+                SettingRow {
+                    title: @tr("Version {}", root.version);
+                    subtitle: @tr("The latest one you installed");
+
+                    PillButton {
+                        text: @tr("Check for updates");
+                        height: 38px;
+                        clicked => { Settings.check-updates(); }
+                    }
+                }
+
+                SettingRow {
+                    title: @tr("Welcome");
+                    subtitle: @tr("See the first steps again");
+
+                    PillButton {
+                        text: @tr("View");
+                        height: 38px;
+                        clicked => { Nav.replay-onboarding(); }
+                    }
                 }
             }
         }

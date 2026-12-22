@@ -787,3 +787,67 @@ msgstr "Teclas de música del teclado"
 msgctxt "SettingsView"
 msgid "Work even when Toa is in the background"
 msgstr "Funcionan aunque Toa esté en segundo plano"
+
+msgctxt "SettingsView"
+msgid "Open Toa on startup"
+msgstr "Abrir Toa al encender la computadora"
+
+msgctxt "SettingsView"
+msgid "Ready whenever you want to listen"
+msgstr "Lista para cuando quieras escuchar"
+
+msgctxt "SettingsView"
+msgid "Keep playing when closing the window"
+msgstr "Seguir sonando al cerrar la ventana"
+
+msgctxt "SettingsView"
+msgid "To finish, quit the app"
+msgstr "Para terminar, sal de la app"
+
+msgctxt "SettingsView"
+msgid "Keep mini player on top"
+msgstr "Mini player siempre visible"
+
+msgctxt "SettingsView"
+msgid "Stays above other windows"
+msgstr "Se queda encima de las demás ventanas"
+
+msgctxt "SettingsView"
+msgid "Notify when the song changes"
+msgstr "Avisar cuando cambia la canción"
+
+msgctxt "SettingsView"
+msgid "With a system notification"
+msgstr "Con una notificación del sistema"
+
+msgctxt "SettingsView"
+msgid "Update automatically"
+msgstr "Actualizar automáticamente"
+
+msgctxt "SettingsView"
+msgid "Installs the next time you open Toa"
+msgstr "Se instala la próxima vez que abras Toa"
+
+msgctxt "SettingsView"
+msgid "Version {}"
+msgstr "Versión {}"
+
+msgctxt "SettingsView"
+msgid "The latest one you installed"
+msgstr "La última que instalaste"
+
+msgctxt "SettingsView"
+msgid "Check for updates"
+msgstr "Buscar actualizaciones"
+
+msgctxt "SettingsView"
+msgid "Welcome"
+msgstr "Bienvenida"
+
+msgctxt "SettingsView"
+msgid "See the first steps again"
+msgstr "Vuelve a ver los primeros pasos"
+
+msgctxt "SettingsView"
+msgid "View"
+msgstr "Ver"

@@ -192,10 +192,69 @@ fn save_media_keys(config_dir: &Path, enabled: bool) {
     }
 }
 
+struct GeneralSettings {
+    open_on_startup: bool,
+    keep_playing_on_close: bool,
+    mini_player_on_top: bool,
+    notify_track_change: bool,
+    auto_update: bool,
+}
+
+impl Default for GeneralSettings {
+    fn default() -> Self {
+        Self {
+            open_on_startup: false,
+            keep_playing_on_close: true,
+            mini_player_on_top: true,
+            notify_track_change: false,
+            auto_update: true,
+        }
+    }
+}
+
+fn load_general(config_dir: Option<&Path>) -> GeneralSettings {
+    let mut general = GeneralSettings::default();
+    let Some(text) = config_dir.and_then(|dir| fs::read_to_string(dir.join("general")).ok())
+    else {
+        return general;
+    };
+    for line in text.lines() {
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
+        match key.trim() {
+            "open_on_startup" => general.open_on_startup = value.trim() == "true",
+            "keep_playing_on_close" => general.keep_playing_on_close = value.trim() != "false",
+            "mini_player_on_top" => general.mini_player_on_top = value.trim() != "false",
+            "notify_track_change" => general.notify_track_change = value.trim() == "true",
+            "auto_update" => general.auto_update = value.trim() != "false",
+            _ => {}
+        }
+    }
+    general
+}
+
+fn save_general(config_dir: &Path, general: &GeneralSettings) {
+    let content = format!(
+        "open_on_startup={}\nkeep_playing_on_close={}\nmini_player_on_top={}\nnotify_track_change={}\nauto_update={}\n",
+        general.open_on_startup,
+        general.keep_playing_on_close,
+        general.mini_player_on_top,
+        general.notify_track_change,
+        general.auto_update,
+    );
+    if let Err(error) =
+        fs::create_dir_all(config_dir).and_then(|_| fs::write(config_dir.join("general"), content))
+    {
+        eprintln!("Could not save general preferences: {error}");
+    }
+}
+
 pub(super) fn setup(ui: &AppWindow, config_dir: Option<PathBuf>) -> LoadedSettings {
     let playback = load(config_dir.as_deref());
     let equalizer = load_equalizer(config_dir.as_deref());
     let media_keys = load_media_keys(config_dir.as_deref());
+    let general = load_general(config_dir.as_deref());
     let devices = audio::output_devices();
     let mut labels = Vec::with_capacity(devices.len() + 1);
     labels.push(ui.get_system_audio_output());
@@ -224,6 +283,11 @@ pub(super) fn setup(ui: &AppWindow, config_dir: Option<PathBuf>) -> LoadedSettin
     settings.set_eq_bands(Rc::new(VecModel::from(band_ints.to_vec())).into());
     settings.set_is_macos(cfg!(target_os = "macos"));
     settings.set_media_keys(media_keys);
+    settings.set_open_on_startup(general.open_on_startup);
+    settings.set_keep_playing_on_close(general.keep_playing_on_close);
+    settings.set_mini_player_on_top(general.mini_player_on_top);
+    settings.set_notify_track_change(general.notify_track_change);
+    settings.set_auto_update(general.auto_update);
 
     let weak = ui.as_weak();
     let playback_dir = config_dir.clone();
@@ -244,11 +308,34 @@ pub(super) fn setup(ui: &AppWindow, config_dir: Option<PathBuf>) -> LoadedSettin
         );
     });
     let weak = ui.as_weak();
+    let shortcuts_dir = config_dir.clone();
     settings.on_shortcuts_changed(move || {
-        let Some(dir) = &config_dir else {
+        let Some(dir) = &shortcuts_dir else {
             return;
         };
         save_media_keys(dir, weak.unwrap().global::<Settings>().get_media_keys());
+    });
+    let weak = ui.as_weak();
+    settings.on_general_changed(move || {
+        let Some(dir) = &config_dir else {
+            return;
+        };
+        let ui = weak.unwrap();
+        let state = ui.global::<Settings>();
+        save_general(
+            dir,
+            &GeneralSettings {
+                open_on_startup: state.get_open_on_startup(),
+                keep_playing_on_close: state.get_keep_playing_on_close(),
+                mini_player_on_top: state.get_mini_player_on_top(),
+                notify_track_change: state.get_notify_track_change(),
+                auto_update: state.get_auto_update(),
+            },
+        );
+    });
+    let weak = ui.as_weak();
+    settings.on_check_updates(move || {
+        weak.unwrap().global::<super::Music>().invoke_github();
     });
     LoadedSettings {
         playback,

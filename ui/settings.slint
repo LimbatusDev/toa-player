@@ -23,4 +23,13 @@ export global Settings {
     in property <bool> is-macos: false;
     in-out property <bool> media-keys: true;
     callback shortcuts-changed();
+
+    // General
+    in-out property <bool> open-on-startup: false;
+    in-out property <bool> keep-playing-on-close: true;
+    in-out property <bool> mini-player-on-top: true;
+    in-out property <bool> notify-track-change: false;
+    in-out property <bool> auto-update: true;
+    callback general-changed();
+    callback check-updates();
 }

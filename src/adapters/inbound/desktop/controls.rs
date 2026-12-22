@@ -1,6 +1,9 @@
 use std::{rc::Rc, time::Duration};
 
-use slint::{ComponentHandle, LogicalSize, Model};
+use slint::{
+    ComponentHandle, LogicalSize, Model,
+    winit_030::{WinitWindowAccessor, winit::window::WindowLevel},
+};
 use toa_core::{
     domain::{PlaybackState, Repeat, Track},
     ports::inbound::Command,
@@ -179,6 +182,14 @@ impl Controller {
             self.normal_size.get()
         };
         music.set_compact(compact);
+        let on_top = compact && ui.global::<Settings>().get_mini_player_on_top();
+        ui.window().with_winit_window(|window| {
+            window.set_window_level(if on_top {
+                WindowLevel::AlwaysOnTop
+            } else {
+                WindowLevel::Normal
+            });
+        });
         let weak = ui.as_weak();
         slint::Timer::single_shot(Duration::ZERO, move || {
             if let Some(ui) = weak.upgrade() {
