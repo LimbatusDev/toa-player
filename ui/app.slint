@@ -1,4 +1,4 @@
-import { Button, Palette, Slider, VerticalBox } from "std-widgets.slint";
+import { Button, ComboBox, Palette, Slider, VerticalBox } from "std-widgets.slint";
 import { Record } from "components/record.slint";
 
 export component AppWindow inherits Window {
@@ -13,11 +13,28 @@ export component AppWindow inherits Window {
     in property <bool> can-stop;
     in property <string> elapsed;
     in-out property <float> volume;
+    in property <[string]> languages;
+    in-out property <int> language-index;
+    out property <string> file-dialog-title: @tr("Open audio file");
+    out property <string> audio-filter: @tr("Audio files");
     callback open-file();
     callback toggle-playback();
     callback stop();
     callback volume-changed(float);
+    callback language-changed(int);
     callback refresh();
+
+    pure public function file-open-error(reason: string) -> string {
+        return @tr("Could not open the file: {}", reason);
+    }
+
+    pure public function decode-error(reason: string) -> string {
+        return @tr("Could not decode audio: {}", reason);
+    }
+
+    pure public function output-error(reason: string) -> string {
+        return @tr("Could not open an audio output: {}", reason);
+    }
 
     Timer {
         interval: 250ms;
@@ -50,9 +67,10 @@ export component AppWindow inherits Window {
                 alignment: center;
                 spacing: 4px;
                 Text {
-                    text: root.track == "" ? "No track selected" : root.track;
+                    text: root.track == "" ? @tr("No track selected") : root.track;
                     font-size: 18px;
                     font-weight: 600;
+                    wrap: root.track == "" ? word-wrap : no-wrap;
                     overflow: elide;
                     color: Palette.foreground;
                 }
@@ -66,36 +84,42 @@ export component AppWindow inherits Window {
             VerticalLayout {
                 alignment: center;
                 horizontal-stretch: 0;
+                spacing: 6px;
                 Button {
-                    text: "Open file…";
+                    text: @tr("Open file…");
                     primary: root.track == "";
                     clicked => { root.open-file(); }
+                }
+                ComboBox {
+                    min-width: 110px;
+                    accessible-label: @tr("Language");
+                    model: root.languages;
+                    current-index <=> root.language-index;
+                    selected(_) => { root.language-changed(self.current-index); }
                 }
             }
         }
         HorizontalLayout {
             spacing: 10px;
             Button {
-                text: root.playing ? "Pause" : "Play";
-                min-width: 64px;
+                text: root.playing ? @tr("Pause") : @tr("Play");
                 enabled: root.track != "";
                 primary: self.enabled;
                 clicked => { root.toggle-playback(); }
             }
             Button {
-                text: "Stop";
-                min-width: 64px;
+                text: @tr("Stop");
                 enabled: root.can-stop;
                 clicked => { root.stop(); }
             }
-            Text {
-                text: "Volume";
+            volume-label := Text {
+                text: @tr("Volume");
                 color: Palette.foreground;
                 vertical-alignment: center;
             }
             Slider {
                 horizontal-stretch: 1;
-                accessible-label: "Volume";
+                accessible-label: volume-label.text;
                 maximum: 1;
                 step: 0.01;
                 value <=> root.volume;

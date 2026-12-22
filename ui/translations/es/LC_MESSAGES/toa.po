@@ -1,0 +1,54 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Toa\n"
+"Language: es\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgctxt "AppWindow"
+msgid "Open audio file"
+msgstr "Abrir archivo de audio"
+
+msgctxt "AppWindow"
+msgid "Audio files"
+msgstr "Archivos de audio"
+
+msgctxt "AppWindow"
+msgid "Could not open the file: {}"
+msgstr "No se pudo abrir el archivo: {}"
+
+msgctxt "AppWindow"
+msgid "Could not decode audio: {}"
+msgstr "No se pudo decodificar el audio: {}"
+
+msgctxt "AppWindow"
+msgid "Could not open an audio output: {}"
+msgstr "No se pudo abrir la salida de audio: {}"
+
+msgctxt "AppWindow"
+msgid "No track selected"
+msgstr "Sin pista seleccionada"
+
+msgctxt "AppWindow"
+msgid "Open file…"
+msgstr "Abrir archivo…"
+
+msgctxt "AppWindow"
+msgid "Language"
+msgstr "Idioma"
+
+msgctxt "AppWindow"
+msgid "Pause"
+msgstr "Pausar"
+
+msgctxt "AppWindow"
+msgid "Play"
+msgstr "Reproducir"
+
+msgctxt "AppWindow"
+msgid "Stop"
+msgstr "Detener"
+
+msgctxt "AppWindow"
+msgid "Volume"
+msgstr "Volumen"
