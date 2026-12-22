@@ -85,7 +85,7 @@ export component PlayerBar inherits Rectangle {
     property <SongRef> now: Mock.now-playing;
     property <Album> album: Mock.albums[now.album];
     property <bool> local-file: track != "";
-    property <bool> liked: true;
+    property <bool> liked: Mock.now-playing-liked;
     property <bool> shuffle;
     property <bool> repeat;
 

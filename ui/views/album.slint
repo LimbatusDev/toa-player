@@ -7,6 +7,7 @@ import { AlbumGrid, TrackRow } from "../components/songs.slint";
 
 export component AlbumView inherits Rectangle {
     property <Album> album: Mock.albums[Nav.album];
+    property <int> library-size: Mock.library-albums.length;
 
     pane := ScrollPane {
         HorizontalLayout {
@@ -73,7 +74,12 @@ export component AlbumView inherits Rectangle {
                 AlbumGrid {
                     available: pane.content-width - 380px - 64px;
                     fixed-columns: 4;
-                    albums: [mod(Nav.album + 1, 8), mod(Nav.album + 5, 8), mod(Nav.album + 6, 8), mod(Nav.album + 7, 8)];
+                    albums: [
+                        Mock.library-albums[mod(Nav.album + 1, root.library-size)],
+                        Mock.library-albums[mod(Nav.album + 5, root.library-size)],
+                        Mock.library-albums[mod(Nav.album + 6, root.library-size)],
+                        Mock.library-albums[mod(Nav.album + 7, root.library-size)],
+                    ];
                 }
             }
         }
