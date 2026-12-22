@@ -1,0 +1,189 @@
+mod catalog;
+mod controls;
+mod language;
+mod scan;
+mod sources;
+
+use std::{
+    cell::{Cell, RefCell},
+    fs,
+    rc::Rc,
+    sync::mpsc,
+    time::Duration,
+};
+
+use rfd::{MessageDialog, MessageLevel};
+use slint::{LogicalSize, Weak, winit_030::WinitWindowAccessor};
+use toa_core::{
+    domain::PlaybackError,
+    ports::inbound::{PlayerControls, ScanRequest},
+};
+
+use super::SystemCommand;
+use catalog::Catalog;
+use scan::Scan;
+
+slint::include_modules!();
+
+enum Event {
+    Scan(Scan),
+    System(SystemCommand),
+}
+
+#[derive(Clone)]
+struct Sender {
+    ui: Weak<AppWindow>,
+    events: mpsc::Sender<Event>,
+}
+
+impl Sender {
+    fn send(&self, event: Event) {
+        if self.events.send(event).is_ok() {
+            let _ = self.ui.upgrade_in_event_loop(|ui| ui.invoke_pump());
+        }
+    }
+}
+
+struct Controller {
+    sender: Sender,
+    player: RefCell<Box<dyn PlayerControls>>,
+    catalog: RefCell<Catalog>,
+    revision: Cell<Option<u64>>,
+    normal_size: Cell<LogicalSize>,
+}
+
+impl Controller {
+    fn ui(&self) -> AppWindow {
+        self.sender.ui.unwrap()
+    }
+
+    fn handle(&self, event: Event) {
+        match event {
+            Event::Scan(scan) => self.scanned(scan),
+            Event::System(SystemCommand::Playback(command)) => self.execute(command),
+            Event::System(SystemCommand::OpenFile(path)) => self.scan(ScanRequest::Open(vec![path])),
+            Event::System(SystemCommand::Raise) => {
+                let ui = self.ui();
+                ui.window().set_minimized(false);
+                ui.window().with_winit_window(|window| window.focus_window());
+            }
+            Event::System(SystemCommand::Quit) => {
+                let _ = slint::quit_event_loop();
+            }
+        }
+    }
+}
+
+pub struct Desktop {
+    ui: AppWindow,
+    sender: Sender,
+    events: mpsc::Receiver<Event>,
+}
+
+impl Desktop {
+    pub fn new() -> Result<Self, slint::PlatformError> {
+        // Winit 0.30 delivers Linux file drops through X11, including XWayland.
+        // Leave native Wayland available on desktops without an X server.
+        #[cfg(target_os = "linux")]
+        if std::env::var_os("DISPLAY").is_some_and(|display| !display.is_empty()) {
+            use slint::winit_030::winit::{event_loop::EventLoop, platform::x11::EventLoopBuilderExtX11};
+            let mut builder = EventLoop::with_user_event();
+            builder.with_x11();
+            slint::BackendSelector::new()
+                .with_winit_event_loop_builder(builder)
+                .select()?;
+        }
+        let ui = AppWindow::new()?;
+        ui.set_version(env!("CARGO_PKG_VERSION").into());
+        let config = dirs::config_dir().map(|dir| dir.join("toa"));
+        language::setup(&ui, config.clone());
+        if let Some(config) = config {
+            welcome(&ui, config);
+        }
+        let (tx, events) = mpsc::channel();
+        let sender = Sender { ui: ui.as_weak(), events: tx };
+        Ok(Self { ui, sender, events })
+    }
+
+    pub fn system_commands(&self) -> impl Fn(SystemCommand) + Send + 'static {
+        let sender = self.sender.clone();
+        move |command| sender.send(Event::System(command))
+    }
+
+    pub fn run(
+        self,
+        player: impl PlayerControls + 'static,
+        formats: &'static [&'static str],
+    ) -> Result<(), slint::PlatformError> {
+        let Self { ui, sender, events } = self;
+        let controller = Rc::new(Controller {
+            player: RefCell::new(Box::new(player)),
+            sender,
+            catalog: RefCell::new(Catalog::default()),
+            revision: Cell::new(None),
+            normal_size: Cell::new(LogicalSize::new(1280., 820.)),
+        });
+        controller.rebuild();
+        controller.bind(&ui);
+        let c = controller.clone();
+        ui.on_pump(move || {
+            for event in events.try_iter() {
+                c.handle(event);
+            }
+        });
+        ui.show()?;
+        controller.bind_sources(&ui, formats);
+        let result = slint::run_event_loop();
+        if let Err(error) = controller.player.borrow_mut().shutdown() {
+            eprintln!("Could not save session: {error}");
+        }
+        ui.hide()?;
+        result
+    }
+}
+
+fn welcome(ui: &AppWindow, config: std::path::PathBuf) {
+    let file = config.join("welcome");
+    if let Ok(theme) = fs::read_to_string(&file) {
+        ui.global::<Theme>().set_mode(match theme.as_str() {
+            "ink" => ThemeMode::Ink,
+            "warm" => ThemeMode::Warm,
+            _ => ThemeMode::System,
+        });
+        ui.global::<Nav>().set_onboarding_step(-1);
+    }
+    let weak = ui.as_weak();
+    ui.global::<Music>().on_welcome_finished(move || {
+        let theme = match weak.unwrap().global::<Theme>().get_mode() {
+            ThemeMode::Ink => "ink",
+            ThemeMode::Warm => "warm",
+            ThemeMode::System => "system",
+        };
+        if let Err(e) = fs::create_dir_all(&config).and_then(|_| fs::write(&file, theme)) {
+            eprintln!("Could not save welcome preferences: {e}");
+        }
+    });
+}
+
+fn format_time(duration: Duration) -> String {
+    let seconds = duration.as_secs();
+    format!("{}:{:02}", seconds / 60, seconds % 60)
+}
+
+fn describe(ui: &AppWindow, error: PlaybackError) -> String {
+    match error {
+        PlaybackError::OpenFile(reason) => ui.invoke_file_open_error(reason.into()),
+        PlaybackError::DecodeAudio(reason) => ui.invoke_decode_error(reason.into()),
+        PlaybackError::OpenOutput(reason) => ui.invoke_output_error(reason.into()),
+        PlaybackError::Seek(reason) => ui.invoke_seek_error(reason.into()),
+    }
+    .to_string()
+}
+
+fn show_error(message: String) {
+    MessageDialog::new()
+        .set_level(MessageLevel::Error)
+        .set_title("Toa")
+        .set_description(message)
+        .show();
+}

@@ -58,7 +58,8 @@ impl<A: AudioOutput, S: MusicStore> Player<A, S> {
     fn save(&mut self) -> Result<(), String> {
         // Also throttle retries if storage is unavailable.
         self.last_save = Instant::now();
-        self.store.save_session(&self.playback.session(), &self.library.recent)
+        self.store
+            .save_session(&self.playback.session(), &self.library.recent)
     }
 }
 
@@ -74,7 +75,9 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
             Command::Previous => playback.previous()?,
             Command::Seek(position) => playback.seek(position)?,
             Command::Forward(by) => playback.seek(playback.status().position.saturating_add(by))?,
-            Command::Backward(by) => playback.seek(playback.status().position.saturating_sub(by))?,
+            Command::Backward(by) => {
+                playback.seek(playback.status().position.saturating_sub(by))?
+            }
             Command::SetVolume(volume) if volume.is_finite() => playback.set_volume(volume),
             Command::SetVolume(_) => return Ok(()),
             Command::SetShuffle(enabled) => playback.set_shuffle(enabled),
@@ -128,10 +131,18 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
 
     fn finish_scan(&mut self, result: ScanResult) -> Result<(), ScanError> {
         self.scans.complete();
-        let ScanResult { tracks, folders, play, warning } = result;
+        let ScanResult {
+            tracks,
+            folders,
+            play,
+            warning,
+        } = result;
         // Discovery is useful even when the first track cannot be decoded.
         let playback = if play && !tracks.is_empty() {
-            self.execute(Command::PlayTracks { tracks: tracks.clone(), start: 0 })
+            self.execute(Command::PlayTracks {
+                tracks: tracks.clone(),
+                start: 0,
+            })
         } else {
             Ok(())
         };
@@ -139,7 +150,9 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
             self.library.add_folder(folder.clone());
         }
         self.library.merge(tracks, &folders);
-        self.store.save_library(&self.library).map_err(ScanError::Storage)?;
+        self.store
+            .save_library(&self.library)
+            .map_err(ScanError::Storage)?;
         playback.map_err(ScanError::Playback)?;
         warning.map_or(Ok(()), |message| Err(ScanError::Discovery(message)))
     }

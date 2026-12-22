@@ -13,7 +13,11 @@ pub(super) struct Scans {
 
 impl Scans {
     pub fn new(source: impl MusicSource + 'static) -> Self {
-        Self { source: Arc::new(source), pending: VecDeque::new(), active: false }
+        Self {
+            source: Arc::new(source),
+            pending: VecDeque::new(),
+            active: false,
+        }
     }
 
     pub fn request(&mut self, request: ScanRequest) {
@@ -33,7 +37,11 @@ impl Scans {
             };
             if !paths.is_empty() {
                 self.active = true;
-                return Some(ScanJob { source: self.source.clone(), paths, play });
+                return Some(ScanJob {
+                    source: self.source.clone(),
+                    paths,
+                    play,
+                });
             }
         }
         None

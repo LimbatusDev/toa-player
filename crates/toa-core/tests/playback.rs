@@ -113,7 +113,9 @@ fn reading_status_before_next_does_not_skip_a_track_at_the_end() {
     let output = TestOutput::default();
     let ended = output.ended.clone();
     let mut player = Playback::new(output);
-    player.play_tracks(["a", "b", "c"].map(track).into(), 0).unwrap();
+    player
+        .play_tracks(["a", "b", "c"].map(track).into(), 0)
+        .unwrap();
     ended.set(true);
 
     // A media command can arrive between the end of a track and the next timer tick.
@@ -131,7 +133,10 @@ fn editing_upcoming_preserves_current_audio_and_duplicate_entries() {
     player.enqueue(track("b"), false);
     player.enqueue(track("c"), true);
     player.enqueue(track("b"), false);
-    assert_eq!(player.status().upcoming, [track("c"), track("b"), track("b")]);
+    assert_eq!(
+        player.status().upcoming,
+        [track("c"), track("b"), track("b")]
+    );
     player.edit_upcoming(1, Some(0));
     player.edit_upcoming(2, None);
     player.edit_upcoming(9, None);
