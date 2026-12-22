@@ -20,7 +20,8 @@ Install [Git](https://git-scm.com/downloads) and [stable Rust with Cargo](https:
 Then install the build tools for your system:
 
 - **macOS:** `xcode-select --install` to install the Xcode Command Line Tools.
-- **Debian or Ubuntu:** `sudo apt install build-essential pkg-config libasound2-dev`
+- **Debian or Ubuntu:** `sudo apt install build-essential pkg-config libasound2-dev libfontconfig1-dev`
+- **Fedora:** `sudo dnf install gcc gcc-c++ make pkgconf-pkg-config alsa-lib-devel fontconfig-devel`
 
 ### Run from source
 
@@ -57,6 +58,7 @@ for the desktop interface and [Rodio](https://docs.rs/rodio/) for audio playback
 | [`crates/toa-core/`](crates/toa-core/) | Track state, playback logic and interfaces |
 | [`src/adapters/`](src/adapters/) | [Desktop callbacks](src/adapters/inbound/desktop/mod.rs) and [audio output](src/adapters/outbound/audio/rodio.rs) |
 | [`assets/`](assets/) | App icon and logo |
+| [`packaging/`](packaging/) | Linux package metadata, macOS bundle settings and packaging script |
 
 ### Architecture
 
@@ -72,7 +74,7 @@ Slint → PlaybackControls → Playback → AudioOutput → Rodio
 | Command | Description |
 | --- | --- |
 | `cargo run` | Launch the player |
-| `make build` | Build the workspace |
+| `make build` | Build the workspace in release mode using `Cargo.lock` |
 | `make check` | Check the workspace, including the Slint UI |
 | `make format` | Format Rust source files |
 | `make lint` | Run Clippy on all targets |
@@ -80,3 +82,24 @@ Slint → PlaybackControls → Playback → AudioOutput → Rodio
 
 The playback tests use a simulated audio output, so you can run them without
 an audio device or music files.
+
+### Packaging
+
+Run `make package` to build all formats for the current OS and CPU architecture,
+or choose one target below. Packages use the version in `Cargo.toml` and go
+into `dist/`. Install the tools for each format you want to build.
+
+| Command | Output | Additional tools |
+| --- | --- | --- |
+| `make deb` | Debian / Ubuntu `.deb` | Linux: `dpkg`, `binutils` |
+| `make rpm` | Fedora / openSUSE `.rpm` | Linux: `rpmbuild` (`rpm-build` on Fedora, `rpm` on Debian) |
+| `make appimage` | Linux `.AppImage` | Linux: [appimagetool](https://github.com/AppImage/appimagetool/releases) on `PATH` and `rsvg-convert` (`librsvg2-bin` on Debian, `librsvg2-tools` on Fedora) |
+| `make app` | `Toa.app` | macOS system tools |
+| `make dmg` | `.dmg` with `Toa.app` and an Applications shortcut | macOS system tools |
+
+For Linux, build on the oldest distribution you plan to support. The AppImage
+uses the host's glibc, ALSA, Fontconfig and display libraries. `appimagetool`
+downloads its runtime during packaging.
+
+The macOS bundle is signed ad hoc for local use. Public distribution requires
+Developer ID signing and notarization.

@@ -42,6 +42,7 @@ fn show_error(ui: &AppWindow, error: PlaybackError) {
 
 pub fn run(mut playback: impl PlaybackControls + 'static) -> Result<(), slint::PlatformError> {
     let ui = AppWindow::new()?;
+    ui.set_version(env!("CARGO_PKG_VERSION").into());
     language::setup(&ui, dirs::config_dir().map(|dir| dir.join("toa")));
     refresh(&ui, playback.poll());
     let playback = Rc::new(RefCell::new(playback));

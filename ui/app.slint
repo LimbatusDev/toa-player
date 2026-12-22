@@ -24,6 +24,8 @@ export component AppWindow inherits Window {
     default-font-family: "Figtree";
     default-font-size: 15px;
 
+    // Set from Cargo.toml by the desktop adapter.
+    in property <string> version;
     in property <string> track;
     in property <bool> playing;
     in property <bool> can-stop;
@@ -99,5 +101,7 @@ export component AppWindow inherits Window {
 
     // Overlays come last so they paint over the app, player bar included.
     if Nav.onboarding-step >= 0: OnboardingView { }
-    if Nav.about-open: AboutDialog { }
+    if Nav.about-open: AboutDialog {
+        version: root.version;
+    }
 }

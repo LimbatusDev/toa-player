@@ -1,6 +1,5 @@
 import { Theme } from "../theme.slint";
 import { Nav } from "../navigation.slint";
-import { Mock } from "../mock.slint";
 import { LinkButton, PillButton } from "../components/controls.slint";
 
 // One label and value row of the dialog's fact list.
@@ -40,6 +39,9 @@ component Paragraph inherits Text {
 
 // "About Toa": the story of the name, the version and the credits.
 export component AboutDialog inherits Rectangle {
+    // The player version, from Cargo.toml.
+    in property <string> version;
+
     // Dim the app behind the dialog and keep clicks from reaching it.
     Rectangle {
         background: #02041C;
@@ -133,7 +135,7 @@ export component AboutDialog inherits Rectangle {
                 InfoRow {
                     label: @tr("Version");
                     Text {
-                        text: Mock.version;
+                        text: root.version;
                         color: Theme.ink;
                         vertical-alignment: center;
                     }

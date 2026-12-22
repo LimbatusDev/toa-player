@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+umask 022
 
 pkgid=$(cargo pkgid --locked -p toa)
 version=${pkgid##*[@#]}
@@ -19,14 +20,17 @@ case "$1" in
     deb)
         stage_linux
         arch=$(dpkg --print-architecture)
+        # The required glibc version depends on the build host and Rust toolchain.
+        glibc=$(objdump -p "$binary" | sed -n 's/.*GLIBC_\([0-9.]*\)$/\1/p' | sort -V | tail -1)
+        : "${glibc:?Cannot determine the minimum glibc version for the Debian package}"
         mkdir "$work/root/DEBIAN"
-        sed -e "s/@VERSION@/$version/g" -e "s/@ARCH@/$arch/g" \
+        sed -e "s/@VERSION@/$version/" -e "s/@ARCH@/$arch/" -e "s/@GLIBC@/$glibc/" \
             packaging/deb/control > "$work/root/DEBIAN/control"
         dpkg-deb --root-owner-group --build "$work/root" dist/
         ;;
     rpm)
         stage_linux
-        rpmbuild -bb --define "_topdir $work" --define "toa_version $version" \
+        rpmbuild -bb --quiet --define "_topdir $work" --define "toa_version $version" \
             packaging/rpm/toa.spec
         mv "$work"/RPMS/*/toa-*.rpm dist/
         ;;
@@ -34,7 +38,8 @@ case "$1" in
         stage_linux
         ln -s usr/bin/toa "$work/root/AppRun"
         ln -s usr/share/applications/toa.desktop "$work/root/toa.desktop"
-        ln -s usr/share/icons/hicolor/scalable/apps/toa.svg "$work/root/toa.svg"
+        rsvg-convert -w 256 -h 256 "$icon" -o "$work/root/toa.png"
+        ln -s toa.png "$work/root/.DirIcon"
         arch=$(uname -m)
         ARCH="$arch" appimagetool "$work/root" "dist/Toa-$version-$arch.AppImage"
         ;;
@@ -55,9 +60,17 @@ case "$1" in
         mv "$work/Toa.app" dist/
         ;;
     dmg)
-        ditto dist/Toa.app "$work/Toa.app"
-        ln -s /Applications "$work/Applications"
-        hdiutil create -ov -volname Toa -srcfolder "$work" -format UDZO \
-            "dist/Toa-$version-$(uname -m).dmg"
+        ditto dist/Toa.app "$work/Toa/Toa.app"
+        ln -s /Applications "$work/Toa/Applications"
+        if diskutil image create from --help >/dev/null 2>&1; then
+            diskutil image create from --format UDZO "$work/Toa" "$work/Toa.dmg"
+        else
+            hdiutil create -volname Toa -srcfolder "$work/Toa" -format UDZO "$work/Toa.dmg"
+        fi
+        mv "$work/Toa.dmg" "dist/Toa-$version-$(uname -m).dmg"
+        ;;
+    *)
+        echo "Unknown package format: $1" >&2
+        exit 1
         ;;
 esac
