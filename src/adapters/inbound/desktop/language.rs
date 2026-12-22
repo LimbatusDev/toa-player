@@ -1,5 +1,7 @@
 use std::{fs, path::PathBuf};
 
+use slint::ComponentHandle;
+
 use super::AppWindow;
 
 // The first language is the default, regardless of the system locale.
@@ -24,8 +26,12 @@ pub(super) fn setup(ui: &AppWindow, config_dir: Option<PathBuf>) {
     ui.set_languages(LANGUAGES.map(|(_, name)| name.into()).into());
     ui.set_language_index(index as i32);
 
+    let weak = ui.as_weak();
     ui.on_language_changed(move |index| {
         let code = select(index as usize);
+        if let Some(ui) = weak.upgrade() {
+            super::settings::refresh_labels(&ui);
+        }
         if let Some(dir) = &config_dir
             && let Err(error) =
                 fs::create_dir_all(dir).and_then(|_| fs::write(dir.join("language"), code))

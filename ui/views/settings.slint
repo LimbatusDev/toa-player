@@ -1,6 +1,7 @@
 import { Theme, ThemeMode } from "../theme.slint";
 import { Nav, SettingsTab } from "../navigation.slint";
 import { Music, SourceAction } from "../music.slint";
+import { Settings } from "../settings.slint";
 import { Heading, PillButton, Pressable, ScrollPane, TabButton } from "../components/controls.slint";
 import { ThemeCard } from "../components/theme-cards.slint";
 import { Motion } from "../components/motion.slint";
@@ -15,6 +16,7 @@ component Dropdown inherits Pressable {
 
     height: 40px;
     min-width: 118px;
+    max-width: 260px;
     border-radius: 10px;
     background: Theme.surface;
     opacity: self.pressed ? 0.85 : 1;
@@ -32,6 +34,7 @@ component Dropdown inherits Pressable {
             font-weight: 600;
             vertical-alignment: center;
             horizontal-stretch: 1;
+            overflow: elide;
         }
         VerticalLayout {
             alignment: center;
@@ -51,9 +54,9 @@ component Dropdown inherits Pressable {
     }
 
     popup := PopupWindow {
-        x: 0px;
+        x: min(0px, root.width - self.width);
         y: root.height + 6px;
-        width: max(root.width, 150px);
+        width: max(root.width, 220px);
         close-policy: close-on-click-outside;
 
         Rectangle {
@@ -87,9 +90,158 @@ component Dropdown inherits Pressable {
                             font-size: 15px;
                             font-weight: i == root.current-index ? 600 : 500;
                             vertical-alignment: center;
+                            overflow: elide;
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+component ToggleSwitch inherits Pressable {
+    in-out property <bool> checked;
+    callback toggled(bool);
+
+    width: 46px;
+    height: 26px;
+    border-radius: 13px;
+    background: checked ? Theme.accent : transparent;
+    border-width: checked ? 0px : 1.5px;
+    border-color: Theme.muted;
+    animate background, border-color { duration: Motion.hover; easing: ease-out; }
+    accessible-role: switch;
+    accessible-checked: checked;
+    clicked => {
+        checked = !checked;
+        toggled(checked);
+    }
+
+    Rectangle {
+        x: root.checked ? parent.width - self.width - 4px : 4px;
+        y: (parent.height - self.height) / 2;
+        width: 18px;
+        height: 18px;
+        border-radius: 9px;
+        background: root.checked ? Theme.bg : transparent;
+        border-width: root.checked ? 0px : 1.5px;
+        border-color: Theme.muted;
+        animate x, background { duration: Motion.hover; easing: ease-out; }
+    }
+}
+
+component CrossfadePreview inherits VerticalLayout {
+    in property <int> seconds;
+    property <float> overlap: clamp(seconds / 12.0, 0.0, 1.0);
+
+    spacing: 8px;
+
+    Rectangle {
+        height: 82px;
+        clip: true;
+
+        // Ending song wave (left, cyan) fading out toward the right.
+        Path {
+            x: 0px;
+            y: 0px;
+            width: parent.width * (0.48 + 0.24 * root.overlap);
+            height: parent.height;
+            viewbox-width: 500;
+            viewbox-height: 100;
+            fit: fill;
+            fill: Theme.water;
+            commands: "M 0 100 L 0 8 C 60 22 105 56 165 56 C 225 56 260 12 318 12 C 375 12 420 96 500 100 Z";
+        }
+
+        // Starting song wave (right, muted indigo) fading in from the left.
+        Path {
+            x: parent.width * (0.52 - 0.24 * root.overlap);
+            y: 0px;
+            width: parent.width * (0.48 + 0.24 * root.overlap);
+            height: parent.height;
+            viewbox-width: 500;
+            viewbox-height: 100;
+            fit: fill;
+            fill: Theme.bed;
+            opacity: 0.78;
+            commands: "M 0 100 C 80 96 125 12 182 12 C 240 12 275 56 335 56 C 395 56 440 22 500 8 L 500 100 Z";
+        }
+    }
+
+    HorizontalLayout {
+        Text {
+            text: @tr("Ending");
+            color: Theme.muted;
+            font-size: 13px;
+        }
+        Rectangle { horizontal-stretch: 1; }
+        Text {
+            text: @tr("Starting");
+            color: Theme.muted;
+            font-size: 13px;
+            horizontal-alignment: right;
+        }
+    }
+}
+
+component CrossfadeSlider inherits Rectangle {
+    in property <string> label;
+    in-out property <int> value;
+    callback changed(int);
+    property <float> ratio: clamp(value / 12.0, 0.0, 1.0);
+
+    height: 32px;
+    accessible-role: slider;
+    accessible-label: label;
+    accessible-value: value;
+    accessible-value-minimum: 0;
+    accessible-value-maximum: 12;
+    accessible-value-step: 1;
+    accessible-action-increment => { set(value + 1); }
+    accessible-action-decrement => { set(value - 1); }
+
+    function set(v: int) {
+        if clamp(v, 0, 12) != value {
+            value = clamp(v, 0, 12);
+            changed(value);
+        }
+    }
+
+    Rectangle {
+        y: (parent.height - self.height) / 2;
+        height: 5px;
+        border-radius: 2.5px;
+        background: Theme.bed;
+    }
+
+    Rectangle {
+        x: 0;
+        y: (parent.height - self.height) / 2;
+        width: parent.width * root.ratio;
+        height: 5px;
+        border-radius: 2.5px;
+        background: Theme.accent;
+    }
+
+    Rectangle {
+        x: (parent.width - self.width) * root.ratio;
+        y: (parent.height - self.height) / 2;
+        width: 16px;
+        height: 16px;
+        border-radius: 8px;
+        background: Theme.accent;
+    }
+
+    TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down {
+                root.set(round(clamp(self.mouse-x / self.width, 0, 1) * 12));
+            }
+        }
+        moved => {
+            if self.pressed {
+                root.set(round(clamp(self.mouse-x / self.width, 0, 1) * 12));
             }
         }
     }
@@ -271,6 +423,95 @@ export component SettingsView inherits ScrollPane {
                 }
             }
 
+            if Nav.settings-tab == SettingsTab.playback: VerticalLayout {
+                alignment: start;
+
+                HorizontalLayout {
+                    spacing: 16px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 4px;
+                        Text {
+                            text: @tr("Crossfade between songs");
+                            color: Theme.ink;
+                            font-size: 15px;
+                            font-weight: 600;
+                        }
+                        Text {
+                            text: @tr("Local files only");
+                            color: Theme.muted;
+                            font-size: 14px;
+                        }
+                    }
+                    Text {
+                        text: Settings.crossfade == 0
+                            ? @tr("Off")
+                            : @tr("{n} second" | "{n} seconds" % Settings.crossfade);
+                        color: Theme.ink;
+                        font-size: 15px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                }
+
+                Rectangle { height: 20px; }
+
+                CrossfadePreview {
+                    seconds: Settings.crossfade;
+                }
+
+                Rectangle { height: 6px; }
+
+                CrossfadeSlider {
+                    label: @tr("Crossfade between songs");
+                    value <=> Settings.crossfade;
+                    changed(seconds) => {
+                        Settings.playback-changed();
+                        Settings.crossfade-changed(seconds);
+                    }
+                }
+
+                Rectangle { height: 14px; }
+                Divider { }
+
+                SettingRow {
+                    title: @tr("Normalize volume");
+                    subtitle: @tr("Keep albums at a similar loudness");
+
+                    ToggleSwitch {
+                        label: @tr("Normalize volume");
+                        checked <=> Settings.normalize-volume;
+                        toggled(_) => { Settings.playback-changed(); }
+                    }
+                }
+
+                SettingRow {
+                    title: @tr("Resume where you left off");
+                    subtitle: @tr("Return to the last song when opening Toa");
+
+                    ToggleSwitch {
+                        label: @tr("Resume where you left off");
+                        checked <=> Settings.resume-on-start;
+                        toggled(_) => { Settings.playback-changed(); }
+                    }
+                }
+
+                SettingRow {
+                    title: @tr("Audio output");
+                    subtitle: @tr("Where the music plays");
+
+                    Dropdown {
+                        label: @tr("Audio output");
+                        model: Settings.audio-outputs;
+                        current-index <=> Settings.audio-output-index;
+                        selected(index) => {
+                            Settings.playback-changed();
+                            Settings.audio-output-changed(index);
+                        }
+                    }
+                }
+            }
+
             if Nav.settings-tab == SettingsTab.appearance: VerticalLayout {
                 alignment: start;
 
@@ -316,7 +557,7 @@ export component SettingsView inherits ScrollPane {
                 }
             }
 
-            if Nav.settings-tab != SettingsTab.sources && Nav.settings-tab != SettingsTab.appearance: VerticalLayout {
+            if Nav.settings-tab != SettingsTab.sources && Nav.settings-tab != SettingsTab.playback && Nav.settings-tab != SettingsTab.appearance: VerticalLayout {
                 alignment: start;
                 padding-top: 8px;
                 Text {

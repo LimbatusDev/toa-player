@@ -1,0 +1,12 @@
+// User preferences persisted across sessions.
+export global Settings {
+    // Playback
+    in-out property <int> crossfade: 0;
+    in-out property <bool> normalize-volume: false;
+    in-out property <bool> resume-on-start: true;
+    in property <[string]> audio-outputs;
+    in-out property <int> audio-output-index: 0;
+    callback playback-changed();
+    callback audio-output-changed(int);
+    callback crossfade-changed(int);
+}

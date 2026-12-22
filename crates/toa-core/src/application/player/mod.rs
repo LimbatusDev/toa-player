@@ -43,6 +43,18 @@ impl<A: AudioOutput, S: MusicStore> Player<A, S> {
         })
     }
 
+    pub fn clear_restored_session(&mut self) {
+        self.playback.clear_restored_session();
+    }
+
+    pub fn set_crossfade(&mut self, duration: Duration) {
+        self.playback.set_crossfade(duration);
+    }
+
+    pub fn set_output_device(&mut self, device: Option<&str>) {
+        let _ = self.playback.set_output_device(device);
+    }
+
     pub fn set_now_playing(&mut self, mut observer: impl NowPlaying + Send + 'static) {
         observer.publish(&self.playback.status());
         self.now_playing = Some(Box::new(observer));
@@ -90,6 +102,8 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
             }
             Command::SetVolume(volume) if volume.is_finite() => playback.set_volume(volume),
             Command::SetVolume(_) => return Ok(()),
+            Command::SetCrossfade(duration) => playback.set_crossfade(duration),
+            Command::SetOutputDevice(device) => playback.set_output_device(device.as_deref())?,
             Command::SetShuffle(enabled) => playback.set_shuffle(enabled),
             Command::ToggleShuffle => playback.set_shuffle(!playback.status().shuffle),
             Command::CycleRepeat => playback.set_repeat(match playback.status().repeat {

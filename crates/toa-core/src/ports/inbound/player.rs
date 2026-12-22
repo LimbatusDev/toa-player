@@ -20,6 +20,8 @@ pub enum Command {
     Forward(Duration),
     Backward(Duration),
     SetVolume(f32),
+    SetCrossfade(Duration),
+    SetOutputDevice(Option<String>),
     SetShuffle(bool),
     ToggleShuffle,
     CycleRepeat,

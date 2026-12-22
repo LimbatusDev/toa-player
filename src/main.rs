@@ -23,6 +23,13 @@ fn main() -> Result<(), Box<dyn Error>> {
     let source = LocalFiles(Tags(data.join("covers")));
     let desktop = desktop::Desktop::new()?;
     let mut player = Player::load(RodioOutput::default(), source, store)?;
+    player.set_crossfade(desktop.crossfade());
+    if let Some(device) = desktop.audio_output() {
+        player.set_output_device(Some(device));
+    }
+    if !desktop.resume_on_start() {
+        player.clear_restored_session();
+    }
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     player.set_now_playing(adapters::inbound::media::Media::connect(
         desktop.system_commands(),

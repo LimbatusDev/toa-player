@@ -3,6 +3,7 @@ mod controls;
 mod language;
 mod navigation;
 mod scan;
+mod settings;
 mod sources;
 #[cfg(test)]
 mod tests;
@@ -131,6 +132,7 @@ pub struct Desktop {
     ui: AppWindow,
     sender: Sender,
     events: mpsc::Receiver<Event>,
+    playback: settings::PlaybackSettings,
 }
 
 impl Desktop {
@@ -152,6 +154,7 @@ impl Desktop {
         ui.set_version(env!("CARGO_PKG_VERSION").into());
         let config = dirs::config_dir().map(|dir| dir.join("toa"));
         language::setup(&ui, config.clone());
+        let playback = settings::setup(&ui, config.clone());
         if let Some(config) = config {
             welcome(&ui, config);
         }
@@ -160,7 +163,24 @@ impl Desktop {
             ui: ui.as_weak(),
             events: tx,
         };
-        Ok(Self { ui, sender, events })
+        Ok(Self {
+            ui,
+            sender,
+            events,
+            playback,
+        })
+    }
+
+    pub fn resume_on_start(&self) -> bool {
+        self.playback.resume_on_start
+    }
+
+    pub fn crossfade(&self) -> Duration {
+        Duration::from_secs(self.playback.crossfade.max(0) as u64)
+    }
+
+    pub fn audio_output(&self) -> Option<&str> {
+        self.playback.audio_output.as_deref()
     }
 
     pub fn system_commands(&self) -> impl Fn(SystemCommand) + Send + 'static {
@@ -173,7 +193,12 @@ impl Desktop {
         player: impl PlayerControls + Send + 'static,
         formats: &'static [&'static str],
     ) -> Result<(), slint::PlatformError> {
-        let Self { ui, sender, events } = self;
+        let Self {
+            ui,
+            sender,
+            events,
+            ..
+        } = self;
         let folder = player.library().folders.first().cloned();
         let (jobs, rx) = mpsc::channel();
         let controller = Controller::new(&ui, player, sender, jobs);

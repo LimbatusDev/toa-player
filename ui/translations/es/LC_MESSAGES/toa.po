@@ -637,3 +637,57 @@ msgstr "Servicios"
 msgctxt "SettingsView"
 msgid "More services coming soon."
 msgstr "Pronto llegarán más servicios."
+
+msgctxt "SettingsView"
+msgid "Crossfade between songs"
+msgstr "Fundir una canción con la siguiente"
+
+msgctxt "SettingsView"
+msgid "Local files only"
+msgstr "Solo con los archivos de tu computadora"
+
+msgctxt "SettingsView"
+msgid "Off"
+msgstr "Apagado"
+
+msgctxt "SettingsView"
+msgid "{n} second"
+msgid_plural "{n} seconds"
+msgstr[0] "{n} segundo"
+msgstr[1] "{n} segundos"
+
+msgctxt "CrossfadePreview"
+msgid "Ending"
+msgstr "La que termina"
+
+msgctxt "CrossfadePreview"
+msgid "Starting"
+msgstr "La que empieza"
+
+msgctxt "SettingsView"
+msgid "Normalize volume"
+msgstr "Igualar el volumen"
+
+msgctxt "SettingsView"
+msgid "Keep albums at a similar loudness"
+msgstr "Para que ningún disco suene más alto que otro"
+
+msgctxt "SettingsView"
+msgid "Resume where you left off"
+msgstr "Seguir donde lo dejaste"
+
+msgctxt "SettingsView"
+msgid "Return to the last song when opening Toa"
+msgstr "Al abrir Toa, vuelve a la última canción"
+
+msgctxt "SettingsView"
+msgid "Audio output"
+msgstr "Salida de audio"
+
+msgctxt "SettingsView"
+msgid "Where the music plays"
+msgstr "Por dónde suena la música"
+
+msgctxt "SettingsView"
+msgid "System default"
+msgstr "La del sistema"

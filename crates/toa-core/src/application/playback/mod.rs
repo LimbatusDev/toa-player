@@ -13,6 +13,7 @@ pub struct Playback<A> {
     position: Duration,
     duration: Option<Duration>,
     volume: f32,
+    crossfade: Duration,
     repeat: Repeat,
     shuffle: bool,
     revision: u64,
@@ -88,6 +89,7 @@ impl<A: AudioOutput> Playback<A> {
             duration,
             position,
             volume: session.volume.clamp(0.0, 1.0),
+            crossfade: Duration::ZERO,
             shuffle: session.shuffle,
             repeat: session.repeat,
             revision: 0,
@@ -95,9 +97,38 @@ impl<A: AudioOutput> Playback<A> {
         }
     }
 
+    pub(super) fn clear_restored_session(&mut self) {
+        self.queue = Queue::new(Vec::new(), None);
+        self.position = Duration::ZERO;
+        self.duration = None;
+        self.state = PlaybackState::Stopped;
+        self.revision += 1;
+    }
+
+    pub(super) fn set_crossfade(&mut self, duration: Duration) {
+        self.crossfade = duration;
+    }
+
+    pub(super) fn set_output_device(&mut self, device: Option<&str>) -> Result<(), PlaybackError> {
+        self.output.set_output_device(device)
+    }
+
     fn start(&mut self, index: usize, position: Duration) -> Result<(), PlaybackError> {
+        self.start_with_fade(index, position, Duration::ZERO)
+    }
+
+    fn start_with_fade(
+        &mut self,
+        index: usize,
+        position: Duration,
+        fade: Duration,
+    ) -> Result<(), PlaybackError> {
         if let Some(track) = self.queue.tracks.get(index) {
-            self.output.play(&track.path, self.volume, position)?;
+            if fade.is_zero() || !position.is_zero() {
+                self.output.play(&track.path, self.volume, position)?;
+            } else {
+                self.output.crossfade(&track.path, self.volume, fade)?;
+            }
             self.duration = self.output.duration().or(track.duration);
             self.queue.current = Some(index);
             self.state = PlaybackState::Playing;
@@ -121,9 +152,13 @@ impl<A: AudioOutput> Playback<A> {
     }
 
     fn advance(&mut self, automatic: bool) -> Result<(), PlaybackError> {
+        self.advance_with_fade(automatic, Duration::ZERO)
+    }
+
+    fn advance_with_fade(&mut self, automatic: bool, fade: Duration) -> Result<(), PlaybackError> {
         let mut error = None;
         for index in self.candidates(automatic) {
-            match self.start(index, Duration::ZERO) {
+            match self.start_with_fade(index, Duration::ZERO, fade) {
                 Ok(()) => return Ok(()),
                 Err(e) => error = Some(e),
             }
@@ -275,12 +310,26 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
         }
         self.position = self.output.position();
         if self.state == PlaybackState::Playing
-            && self.duration.is_some_and(|d| {
-                !d.is_zero() && d.saturating_sub(self.position) <= Duration::from_secs(2)
-            })
-            && let Some(next) = self.candidates(true).next()
+            && let Some(duration) = self.duration.filter(|d| !d.is_zero())
         {
-            self.output.prepare(&self.queue.tracks[next].path);
+            let remaining = duration.saturating_sub(self.position);
+            let fade = self.crossfade.min(duration / 2);
+            if !fade.is_zero()
+                && self.position > Duration::from_millis(500)
+                && remaining <= fade
+                && self.candidates(true).next().is_some()
+            {
+                if self.advance_with_fade(true, fade).is_err() {
+                    self.stop();
+                }
+                return;
+            }
+            let prepare_window = fade.saturating_add(Duration::from_secs(2));
+            if remaining <= prepare_window
+                && let Some(next) = self.candidates(true).next()
+            {
+                self.output.prepare(&self.queue.tracks[next].path);
+            }
         }
     }
 

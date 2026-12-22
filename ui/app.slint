@@ -4,6 +4,7 @@ import { Music, SourceAction } from "music.slint";
 export { Music, Action, SourceAction, SongRef, Album, TrackInfo, FolderInfo, RepeatMode } from "music.slint";
 export { Nav, Screen, SettingsTab } from "navigation.slint";
 import { Nav, Screen, SettingsTab } from "navigation.slint";
+export { Settings } from "settings.slint";
 import { Sidebar } from "components/sidebar.slint";
 import { PlayerBar } from "components/player-bar.slint";
 import { ListenView } from "views/listen.slint";
@@ -42,6 +43,7 @@ export component AppWindow inherits Window {
     in-out property <int> language-index;
     out property <string> file-dialog-title: @tr("Open audio file");
     out property <string> audio-filter: @tr("Audio files");
+    out property <string> system-audio-output: @tr("SettingsView" => "System default");
     callback open-file();
     callback toggle-playback();
     callback stop();

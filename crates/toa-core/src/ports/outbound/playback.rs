@@ -6,8 +6,21 @@ pub trait AudioOutput {
     /// A successful play replaces the previous stream, including any pending end signal.
     /// If opening the new track fails, keep the previous one playing.
     fn play(&mut self, path: &Path, volume: f32, position: Duration) -> Result<(), PlaybackError>;
+    /// Crossfades from the active stream into `path` over `fade`.
+    fn crossfade(
+        &mut self,
+        path: &Path,
+        volume: f32,
+        _fade: Duration,
+    ) -> Result<(), PlaybackError> {
+        self.play(path, volume, Duration::ZERO)
+    }
     /// Best effort only; the active device and current stream must be left untouched.
     fn prepare(&mut self, _path: &Path) {}
+    /// Selects the output device by name, or `None` for the system default.
+    fn set_output_device(&mut self, _device: Option<&str>) -> Result<(), PlaybackError> {
+        Ok(())
+    }
     fn seek(&mut self, position: Duration) -> Result<(), PlaybackError>;
     fn set_paused(&mut self, paused: bool);
     fn stop(&mut self);

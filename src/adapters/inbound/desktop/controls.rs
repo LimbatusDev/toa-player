@@ -7,9 +7,9 @@ use toa_core::{
 };
 
 use super::{
-    Action, AppWindow, Controller, Event, Music, RepeatMode, SearchIndex,
+    Action, AppWindow, Controller, Event, Music, RepeatMode, SearchIndex, Settings,
     catalog::{Catalog, artwork},
-    format_time, show_error,
+    format_time, settings, show_error,
     worker::{Job, QueueChange, Update},
 };
 
@@ -289,6 +289,18 @@ impl Controller {
             c.catalog
                 .borrow()
                 .artist(&c.ui().global::<Music>(), artist.as_str());
+        });
+        let playback_settings = ui.global::<Settings>();
+        let c = self.clone();
+        playback_settings.on_crossfade_changed(move |seconds| {
+            c.execute(Command::SetCrossfade(Duration::from_secs(
+                seconds.max(0) as u64,
+            )));
+        });
+        let c = self.clone();
+        playback_settings.on_audio_output_changed(move |_| {
+            let device = settings::selected_output(&c.ui().global::<Settings>());
+            c.execute(Command::SetOutputDevice(device));
         });
     }
 }
