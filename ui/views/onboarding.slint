@@ -264,7 +264,7 @@ component CoverSlots inherits Rectangle {
         property <float> pop: root.show-found && i < Nav.scan ? 1 : 0;
         animate pop { duration: Motion.pop; easing: Motion.settle; }
 
-        if pop > 0: Cover {
+        Cover {
             width: parent.width * (0.88 + 0.12 * pop);
             height: self.width;
             x: (parent.width - self.width) / 2;
@@ -272,7 +272,8 @@ component CoverSlots inherits Rectangle {
             art: Mock.albums[album].art;
         }
 
-        if pop > 0 && pop < 1: Rectangle {
+        // A curtain in the slot's colour hides the cover until it is found.
+        Rectangle {
             border-radius: 6px;
             background: Theme.surface;
             opacity: 1 - pop;
