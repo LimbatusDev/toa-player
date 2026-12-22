@@ -40,8 +40,6 @@ component Paragraph inherits Text {
 
 // "About Toa": the story of the name, the version and the credits.
 export component AboutDialog inherits Rectangle {
-    property <bool> checked-updates;
-
     // Dim the app behind the dialog and keep clicks from reaching it.
     Rectangle {
         background: #02041C;
@@ -140,9 +138,9 @@ export component AboutDialog inherits Rectangle {
                         vertical-alignment: center;
                     }
                     LinkButton {
-                        text: root.checked-updates ? @tr("You're up to date") : @tr("Check for updates");
+                        text: Nav.updates-checked ? @tr("You're up to date") : @tr("Check for updates");
                         text-color: Theme.accent;
-                        clicked => { root.checked-updates = true; }
+                        clicked => { Nav.updates-checked = true; }
                     }
                 }
                 InfoRow {
