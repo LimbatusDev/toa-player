@@ -102,7 +102,6 @@ impl Catalog {
         music.set_library_albums(model((0..count).collect()));
         music.set_library_songs(model(songs));
         music.set_has_folders(!library.folders.is_empty());
-        self.recent(&music, library);
         self.filter(&music, library);
         if let Some(song) = selected.and_then(|p| self.by_path.get(&p)) {
             nav.set_album(song.album);

@@ -35,3 +35,24 @@ fn seek(direction: SeekDirection, amount: Duration) -> Command {
         SeekDirection::Backward => Command::Backward(amount),
     }
 }
+
+#[test]
+fn media_events_preserve_relative_seeks_and_accept_only_local_files() {
+    let by = Duration::from_millis(2500);
+    assert_eq!(
+        translate(Key::SeekBy(SeekDirection::Backward, by)),
+        Some(SystemCommand::Playback(Command::Backward(by)))
+    );
+    assert_eq!(
+        translate(Key::OpenUri("https://example.org/a.mp3".into())),
+        None
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("Río Toa.mp3");
+    std::fs::write(&file, []).unwrap();
+    let uri = url::Url::from_file_path(&file).unwrap();
+    assert_eq!(
+        translate(Key::OpenUri(uri.to_string())),
+        Some(SystemCommand::OpenFile(file))
+    );
+}

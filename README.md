@@ -64,19 +64,29 @@ for the desktop interface and [Rodio](https://docs.rs/rodio/) for audio playback
 | Directory | What you'll find |
 | --- | --- |
 | [`ui/`](ui/) | The [main window](ui/app.slint), reusable Slint components and [translations](ui/translations/) |
-| [`crates/toa-core/`](crates/toa-core/) | Track state, playback logic and interfaces |
+| [`crates/toa-core/`](crates/toa-core/) | Playback, queue, library, history, session management and ports |
 | [`src/adapters/`](src/adapters/) | Desktop and media controls, audio output, file discovery, metadata and SQLite storage |
 | [`assets/`](assets/) | App icon and logo |
 | [`packaging/`](packaging/) | Linux package metadata, macOS bundle settings and packaging script |
 
 ### Architecture
 
-Toa uses a hexagonal architecture. The playback core has no external dependencies.
-[`src/main.rs`](src/main.rs) connects it to the desktop and audio adapters.
+Toa uses a hexagonal architecture. [`src/main.rs`](src/main.rs) connects the
+dependency-free Rust core to the desktop, media, audio and storage adapters.
+Slint and system media controls send the same commands to `Player`.
 
 ```text
-Slint → PlaybackControls → Playback → AudioOutput → Rodio
+Slint / media keys → PlayerControls → Player
+                                      ├─ Playback → AudioOutput → Rodio
+                                      ├─ MusicSource → LocalFiles + Tags
+                                      ├─ MusicStore → SQLite
+                                      └─ NowPlaying → system media controls
 ```
+
+`Player` queues scans, updates the library and listening history, and saves the
+session. The desktop runs scan jobs on a worker thread. Its timer calls `tick()`
+to handle track completion, while `status()` reads the current selection without
+advancing the queue.
 
 ### Commands
 
@@ -87,7 +97,8 @@ Slint → PlaybackControls → Playback → AudioOutput → Rodio
 | `make check` | Check the workspace, including the Slint UI |
 | `make format` | Format Rust source files |
 | `make lint` | Run Clippy on all targets |
-| `cargo test -p toa-core` | Run the playback tests |
+| `cargo test -p toa-core` | Test playback, queue and library logic |
+| `cargo test -p toa --bin toa` | Test adapters, database upgrades and session restoration |
 
 The playback tests use a simulated audio output, so you can run them without
 an audio device or music files.

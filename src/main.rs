@@ -1,4 +1,6 @@
 mod adapters;
+#[cfg(test)]
+mod tests;
 
 use adapters::{
     inbound::desktop,

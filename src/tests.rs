@@ -1,0 +1,155 @@
+use std::{cell::Cell, path::Path, rc::Rc, time::Duration};
+
+use toa_core::{
+    domain::{PlaybackError, PlaybackState, Repeat},
+    ports::{
+        inbound::{Command, PlayerControls, ScanRequest},
+        outbound::AudioOutput,
+    },
+};
+
+use super::{Database, LocalFiles, Player, RodioOutput, Tags, fs};
+
+#[test]
+fn queued_rescan_uses_the_folders_from_the_previous_import() {
+    let dir = tempfile::tempdir().unwrap();
+    let music = dir.path().join("music");
+    fs::create_dir(&music).unwrap();
+    fs::write(music.join("old.mp3"), []).unwrap();
+    let database = dir.path().join("music.sqlite3");
+    let mut player = Player::load(
+        RodioOutput::default(),
+        LocalFiles(Tags(dir.path().join("covers"))),
+        Database::open(&database).unwrap(),
+    )
+    .unwrap();
+
+    player.request_scan(ScanRequest::Add(vec![music.clone()]));
+    let job = player.take_scan().unwrap();
+    player.request_scan(ScanRequest::Rescan);
+    assert!(player.take_scan().is_none());
+    let result = std::thread::spawn(move || job.run(|_, _, _| {}))
+        .join()
+        .unwrap();
+    player.finish_scan(result).unwrap();
+    fs::rename(music.join("old.mp3"), music.join("new.mp3")).unwrap();
+    let rescan = player.take_scan().unwrap().run(|_, _, _| {});
+    player.finish_scan(rescan).unwrap();
+    assert!(player.take_scan().is_none());
+    assert!(player.queue().is_empty());
+
+    let restored = Player::load(
+        RodioOutput::default(),
+        LocalFiles(Tags(dir.path().join("covers"))),
+        Database::open(&database).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(restored.library().folders, [music]);
+    assert_eq!(restored.library().tracks.len(), 1);
+    assert_eq!(restored.library().tracks[0].title, "new");
+}
+
+// Exercise the real discovery, metadata and SQLite adapters without an audio device.
+struct Output {
+    state: Rc<Cell<PlaybackState>>,
+    position: Duration,
+}
+
+impl AudioOutput for Output {
+    fn play(&mut self, _: &Path, _: f32, position: Duration) -> Result<(), PlaybackError> {
+        self.state.set(PlaybackState::Playing);
+        self.position = position;
+        Ok(())
+    }
+
+    fn seek(&mut self, position: Duration) -> Result<(), PlaybackError> {
+        self.position = position;
+        Ok(())
+    }
+
+    fn set_paused(&mut self, paused: bool) {
+        self.state.set(if paused {
+            PlaybackState::Paused
+        } else {
+            PlaybackState::Playing
+        });
+    }
+
+    fn stop(&mut self) {
+        self.state.set(PlaybackState::Stopped);
+    }
+
+    fn set_volume(&mut self, _: f32) {}
+
+    fn poll_state(&mut self) -> PlaybackState {
+        self.state.get()
+    }
+
+    fn position(&self) -> Duration {
+        self.position
+    }
+
+    fn duration(&self) -> Option<Duration> {
+        None
+    }
+}
+
+#[test]
+fn commands_history_and_session_work_without_a_window() {
+    let dir = tempfile::tempdir().unwrap();
+    let music = dir.path().join("music");
+    fs::create_dir(&music).unwrap();
+    let paths = ["a.flac", "b.flac", "c.flac"].map(|file| music.join(file));
+    for file in &paths {
+        fs::write(file, []).unwrap();
+    }
+    let device = Rc::new(Cell::new(PlaybackState::Stopped));
+    let load = || {
+        Player::load(
+            Output {
+                state: device.clone(),
+                position: Duration::ZERO,
+            },
+            LocalFiles(Tags(dir.path().join("covers"))),
+            Database::open(&dir.path().join("music.sqlite3")).unwrap(),
+        )
+        .unwrap()
+    };
+    let mut player = load();
+    player.request_scan(ScanRequest::Open(vec![music]));
+    let result = player.take_scan().unwrap().run(|_, _, _| {});
+    player.finish_scan(result).unwrap();
+    assert_eq!(player.status().track.unwrap().path, paths[0]);
+    device.set(PlaybackState::Stopped);
+    player.execute(Command::Next).unwrap();
+    player.tick().unwrap();
+    assert_eq!(player.status().track.unwrap().path, paths[1]);
+    device.set(PlaybackState::Stopped);
+    player.tick().unwrap();
+    assert_eq!(player.status().track.unwrap().path, paths[2]);
+    player.execute(Command::Pause).unwrap();
+    player.execute(Command::Pause).unwrap();
+    assert_eq!(device.get(), PlaybackState::Paused);
+    player
+        .execute(Command::Forward(Duration::from_secs(9)))
+        .unwrap();
+    player.execute(Command::SetVolume(0.4)).unwrap();
+    player.execute(Command::CycleRepeat).unwrap();
+    player.shutdown().unwrap();
+    drop(player);
+
+    device.set(PlaybackState::Stopped);
+    let mut player = load();
+    assert_eq!(device.get(), PlaybackState::Stopped);
+    assert_eq!(player.status().state, PlaybackState::Stopped);
+    assert_eq!(player.status().track.unwrap().path, paths[2]);
+    assert_eq!(player.status().volume, 0.4);
+    assert_eq!(player.status().repeat, Repeat::Queue);
+    assert_eq!(
+        player.library().recent,
+        paths.into_iter().rev().collect::<Vec<_>>()
+    );
+    player.execute(Command::Play).unwrap();
+    player.tick().unwrap();
+    assert_eq!(player.status().position, Duration::from_secs(9));
+}

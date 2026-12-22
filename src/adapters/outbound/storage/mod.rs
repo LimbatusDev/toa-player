@@ -20,7 +20,7 @@ impl Database {
             CREATE TABLE IF NOT EXISTS folders(path BLOB PRIMARY KEY);
             CREATE TABLE IF NOT EXISTS tracks(
                 path BLOB PRIMARY KEY, title TEXT, artist TEXT, album TEXT, album_artist TEXT,
-                 genre TEXT, year INTEGER, number INTEGER, duration INTEGER, cover BLOB, thumbnail BLOB);
+                genre TEXT, year INTEGER, number INTEGER, duration INTEGER, cover BLOB, thumbnail BLOB);
             CREATE TABLE IF NOT EXISTS recent(path BLOB);
             CREATE TABLE IF NOT EXISTS queue(path BLOB, original INTEGER);
             CREATE TABLE IF NOT EXISTS session(
@@ -216,6 +216,41 @@ impl MusicStore for Database {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn upgrading_a_library_keeps_covers_and_the_selected_queue_entry() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("music.sqlite3");
+        let old = Connection::open(&file).unwrap();
+        old.execute_batch(
+            "CREATE TABLE tracks(
+                path BLOB PRIMARY KEY, title TEXT, artist TEXT, album TEXT, album_artist TEXT,
+                genre TEXT, year INTEGER, number INTEGER, duration INTEGER, cover BLOB);
+             CREATE TABLE queue(path BLOB);
+             CREATE TABLE session(
+                current INTEGER, position INTEGER, volume REAL, shuffle INTEGER, repeat_mode INTEGER);
+             INSERT INTO tracks VALUES (
+                CAST('song.mp3' AS BLOB), 'Río', '', '', '', '', NULL, NULL, 90000, CAST('big.png' AS BLOB));
+             INSERT INTO queue SELECT path FROM tracks;
+             INSERT INTO session VALUES (0, 3250, 0.4, 0, 1);",
+        ).unwrap();
+        drop(old);
+
+        let mut database = Database::open(&file).unwrap();
+        let (mut library, session) = database.load().unwrap();
+        assert_eq!(session.current, Some(0));
+        assert_eq!(session.position, Duration::from_millis(3250));
+        assert_eq!(session.repeat, Repeat::Queue);
+        assert_eq!(session.tracks, library.tracks);
+        let cover = library.tracks[0].cover.as_mut().unwrap();
+        assert_eq!(cover.path, Path::new("big.png"));
+        assert_eq!(cover.thumbnail, None);
+        cover.thumbnail = Some("other/small.png".into());
+        database.save_library(&library).unwrap();
+        drop(database);
+        let (_, restored) = Database::open(&file).unwrap().load().unwrap();
+        assert_eq!(restored.tracks, library.tracks);
+    }
 
     #[test]
     fn reopen_preserves_metadata_and_the_order_of_duplicate_queue_entries() {

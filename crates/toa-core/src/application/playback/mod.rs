@@ -118,7 +118,14 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
         match self.state {
             PlaybackState::Playing => {
                 self.output.set_paused(true);
-                self.state = PlaybackState::Paused;
+                // Pausing suspends the timer, so settle a stream that just finished
+                // now, without triggering automatic playback of the next track.
+                if self.output.poll_state() == PlaybackState::Stopped {
+                    self.stop();
+                } else {
+                    self.position = self.output.position();
+                    self.state = PlaybackState::Paused;
+                }
             }
             PlaybackState::Paused => {
                 self.output.set_paused(false);

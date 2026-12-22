@@ -126,6 +126,18 @@ fn reading_status_before_next_does_not_skip_a_track_at_the_end() {
 }
 
 #[test]
+fn pausing_after_the_stream_ends_does_not_leave_an_empty_player_paused() {
+    let output = TestOutput::default();
+    let ended = output.ended.clone();
+    let mut player = Playback::new(output);
+    player.play_tracks(vec![track("a"), track("b")], 0).unwrap();
+    ended.set(true);
+    player.toggle().unwrap();
+    assert_eq!(player.status().state, PlaybackState::Stopped);
+    assert_eq!(player.status().track, Some(&track("a")));
+}
+
+#[test]
 fn editing_upcoming_preserves_current_audio_and_duplicate_entries() {
     let mut player = Playback::new(TestOutput::default());
     player.open(TRACK.into()).unwrap();
