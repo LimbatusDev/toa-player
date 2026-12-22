@@ -172,9 +172,30 @@ pub(super) fn refresh_labels(ui: &AppWindow) {
     }
 }
 
+fn load_media_keys(config_dir: Option<&Path>) -> bool {
+    config_dir
+        .and_then(|dir| fs::read_to_string(dir.join("shortcuts")).ok())
+        .and_then(|text| {
+            text.lines().find_map(|line| {
+                let (key, value) = line.split_once('=')?;
+                (key.trim() == "media_keys").then(|| value.trim() != "false")
+            })
+        })
+        .unwrap_or(true)
+}
+
+fn save_media_keys(config_dir: &Path, enabled: bool) {
+    if let Err(error) = fs::create_dir_all(config_dir)
+        .and_then(|_| fs::write(config_dir.join("shortcuts"), format!("media_keys={enabled}\n")))
+    {
+        eprintln!("Could not save shortcut preferences: {error}");
+    }
+}
+
 pub(super) fn setup(ui: &AppWindow, config_dir: Option<PathBuf>) -> LoadedSettings {
     let playback = load(config_dir.as_deref());
     let equalizer = load_equalizer(config_dir.as_deref());
+    let media_keys = load_media_keys(config_dir.as_deref());
     let devices = audio::output_devices();
     let mut labels = Vec::with_capacity(devices.len() + 1);
     labels.push(ui.get_system_audio_output());
@@ -201,9 +222,11 @@ pub(super) fn setup(ui: &AppWindow, config_dir: Option<PathBuf>) -> LoadedSettin
     settings.set_eq_prevent_clipping(equalizer.prevent_clipping);
     settings.set_eq_preset(matching_preset(&band_ints));
     settings.set_eq_bands(Rc::new(VecModel::from(band_ints.to_vec())).into());
+    settings.set_is_macos(cfg!(target_os = "macos"));
+    settings.set_media_keys(media_keys);
 
     let weak = ui.as_weak();
-    let playback_dir = config_dir;
+    let playback_dir = config_dir.clone();
     settings.on_playback_changed(move || {
         let Some(dir) = &playback_dir else {
             return;
@@ -219,6 +242,13 @@ pub(super) fn setup(ui: &AppWindow, config_dir: Option<PathBuf>) -> LoadedSettin
                 audio_output: selected_output(&state),
             },
         );
+    });
+    let weak = ui.as_weak();
+    settings.on_shortcuts_changed(move || {
+        let Some(dir) = &config_dir else {
+            return;
+        };
+        save_media_keys(dir, weak.unwrap().global::<Settings>().get_media_keys());
     });
     LoadedSettings {
         playback,

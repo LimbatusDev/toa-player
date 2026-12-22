@@ -18,4 +18,9 @@ export global Settings {
     callback eq-preset-selected(int);
     callback eq-band-changed(int, int);
     callback eq-changed();
+
+    // Shortcuts
+    in property <bool> is-macos: false;
+    in-out property <bool> media-keys: true;
+    callback shortcuts-changed();
 }

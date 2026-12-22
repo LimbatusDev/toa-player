@@ -286,6 +286,52 @@ component SettingRow inherits VerticalLayout {
     Divider { }
 }
 
+component KeyCap inherits Rectangle {
+    in property <string> text;
+
+    min-width: 32px;
+    height: 32px;
+    border-radius: 7px;
+    background: Theme.surface;
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        Text {
+            text: root.text;
+            color: Theme.ink;
+            font-size: 13px;
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component ShortcutRow inherits VerticalLayout {
+    in property <string> title;
+
+    HorizontalLayout {
+        padding-top: 14px;
+        padding-bottom: 14px;
+        spacing: 24px;
+        Text {
+            text: root.title;
+            color: Theme.ink;
+            font-size: 15px;
+            font-weight: 600;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: center;
+            @children
+        }
+    }
+    Divider { }
+}
+
 export component SettingsView inherits ScrollPane {
     in property <[string]> languages;
     in-out property <int> language-index;
@@ -614,7 +660,81 @@ export component SettingsView inherits ScrollPane {
                 }
             }
 
-            if Nav.settings-tab != SettingsTab.sources && Nav.settings-tab != SettingsTab.playback && Nav.settings-tab != SettingsTab.equalizer && Nav.settings-tab != SettingsTab.appearance: VerticalLayout {
+            if Nav.settings-tab == SettingsTab.shortcuts: VerticalLayout {
+                alignment: start;
+                property <string> cmd: Settings.is-macos ? "⌘" : "Ctrl";
+
+                Text {
+                    text: @tr("In Toa");
+                    color: Theme.ink;
+                    font-size: 18px;
+                    font-weight: 700;
+                }
+
+                Rectangle { height: 8px; }
+
+                ShortcutRow {
+                    title: @tr("Play or pause");
+                    KeyCap { text: @tr("Space"); }
+                }
+
+                ShortcutRow {
+                    title: @tr("Next song");
+                    KeyCap { text: cmd; }
+                    KeyCap { text: "→"; }
+                }
+
+                ShortcutRow {
+                    title: @tr("Previous song");
+                    KeyCap { text: cmd; }
+                    KeyCap { text: "←"; }
+                }
+
+                ShortcutRow {
+                    title: @tr("Volume up or down");
+                    KeyCap { text: cmd; }
+                    KeyCap { text: "↑"; }
+                    KeyCap { text: "↓"; }
+                }
+
+                ShortcutRow {
+                    title: @tr("Search");
+                    KeyCap { text: cmd; }
+                    KeyCap { text: "F"; }
+                }
+
+                ShortcutRow {
+                    title: @tr("Show lyrics");
+                    KeyCap { text: cmd; }
+                    KeyCap { text: "L"; }
+                }
+
+                ShortcutRow {
+                    title: @tr("Open mini player");
+                    KeyCap { text: cmd; }
+                    KeyCap { text: "⇧"; }
+                    KeyCap { text: "M"; }
+                }
+
+                ShortcutRow {
+                    title: @tr("Open settings");
+                    KeyCap { text: cmd; }
+                    KeyCap { text: ","; }
+                }
+
+                SettingRow {
+                    title: @tr("Media keys");
+                    subtitle: @tr("Work even when Toa is in the background");
+
+                    ToggleSwitch {
+                        label: @tr("Media keys");
+                        checked <=> Settings.media-keys;
+                        toggled(_) => { Settings.shortcuts-changed(); }
+                    }
+                }
+            }
+
+            if Nav.settings-tab == SettingsTab.general: VerticalLayout {
                 alignment: start;
                 padding-top: 8px;
                 Text {

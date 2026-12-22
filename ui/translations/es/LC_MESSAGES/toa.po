@@ -739,3 +739,51 @@ msgstr "Medios"
 msgctxt "EqualizerGraph"
 msgid "Treble"
 msgstr "Agudos"
+
+msgctxt "SettingsView"
+msgid "In Toa"
+msgstr "En Toa"
+
+msgctxt "SettingsView"
+msgid "Play or pause"
+msgstr "Reproducir o pausar"
+
+msgctxt "SettingsView"
+msgid "Space"
+msgstr "Espacio"
+
+msgctxt "SettingsView"
+msgid "Next song"
+msgstr "Canción siguiente"
+
+msgctxt "SettingsView"
+msgid "Previous song"
+msgstr "Canción anterior"
+
+msgctxt "SettingsView"
+msgid "Volume up or down"
+msgstr "Subir o bajar el volumen"
+
+msgctxt "SettingsView"
+msgid "Search"
+msgstr "Buscar"
+
+msgctxt "SettingsView"
+msgid "Show lyrics"
+msgstr "Ver la letra"
+
+msgctxt "SettingsView"
+msgid "Open mini player"
+msgstr "Abrir el mini player"
+
+msgctxt "SettingsView"
+msgid "Open settings"
+msgstr "Abrir los ajustes"
+
+msgctxt "SettingsView"
+msgid "Media keys"
+msgstr "Teclas de música del teclado"
+
+msgctxt "SettingsView"
+msgid "Work even when Toa is in the background"
+msgstr "Funcionan aunque Toa esté en segundo plano"

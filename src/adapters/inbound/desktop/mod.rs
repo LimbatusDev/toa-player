@@ -111,7 +111,11 @@ impl Controller {
                 ScanError::Playback(error) => describe(&self.ui(), error),
                 ScanError::Storage(message) | ScanError::Discovery(message) => message,
             }),
-            Event::System(SystemCommand::Playback(command)) => self.execute(command),
+            Event::System(SystemCommand::Playback(command)) => {
+                if self.ui().global::<Settings>().get_media_keys() {
+                    self.execute(command);
+                }
+            }
             Event::System(SystemCommand::OpenFile(path)) => {
                 self.scan(ScanRequest::Open(vec![path]))
             }

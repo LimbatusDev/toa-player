@@ -1,9 +1,9 @@
 import { Theme } from "theme.slint";
 export { Theme, ThemeMode } from "theme.slint";
-import { Music, SourceAction } from "music.slint";
+import { Action, Music, SourceAction } from "music.slint";
 export { Music, Action, SourceAction, SongRef, Album, TrackInfo, FolderInfo, RepeatMode } from "music.slint";
 export { Nav, Screen, SettingsTab } from "navigation.slint";
-import { Nav, Screen, SettingsTab } from "navigation.slint";
+import { Nav, PlayerPane, Screen, SettingsTab } from "navigation.slint";
 export { Settings } from "settings.slint";
 import { Sidebar } from "components/sidebar.slint";
 import { PlayerBar } from "components/player-bar.slint";
@@ -90,8 +90,32 @@ export component AppWindow inherits Window {
                 return accept;
             }
             if event.modifiers.control || event.modifiers.meta {
+                if event.text == Key.RightArrow {
+                    Music.action(Action.next, 0);
+                    return accept;
+                }
+                if event.text == Key.LeftArrow {
+                    Music.action(Action.previous, 0);
+                    return accept;
+                }
+                if event.text == Key.UpArrow {
+                    root.volume-changed(min(1, root.volume + 0.05));
+                    return accept;
+                }
+                if event.text == Key.DownArrow {
+                    root.volume-changed(max(0, root.volume - 0.05));
+                    return accept;
+                }
                 if (event.text == "f" || event.text == "F") && !Music.compact {
                     Nav.go(Screen.search);
+                    return accept;
+                }
+                if (event.text == "l" || event.text == "L") && !Music.compact {
+                    Nav.toggle-pane(PlayerPane.lyrics);
+                    return accept;
+                }
+                if (event.text == "m" || event.text == "M") && event.modifiers.shift {
+                    Music.action(Action.compact, 0);
                     return accept;
                 }
                 if event.text == "o" || event.text == "O" {
