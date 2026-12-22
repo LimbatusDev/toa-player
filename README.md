@@ -32,16 +32,17 @@ cargo run
 
 ### Play a track
 
-Click **Open file…** and choose a track to start listening. Drag the **Volume**
-slider to adjust the sound.
+Click **Open file…** at the bottom of the sidebar and choose a track to start
+listening. Use the round play button in the player bar to pause and resume, and
+drag the volume slider next to it to adjust the sound.
 
-- **Pause** → **Play** resumes where you left off.
-- **Stop** → **Play** restarts the same track from the beginning.
+The albums, playlists, lyrics and queue in the window are sample data that
+show the design. They live in `ui/mock.slint`.
 
 ### Change language
 
 Toa starts in English. Choose **Español** or **English** from the dropdown below
-**Open file…**. The change takes effect immediately and Toa remembers your choice.
+**Open file…** in the sidebar. The change takes effect immediately and Toa remembers your choice.
 
 ## Development
 

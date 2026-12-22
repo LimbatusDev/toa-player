@@ -31,10 +31,6 @@ msgid "Could not open an audio output: {}"
 msgstr "No se pudo abrir la salida de audio: {}"
 
 msgctxt "AppWindow"
-msgid "No track selected"
-msgstr "Sin pista seleccionada"
-
-msgctxt "AppWindow"
 msgid "Open file…"
 msgstr "Abrir archivo…"
 
@@ -51,9 +47,205 @@ msgid "Play"
 msgstr "Reproducir"
 
 msgctxt "AppWindow"
-msgid "Stop"
-msgstr "Detener"
-
-msgctxt "AppWindow"
 msgid "Volume"
 msgstr "Volumen"
+
+msgctxt "SeekWave"
+msgid "Position in the song"
+msgstr "Posición en la canción"
+
+msgctxt "PlayerBar"
+msgid "Player"
+msgstr "Reproductor"
+
+msgctxt "PlayerBar"
+msgid "Shuffle"
+msgstr "Orden aleatorio"
+
+msgctxt "PlayerBar"
+msgid "Previous"
+msgstr "Anterior"
+
+msgctxt "PlayerBar"
+msgid "Next"
+msgstr "Siguiente"
+
+msgctxt "PlayerBar"
+msgid "Repeat"
+msgstr "Repetir la canción"
+
+msgctxt "PlayerBar"
+msgid "Show what's playing"
+msgstr "Ver lo que suena"
+
+msgctxt "PlayerBar"
+msgid "Like"
+msgstr "Me gusta"
+
+msgctxt "PlayerBar"
+msgid "{} of {}"
+msgstr "{} de {}"
+
+msgctxt "PlayerBar"
+msgid "Show lyrics"
+msgstr "Ver la letra"
+
+msgctxt "PlayerBar"
+msgid "Show queue"
+msgstr "Ver la cola"
+
+msgctxt "Sidebar"
+msgid "Sections"
+msgstr "Secciones"
+
+msgctxt "Sidebar"
+msgid "Listen"
+msgstr "Escuchar"
+
+msgctxt "Sidebar"
+msgid "Search"
+msgstr "Buscar"
+
+msgctxt "Sidebar"
+msgid "Library"
+msgstr "Biblioteca"
+
+msgctxt "Sidebar"
+msgid "Your playlists"
+msgstr "Tus listas"
+
+msgctxt "SongTable"
+msgid "Song"
+msgstr "Canción"
+
+msgctxt "SongTable"
+msgid "Artist"
+msgstr "Artista"
+
+msgctxt "SongTable"
+msgid "Album"
+msgstr "Disco"
+
+msgctxt "SongTable"
+msgid "Duration"
+msgstr "Duración"
+
+msgctxt "AlbumView"
+msgid "Album cover"
+msgstr "Portada del disco"
+
+msgctxt "AlbumView"
+msgid "Play"
+msgstr "Reproducir"
+
+msgctxt "AlbumView"
+msgid "Back"
+msgstr "Volver"
+
+msgctxt "AlbumView"
+msgid "Keep listening"
+msgstr "Para seguir escuchando"
+
+msgctxt "ArtistView"
+msgid "Artist image"
+msgstr "Imagen del artista"
+
+msgctxt "ArtistView"
+msgid "Play"
+msgstr "Reproducir"
+
+msgctxt "ArtistView"
+msgid "Following"
+msgstr "Siguiendo"
+
+msgctxt "ArtistView"
+msgid "Follow"
+msgstr "Seguir"
+
+msgctxt "ArtistView"
+msgid "Back"
+msgstr "Volver"
+
+msgctxt "ArtistView"
+msgid "Most played"
+msgstr "Lo más escuchado"
+
+msgctxt "ArtistView"
+msgid "Discography"
+msgstr "Discografía"
+
+msgctxt "LibraryView"
+msgid "Library"
+msgstr "Biblioteca"
+
+msgctxt "LibraryView"
+msgid "Albums"
+msgstr "Discos"
+
+msgctxt "LibraryView"
+msgid "Songs"
+msgstr "Canciones"
+
+msgctxt "ListenView"
+msgid "Listen"
+msgstr "Escuchar"
+
+msgctxt "ListenView"
+msgid "Open the album {}"
+msgstr "Abrir el disco {}"
+
+msgctxt "ListenView"
+msgid "Play"
+msgstr "Reproducir"
+
+msgctxt "ListenView"
+msgid "View album"
+msgstr "Ver el disco"
+
+msgctxt "ListenView"
+msgid "Played recently"
+msgstr "Sonó hace poco"
+
+msgctxt "NowPlayingView"
+msgid "Now playing"
+msgstr "Sonando ahora"
+
+msgctxt "NowPlayingView"
+msgid "Album cover"
+msgstr "Portada del disco"
+
+msgctxt "NowPlayingView"
+msgid "Up next"
+msgstr "Después suena"
+
+msgctxt "NowPlayingView"
+msgid "Queue"
+msgstr "Cola"
+
+msgctxt "NowPlayingView"
+msgid "Lyrics"
+msgstr "Letra"
+
+msgctxt "NowPlayingView"
+msgid "Close"
+msgstr "Cerrar"
+
+msgctxt "PlaylistView"
+msgid "Play"
+msgstr "Reproducir"
+
+msgctxt "SearchView"
+msgid "Search"
+msgstr "Buscar"
+
+msgctxt "SearchView"
+msgid "Search for a song, album or artist"
+msgstr "Buscar canción, disco o artista"
+
+msgctxt "SearchView"
+msgid "Song, album or artist"
+msgstr "Canción, disco o artista"
+
+msgctxt "SearchView"
+msgid "Top searches"
+msgstr "Lo más buscado"
