@@ -63,11 +63,11 @@ impl Queue {
     }
 
     // Edits are relative to Up next, so they can never restart or remove the playing item.
-    pub fn edit(&mut self, from: usize, to: Option<usize>) {
+    pub fn edit(&mut self, from: usize, to: Option<usize>) -> bool {
         let start = self.start();
         let len = self.tracks.len() - start;
-        if from >= len || to.is_some_and(|i| i >= len) {
-            return;
+        if from >= len || to.is_some_and(|i| i >= len || i == from) {
+            return false;
         }
         let track = self.tracks.remove(start + from);
         if let Some(to) = to {
@@ -82,5 +82,6 @@ impl Queue {
                 }
             }
         }
+        true
     }
 }

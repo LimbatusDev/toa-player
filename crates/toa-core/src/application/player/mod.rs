@@ -22,6 +22,7 @@ pub struct Player<A, S> {
     store: S,
     now_playing: Option<Box<dyn NowPlaying>>,
     last_save: Instant,
+    recent_dirty: bool,
 }
 
 impl<A: AudioOutput, S: MusicStore> Player<A, S> {
@@ -34,6 +35,7 @@ impl<A: AudioOutput, S: MusicStore> Player<A, S> {
             store,
             now_playing: None,
             last_save: Instant::now(),
+            recent_dirty: false,
         })
     }
 
@@ -49,6 +51,7 @@ impl<A: AudioOutput, S: MusicStore> Player<A, S> {
             && self.library.recent.first() != Some(&track.path)
         {
             self.library.played(&track.path);
+            self.recent_dirty = true;
         }
         if let Some(observer) = &mut self.now_playing {
             observer.publish(&status);
@@ -58,8 +61,11 @@ impl<A: AudioOutput, S: MusicStore> Player<A, S> {
     fn save(&mut self) -> Result<(), String> {
         // Also throttle retries if storage is unavailable.
         self.last_save = Instant::now();
-        self.store
-            .save_session(&self.playback.session(), &self.library.recent)
+        let recent = self.recent_dirty.then_some(self.library.recent.as_slice());
+        self.store.save_session(self.playback.checkpoint(recent))?;
+        self.playback.saved();
+        self.recent_dirty = false;
+        Ok(())
     }
 }
 
@@ -108,6 +114,34 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
         self.playback.tracks()
     }
 
+    fn toggle_favorite(&mut self) -> Result<(), String> {
+        let Some(track) = self.playback.status().track else {
+            return Ok(());
+        };
+        let liked = !self.library.favorites.contains(&track.path);
+        self.store.set_favorite(&track.path, liked)?;
+        if liked {
+            self.library.favorites.insert(track.path.clone());
+        } else {
+            self.library.favorites.remove(&track.path);
+        }
+        Ok(())
+    }
+
+    fn toggle_following(&mut self, artist: &str) -> Result<(), String> {
+        if artist.trim().is_empty() {
+            return Ok(());
+        }
+        let following = !self.library.following.contains(artist);
+        self.store.set_following(artist, following)?;
+        if following {
+            self.library.following.insert(artist.to_owned());
+        } else {
+            self.library.following.remove(artist);
+        }
+        Ok(())
+    }
+
     fn tick(&mut self) -> Result<(), String> {
         self.playback.tick();
         self.playback_updated();
@@ -126,34 +160,38 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
     }
 
     fn take_scan(&mut self) -> Option<ScanJob> {
-        self.scans.take(&self.library.folders)
+        self.scans.take(&self.library)
     }
 
     fn finish_scan(&mut self, result: ScanResult) -> Result<(), ScanError> {
         self.scans.complete();
         let ScanResult {
-            tracks,
-            folders,
+            changed,
+            removed,
+            mut folders,
             play,
             warning,
         } = result;
+        folders.retain(|folder| !self.library.folders.contains(folder));
+        if !changed.is_empty() || !removed.is_empty() || !folders.is_empty() {
+            self.store
+                .update_library(&folders, &changed, &removed)
+                .map_err(ScanError::Storage)?;
+            for folder in folders {
+                self.library.add_folder(folder);
+            }
+            self.playback.refresh_metadata(&changed);
+            self.library.apply(changed, removed);
+            self.playback_updated();
+        }
         // Discovery is useful even when the first track cannot be decoded.
-        let playback = if play && !tracks.is_empty() {
+        if !play.is_empty() {
             self.execute(Command::PlayTracks {
-                tracks: tracks.clone(),
+                tracks: play,
                 start: 0,
             })
-        } else {
-            Ok(())
-        };
-        for folder in &folders {
-            self.library.add_folder(folder.clone());
+            .map_err(ScanError::Playback)?;
         }
-        self.library.merge(tracks, &folders);
-        self.store
-            .save_library(&self.library)
-            .map_err(ScanError::Storage)?;
-        playback.map_err(ScanError::Playback)?;
         warning.map_or(Ok(()), |message| Err(ScanError::Discovery(message)))
     }
 }

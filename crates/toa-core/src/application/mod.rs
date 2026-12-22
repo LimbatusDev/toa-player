@@ -7,4 +7,4 @@ mod session;
 pub use library::Library;
 pub use playback::Playback;
 pub use player::{Player, ScanJob, ScanResult};
-pub use session::Session;
+pub use session::{Checkpoint, Session};

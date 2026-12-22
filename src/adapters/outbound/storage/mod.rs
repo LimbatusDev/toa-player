@@ -1,13 +1,13 @@
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::{Path, PathBuf},
     time::Duration,
 };
 
 use rusqlite::{Connection, OptionalExtension, params};
 use toa_core::{
-    application::{Library, Session},
-    domain::{Cover, Repeat, Track},
+    application::{Checkpoint, Library, Session},
+    domain::{Cover, FileStamp, Repeat, Track},
     ports::outbound::MusicStore,
 };
 
@@ -20,7 +20,10 @@ impl Database {
             CREATE TABLE IF NOT EXISTS folders(path BLOB PRIMARY KEY);
             CREATE TABLE IF NOT EXISTS tracks(
                 path BLOB PRIMARY KEY, title TEXT, artist TEXT, album TEXT, album_artist TEXT,
-                genre TEXT, year INTEGER, number INTEGER, duration INTEGER, cover BLOB, thumbnail BLOB);
+                 genre TEXT, year INTEGER, number INTEGER, duration INTEGER, cover BLOB, thumbnail BLOB,
+                 bytes INTEGER, modified_ns INTEGER);
+            CREATE TABLE IF NOT EXISTS favorites(path BLOB PRIMARY KEY);
+            CREATE TABLE IF NOT EXISTS following(artist TEXT PRIMARY KEY);
             CREATE TABLE IF NOT EXISTS recent(path BLOB);
             CREATE TABLE IF NOT EXISTS queue(path BLOB, original INTEGER);
             CREATE TABLE IF NOT EXISTS session(
@@ -29,13 +32,18 @@ impl Database {
         if db.prepare("SELECT * FROM queue")?.column_count() == 1 {
             db.execute("ALTER TABLE queue ADD COLUMN original INTEGER", [])?;
         }
-        if !db
-            .prepare("SELECT * FROM tracks")?
-            .column_names()
-            .any(|name| name == "thumbnail")
-        {
-            // Old rows can use their full-size cover until the next rescan.
-            db.execute("ALTER TABLE tracks ADD COLUMN thumbnail BLOB", [])?;
+        for (name, ty) in [
+            ("thumbnail", "BLOB"),
+            ("bytes", "INTEGER"),
+            ("modified_ns", "INTEGER"),
+        ] {
+            if !db
+                .prepare("SELECT * FROM tracks")?
+                .column_names()
+                .any(|column| column == name)
+            {
+                db.execute(&format!("ALTER TABLE tracks ADD COLUMN {name} {ty}"), [])?;
+            }
         }
         Ok(Self(db))
     }
@@ -52,7 +60,7 @@ impl Database {
             .0
             .prepare(
                 "SELECT path, title, artist, album, album_artist, genre, year, number,
-                      duration, cover, thumbnail FROM tracks ORDER BY rowid",
+                      duration, cover, thumbnail, bytes, modified_ns FROM tracks",
             )?
             .query_map([], |row| {
                 let thumbnail = row.get::<_, Option<Vec<u8>>>(10)?.map(decode);
@@ -72,6 +80,10 @@ impl Database {
                         path: decode(path),
                         thumbnail,
                     }),
+                    stamp: row
+                        .get::<_, Option<i64>>(11)?
+                        .zip(row.get(12)?)
+                        .map(|(bytes, modified_ns)| FileStamp { bytes, modified_ns }),
                 })
             })?
             .collect::<rusqlite::Result<_>>()?;
@@ -111,26 +123,47 @@ impl Database {
                     .unwrap_or_else(|| Track::from_path(path)),
             );
         }
-        let library = Library {
+        let mut library = Library {
             folders: self.paths("SELECT path FROM folders ORDER BY rowid")?,
             recent: self.paths("SELECT path FROM recent ORDER BY rowid")?,
-            tracks,
+            favorites: self
+                .paths("SELECT path FROM favorites")?
+                .into_iter()
+                .collect(),
+            following: self
+                .0
+                .prepare("SELECT artist FROM following")?
+                .query_map([], |row| row.get(0))?
+                .collect::<rusqlite::Result<_>>()?,
+            tracks: tracks.into(),
         };
+        library.sort();
         Ok((library, session))
     }
 
-    fn write_library(&mut self, library: &Library) -> rusqlite::Result<()> {
+    fn write_library(
+        &mut self,
+        folders: &[PathBuf],
+        changed: &[Track],
+        removed: &HashSet<PathBuf>,
+    ) -> rusqlite::Result<()> {
         let tx = self.0.transaction()?;
-        tx.execute_batch("DELETE FROM folders; DELETE FROM tracks;")?;
-        for folder in &library.folders {
-            tx.execute("INSERT INTO folders VALUES (?)", [encode(folder)])?;
+        for folder in folders {
+            tx.execute("INSERT OR IGNORE INTO folders VALUES (?)", [encode(folder)])?;
+        }
+        {
+            let mut delete = tx.prepare("DELETE FROM tracks WHERE path = ?")?;
+            for path in removed {
+                delete.execute([encode(path)])?;
+            }
         }
         {
             let mut add = tx.prepare(
-                "INSERT INTO tracks (path, title, artist, album, album_artist,
-                genre, year, number, duration, cover, thumbnail) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT OR REPLACE INTO tracks (path, title, artist, album, album_artist,
+                genre, year, number, duration, cover, thumbnail, bytes, modified_ns)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
             )?;
-            for t in &library.tracks {
+            for t in changed {
                 add.execute(params![
                     encode(&t.path),
                     t.title,
@@ -145,18 +178,24 @@ impl Database {
                     t.cover
                         .as_ref()
                         .and_then(|c| c.thumbnail.as_deref())
-                        .map(encode)
+                        .map(encode),
+                    t.stamp.map(|s| s.bytes),
+                    t.stamp.map(|s| s.modified_ns)
                 ])?;
             }
         }
         tx.commit()
     }
 
-    fn write_session(&mut self, session: &Session, recent: &[PathBuf]) -> rusqlite::Result<()> {
+    fn write_session(&mut self, session: Checkpoint<'_>) -> rusqlite::Result<()> {
         let tx = self.0.transaction()?;
-        tx.execute_batch("DELETE FROM queue; DELETE FROM session; DELETE FROM recent;")?;
         tx.execute(
-            "INSERT INTO session VALUES (?,?,?,?,?)",
+            "INSERT INTO session(rowid,current,position,volume,shuffle,repeat_mode)
+             VALUES (1,?,?,?,?,?) ON CONFLICT(rowid) DO UPDATE SET
+             current=excluded.current, position=excluded.position, volume=excluded.volume,
+             shuffle=excluded.shuffle, repeat_mode=excluded.repeat_mode
+             WHERE (current,position,volume,shuffle,repeat_mode) IS NOT
+             (excluded.current,excluded.position,excluded.volume,excluded.shuffle,excluded.repeat_mode)",
             params![
                 session.current.map(|i| i as i64),
                 session.position.as_millis() as i64,
@@ -169,13 +208,18 @@ impl Database {
                 }
             ],
         )?;
-        for path in recent {
-            tx.execute("INSERT INTO recent VALUES (?)", [encode(path)])?;
+        if let Some(recent) = session.recent {
+            tx.execute("DELETE FROM recent", [])?;
+            let mut insert = tx.prepare("INSERT INTO recent VALUES (?)")?;
+            for path in recent {
+                insert.execute([encode(path)])?;
+            }
         }
-        {
+        if let Some((tracks, order)) = session.queue {
+            tx.execute("DELETE FROM queue", [])?;
             let mut insert = tx.prepare("INSERT INTO queue VALUES (?,?)")?;
-            for (i, track) in session.tracks.iter().enumerate() {
-                let rank = session.original_order.get(i).map(|rank| *rank as i64);
+            for (i, track) in tracks.iter().enumerate() {
+                let rank = order.get(i).map(|rank| *rank as i64);
                 insert.execute(params![encode(&track.path), rank])?;
             }
         }
@@ -203,13 +247,42 @@ impl MusicStore for Database {
         self.read().map_err(|e| e.to_string())
     }
 
-    fn save_library(&mut self, library: &Library) -> Result<(), String> {
-        self.write_library(library).map_err(|e| e.to_string())
+    fn update_library(
+        &mut self,
+        folders: &[PathBuf],
+        changed: &[Track],
+        removed: &HashSet<PathBuf>,
+    ) -> Result<(), String> {
+        self.write_library(folders, changed, removed)
+            .map_err(|e| e.to_string())
     }
 
-    fn save_session(&mut self, session: &Session, recent: &[PathBuf]) -> Result<(), String> {
-        self.write_session(session, recent)
+    fn set_favorite(&mut self, path: &Path, liked: bool) -> Result<(), String> {
+        let sql = if liked {
+            "INSERT OR IGNORE INTO favorites VALUES (?)"
+        } else {
+            "DELETE FROM favorites WHERE path = ?"
+        };
+        self.0
+            .execute(sql, [encode(path)])
+            .map(|_| ())
             .map_err(|e| e.to_string())
+    }
+
+    fn set_following(&mut self, artist: &str, following: bool) -> Result<(), String> {
+        let sql = if following {
+            "INSERT OR IGNORE INTO following VALUES (?)"
+        } else {
+            "DELETE FROM following WHERE artist = ?"
+        };
+        self.0
+            .execute(sql, [artist])
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+
+    fn save_session(&mut self, checkpoint: Checkpoint<'_>) -> Result<(), String> {
+        self.write_session(checkpoint).map_err(|e| e.to_string())
     }
 }
 
@@ -241,15 +314,20 @@ mod tests {
         assert_eq!(session.current, Some(0));
         assert_eq!(session.position, Duration::from_millis(3250));
         assert_eq!(session.repeat, Repeat::Queue);
-        assert_eq!(session.tracks, library.tracks);
-        let cover = library.tracks[0].cover.as_mut().unwrap();
+        assert_eq!(session.tracks, *library.tracks);
+        let cover = std::sync::Arc::make_mut(&mut library.tracks)[0]
+            .cover
+            .as_mut()
+            .unwrap();
         assert_eq!(cover.path, Path::new("big.png"));
         assert_eq!(cover.thumbnail, None);
         cover.thumbnail = Some("other/small.png".into());
-        database.save_library(&library).unwrap();
+        database
+            .update_library(&[], &library.tracks, &HashSet::new())
+            .unwrap();
         drop(database);
         let (_, restored) = Database::open(&file).unwrap().load().unwrap();
-        assert_eq!(restored.tracks, library.tracks);
+        assert_eq!(restored.tracks, *library.tracks);
     }
 
     #[test]
@@ -272,8 +350,9 @@ mod tests {
         };
         let library = Library {
             folders: vec!["songs".into()],
-            tracks: vec![track.clone()],
+            tracks: vec![track.clone()].into(),
             recent: vec![track.path.clone()],
+            ..Library::default()
         };
         let session = Session {
             tracks: vec![track.clone(), Track::from_path("other.wav".into()), track],
@@ -284,8 +363,27 @@ mod tests {
             shuffle: true,
             original_order: vec![2, 0, 1],
         };
-        db.save_library(&library).unwrap();
-        db.save_session(&session, &library.recent).unwrap();
+        db.update_library(&library.folders, &library.tracks, &HashSet::new())
+            .unwrap();
+        let checkpoint = |position| Checkpoint {
+            current: session.current,
+            position,
+            volume: session.volume,
+            shuffle: session.shuffle,
+            repeat: session.repeat,
+            queue: None,
+            recent: None,
+        };
+        db.save_session(Checkpoint {
+            queue: Some((&session.tracks, &session.original_order)),
+            recent: Some(&library.recent),
+            ..checkpoint(Duration::ZERO)
+        })
+        .unwrap();
+        let before = db.0.total_changes();
+        db.save_session(checkpoint(session.position)).unwrap();
+        db.save_session(checkpoint(session.position)).unwrap();
+        assert_eq!(db.0.total_changes() - before, 1);
         drop(db);
         let (saved, restored) = Database::open(&file).unwrap().load().unwrap();
         assert_eq!(saved.tracks, library.tracks);

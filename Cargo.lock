@@ -4897,6 +4897,7 @@ version = "0.1.0"
 dependencies = [
  "dirs",
  "i-slint-backend-testing",
+ "icu_normalizer",
  "image",
  "lofty",
  "rfd",
@@ -4909,6 +4910,7 @@ dependencies = [
  "toa-core",
  "url",
  "walkdir",
+ "webbrowser",
 ]
 
 [[package]]

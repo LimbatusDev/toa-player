@@ -14,11 +14,13 @@ description = "Toa desktop music player"
 [dependencies]
 toa-core = { path = "crates/toa-core" }
 dirs = "6"
+icu_normalizer = { version = "2.4", default-features = false, features = ["compiled_data"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 lofty = "0.26"
 rfd = "0.18"
 rusqlite = { version = "0.44", features = ["bundled"] }
 walkdir = "2"
+webbrowser = "1"
 rodio = { version = "0.23", default-features = false, features = [
     "playback", "flac", "mp3", "mp4", "symphonia-alac", "vorbis", "wav",
 ] }

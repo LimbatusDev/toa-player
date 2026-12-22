@@ -1,8 +1,11 @@
-use std::path::PathBuf;
+use std::{
+    collections::HashSet,
+    path::{Path, PathBuf},
+};
 
 use crate::{
-    application::{Library, Session},
-    domain::Track,
+    application::{Checkpoint, Library, Session},
+    domain::{FileStamp, Track},
 };
 
 pub trait MetadataReader: Send + Sync {
@@ -20,10 +23,23 @@ pub struct Discovery {
 pub trait MusicSource: Send + Sync {
     fn discover(&self, paths: &[PathBuf]) -> Discovery;
     fn read(&self, file: PathBuf) -> Track;
+    fn stamp(&self, _file: &Path) -> Option<FileStamp> {
+        None
+    }
+    fn cover_available(&self, _track: &Track) -> bool {
+        true
+    }
 }
 
 pub trait MusicStore {
     fn load(&self) -> Result<(Library, Session), String>;
-    fn save_library(&mut self, library: &Library) -> Result<(), String>;
-    fn save_session(&mut self, session: &Session, recent: &[PathBuf]) -> Result<(), String>;
+    fn update_library(
+        &mut self,
+        folders: &[PathBuf],
+        changed: &[Track],
+        removed: &HashSet<PathBuf>,
+    ) -> Result<(), String>;
+    fn save_session(&mut self, checkpoint: Checkpoint<'_>) -> Result<(), String>;
+    fn set_favorite(&mut self, path: &Path, liked: bool) -> Result<(), String>;
+    fn set_following(&mut self, artist: &str, following: bool) -> Result<(), String>;
 }

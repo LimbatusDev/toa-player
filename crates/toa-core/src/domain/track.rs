@@ -9,6 +9,12 @@ pub struct Cover {
     pub thumbnail: Option<PathBuf>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FileStamp {
+    pub bytes: i64,
+    pub modified_ns: i64,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Track {
     pub path: PathBuf,
@@ -21,6 +27,7 @@ pub struct Track {
     pub number: Option<u32>,
     pub duration: Option<Duration>,
     pub cover: Option<Cover>,
+    pub stamp: Option<FileStamp>,
 }
 
 impl Track {
@@ -62,15 +69,20 @@ impl Track {
             .unwrap_or(&self.title)
     }
 
+    pub fn search_fields(&self) -> [&str; 4] {
+        [
+            &self.title,
+            &self.artist,
+            self.album_title(),
+            &self.album_artist,
+        ]
+    }
+
     pub fn matches(&self, query: &str) -> bool {
         query.is_empty()
-            || [
-                self.title.as_str(),
-                &self.artist,
-                self.album_title(),
-                &self.album_artist,
-            ]
-            .iter()
-            .any(|field| field.to_lowercase().contains(query))
+            || self
+                .search_fields()
+                .iter()
+                .any(|field| field.to_lowercase().contains(query))
     }
 }

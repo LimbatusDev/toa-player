@@ -1,6 +1,6 @@
 use std::{path::PathBuf, time::Duration};
 
-use super::{Session, queue::Queue};
+use super::{Checkpoint, Session, queue::Queue};
 use crate::{
     domain::{PlaybackError, PlaybackState, PlaybackStatus, Repeat, Track},
     ports::{inbound::PlaybackControls, outbound::AudioOutput},
@@ -16,11 +16,52 @@ pub struct Playback<A> {
     repeat: Repeat,
     shuffle: bool,
     revision: u64,
+    queue_dirty: bool,
 }
 
 impl<A: AudioOutput> Playback<A> {
     pub(super) fn tracks(&self) -> &[Track] {
         &self.queue.tracks
+    }
+
+    pub(super) fn checkpoint<'a>(&'a self, recent: Option<&'a [PathBuf]>) -> Checkpoint<'a> {
+        Checkpoint {
+            current: self.queue.current,
+            position: self.position,
+            volume: self.volume,
+            shuffle: self.shuffle,
+            repeat: self.repeat,
+            queue: self.queue_dirty.then_some((
+                &self.queue.tracks,
+                if self.shuffle { &self.queue.order } else { &[] },
+            )),
+            recent,
+        }
+    }
+
+    pub(super) fn saved(&mut self) {
+        self.queue_dirty = false;
+    }
+
+    pub(super) fn refresh_metadata(&mut self, changed: &[Track]) {
+        if changed.is_empty() || self.queue.tracks.is_empty() {
+            return;
+        }
+        let updates: std::collections::HashMap<_, _> =
+            changed.iter().map(|track| (&track.path, track)).collect();
+        for (i, track) in self.queue.tracks.iter_mut().enumerate() {
+            if let Some(&updated) = updates.get(&track.path) {
+                track.clone_from(updated);
+                if self.queue.current == Some(i) {
+                    self.duration = if self.state == PlaybackState::Stopped {
+                        track.duration
+                    } else {
+                        self.output.duration().or(track.duration)
+                    };
+                    self.revision += 1;
+                }
+            }
+        }
     }
 
     pub fn new(output: A) -> Self {
@@ -50,6 +91,7 @@ impl<A: AudioOutput> Playback<A> {
             shuffle: session.shuffle,
             repeat: session.repeat,
             revision: 0,
+            queue_dirty: false,
         }
     }
 
@@ -111,6 +153,7 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
         if self.shuffle {
             self.queue.shuffle(true);
         }
+        self.queue_dirty = true;
         Ok(())
     }
 
@@ -165,6 +208,7 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
         if self.shuffle != enabled {
             self.shuffle = enabled;
             self.queue.shuffle(enabled);
+            self.queue_dirty = true;
             self.revision += 1;
         }
     }
@@ -175,12 +219,15 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
 
     fn enqueue(&mut self, track: Track, next: bool) {
         self.queue.add(track, next);
+        self.queue_dirty = true;
         self.revision += 1;
     }
 
     fn edit_upcoming(&mut self, from: usize, to: Option<usize>) {
-        self.queue.edit(from, to);
-        self.revision += 1;
+        if self.queue.edit(from, to) {
+            self.queue_dirty = true;
+            self.revision += 1;
+        }
     }
 
     fn play_upcoming(&mut self, index: usize) -> Result<(), PlaybackError> {

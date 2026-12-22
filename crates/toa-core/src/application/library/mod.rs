@@ -1,12 +1,18 @@
-use std::path::{Path, PathBuf};
+use std::{
+    collections::HashSet,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use crate::domain::Track;
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Library {
     pub folders: Vec<PathBuf>,
-    pub tracks: Vec<Track>,
+    pub tracks: Arc<Vec<Track>>,
     pub recent: Vec<PathBuf>,
+    pub favorites: HashSet<PathBuf>,
+    pub following: HashSet<String>,
 }
 
 impl Library {
@@ -17,13 +23,28 @@ impl Library {
     }
 
     pub fn merge(&mut self, tracks: Vec<Track>, rescanned: &[PathBuf]) {
-        let incoming: std::collections::HashSet<_> = tracks.iter().map(|t| &t.path).collect();
-        self.tracks.retain(|track| {
-            !incoming.contains(&track.path)
-                && !rescanned.iter().any(|root| track.path.starts_with(root))
-        });
-        self.tracks.extend(tracks);
-        self.tracks.sort_by(|a, b| {
+        let removed = self
+            .tracks
+            .iter()
+            .filter(|track| rescanned.iter().any(|root| track.path.starts_with(root)))
+            .map(|track| track.path.clone())
+            .collect();
+        self.apply(tracks, removed);
+    }
+
+    pub(super) fn apply(&mut self, tracks: Vec<Track>, mut removed: HashSet<PathBuf>) {
+        if tracks.is_empty() && removed.is_empty() {
+            return;
+        }
+        let existing = Arc::make_mut(&mut self.tracks);
+        removed.extend(tracks.iter().map(|t| t.path.clone()));
+        existing.retain(|track| !removed.contains(&track.path));
+        existing.extend(tracks);
+        self.sort();
+    }
+
+    pub fn sort(&mut self) {
+        Arc::make_mut(&mut self.tracks).sort_by(|a, b| {
             (a.album_key(), a.number, &a.path).cmp(&(b.album_key(), b.number, &b.path))
         });
     }

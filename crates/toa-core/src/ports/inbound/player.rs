@@ -37,6 +37,8 @@ pub trait PlayerControls {
     fn status(&self) -> PlaybackStatus<'_>;
     fn library(&self) -> &Library;
     fn queue(&self) -> &[Track];
+    fn toggle_favorite(&mut self) -> Result<(), String>;
+    fn toggle_following(&mut self, artist: &str) -> Result<(), String>;
     fn tick(&mut self) -> Result<(), String>;
     fn shutdown(&mut self) -> Result<(), String>;
 

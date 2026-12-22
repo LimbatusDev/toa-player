@@ -196,7 +196,8 @@ fn now_playing_renders_with_a_populated_queue() {
         tracks: vec![
             Track::from_path("music/1.wav".into()),
             Track::from_path("music/2.wav".into()),
-        ],
+        ]
+        .into(),
         ..Library::default()
     };
     let mut catalog = Catalog::default();
@@ -215,7 +216,7 @@ fn now_playing_renders_with_a_populated_queue() {
     assert_eq!(music.get_up_next().row_data(0).unwrap().track, 1);
 
     let remaining = Library {
-        tracks: vec![library.tracks[0].clone()],
+        tracks: vec![library.tracks[0].clone()].into(),
         ..Library::default()
     };
     catalog.rebuild(&ui, &remaining, &library.tracks);

@@ -1,6 +1,11 @@
-use std::{collections::VecDeque, path::PathBuf, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet, VecDeque},
+    path::PathBuf,
+    sync::Arc,
+};
 
 use crate::{
+    application::Library,
     domain::Track,
     ports::{inbound::ScanRequest, outbound::MusicSource},
 };
@@ -24,7 +29,7 @@ impl Scans {
         self.pending.push_back(request);
     }
 
-    pub fn take(&mut self, folders: &[PathBuf]) -> Option<ScanJob> {
+    pub fn take(&mut self, library: &Library) -> Option<ScanJob> {
         if self.active {
             return None;
         }
@@ -33,12 +38,13 @@ impl Scans {
                 ScanRequest::Open(paths) => (paths, true),
                 ScanRequest::Add(paths) => (paths, false),
                 // A previously queued import may have added a folder.
-                ScanRequest::Rescan => (folders.to_vec(), false),
+                ScanRequest::Rescan => (library.folders.clone(), false),
             };
             if !paths.is_empty() {
                 self.active = true;
                 return Some(ScanJob {
                     source: self.source.clone(),
+                    previous: library.tracks.clone(),
                     paths,
                     play,
                 });
@@ -55,14 +61,16 @@ impl Scans {
 /// Owned work that can run on a worker thread without borrowing the player.
 pub struct ScanJob {
     source: Arc<dyn MusicSource>,
+    previous: Arc<Vec<Track>>,
     paths: Vec<PathBuf>,
     play: bool,
 }
 
 pub struct ScanResult {
-    pub(super) tracks: Vec<Track>,
+    pub(super) changed: Vec<Track>,
+    pub(super) removed: HashSet<PathBuf>,
     pub(super) folders: Vec<PathBuf>,
-    pub(super) play: bool,
+    pub(super) play: Vec<Track>,
     pub(super) warning: Option<String>,
 }
 
@@ -70,16 +78,44 @@ impl ScanJob {
     pub fn run(self, mut progress: impl FnMut(&Track, usize, usize)) -> ScanResult {
         let discovery = self.source.discover(&self.paths);
         let total = discovery.files.len();
-        let mut tracks = Vec::with_capacity(total);
-        for file in discovery.files {
-            let track = self.source.read(file);
-            progress(&track, tracks.len() + 1, total);
-            tracks.push(track);
+        let mut previous: HashMap<_, _> = self.previous.iter().map(|t| (&t.path, t)).collect();
+        let mut changed = Vec::new();
+        let mut play = Vec::new();
+        for (index, file) in discovery.files.into_iter().enumerate() {
+            let stamp = self.source.stamp(&file);
+            let cached = previous
+                .remove(&file)
+                .filter(|t| stamp.is_some() && stamp == t.stamp && self.source.cover_available(t));
+            let track = match cached {
+                Some(track) => track,
+                None => {
+                    let mut track = self.source.read(file);
+                    track.stamp = stamp;
+                    changed.push(track);
+                    changed.last().unwrap()
+                }
+            };
+            progress(track, index + 1, total);
+            if self.play {
+                play.push(track.clone());
+            }
         }
+        // Only complete directory walks can establish that a file disappeared.
+        let removed = previous
+            .into_keys()
+            .filter(|path| {
+                discovery
+                    .scanned_folders
+                    .iter()
+                    .any(|folder| path.starts_with(folder))
+            })
+            .cloned()
+            .collect();
         ScanResult {
-            tracks,
+            changed,
+            removed,
             folders: discovery.scanned_folders,
-            play: self.play,
+            play,
             warning: discovery.warning,
         }
     }

@@ -1,7 +1,11 @@
-use std::{collections::HashSet, path::PathBuf};
+use std::{
+    collections::HashSet,
+    path::{Path, PathBuf},
+    time::UNIX_EPOCH,
+};
 
 use toa_core::{
-    domain::Track,
+    domain::{FileStamp, Track},
     ports::outbound::{Discovery, MetadataReader, MusicSource},
 };
 use walkdir::WalkDir;
@@ -51,6 +55,21 @@ impl<M: MetadataReader> MusicSource for LocalFiles<M> {
 
     fn read(&self, file: PathBuf) -> Track {
         self.0.read(file)
+    }
+
+    fn stamp(&self, file: &Path) -> Option<FileStamp> {
+        let metadata = file.metadata().ok()?;
+        let modified = metadata.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
+        Some(FileStamp {
+            bytes: metadata.len().try_into().ok()?,
+            modified_ns: modified.as_nanos().try_into().ok()?,
+        })
+    }
+
+    fn cover_available(&self, track: &Track) -> bool {
+        track.cover.as_ref().is_none_or(|cover| {
+            cover.path.is_file() && cover.thumbnail.as_ref().is_none_or(|p| p.is_file())
+        })
     }
 }
 
