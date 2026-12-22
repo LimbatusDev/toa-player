@@ -124,9 +124,7 @@ component ToggleSwitch inherits Pressable {
         width: 18px;
         height: 18px;
         border-radius: 9px;
-        background: root.checked ? Theme.bg : transparent;
-        border-width: root.checked ? 0px : 1.5px;
-        border-color: Theme.muted;
+        background: root.checked ? Theme.bg : Theme.muted;
         animate x, background { duration: Motion.hover; easing: ease-out; }
     }
 }
