@@ -67,11 +67,12 @@ export component NowPlayingView inherits Rectangle {
     TouchArea { }
 
     if Nav.pane == PlayerPane.queue: HorizontalLayout {
-        property <length> art-size: min(600px, root.height - 72px, root.width - 160px - 88px - 380px);
+        property <length> art-size: min(600px, root.height - 120px, root.width - 160px - 88px - 380px);
+        // Starts below the Queue / Lyrics / Close row.
         x: 80px;
-        y: 36px;
+        y: 84px;
         width: root.width - 160px;
-        height: root.height - 72px;
+        height: root.height - 120px;
         spacing: 88px;
 
         VerticalLayout {
@@ -129,11 +130,12 @@ export component NowPlayingView inherits Rectangle {
     }
 
     if Nav.pane == PlayerPane.lyrics: HorizontalLayout {
-        property <length> art-size: min(460px, root.height - 200px);
+        property <length> art-size: min(460px, root.height - 248px);
+        // Starts below the Queue / Lyrics / Close row.
         x: 80px;
-        y: 36px;
+        y: 84px;
         width: root.width - 160px;
-        height: root.height - 72px;
+        height: root.height - 120px;
         spacing: 88px;
 
         VerticalLayout {

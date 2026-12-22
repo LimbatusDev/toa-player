@@ -15,8 +15,9 @@ export component AppWindow inherits Window {
     icon: @image-url("../assets/branding/toa-icon.svg");
     preferred-width: 1280px;
     preferred-height: 820px;
-    min-width: 1024px;
-    min-height: 640px;
+    // The design has no narrow layout; below this the sidebar and player bar clip.
+    min-width: 1200px;
+    min-height: 760px;
     background: Theme.bg;
     default-font-family: "Figtree";
     default-font-size: 15px;
