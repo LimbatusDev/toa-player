@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/branding/toa-logo.svg">
+  <img align="right" height="88" src="assets/branding/toa-icon.svg" alt="Toa">
+</picture>
+
 # Toa
 
 Toa is a desktop music player written in Rust, with a [Slint](https://slint.dev/)
@@ -14,6 +19,11 @@ cargo run
 
 Choose **Open file…** to start playing an MP3, FLAC, WAV, M4A, or Ogg Vorbis
 file. **Stop** resets the track to the beginning. **Play** starts it again.
+
+## Brand assets
+
+- [App icon](assets/branding/toa-icon.svg) (SVG, 1024 × 1024) — the square icon used by the player window.
+- [Toa logo](assets/branding/toa-logo.svg) (SVG, 420 × 600) — transparent with warm white lettering. Use it on a dark background such as `#070B40`.
 
 ## Architecture
 

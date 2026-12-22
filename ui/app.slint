@@ -3,6 +3,7 @@ import { Record } from "components/record.slint";
 
 export component AppWindow inherits Window {
     title: "Toa";
+    icon: @image-url("../assets/branding/toa-icon.svg");
     preferred-width: 460px;
     min-width: 420px;
     background: Palette.background;
@@ -31,7 +32,19 @@ export component AppWindow inherits Window {
         spacing: 18px;
         HorizontalLayout {
             spacing: 16px;
-            Record { }
+            if root.track == "": Rectangle {
+                width: 68px;
+                height: 68px;
+                border-radius: 15px;
+                background: #070B40;
+                Image {
+                    source: @image-url("../assets/branding/toa-logo.svg");
+                    width: 56px;
+                    height: 56px;
+                    image-fit: contain;
+                }
+            }
+            if root.track != "": Record { }
             VerticalLayout {
                 horizontal-stretch: 1;
                 alignment: center;
