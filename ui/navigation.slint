@@ -1,0 +1,57 @@
+// Which screen is on view. This is UI state only; nothing here plays music.
+export enum Screen { listen, search, library, album, artist, playlist }
+export enum PlayerPane { queue, lyrics }
+
+export global Nav {
+    in-out property <Screen> screen: Screen.listen;
+    // The sidebar entry that stays highlighted while an album or artist is open.
+    in-out property <Screen> section: Screen.listen;
+    in-out property <Screen> previous: Screen.listen;
+    in-out property <int> album: 0;
+    in-out property <int> playlist: 0;
+    in-out property <bool> library-songs: false;
+    in-out property <bool> player-open: false;
+    in-out property <PlayerPane> pane: PlayerPane.queue;
+
+    public function go(target: Screen) {
+        screen = target;
+        section = target;
+        previous = target;
+        player-open = false;
+    }
+
+    public function open-playlist(index: int) {
+        playlist = index;
+        go(Screen.playlist);
+    }
+
+    public function open-album(index: int) {
+        if screen != Screen.album && screen != Screen.artist {
+            previous = screen;
+        }
+        album = index;
+        screen = Screen.album;
+        player-open = false;
+    }
+
+    public function open-artist() {
+        if screen != Screen.album && screen != Screen.artist {
+            previous = screen;
+        }
+        screen = Screen.artist;
+        player-open = false;
+    }
+
+    public function back() {
+        screen = previous;
+    }
+
+    public function toggle-pane(target: PlayerPane) {
+        if player-open && pane == target {
+            player-open = false;
+        } else {
+            player-open = true;
+            pane = target;
+        }
+    }
+}
