@@ -1,33 +1,38 @@
 mod catalog;
 mod controls;
 mod language;
+mod navigation;
 mod scan;
 mod sources;
+mod worker;
 
 use std::{
     cell::{Cell, RefCell},
     fs,
     rc::Rc,
-    sync::mpsc,
+    sync::{Arc, Mutex, mpsc},
     time::Duration,
 };
 
 use rfd::{MessageDialog, MessageLevel};
-use slint::{LogicalSize, Weak, winit_030::WinitWindowAccessor};
+use slint::{LogicalSize, VecModel, Weak, winit_030::WinitWindowAccessor};
 use toa_core::{
     domain::PlaybackError,
-    ports::inbound::{PlayerControls, ScanRequest},
+    ports::inbound::{PlayerControls, ScanError, ScanRequest},
 };
 
 use super::SystemCommand;
 use catalog::Catalog;
 use scan::Scan;
+use worker::{Job, Update};
 
 slint::include_modules!();
 
 enum Event {
     Scan(Scan),
     System(SystemCommand),
+    Updated(Update),
+    Error(ScanError),
 }
 
 #[derive(Clone)]
@@ -46,9 +51,16 @@ impl Sender {
 
 struct Controller {
     sender: Sender,
-    player: RefCell<Box<dyn PlayerControls>>,
+    player: Arc<Mutex<dyn PlayerControls + Send>>,
+    jobs: mpsc::Sender<Job>,
     catalog: RefCell<Catalog>,
+    upcoming: Rc<VecModel<SongRef>>,
     revision: Cell<Option<u64>>,
+    elapsed: Cell<Option<(u64, Option<u64>)>>,
+    duration: Cell<Option<Duration>>,
+    preferences_pending: Cell<bool>,
+    tick_pending: Cell<bool>,
+    following: RefCell<std::collections::HashSet<String>>,
     normal_size: Cell<LogicalSize>,
 }
 
@@ -60,6 +72,11 @@ impl Controller {
     fn handle(&self, event: Event) {
         match event {
             Event::Scan(scan) => self.scanned(scan),
+            Event::Updated(update) => self.render(update),
+            Event::Error(error) => show_error(match error {
+                ScanError::Playback(error) => describe(&self.ui(), error),
+                ScanError::Storage(message) | ScanError::Discovery(message) => message,
+            }),
             Event::System(SystemCommand::Playback(command)) => self.execute(command),
             Event::System(SystemCommand::OpenFile(path)) => {
                 self.scan(ScanRequest::Open(vec![path]))
@@ -120,19 +137,32 @@ impl Desktop {
 
     pub fn run(
         self,
-        player: impl PlayerControls + 'static,
+        player: impl PlayerControls + Send + 'static,
         formats: &'static [&'static str],
     ) -> Result<(), slint::PlatformError> {
         let Self { ui, sender, events } = self;
+        let folder = player.library().folders.first().cloned();
+        let (jobs, rx) = mpsc::channel();
+        let upcoming = Rc::new(VecModel::default());
+        ui.global::<Music>().set_up_next(upcoming.clone().into());
         let controller = Rc::new(Controller {
-            player: RefCell::new(Box::new(player)),
+            player: Arc::new(Mutex::new(player)),
+            jobs,
             sender,
             catalog: RefCell::new(Catalog::default()),
+            upcoming,
             revision: Cell::new(None),
+            elapsed: Cell::new(None),
+            duration: Cell::new(None),
+            preferences_pending: Cell::new(true),
+            tick_pending: Cell::new(false),
+            following: RefCell::default(),
             normal_size: Cell::new(LogicalSize::new(1280., 820.)),
         });
-        controller.rebuild();
+        controller.render(Update::default());
+        let worker = worker::start(controller.player.clone(), rx, controller.sender.clone());
         controller.bind(&ui);
+        controller.bind_navigation(&ui);
         let c = controller.clone();
         ui.on_pump(move || {
             for event in events.try_iter() {
@@ -140,10 +170,11 @@ impl Desktop {
             }
         });
         ui.show()?;
-        controller.bind_sources(&ui, formats);
+        controller.bind_sources(&ui, formats, folder);
         let result = slint::run_event_loop();
-        if let Err(error) = controller.player.borrow_mut().shutdown() {
-            eprintln!("Could not save session: {error}");
+        let _ = controller.jobs.send(Job::Shutdown);
+        if worker.join().is_err() {
+            eprintln!("Player thread exited unexpectedly");
         }
         ui.hide()?;
         result

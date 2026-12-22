@@ -1,7 +1,8 @@
 import { Nav } from "../navigation.slint";
 import { Music, SourceAction } from "../music.slint";
 import { Theme } from "../theme.slint";
-import { Heading, ScrollPane, TabButton, LinkButton } from "../components/controls.slint";
+import { Heading, TabButton, LinkButton } from "../components/controls.slint";
+import { ListView } from "std-widgets.slint";
 import { AlbumGrid, SongTable } from "../components/songs.slint";
 
 export component LibraryView inherits Rectangle {
@@ -12,7 +13,7 @@ export component LibraryView inherits Rectangle {
             padding-right: 40px;
             padding-bottom: 12px;
             vertical-stretch: 0;
-            spacing: 32px;
+            spacing: root.width < 900px ? 16px : 32px;
             Heading {
                 text: @tr("Library");
                 vertical-alignment: center;
@@ -51,16 +52,27 @@ export component LibraryView inherits Rectangle {
                 color: Theme.muted;
             }
         }
-        if !Nav.library-songs: pane := ScrollPane {
-            top-padding: 0px;
+        if !Nav.library-songs: pane := ListView {
+            property <length> available: max(1px, self.visible-width - 80px);
+            property <int> columns: max(1, floor((self.available + 32px) / 252px));
             vertical-stretch: 1;
-            AlbumGrid {
-                available: pane.content-width;
-                min-cell: 220px;
-                column-gap: 32px;
-                title-size: 16px;
-                text-gap: 12px;
-                albums: Music.library-albums;
+            horizontal-scrollbar-policy: always-off;
+            for row in ceil(Music.library-albums.length / pane.columns): Rectangle {
+                width: pane.visible-width;
+                height: grid.height + 24px;
+                grid := AlbumGrid {
+                    x: 40px;
+                    y: 4px;
+                    available: pane.available;
+                    fixed-columns: pane.columns;
+                    column-gap: 32px;
+                    title-size: 16px;
+                    text-gap: 12px;
+                    albums: Music.library-albums;
+                    limit: pane.columns;
+                    offset: row * pane.columns;
+                    animate-in: false;
+                }
             }
         }
         if Nav.library-songs: SongTable {

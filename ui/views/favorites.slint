@@ -1,0 +1,19 @@
+import { Music } from "../music.slint";
+import { Heading, SectionTitle } from "../components/controls.slint";
+import { SongTable } from "../components/songs.slint";
+
+export component FavoritesView inherits Rectangle {
+    VerticalLayout {
+        padding: 40px;
+        spacing: 16px;
+        Heading { text: @tr("Sidebar" => "Favorites"); }
+        if Music.favorites.length == 0: SectionTitle {
+            text: @tr("Use the heart in the player to save songs here.");
+            wrap: word-wrap;
+        }
+        Rectangle {
+            vertical-stretch: 1;
+            if Music.favorites.length > 0: SongTable { songs: Music.favorites; }
+        }
+    }
+}

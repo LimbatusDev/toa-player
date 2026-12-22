@@ -38,7 +38,7 @@ export component ListenView inherits Rectangle {
                 Cover {
                     width: parent.width;
                     height: parent.height;
-                    art: root.featured.art;
+                    art: Music.artwork[root.index];
                 }
             }
             VerticalLayout {
@@ -93,6 +93,7 @@ export component ListenView inherits Rectangle {
         AlbumGrid {
             available: pane.content-width;
             albums: Music.recently-played.length > 0 ? Music.recently-played : Music.library-albums;
+            limit: 6;
         }
     }
 }

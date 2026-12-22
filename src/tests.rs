@@ -130,6 +130,8 @@ fn commands_history_and_session_work_without_a_window() {
     player.execute(Command::Pause).unwrap();
     player.execute(Command::Pause).unwrap();
     assert_eq!(device.get(), PlaybackState::Paused);
+    player.toggle_favorite().unwrap();
+    player.toggle_following("Mar").unwrap();
     player
         .execute(Command::Forward(Duration::from_secs(9)))
         .unwrap();
@@ -145,6 +147,9 @@ fn commands_history_and_session_work_without_a_window() {
     assert_eq!(player.status().track.unwrap().path, paths[2]);
     assert_eq!(player.status().volume, 0.4);
     assert_eq!(player.status().repeat, Repeat::Queue);
+    assert!(player.library().favorites.contains(&paths[2]));
+    assert!(!player.library().favorites.contains(&paths[1]));
+    assert!(player.library().following.contains("Mar"));
     assert_eq!(
         player.library().recent,
         paths.into_iter().rev().collect::<Vec<_>>()

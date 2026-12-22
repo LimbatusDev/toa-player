@@ -1,12 +1,19 @@
 // View models populated by the desktop adapter. Indices belong to the current catalog.
 export struct TrackInfo { title: string, artist: string, duration: string }
-export struct Album { title: string, artist: string, genre: string, year: string, art: image, tracks: [TrackInfo] }
+export struct Album { title: string, artist: string, genre: string, year: string, tracks: [TrackInfo] }
 export struct SongRef { album: int, track: int }
 export enum Action { previous, next, shuffle, repeat, play-album, play-upcoming, move-up, move-down, remove, compact }
 export enum SourceAction { choose, scan, add, rescan, open-folder }
 export enum RepeatMode { off, queue, track }
 export global Music {
     in property <[Album]> albums;
+    in property <[image]> artwork;
+    in property <[SongRef]> favorites;
+    in property <bool> liked;
+    in property <bool> following;
+    callback toggle-favorite();
+    callback toggle-following();
+    callback github();
     in property <[int]> library-albums;
     in property <[SongRef]> library-songs;
     in property <[SongRef]> results;
@@ -34,6 +41,7 @@ export global Music {
     callback source(SourceAction);
     callback action(Action, int);
     callback seek(float);
+    callback skip(int);
     callback search(string);
     callback show-artist(string);
     callback show-album(int);

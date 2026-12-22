@@ -1,6 +1,5 @@
 import { Theme } from "../theme.slint";
 import { Nav } from "../navigation.slint";
-import { Mock } from "../mock.slint";
 import { Music } from "../music.slint";
 import { Cover } from "../components/art.slint";
 import { PillButton, ScrollPane, SectionTitle } from "../components/controls.slint";
@@ -11,7 +10,7 @@ export component ArtistView inherits Rectangle {
     ScrollPane {
         Cover {
             height: 212px;
-            art: Music.albums[Music.artist-releases[0]].art;
+            art: Music.artwork[Music.artist-releases[0]];
             accessible-role: image;
             accessible-label: @tr("Artist image");
         }
@@ -47,9 +46,10 @@ export component ArtistView inherits Rectangle {
                         clicked => { Music.play-songs(Music.artist-songs, 0); }
                     }
                     PillButton {
-                        text: Mock.following ? @tr("Following") : @tr("Follow");
-                        accessible-checked: Mock.following;
-                        clicked => { Mock.following = !Mock.following; }
+                        text: Music.following ? @tr("Following") : @tr("Follow");
+                        enabled: Music.artist-name != "";
+                        accessible-checked: Music.following;
+                        clicked => { Music.toggle-following(); }
                     }
                     PillButton {
                         text: @tr("Back");

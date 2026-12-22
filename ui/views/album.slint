@@ -18,7 +18,7 @@ export component AlbumView inherits Rectangle {
                 alignment: start;
                 Cover {
                     height: 380px;
-                    art: root.album.art;
+                    art: Music.artwork[Nav.album];
                     accessible-role: image;
                     accessible-label: @tr("Album cover");
                 }

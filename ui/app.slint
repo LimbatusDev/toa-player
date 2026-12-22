@@ -1,15 +1,15 @@
 import { Theme } from "theme.slint";
 export { Theme, ThemeMode } from "theme.slint";
-import { Music } from "music.slint";
+import { Music, SourceAction } from "music.slint";
 export { Music, Action, SourceAction, SongRef, Album, TrackInfo, RepeatMode } from "music.slint";
-export { Nav } from "navigation.slint";
+export { Nav, Screen } from "navigation.slint";
 import { Nav, Screen } from "navigation.slint";
 import { Sidebar } from "components/sidebar.slint";
 import { PlayerBar } from "components/player-bar.slint";
 import { ListenView } from "views/listen.slint";
 import { SearchView } from "views/search.slint";
 import { LibraryView } from "views/library.slint";
-import { PlaylistView } from "views/playlist.slint";
+import { FavoritesView } from "views/favorites.slint";
 import { AlbumView } from "views/album.slint";
 import { ArtistView } from "views/artist.slint";
 import { NowPlayingView } from "views/now-playing.slint";
@@ -22,8 +22,8 @@ export component AppWindow inherits Window {
     icon: @image-url("../assets/branding/toa-icon.svg");
     preferred-width: 1280px;
     preferred-height: 820px;
-    min-width: Music.compact ? 420px : 1200px;
-    min-height: Music.compact ? 128px : 760px;
+    min-width: Music.compact ? 420px : 960px;
+    min-height: Music.compact ? 128px : 640px;
     background: Theme.bg;
     default-font-family: "Figtree";
     default-font-size: 15px;
@@ -32,6 +32,8 @@ export component AppWindow inherits Window {
     in property <string> version;
     in property <string> track;
     in property <bool> playing;
+    in property <bool> near-end;
+    property <float> restore-volume: 0.75;
     in property <bool> can-stop;
     in property <string> elapsed;
     in-out property <float> volume;
@@ -64,18 +66,55 @@ export component AppWindow inherits Window {
     }
 
     Timer {
-        interval: 250ms;
+        interval: root.near-end ? 40ms : 250ms;
         running: root.playing;
         triggered => { root.tick(); }
     }
 
+    forward-focus: keys;
+    keys := FocusScope {
+        enabled: Nav.onboarding-step < 0 && !Nav.about-open;
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                if Nav.player-open { Nav.player-open = false; }
+                else if Nav.screen != Nav.section { Nav.back(); }
+                else { keys.focus(); }
+                return accept;
+            }
+            if event.modifiers.control || event.modifiers.meta {
+                if (event.text == "f" || event.text == "F") && !Music.compact {
+                    Nav.go(Screen.search);
+                    return accept;
+                }
+                if event.text == "o" || event.text == "O" {
+                    if event.modifiers.shift { Music.source(SourceAction.open-folder); }
+                    else { root.open-file(); }
+                    return accept;
+                }
+                return reject;
+            }
+            if Nav.editing && Nav.screen == Screen.search && !Nav.player-open && !Music.compact { return reject; }
+            if event.text == Key.Space { root.toggle-playback(); }
+            else if event.text == Key.LeftArrow { Music.skip(-5); }
+            else if event.text == Key.RightArrow { Music.skip(5); }
+            else if event.text == Key.UpArrow { root.volume-changed(min(1, root.volume + 0.05)); }
+            else if event.text == Key.DownArrow { root.volume-changed(max(0, root.volume - 0.05)); }
+            else if event.text == "m" || event.text == "M" {
+                if root.volume > 0 {
+                    root.restore-volume = root.volume;
+                    root.volume-changed(0);
+                } else { root.volume-changed(root.restore-volume); }
+            } else { return reject; }
+            return accept;
+        }
     Rectangle {
         y: 0;
         visible: !Music.compact;
         height: max(0px, parent.height - player.height);
 
-        Sidebar {
+        sidebar := Sidebar {
             x: 0;
+            width: root.width < 1120px ? 190px : 232px;
             visible: !Nav.player-open;
             languages: root.languages;
             language-index <=> root.language-index;
@@ -84,16 +123,19 @@ export component AppWindow inherits Window {
         }
 
         Rectangle {
-            x: 232px;
-            width: parent.width - 232px;
+            x: sidebar.width;
+            width: parent.width - self.x;
             visible: !Nav.player-open;
 
-            // A new page each visit, so every page rises into place.
+            // Keep the search field and list viewport while browsing a result.
+            if Nav.section == Screen.search: SearchView {
+                visible: Nav.screen == Screen.search;
+            }
             for _ in [Nav.visit]: Reveal {
+                visible: Nav.screen != Screen.search;
                 if Nav.screen == Screen.listen: ListenView { }
-                if Nav.screen == Screen.search: SearchView { }
                 if Nav.screen == Screen.library: LibraryView { }
-                if Nav.screen == Screen.playlist: PlaylistView { }
+                if Nav.screen == Screen.favorites: FavoritesView { }
                 if Nav.screen == Screen.album: AlbumView { }
                 if Nav.screen == Screen.artist: ArtistView { }
             }
@@ -116,6 +158,7 @@ export component AppWindow inherits Window {
         volume <=> root.volume;
         toggle-playback => { root.toggle-playback(); }
         volume-changed(value) => { root.volume-changed(value); }
+    }
     }
 
     // Overlays come last so they paint over the app, player bar included.

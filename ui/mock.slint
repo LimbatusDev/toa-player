@@ -1,15 +1,7 @@
 // Only features that still have no backing service belong here.
-export struct Playlist { name: string }
 export struct LyricLine { text: string, new-stanza: bool }
 
 export global Mock {
-    out property <[Playlist]> playlists: [
-        { name: "Slow Mornings" }, { name: "On the Road" },
-        { name: "Dinner with Friends" }, { name: "Focus" },
-    ];
     out property <[LyricLine]> lyrics: [];
     out property <int> current-lyric: -1;
-    in-out property <bool> following;
-    in-out property <bool> now-playing-liked;
-    in-out property <bool> updates-checked;
 }

@@ -1,8 +1,9 @@
 import { Theme } from "../theme.slint";
-import { Mock } from "../mock.slint";
+import { Music } from "../music.slint";
 import { Nav } from "../navigation.slint";
 import { LinkButton, PillButton } from "../components/controls.slint";
 import { Motion } from "../components/motion.slint";
+import { BrandMark, Wordmark } from "../components/brand.slint";
 
 // One label and value row of the dialog's fact list.
 component InfoRow inherits Rectangle {
@@ -113,13 +114,9 @@ export component AboutDialog inherits Rectangle {
                 horizontal-stretch: 1;
                 preferred-width: 280px;
                 background: Theme.brand;
-                Path {
-                    width: 220px;
+                BrandMark {
                     height: 250px;
-                    viewbox-width: 366;
-                    viewbox-height: 416;
                     fill: #070B40;
-                    commands: "M0 64V44C0 19 20 0 43 0C54 0 65 6 82 15L330 158C353 171 366 187 366 208C366 229 353 245 330 259L249 307C272 287 282 270 282 252C282 195 195 181 131 168C100 162 86 158 86 149C86 135 137 127 137 105C137 72 26 77 0 64Z M0 78C28 85 103 85 103 104C103 118 29 126 29 158C29 198 172 189 172 235C172 273 12 310 42 416C18 414 0 395 0 370Z";
                 }
             }
 
@@ -132,17 +129,7 @@ export component AboutDialog inherits Rectangle {
                 padding-bottom: 36px;
                 HorizontalLayout {
                     alignment: start;
-                    Path {
-                        width: 115.9px;
-                        height: 46px;
-                        viewbox-width: 262;
-                        viewbox-height: 104;
-                        fill: Theme.ink;
-                        fill-rule: evenodd;
-                        accessible-role: image;
-                        accessible-label: "toa";
-                        commands: "M14 0H39V22H66V44H39V69C39 82 49 85 64 78L71 98C63 102 57 104 48 104C24 104 14 91 14 70V44H0V22H14ZM117 18A46 43 0 1 0 117 104A46 43 0 1 0 117 18ZM117 40A21 21 0 1 1 117 82A21 21 0 1 1 117 40ZM237 28V21H262V102H237V94C230 101 221 104 211 104C187 104 169 86 169 61C169 37 187 18 211 18Q227 18 237 28ZM215 40A21 21 0 1 1 215 82A21 21 0 1 1 215 40Z";
-                    }
+                    Wordmark { height: 46px; }
                 }
                 Rectangle { height: 16px; }
                 Text {
@@ -172,11 +159,6 @@ export component AboutDialog inherits Rectangle {
                         color: Theme.ink;
                         vertical-alignment: center;
                     }
-                    LinkButton {
-                        text: Mock.updates-checked ? @tr("Coming soon") : @tr("Check for updates");
-                        text-color: Theme.accent;
-                        clicked => { Mock.updates-checked = true; }
-                    }
                 }
                 InfoRow {
                     label: @tr("Made by");
@@ -199,6 +181,7 @@ export component AboutDialog inherits Rectangle {
                     LinkButton {
                         text: @tr("View on GitHub");
                         text-color: Theme.accent;
+                        clicked => { Music.github(); }
                     }
                 }
                 Rectangle { height: 28px; }

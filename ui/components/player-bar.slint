@@ -1,6 +1,5 @@
 import { Theme } from "../theme.slint";
 import { Nav, PlayerPane } from "../navigation.slint";
-import { Mock } from "../mock.slint";
 import { Album, Music, Action, SongRef, RepeatMode } from "../music.slint";
 import { Waves } from "waves.slint";
 import { Cover } from "art.slint";
@@ -275,9 +274,10 @@ export component PlayerBar inherits Rectangle {
                     label: @tr("Like");
                     icon: IconName.heart;
                     icon-size: 21px;
-                    icon-filled: Mock.now-playing-liked;
-                    accessible-checked: Mock.now-playing-liked;
-                    clicked => { Mock.now-playing-liked = !Mock.now-playing-liked; }
+                    enabled: Music.has-track;
+                    icon-filled: Music.liked;
+                    accessible-checked: Music.liked;
+                    clicked => { Music.toggle-favorite(); }
                 }
             }
         }

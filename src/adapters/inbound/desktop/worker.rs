@@ -1,0 +1,103 @@
+use std::{
+    sync::{Arc, Mutex, mpsc},
+    thread,
+};
+
+use toa_core::{
+    application::ScanResult,
+    ports::inbound::{Command, PlayerControls, ScanError, ScanRequest},
+};
+
+use super::{Event, Sender, scan::Scan};
+
+pub(super) enum Job {
+    Execute(Command),
+    Tick,
+    Favorite,
+    Follow(String),
+    Request(ScanRequest),
+    Finish(ScanResult),
+    Shutdown,
+}
+
+#[derive(Default)]
+pub(super) enum QueueChange {
+    #[default]
+    Reset,
+    Advance,
+    Add(bool),
+    Edit(usize, Option<usize>),
+}
+
+#[derive(Default)]
+pub(super) struct Update {
+    pub revision: u64,
+    pub change: QueueChange,
+    pub preferences: bool,
+    pub tick: bool,
+}
+
+// Serialize device operations, database writes and commands. Slint only tries
+// to read the most recent state once the worker releases the lock.
+pub(super) fn start(
+    player: Arc<Mutex<dyn PlayerControls + Send>>,
+    jobs: mpsc::Receiver<Job>,
+    sender: Sender,
+) -> thread::JoinHandle<()> {
+    thread::spawn(move || {
+        for job in jobs {
+            let mut player = player.lock().unwrap();
+            let mut update = Update::default();
+            let previous = player.status().revision;
+            update.preferences = matches!(job, Job::Favorite | Job::Follow(_));
+            let result = match job {
+                Job::Execute(command) => {
+                    update.change = match &command {
+                        Command::Next | Command::PlayUpcoming(_) => QueueChange::Advance,
+                        Command::Enqueue { next, .. } => QueueChange::Add(*next),
+                        Command::EditUpcoming { from, to } => QueueChange::Edit(*from, *to),
+                        _ => QueueChange::Reset,
+                    };
+                    player.execute(command).map_err(ScanError::Playback)
+                }
+                Job::Tick => {
+                    update.tick = true;
+                    update.change = QueueChange::Advance;
+                    if let Err(message) = player.tick() {
+                        eprintln!("Could not save session: {message}");
+                    }
+                    Ok(())
+                }
+                Job::Favorite => player.toggle_favorite().map_err(ScanError::Storage),
+                Job::Follow(artist) => player.toggle_following(&artist).map_err(ScanError::Storage),
+                Job::Request(request) => {
+                    player.request_scan(request);
+                    if let Some(job) = player.take_scan() {
+                        sender.send(Event::Scan(Scan::Start(job)));
+                    }
+                    Ok(())
+                }
+                Job::Finish(result) => {
+                    let result = player.finish_scan(result);
+                    sender.send(Event::Scan(Scan::Finished(player.take_scan())));
+                    result
+                }
+                Job::Shutdown => {
+                    if let Err(error) = player.shutdown() {
+                        eprintln!("Could not save session: {error}");
+                    }
+                    break;
+                }
+            };
+            update.revision = player.status().revision;
+            if update.revision == previous {
+                update.change = QueueChange::Reset;
+            }
+            drop(player);
+            sender.send(Event::Updated(update));
+            if let Err(error) = result {
+                sender.send(Event::Error(error));
+            }
+        }
+    })
+}

@@ -2,31 +2,50 @@ use std::{rc::Rc, time::Duration};
 
 use slint::{ComponentHandle, LogicalSize, Model};
 use toa_core::{
-    domain::{PlaybackState, Repeat},
+    domain::{PlaybackState, Repeat, Track},
     ports::inbound::Command,
 };
 
 use super::{
     Action, AppWindow, Controller, Music, RepeatMode,
-    catalog::{artwork, model},
-    describe, format_time, show_error,
+    catalog::{Catalog, artwork},
+    format_time, show_error,
+    worker::{Job, QueueChange, Update},
 };
 
 impl Controller {
-    pub(super) fn rebuild(&self) {
-        let player = self.player.borrow();
-        self.catalog
-            .borrow_mut()
-            .rebuild(&self.ui(), player.library(), player.queue());
-        self.revision.set(None);
-        self.render();
+    pub(super) fn submit(&self, job: Job) {
+        if self.jobs.send(job).is_err() {
+            eprintln!("Player thread is no longer available");
+        }
     }
 
-    fn render(&self) {
+    pub(super) fn render(&self, update: Update) {
+        if update.tick {
+            self.tick_pending.set(false);
+        }
+        if update.preferences {
+            self.preferences_pending.set(true);
+        }
+        // A busy player always posts another update after completing its job.
+        let Ok(player) = self.player.try_lock() else { return };
         let ui = self.ui();
         let music = ui.global::<Music>();
-        let player = self.player.borrow();
+        let library = player.library();
+        let rebuild = !self.catalog.borrow().is_current(library);
+        if rebuild {
+            self.catalog.borrow_mut().rebuild(&ui, library, player.queue());
+            self.revision.set(None);
+        }
+        if self.preferences_pending.replace(false) || rebuild {
+            self.catalog.borrow().favorites(&music, library);
+            self.following.replace(library.following.clone());
+            music.set_following(library.following.contains(music.get_artist_name().as_str()));
+        }
+        music.set_has_folders(!library.folders.is_empty());
         let status = player.status();
+        let liked = status.track.is_some_and(|track| library.favorites.contains(&track.path));
+        music.set_liked(liked);
         ui.set_playing(status.state == PlaybackState::Playing);
         ui.set_can_stop(status.state != PlaybackState::Stopped);
         ui.set_volume(status.volume);
@@ -36,41 +55,67 @@ impl Controller {
             Repeat::Queue => RepeatMode::Queue,
             Repeat::Track => RepeatMode::Track,
         });
-        let mut elapsed = format_time(status.position);
         let duration = status.duration.filter(|d| !d.is_zero());
-        if let Some(total) = duration {
-            elapsed.push_str(&format!(" / {}", format_time(total)));
+        self.duration.set(duration);
+        let times = (status.position.as_secs(), duration.map(|d| d.as_secs()));
+        if self.elapsed.replace(Some(times)) != Some(times) {
+            let mut elapsed = format_time(status.position);
+            if let Some(total) = duration {
+                elapsed.push_str(&format!(" / {}", format_time(total)));
+            }
+            ui.set_elapsed(elapsed.into());
         }
-        ui.set_elapsed(elapsed.into());
+        ui.set_near_end(duration.is_some_and(|d| d.saturating_sub(status.position) <= Duration::from_millis(500)));
         music.set_seekable(duration.is_some());
         music.set_progress(duration.map_or(0., |d| {
             (status.position.as_secs_f32() / d.as_secs_f32()).min(1.)
         }));
-        if self.revision.replace(Some(status.revision)) == Some(status.revision) {
+        let previous = self.revision.replace(Some(status.revision));
+        if previous == Some(status.revision) {
             return;
         }
         let catalog = self.catalog.borrow();
         music.set_has_track(status.track.is_some());
         if let Some(track) = status.track {
-            ui.set_track(track.title.as_str().into());
-            music.set_now_playing(catalog.song(track).unwrap_or_default());
-            music.set_cover(artwork(track.cover.as_ref(), false));
+            let song = catalog.song(track).unwrap_or_default();
+            if rebuild || song != music.get_now_playing() || ui.get_track().is_empty() {
+                ui.set_track(track.title.as_str().into());
+                music.set_now_playing(song);
+                music.set_cover(artwork(track.cover.as_ref(), false));
+            }
         }
-        let upcoming = status
-            .upcoming
-            .iter()
-            .filter_map(|t| catalog.song(t))
-            .collect();
-        music.set_up_next(model(upcoming));
-        catalog.recent(&music, player.library());
+        let change = if previous.is_some_and(|r| r + 1 == status.revision) && update.revision == status.revision {
+            update.change
+        } else {
+            QueueChange::Reset
+        };
+        self.update_queue(&catalog, status.upcoming, change);
+        catalog.recent(&music, library);
+    }
+
+    fn update_queue(&self, catalog: &Catalog, upcoming: &[Track], change: QueueChange) {
+        let rows = &self.upcoming;
+        let count = rows.row_count();
+        match change {
+            QueueChange::Advance if upcoming.len() + 1 == count => { rows.remove(0); }
+            QueueChange::Advance if upcoming.len() == count => {}
+            QueueChange::Add(next) if upcoming.len() == count + 1 => {
+                let index = if next { 0 } else { count };
+                if let Some(song) = catalog.song(&upcoming[index]) {
+                    rows.insert(index, song);
+                }
+            }
+            QueueChange::Edit(from, None) if from < count => { rows.remove(from); }
+            QueueChange::Edit(from, Some(to)) if from < count && to < count => {
+                let row = rows.remove(from);
+                rows.insert(to, row);
+            }
+            _ => rows.set_vec(upcoming.iter().filter_map(|t| catalog.song(t)).collect::<Vec<_>>()),
+        }
     }
 
     pub(super) fn execute(&self, command: Command) {
-        let result = self.player.borrow_mut().execute(command);
-        self.render();
-        if let Err(error) = result {
-            show_error(describe(&self.ui(), error));
-        }
+        self.submit(Job::Execute(command));
     }
 
     fn action(&self, action: Action, index: i32) {
@@ -123,10 +168,9 @@ impl Controller {
         let music = ui.global::<Music>();
         let c = self.clone();
         ui.on_tick(move || {
-            if let Err(error) = c.player.borrow_mut().tick() {
-                eprintln!("Could not save session: {error}");
+            if !c.tick_pending.replace(true) {
+                c.submit(Job::Tick);
             }
-            c.render();
         });
         let c = self.clone();
         ui.on_toggle_playback(move || c.execute(Command::Toggle));
@@ -137,9 +181,13 @@ impl Controller {
         let c = self.clone();
         music.on_action(move |action, i| c.action(action, i));
         let c = self.clone();
+        music.on_skip(move |seconds| {
+            let by = Duration::from_secs(seconds.unsigned_abs().into());
+            c.execute(if seconds < 0 { Command::Backward(by) } else { Command::Forward(by) });
+        });
+        let c = self.clone();
         music.on_seek(move |fraction| {
-            let duration = c.player.borrow().status().duration;
-            if let Some(total) = duration {
+            if let Some(total) = c.duration.get() {
                 c.execute(Command::Seek(total.mul_f32(fraction.clamp(0., 1.))));
             }
         });
@@ -172,12 +220,28 @@ impl Controller {
             }
         });
         let c = self.clone();
+        let debounce = slint::Timer::default();
         music.on_search(move |query| {
-            c.catalog.borrow_mut().search(
-                &c.ui().global::<Music>(),
-                c.player.borrow().library(),
-                query.to_string(),
-            );
+            debounce.stop();
+            if query.trim().is_empty() {
+                c.catalog.borrow_mut().search(&c.ui().global::<Music>(), "");
+                return;
+            }
+            let c = c.clone();
+            debounce.start(slint::TimerMode::SingleShot, Duration::from_millis(150), move || {
+                c.catalog.borrow_mut().search(&c.ui().global::<Music>(), &query);
+            });
+        });
+        let c = self.clone();
+        music.on_toggle_favorite(move || c.submit(Job::Favorite));
+        let c = self.clone();
+        music.on_toggle_following(move || {
+            c.submit(Job::Follow(c.ui().global::<Music>().get_artist_name().to_string()));
+        });
+        music.on_github(|| {
+            if let Err(e) = webbrowser::open("https://github.com/LimbatusDev/toa-player") {
+                show_error(e.to_string());
+            }
         });
         let c = self.clone();
         music.on_show_album(move |index| {
@@ -187,6 +251,7 @@ impl Controller {
         });
         let c = self.clone();
         music.on_show_artist(move |artist| {
+            c.ui().global::<Music>().set_following(c.following.borrow().contains(artist.as_str()));
             c.catalog
                 .borrow()
                 .artist(&c.ui().global::<Music>(), artist.as_str());

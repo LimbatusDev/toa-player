@@ -1,6 +1,6 @@
 import { Music, SourceAction } from "music.slint";
 // Which screen is on view. This is UI state only; nothing here plays music.
-export enum Screen { listen, search, library, album, artist, playlist }
+export enum Screen { listen, search, library, album, artist, favorites }
 export enum PlayerPane { queue, lyrics }
 
 export global Nav {
@@ -9,9 +9,12 @@ export global Nav {
     in-out property <int> visit: 0;
     // The sidebar entry that stays highlighted while an album or artist is open.
     in-out property <Screen> section: Screen.listen;
-    in-out property <Screen> previous: Screen.listen;
+    callback remember();
+    callback reset-history();
+    callback back();
+    in-out property <string> query;
+    in-out property <bool> editing;
     in-out property <int> album: 0;
-    in-out property <int> playlist: 0;
     in-out property <bool> library-songs: false;
     in-out property <bool> player-open: false;
     in-out property <PlayerPane> pane: PlayerPane.queue;
@@ -24,20 +27,13 @@ export global Nav {
     public function go(target: Screen) {
         screen = target;
         section = target;
-        previous = target;
+        reset-history();
         player-open = false;
         visit += 1;
     }
 
-    public function open-playlist(index: int) {
-        playlist = index;
-        go(Screen.playlist);
-    }
-
     public function open-album(index: int) {
-        if screen != Screen.album && screen != Screen.artist {
-            previous = screen;
-        }
+        remember();
         album = index;
         Music.show-album(index);
         screen = Screen.album;
@@ -46,16 +42,11 @@ export global Nav {
     }
 
     public function open-artist(name: string) {
+        remember();
         Music.show-artist(name);
-        if screen != Screen.album && screen != Screen.artist {
-            previous = screen;
-        }
         screen = Screen.artist;
         player-open = false;
-    }
-
-    public function back() {
-        screen = previous;
+        visit += 1;
     }
 
     public function toggle-pane(target: PlayerPane) {

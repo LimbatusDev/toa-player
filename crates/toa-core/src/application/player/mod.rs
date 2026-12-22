@@ -20,7 +20,7 @@ pub struct Player<A, S> {
     library: Library,
     scans: Scans,
     store: S,
-    now_playing: Option<Box<dyn NowPlaying>>,
+    now_playing: Option<Box<dyn NowPlaying + Send>>,
     last_save: Instant,
     recent_dirty: bool,
 }
@@ -39,7 +39,7 @@ impl<A: AudioOutput, S: MusicStore> Player<A, S> {
         })
     }
 
-    pub fn set_now_playing(&mut self, mut observer: impl NowPlaying + 'static) {
+    pub fn set_now_playing(&mut self, mut observer: impl NowPlaying + Send + 'static) {
         observer.publish(&self.playback.status());
         self.now_playing = Some(Box::new(observer));
     }

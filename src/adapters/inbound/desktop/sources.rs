@@ -5,26 +5,22 @@ use slint::{
     ComponentHandle, Model,
     winit_030::{EventResult, WinitWindowAccessor, winit},
 };
-use toa_core::ports::inbound::{ScanError, ScanRequest};
+use toa_core::{application::ScanJob, ports::inbound::ScanRequest};
 
 use super::{
     AppWindow, Controller, Event, Music, Nav, SourceAction,
     catalog::{artwork, model},
-    describe,
     scan::{self, Scan},
-    show_error,
+    worker::Job,
 };
 
 impl Controller {
     pub(super) fn scan(&self, request: ScanRequest) {
-        self.player.borrow_mut().request_scan(request);
-        self.start_pending();
+        self.ui().global::<Music>().set_scanning(true);
+        self.submit(Job::Request(request));
     }
 
-    fn start_pending(&self) {
-        let Some(job) = self.player.borrow_mut().take_scan() else {
-            return;
-        };
+    fn start_scan(&self, job: ScanJob) {
         let ui = self.ui();
         let music = ui.global::<Music>();
         music.set_scanning(true);
@@ -40,6 +36,11 @@ impl Controller {
         let ui = self.ui();
         let music = ui.global::<Music>();
         match event {
+            Scan::Start(job) | Scan::Finished(Some(job)) => self.start_scan(job),
+            Scan::Finished(None) => {
+                music.set_scanning(false);
+                music.set_scan_progress(1.);
+            }
             Scan::Progress {
                 songs,
                 albums,
@@ -58,23 +59,11 @@ impl Controller {
                     ));
                 }
             }
-            Scan::Done(result) => {
-                let result = self.player.borrow_mut().finish_scan(result);
-                self.rebuild();
-                music.set_scanning(false);
-                music.set_scan_progress(1.);
-                self.start_pending();
-                if let Err(error) = result {
-                    show_error(match error {
-                        ScanError::Playback(error) => describe(&ui, error),
-                        ScanError::Storage(message) | ScanError::Discovery(message) => message,
-                    });
-                }
-            }
+            Scan::Done(result) => self.submit(Job::Finish(result)),
         }
     }
 
-    pub(super) fn bind_sources(self: &Rc<Self>, ui: &AppWindow, formats: &'static [&'static str]) {
+    pub(super) fn bind_sources(self: &Rc<Self>, ui: &AppWindow, formats: &'static [&'static str], folder: Option<std::path::PathBuf>) {
         let c = self.clone();
         ui.on_open_file(move || {
             let ui = c.ui();
@@ -87,14 +76,7 @@ impl Controller {
             }
         });
 
-        let folder = self
-            .player
-            .borrow()
-            .library()
-            .folders
-            .first()
-            .cloned()
-            .or_else(|| dirs::audio_dir().filter(|path| path.is_dir()));
+        let folder = folder.or_else(|| dirs::audio_dir().filter(|path| path.is_dir()));
         if let Some(path) = &folder {
             ui.global::<Music>()
                 .set_folder(path.to_string_lossy().as_ref().into());

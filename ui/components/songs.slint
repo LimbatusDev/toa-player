@@ -33,17 +33,29 @@ component QueueButtons inherits HorizontalLayout {
     }
 }
 
-component SongRow inherits Pressable {
-    // Place in its list; later rows arrive a moment later.
+component ListRow inherits Pressable {
     in property <int> order;
+    in property <bool> animate-in;
+    height: 58px;
+    background: self.hovered ? Theme.surface : transparent;
+    animate background { duration: Motion.hover; easing: ease-out; }
+
+    @children
+    Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.line;
+    }
+    // Virtualized rows must be readable immediately, even during fast scrolling.
+    if animate-in && order < Motion.stagger-limit: Arrive { order: root.order; }
+}
+
+component SongRow inherits ListRow {
     in property <SongRef> song;
     property <Album> album: Music.albums[song.album];
     property <bool> current: Playing.is-current(song);
 
-    height: 58px;
     label: album.tracks[song.track].title;
-    background: self.hovered ? Theme.surface : transparent;
-    animate background { duration: Motion.hover; easing: ease-out; }
 
     Cover {
         x: 8px;
@@ -51,7 +63,7 @@ component SongRow inherits Pressable {
         width: 42px;
         height: 42px;
         border-radius: 4px;
-        art: album.art;
+        art: Music.artwork[song.album];
     }
 
     Text {
@@ -98,19 +110,6 @@ component SongRow inherits Pressable {
         vertical-alignment: center;
     }
 
-    Rectangle {
-
-        y: parent.height - 1px;
-
-        height: 1px;
-
-        background: Theme.line;
-
-    }
-
-    Arrive {
-        order: root.order;
-    }
 }
 
 // Song, artist, album and duration columns.
@@ -182,9 +181,10 @@ export component AlbumCard inherits Pressable {
     in property <length> text-gap: 10px;
     // Place in the grid's wave; later cards arrive a moment later.
     in property <int> order;
+    in property <bool> animate-in: true;
     property <Album> album: Music.albums[index];
     // Rises into place as it arrives, and lifts a little under the pointer.
-    property <length> settle: (1 - arrive.progress) * 18px;
+    property <length> settle: animate-in ? (1 - arrive.progress) * 18px : 0px;
     property <length> lift: self.hovered ? -4px : 0;
     animate lift { duration: 240ms; easing: ease-out-quad; }
 
@@ -196,7 +196,7 @@ export component AlbumCard inherits Pressable {
         y: root.settle + root.lift;
         width: parent.width;
         height: parent.width;
-        art: album.art;
+        art: Music.artwork[root.index];
     }
 
     Text {
@@ -220,6 +220,7 @@ export component AlbumCard inherits Pressable {
     }
 
     arrive := Arrive {
+        enabled: root.animate-in;
         y: -4px;
         height: parent.height + 26px;
         order: root.order;
@@ -229,6 +230,10 @@ export component AlbumCard inherits Pressable {
 // Album cards in as many columns of at least `min-cell` as fit `available`.
 export component AlbumGrid inherits Rectangle {
     in property <[int]> albums;
+    in property <int> limit: albums.length;
+    in property <int> offset;
+    in property <bool> animate-in: true;
+    property <int> count: max(0, min(albums.length - offset, limit));
     in property <length> available;
     in property <length> min-cell: 150px;
     in property <int> fixed-columns;
@@ -239,17 +244,18 @@ export component AlbumGrid inherits Rectangle {
     property <int> columns: fixed-columns > 0 ? fixed-columns : max(1, floor((available + column-gap) / (min-cell + column-gap)));
     property <length> cell: (available - (columns - 1) * column-gap) / columns;
     property <length> card-height: cell + text-gap + title-size * 1.35 + 21px;
-    property <int> rows: ceil(albums.length / columns);
+    property <int> rows: ceil(count / columns);
 
     width: available;
     height: rows * card-height + max(0, rows - 1) * row-gap;
 
-    for album[i] in albums: AlbumCard {
+    for i in root.count: AlbumCard {
         x: mod(i, root.columns) * (root.cell + root.column-gap);
         y: floor(i / root.columns) * (root.card-height + root.row-gap);
         width: root.cell;
         height: root.card-height;
-        index: album;
+        index: root.albums[root.offset + i];
+        animate-in: root.animate-in;
         // Diagonal wave: from the top-left corner outwards.
         order: mod(i, root.columns) + floor(i / root.columns);
         title-size: root.title-size;
@@ -258,18 +264,14 @@ export component AlbumGrid inherits Rectangle {
 }
 
 // Numbered row on an album's track list.
-export component TrackRow inherits Pressable {
-    // Place in its list; later rows arrive a moment later.
-    in property <int> order;
+export component TrackRow inherits ListRow {
+    animate-in: true;
     in property <SongRef> song;
     property <bool> current: Playing.is-current(song);
     property <Album> album: Music.albums[song.album];
 
     label: album.tracks[song.track].title;
     clicked => { Music.play-from(root.song); }
-    height: 58px;
-    background: self.hovered ? Theme.surface : transparent;
-    animate background { duration: Motion.hover; easing: ease-out; }
 
     HorizontalLayout {
         padding-left: 8px;
@@ -301,25 +303,10 @@ export component TrackRow inherits Pressable {
         }
     }
 
-    Rectangle {
-
-        y: parent.height - 1px;
-
-        height: 1px;
-
-        background: Theme.line;
-
-    }
-
-    Arrive {
-        order: root.order;
-    }
 }
 
 // Row with a small cover: an artist's top songs and the queue.
-export component CoverRow inherits Pressable {
-    // Place in its list; later rows arrive a moment later.
-    in property <int> order;
+export component CoverRow inherits ListRow {
     in property <SongRef> song;
     in property <bool> show-artist;
     in property <length> art-size: 42px;
@@ -328,8 +315,6 @@ export component CoverRow inherits Pressable {
 
     label: album.tracks[song.track].title;
     height: show-artist ? 64px : 58px;
-    background: self.hovered ? Theme.surface : transparent;
-    animate background { duration: Motion.hover; easing: ease-out; }
 
     HorizontalLayout {
         padding-right: 8px;
@@ -340,7 +325,7 @@ export component CoverRow inherits Pressable {
                 width: root.art-size;
                 height: root.art-size;
                 border-radius: 4px;
-                art: album.art;
+                art: Music.artwork[song.album];
             }
         }
         VerticalLayout {
@@ -366,32 +351,16 @@ export component CoverRow inherits Pressable {
         }
     }
 
-    Rectangle {
-
-        y: parent.height - 1px;
-
-        height: 1px;
-
-        background: Theme.line;
-
-    }
-
-    Arrive {
-        order: root.order;
-    }
 }
 
 // A release on the artist page: cover, title, kind and year.
-export component ReleaseRow inherits Pressable {
-    // Place in its list; later rows arrive a moment later.
-    in property <int> order;
+export component ReleaseRow inherits ListRow {
+    animate-in: true;
     in property <int> index;
     property <Album> album: Music.albums[index];
 
     label: album.title;
     height: 72px;
-    background: self.hovered ? Theme.surface : transparent;
-    animate background { duration: Motion.hover; easing: ease-out; }
     clicked => { Nav.open-album(index); }
 
     HorizontalLayout {
@@ -402,7 +371,7 @@ export component ReleaseRow inherits Pressable {
                 width: 58px;
                 height: 58px;
                 border-radius: 4px;
-                art: album.art;
+                art: Music.artwork[root.index];
             }
         }
         VerticalLayout {
@@ -420,17 +389,4 @@ export component ReleaseRow inherits Pressable {
         }
     }
 
-    Rectangle {
-
-        y: parent.height - 1px;
-
-        height: 1px;
-
-        background: Theme.line;
-
-    }
-
-    Arrive {
-        order: root.order;
-    }
 }

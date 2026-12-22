@@ -58,10 +58,11 @@ export component Reveal inherits Rectangle {
 // One step of a cascade: a curtain over a row or card that lifts a little after
 // the one before it, so a list arrives like a wave.
 export component Arrive inherits Rectangle {
+    in property <bool> enabled: true;
     in property <int> order;
     in property <color> curtain: Theme.bg;
     property <bool> shown;
-    out property <float> progress: shown ? 1 : 0;
+    out property <float> progress: !enabled || shown ? 1 : 0;
 
     animate progress {
         duration: Motion.enter;

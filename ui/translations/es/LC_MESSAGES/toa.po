@@ -243,8 +243,12 @@ msgid "Library"
 msgstr "Biblioteca"
 
 msgctxt "Sidebar"
-msgid "Your playlists"
-msgstr "Tus listas"
+msgid "Favorites"
+msgstr "Favoritos"
+
+msgctxt "FavoritesView"
+msgid "Use the heart in the player to save songs here."
+msgstr "Pulsa el corazón del reproductor para guardar canciones aquí."
 
 msgctxt "SongTable"
 msgid "Song"

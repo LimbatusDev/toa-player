@@ -1,11 +1,16 @@
 import { Theme } from "../theme.slint";
 import { Music } from "../music.slint";
+import { Nav, Screen } from "../navigation.slint";
 import { Icon, IconName } from "../components/icons.slint";
 import { Heading, SectionTitle } from "../components/controls.slint";
 import { SongTable } from "../components/songs.slint";
 
 export component SearchView inherits Rectangle {
-    init => { Music.search(""); }
+    property <int> visit: Nav.visit;
+    changed visit => {
+        if Nav.screen == Screen.search { query.focus(); }
+    }
+    init => { query.focus(); }
     VerticalLayout {
         padding-left: 40px;
         padding-right: 40px;
@@ -24,6 +29,8 @@ export component SearchView inherits Rectangle {
                 size: 26px;
             }
             query := TextInput {
+                text <=> Nav.query;
+                changed has-focus => { Nav.editing = self.has-focus; }
                 x: 42px;
                 width: parent.width - 42px;
                 height: parent.height;
