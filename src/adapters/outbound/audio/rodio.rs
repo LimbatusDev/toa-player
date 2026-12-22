@@ -11,13 +11,20 @@ pub struct RodioOutput {
     output: Option<MixerDeviceSink>,
     player: Option<Player>,
     duration: Option<Duration>,
+    // Player counts samples from append, even if the decoder was already positioned.
+    offset: Duration,
 }
 
 impl AudioOutput for RodioOutput {
-    fn play(&mut self, path: &Path, volume: f32) -> Result<(), PlaybackError> {
+    fn play(&mut self, path: &Path, volume: f32, position: Duration) -> Result<(), PlaybackError> {
         let file = File::open(path).map_err(|e| PlaybackError::OpenFile(e.to_string()))?;
-        let source =
+        let mut source =
             Decoder::try_from(file).map_err(|e| PlaybackError::DecodeAudio(e.to_string()))?;
+        if !position.is_zero() {
+            source
+                .try_seek(position)
+                .map_err(|e| PlaybackError::Seek(e.to_string()))?;
+        }
         let output = match &self.output {
             Some(output) => output,
             None => {
@@ -32,7 +39,18 @@ impl AudioOutput for RodioOutput {
         let player = Player::connect_new(output.mixer());
         player.set_volume(volume);
         self.duration = source.total_duration();
+        self.offset = position;
         self.player.insert(player).append(source);
+        Ok(())
+    }
+
+    fn seek(&mut self, position: Duration) -> Result<(), PlaybackError> {
+        if let Some(player) = &self.player {
+            player
+                .try_seek(position)
+                .map_err(|e| PlaybackError::Seek(e.to_string()))?;
+            self.offset = Duration::ZERO;
+        }
         Ok(())
     }
 
@@ -70,7 +88,9 @@ impl AudioOutput for RodioOutput {
     }
 
     fn position(&self) -> Duration {
-        self.player.as_ref().map_or(Duration::ZERO, Player::get_pos)
+        self.player
+            .as_ref()
+            .map_or(Duration::ZERO, |player| self.offset + player.get_pos())
     }
 
     fn duration(&self) -> Option<Duration> {

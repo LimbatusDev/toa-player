@@ -1,4 +1,5 @@
 import { Theme } from "../theme.slint";
+import { ListView } from "std-widgets.slint";
 import { Nav } from "../navigation.slint";
 import { Album, Music, SongRef } from "../music.slint";
 import { Cover } from "art.slint";
@@ -163,10 +164,15 @@ export component SongTable inherits VerticalLayout {
         }
     }
 
-    for song[i] in songs: SongRow {
-        song: song;
-        order: i;
-        clicked => { Music.play-songs(root.songs, i); }
+    rows := ListView {
+        vertical-stretch: 1;
+        horizontal-scrollbar-policy: always-off;
+        for song[i] in root.songs: SongRow {
+            width: rows.visible-width;
+            song: song;
+            order: i;
+            clicked => { Music.play-songs(root.songs, i); }
+        }
     }
 }
 

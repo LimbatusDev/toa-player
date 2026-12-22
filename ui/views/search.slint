@@ -1,12 +1,16 @@
 import { Theme } from "../theme.slint";
 import { Music } from "../music.slint";
 import { Icon, IconName } from "../components/icons.slint";
-import { Heading, ScrollPane, SectionTitle } from "../components/controls.slint";
+import { Heading, SectionTitle } from "../components/controls.slint";
 import { SongTable } from "../components/songs.slint";
 
 export component SearchView inherits Rectangle {
     init => { Music.search(""); }
-    ScrollPane {
+    VerticalLayout {
+        padding-left: 40px;
+        padding-right: 40px;
+        padding-top: 36px;
+        padding-bottom: 24px;
         Heading {
             text: @tr("Search");
         }
@@ -57,6 +61,7 @@ export component SearchView inherits Rectangle {
         }
         Rectangle { height: 8px; }
         SongTable {
+            vertical-stretch: 1;
             songs: Music.results;
         }
     }

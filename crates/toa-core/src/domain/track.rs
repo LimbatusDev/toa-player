@@ -1,8 +1,20 @@
-use std::path::PathBuf;
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Track {
     pub path: PathBuf,
     pub title: String,
+    pub artist: String,
+    pub album: String,
+    pub album_artist: String,
+    pub genre: String,
+    pub year: Option<u32>,
+    pub number: Option<u32>,
+    pub duration: Option<Duration>,
+    pub cover: Option<PathBuf>,
 }
 
 impl Track {
@@ -12,6 +24,47 @@ impl Track {
             .unwrap_or_default()
             .to_string_lossy()
             .into_owned();
-        Self { path, title }
+        Self {
+            path,
+            title,
+            ..Self::default()
+        }
+    }
+
+    pub fn album_key(&self) -> (&str, &str, Option<&Path>) {
+        let artist = if self.album_artist.is_empty() {
+            &self.artist
+        } else {
+            &self.album_artist
+        };
+        let folder = if self.album.is_empty() {
+            self.path.parent()
+        } else {
+            None
+        };
+        (artist, &self.album, folder)
+    }
+
+    pub fn album_title(&self) -> &str {
+        if !self.album.is_empty() {
+            return &self.album;
+        }
+        self.path
+            .parent()
+            .and_then(Path::file_name)
+            .and_then(|s| s.to_str())
+            .unwrap_or(&self.title)
+    }
+
+    pub fn matches(&self, query: &str) -> bool {
+        query.is_empty()
+            || [
+                self.title.as_str(),
+                &self.artist,
+                self.album_title(),
+                &self.album_artist,
+            ]
+            .iter()
+            .any(|field| field.to_lowercase().contains(query))
     }
 }

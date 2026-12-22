@@ -46,15 +46,18 @@ export component ListenView inherits Rectangle {
                 horizontal-stretch: 1;
                 Text {
                     text: root.featured.artist;
+                    overflow: elide;
                     font-size: 17px;
                     color: Theme.muted;
                 }
                 Text {
                     text: root.featured.title;
                     overflow: elide;
-                    font-size: 88px;
+                    wrap: word-wrap;
+                    max-height: 174px;
+                    font-size: 68px;
                     font-weight: 700;
-                    letter-spacing: -4px;
+                    letter-spacing: -3px;
                     color: Theme.ink;
                 }
                 Text {

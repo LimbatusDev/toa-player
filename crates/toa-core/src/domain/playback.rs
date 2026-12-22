@@ -7,6 +7,15 @@ pub enum PlaybackError {
     OpenFile(String),
     DecodeAudio(String),
     OpenOutput(String),
+    Seek(String),
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Repeat {
+    #[default]
+    Off,
+    Queue,
+    Track,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,4 +31,8 @@ pub struct PlaybackStatus<'a> {
     pub position: Duration,
     pub duration: Option<Duration>,
     pub volume: f32,
+    pub shuffle: bool,
+    pub repeat: Repeat,
+    pub upcoming: &'a [Track],
+    pub revision: u64,
 }

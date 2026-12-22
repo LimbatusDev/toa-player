@@ -9,7 +9,7 @@
 
 <p align="center">
   A simple desktop player for your local music files.<br>
-  <strong>MP3 · FLAC · WAV · M4A · Ogg Vorbis</strong>
+  <strong>MP3 · FLAC · WAV · M4A / AAC · Ogg Vorbis</strong>
 </p>
 
 ## Getting started
@@ -33,12 +33,21 @@ cargo run
 
 ### Play a track
 
-Click **Open file…** at the bottom of the sidebar and choose a track to start
-listening. Use the round play button in the player bar to pause and resume, and
-drag the volume slider next to it to adjust the sound.
+Choose a music folder during setup or use **Library → Add folder…**. **Rescan**
+updates saved folders. Search by song title, artist or album. To play files
+directly, drop them or a folder onto the player, or use **Open file…** or
+**Open folder…** in the sidebar.
 
-The albums, playlists, lyrics and queue in the window are sample data that
-show the design. They live in `ui/mock.slint`.
+Drag the wave to seek. Use the next and plus buttons on a song to play it
+next or append it to the queue. Click the current song to open **Now playing**
+and reorder or remove upcoming songs. The diagonal arrow switches between
+compact and full views. On Linux, Toa exposes playback controls over MPRIS.
+File drops on Linux use X11 or XWayland. On Wayland-only desktops, use the
+file and folder pickers.
+
+Toa stores the library, queue and playback position locally. When you reopen
+the player, press **Play** to resume. The remaining placeholders, including
+playlists and lyrics, live in `ui/mock.slint`.
 
 ### Change language
 
@@ -56,7 +65,7 @@ for the desktop interface and [Rodio](https://docs.rs/rodio/) for audio playback
 | --- | --- |
 | [`ui/`](ui/) | The [main window](ui/app.slint), reusable Slint components and [translations](ui/translations/) |
 | [`crates/toa-core/`](crates/toa-core/) | Track state, playback logic and interfaces |
-| [`src/adapters/`](src/adapters/) | [Desktop callbacks](src/adapters/inbound/desktop/mod.rs) and [audio output](src/adapters/outbound/audio/rodio.rs) |
+| [`src/adapters/`](src/adapters/) | Desktop and media controls, audio output, file discovery, metadata and SQLite storage |
 | [`assets/`](assets/) | App icon and logo |
 | [`packaging/`](packaging/) | Linux package metadata, macOS bundle settings and packaging script |
 

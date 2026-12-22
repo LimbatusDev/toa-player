@@ -6,6 +6,8 @@ export component Cover inherits Rectangle {
     clip: true;
     background: Theme.surface;
     if art.width > 0: Image {
+        width: parent.width;
+        height: parent.height;
         source: root.art;
         image-fit: cover;
     }

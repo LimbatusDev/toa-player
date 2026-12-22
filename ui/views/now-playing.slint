@@ -1,4 +1,5 @@
 import { Theme } from "../theme.slint";
+import { ListView } from "std-widgets.slint";
 import { Nav, PlayerPane } from "../navigation.slint";
 import { Mock } from "../mock.slint";
 import { Album, Music, Action, SongRef } from "../music.slint";
@@ -133,14 +134,12 @@ export component NowPlayingView inherits Rectangle {
                     text: @tr("The queue is empty.");
                     color: Theme.muted;
                 }
-                Flickable {
-                    height: min(256px, root.height - 408px, 64px * Music.up-next.length);
-                    content-width: self.width;
-                    content-height: Music.up-next.length * 64px;
+                queue := ListView {
+                    height: max(0px, min(256px, root.height - 408px, 64px * Music.up-next.length));
+                    horizontal-scrollbar-policy: always-off;
                     for song[i] in Music.up-next: HorizontalLayout {
-                        width: parent.width;
+                        width: queue.visible-width;
                         height: 64px;
-                        y: i * 64px;
                         CoverRow {
                             horizontal-stretch: 1;
                             song: song;
@@ -218,6 +217,7 @@ export component NowPlayingView inherits Rectangle {
                     LinkButton {
                         text: root.artist;
                         font-size: 18px;
+                        limit: art-size;
                         text-color: Theme.muted;
                         clicked => { Nav.open-artist(root.artist); }
                     }

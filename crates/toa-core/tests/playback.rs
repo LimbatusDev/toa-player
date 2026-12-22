@@ -1,26 +1,46 @@
-use std::{path::Path, time::Duration};
+use std::{cell::Cell, path::Path, rc::Rc, time::Duration};
 
 use toa_core::{
-    application::Playback,
-    domain::{PlaybackError, PlaybackState},
+    application::{Playback, Session},
+    domain::{PlaybackError, PlaybackState, Repeat, Track},
     ports::{inbound::PlaybackControls, outbound::AudioOutput},
 };
 
 const TRACK: &str = "music/Río.flac";
 
-struct TestOutput(PlaybackState);
+struct TestOutput {
+    state: PlaybackState,
+    position: Duration,
+    ended: Rc<Cell<bool>>,
+}
+
+impl Default for TestOutput {
+    fn default() -> Self {
+        Self {
+            state: PlaybackState::Stopped,
+            position: Duration::ZERO,
+            ended: Rc::default(),
+        }
+    }
+}
 
 impl AudioOutput for TestOutput {
-    fn play(&mut self, path: &Path, _volume: f32) -> Result<(), PlaybackError> {
-        if path != Path::new(TRACK) {
+    fn play(&mut self, path: &Path, _volume: f32, position: Duration) -> Result<(), PlaybackError> {
+        if path == Path::new("missing.mp3") {
             return Err(PlaybackError::OpenFile("File not found".into()));
         }
-        self.0 = PlaybackState::Playing;
+        self.state = PlaybackState::Playing;
+        self.position = position;
+        Ok(())
+    }
+
+    fn seek(&mut self, position: Duration) -> Result<(), PlaybackError> {
+        self.position = position;
         Ok(())
     }
 
     fn set_paused(&mut self, paused: bool) {
-        self.0 = if paused {
+        self.state = if paused {
             PlaybackState::Paused
         } else {
             PlaybackState::Playing
@@ -28,17 +48,20 @@ impl AudioOutput for TestOutput {
     }
 
     fn stop(&mut self) {
-        self.0 = PlaybackState::Stopped;
+        self.state = PlaybackState::Stopped;
     }
 
     fn set_volume(&mut self, _volume: f32) {}
 
     fn poll_state(&mut self) -> PlaybackState {
-        self.0
+        if self.ended.replace(false) {
+            self.stop();
+        }
+        self.state
     }
 
     fn position(&self) -> Duration {
-        Duration::ZERO
+        self.position
     }
 
     fn duration(&self) -> Option<Duration> {
@@ -48,7 +71,7 @@ impl AudioOutput for TestOutput {
 
 #[test]
 fn failed_open_keeps_the_current_track() {
-    let mut playback = Playback::new(TestOutput(PlaybackState::Stopped));
+    let mut playback = Playback::new(TestOutput::default());
     playback.open(TRACK.into()).unwrap();
     assert!(matches!(
         playback.open("missing.mp3".into()),
@@ -62,7 +85,7 @@ fn failed_open_keeps_the_current_track() {
 
 #[test]
 fn toggle_resumes_a_paused_track_and_reopens_a_stopped_track() {
-    let mut playback = Playback::new(TestOutput(PlaybackState::Stopped));
+    let mut playback = Playback::new(TestOutput::default());
     playback.open(TRACK.into()).unwrap();
     playback.toggle().unwrap();
     assert_eq!(playback.poll().state, PlaybackState::Paused);
@@ -77,4 +100,115 @@ fn toggle_resumes_a_paused_track_and_reopens_a_stopped_track() {
     assert_eq!(status.state, PlaybackState::Playing);
     assert_eq!(status.track.unwrap().path, Path::new(TRACK));
     assert_eq!(status.volume, 0.5);
+}
+
+fn track(name: &str) -> Track {
+    Track::from_path(name.into())
+}
+
+#[test]
+fn editing_upcoming_preserves_current_audio_and_duplicate_entries() {
+    let mut player = Playback::new(TestOutput::default());
+    player.open(TRACK.into()).unwrap();
+    player.seek(Duration::from_secs(17)).unwrap();
+    player.enqueue(track("b"), false);
+    player.enqueue(track("c"), true);
+    player.enqueue(track("b"), false);
+    assert_eq!(player.poll().upcoming, [track("c"), track("b"), track("b")]);
+    player.edit_upcoming(1, Some(0));
+    player.edit_upcoming(2, None);
+    player.edit_upcoming(9, None);
+    let status = player.poll();
+    assert_eq!(status.position, Duration::from_secs(17));
+    assert_eq!(status.track, Some(&track(TRACK)));
+    assert_eq!(status.upcoming, [track("b"), track("c")]);
+    player.play_upcoming(1).unwrap();
+    assert_eq!(player.poll().track, Some(&track("c")));
+    player.previous().unwrap();
+    assert_eq!(player.poll().track, Some(&track("b")));
+}
+
+#[test]
+fn natural_end_skips_unavailable_files_and_respects_both_repeat_modes() {
+    let output = TestOutput::default();
+    let ended = output.ended.clone();
+    let mut player = Playback::new(output);
+    player
+        .play_tracks(vec![track("a"), track("missing.mp3"), track("b")], 0)
+        .unwrap();
+    player.set_repeat(Repeat::Track);
+    ended.set(true);
+    assert_eq!(player.poll().track, Some(&track("a")));
+    player.next().unwrap();
+    assert_eq!(player.poll().track, Some(&track("b")));
+    player.set_repeat(Repeat::Queue);
+    ended.set(true);
+    assert_eq!(player.poll().track, Some(&track("a")));
+    player.set_repeat(Repeat::Off);
+    ended.set(true);
+    assert_eq!(player.poll().track, Some(&track("b")));
+    ended.set(true);
+    let status = player.poll();
+    assert_eq!(status.state, PlaybackState::Stopped);
+    assert_eq!(status.position, Duration::ZERO);
+    assert_eq!(status.track, Some(&track("b")));
+}
+
+#[test]
+fn failed_next_leaves_the_current_selection_and_position_intact() {
+    let mut player = Playback::new(TestOutput::default());
+    player.open(TRACK.into()).unwrap();
+    player.enqueue(track("missing.mp3"), false);
+    player.seek(Duration::from_secs(9)).unwrap();
+    assert!(player.next().is_err());
+    let status = player.poll();
+    assert_eq!(status.state, PlaybackState::Playing);
+    assert_eq!(status.position, Duration::from_secs(9));
+    assert_eq!(status.track, Some(&track(TRACK)));
+    assert_eq!(status.upcoming, [track("missing.mp3")]);
+}
+
+#[test]
+fn shuffle_only_changes_upcoming_and_can_be_undone() {
+    let mut player = Playback::new(TestOutput::default());
+    let tracks = ["a", "b", "c", "d", "c", "e"].map(track);
+    player.play_tracks(tracks.to_vec(), 1).unwrap();
+    player.set_shuffle(true);
+    assert_eq!(player.session().tracks[..2], tracks[..2]);
+    let mut shuffled = player.poll().upcoming.to_vec();
+    shuffled.sort_by(|a, b| a.path.cmp(&b.path));
+    assert_eq!(shuffled, ["c", "c", "d", "e"].map(track));
+    let mut player = Playback::restore(TestOutput::default(), player.session());
+    player.set_shuffle(false);
+    assert_eq!(player.session().tracks, tracks);
+}
+
+#[test]
+fn restoring_a_session_is_silent_until_play_and_seeks_from_the_saved_position() {
+    let mut selected = track("b");
+    selected.duration = Some(Duration::from_secs(180));
+    let session = Session {
+        tracks: vec![track("a"), selected.clone(), track("c")],
+        current: Some(1),
+        position: Duration::from_secs(37),
+        volume: 0.28,
+        shuffle: true,
+        original_order: vec![0, 1, 2],
+        repeat: Repeat::Queue,
+    };
+    let mut player = Playback::restore(TestOutput::default(), session);
+    let status = player.poll();
+    assert_eq!(status.state, PlaybackState::Stopped);
+    assert_eq!(status.track, Some(&selected));
+    assert_eq!(status.upcoming, [track("c")]);
+    assert_eq!(status.volume, 0.28);
+    assert!(status.shuffle);
+    assert_eq!(status.repeat, Repeat::Queue);
+    player.toggle().unwrap();
+    assert_eq!(player.poll().position, Duration::from_secs(37));
+    player.toggle().unwrap();
+    player.seek(Duration::from_secs(200)).unwrap();
+    let status = player.poll();
+    assert_eq!(status.state, PlaybackState::Paused);
+    assert_eq!(status.position, selected.duration.unwrap());
 }

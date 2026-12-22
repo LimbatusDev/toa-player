@@ -34,5 +34,5 @@ url = "2"
 slint-build = "1.19"
 
 [dev-dependencies]
-i-slint-backend-testing = "=1.19.1"
+i-slint-backend-testing = { version = "=1.19.1", features = ["renderer-software"] }
 tempfile = "3"
