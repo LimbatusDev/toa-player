@@ -80,9 +80,16 @@ fn typing_in_search_does_not_trigger_playback_shortcuts() {
     press(&ui, " ");
     assert_eq!(nav.get_query(), "m ");
     assert_eq!(toggles.get(), 0);
+    nav.set_player_open(true);
+    ui.window().take_snapshot().unwrap();
+    press(&ui, " ");
+    assert_eq!(nav.get_query(), "m ");
+    assert_eq!(toggles.get(), 1);
+    press(&ui, Key::Escape);
+    assert!(!nav.get_player_open());
     press(&ui, Key::Escape);
     press(&ui, " ");
-    assert_eq!(toggles.get(), 1);
+    assert_eq!(toggles.get(), 2);
 }
 
 #[test]
