@@ -7,7 +7,7 @@ use toa_core::{
 };
 
 use super::{
-    Action, AppWindow, Controller, Music, RepeatMode,
+    Action, AppWindow, Controller, Event, Music, RepeatMode, SearchIndex,
     catalog::{Catalog, artwork},
     format_time, show_error,
     worker::{Job, QueueChange, Update},
@@ -36,6 +36,11 @@ impl Controller {
         let library = player.library();
         let rebuild = !self.catalog.borrow().is_current(library);
         if rebuild {
+            if !library.tracks.is_empty() {
+                let tracks = library.tracks.clone();
+                let sender = self.sender.clone();
+                std::thread::spawn(move || sender.send(Event::Indexed(SearchIndex::build(tracks))));
+            }
             self.catalog
                 .borrow_mut()
                 .rebuild(&ui, library, player.queue());

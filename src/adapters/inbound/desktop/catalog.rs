@@ -5,7 +5,7 @@ use std::{
 };
 
 use icu_normalizer::DecomposingNormalizerBorrowed;
-use slint::{ComponentHandle, Image, ModelExt, ModelRc, VecModel};
+use slint::{ComponentHandle, Image, Model, ModelExt, ModelRc, VecModel};
 use toa_core::{
     application::Library,
     domain::{Cover, Track},
@@ -19,12 +19,30 @@ pub(super) struct Catalog {
     tracks: Arc<Vec<Track>>,
     outside_library: Vec<Track>,
     albums: Vec<Vec<usize>>,
-    search_index: Vec<(String, SongRef)>,
+    search_index: Vec<String>,
     library_albums: usize,
     query: String,
 }
 
+pub(super) struct SearchIndex {
+    tracks: Arc<Vec<Track>>,
+    fields: Vec<String>,
+}
+
+impl SearchIndex {
+    pub fn build(tracks: Arc<Vec<Track>>) -> Self {
+        let fields = tracks
+            .iter()
+            .map(|track| normalize(&track.search_fields().join("\0")))
+            .collect();
+        Self { tracks, fields }
+    }
+}
+
 fn normalize(text: &str) -> String {
+    if text.is_ascii() {
+        return text.to_ascii_lowercase();
+    }
     DecomposingNormalizerBorrowed::new_nfd()
         .normalize_iter(text.chars())
         .filter(|c| !matches!(c, '\u{0300}'..='\u{036f}'))
@@ -74,11 +92,11 @@ impl Catalog {
             .map(|&id| self.item(id).path.clone());
         self.tracks = library.tracks.clone();
         self.outside_library.clear();
-        self.search_index.clear();
+        self.search_index = Vec::new();
         self.by_path.clear();
         self.albums.clear();
         let mut groups = HashMap::new();
-        let mut songs = Vec::new();
+        let mut songs = Vec::with_capacity(library.tracks.len());
         // Retain references for queued files even if a rescan removed them from the library.
         for (pos, track) in library.tracks.iter().chain(queue).enumerate() {
             if self.by_path.contains_key(&track.path) {
@@ -104,8 +122,6 @@ impl Catalog {
             self.albums[group].push(id);
             self.by_path.insert(track.path.clone(), song.clone());
             if in_library {
-                self.search_index
-                    .push((normalize(&track.search_fields().join("\0")), song.clone()));
                 songs.push(song);
             }
         }
@@ -116,12 +132,18 @@ impl Catalog {
             .map(|tracks| {
                 let first = self.item(tracks[0]);
                 covers.push(tracks.iter().find_map(|&id| self.item(id).cover.clone()));
+                let rows = if tracks[0] < self.tracks.len() {
+                    let library = self.tracks.clone();
+                    ModelRc::new(VecModel::from(tracks.clone()).map(move |id| info(&library[id])))
+                } else {
+                    model(tracks.iter().map(|&id| info(self.item(id))).collect())
+                };
                 Album {
                     title: first.album_title().into(),
                     artist: first.album_key().0.into(),
                     year: first.year.map(|y| y.to_string()).unwrap_or_default().into(),
                     genre: first.genre.as_str().into(),
-                    tracks: model(tracks.iter().map(|&id| info(self.item(id))).collect()),
+                    tracks: rows,
                 }
             })
             .collect::<Vec<_>>();
@@ -142,7 +164,9 @@ impl Catalog {
             nav.set_album(0);
         }
         self.suggestions(&music, nav.get_album());
-        self.artist(&music, music.get_artist_name().as_str());
+        if !music.get_artist_name().is_empty() {
+            self.artist(&music, music.get_artist_name().as_str());
+        }
     }
 
     pub fn song(&self, track: &Track) -> Option<SongRef> {
@@ -205,6 +229,16 @@ impl Catalog {
         music.set_favorites(model(favorites));
     }
 
+    pub fn indexed(&mut self, music: &Music, index: SearchIndex) {
+        // A scan may have replaced the library while the index was being built.
+        if Arc::ptr_eq(&self.tracks, &index.tracks) {
+            self.search_index = index.fields;
+            if !self.query.is_empty() {
+                self.filter(music);
+            }
+        }
+    }
+
     pub fn search(&mut self, music: &Music, query: &str) {
         let query = normalize(query.trim());
         if self.query != query {
@@ -214,14 +248,19 @@ impl Catalog {
     }
 
     fn filter(&self, music: &Music) {
+        music.set_search_pending(
+            !self.query.is_empty() && self.search_index.len() < self.tracks.len(),
+        );
+        let songs = music.get_library_songs();
         if self.query.is_empty() {
-            music.set_results(music.get_library_songs());
+            music.set_results(songs);
         } else {
             let results = self
                 .search_index
                 .iter()
-                .filter(|(text, _)| text.contains(&self.query))
-                .map(|(_, song)| song.clone())
+                .enumerate()
+                .filter(|(_, text)| text.contains(&self.query))
+                .filter_map(|(i, _)| songs.row_data(i))
                 .collect();
             music.set_results(model(results));
         }
@@ -258,7 +297,6 @@ impl Catalog {
 #[test]
 fn library_renders_only_visible_artwork_and_filters_normalized_fields() {
     use super::Screen;
-    use slint::Model;
     use std::{cell::RefCell, rc::Rc};
 
     let ui = test_window();
@@ -277,6 +315,10 @@ fn library_renders_only_visible_artwork_and_filters_normalized_fields() {
     catalog.rebuild(&ui, &library, &[]);
     let music = ui.global::<Music>();
     catalog.search(&music, " RIO-999 ");
+    catalog.indexed(&music, SearchIndex::build(Arc::default()));
+    assert!(music.get_search_pending());
+    catalog.indexed(&music, SearchIndex::build(library.tracks.clone()));
+    assert!(!music.get_search_pending());
     assert_eq!(music.get_results().row_count(), 1);
     assert_eq!(music.get_results().row_data(0).unwrap().album, 999);
     catalog.search(&music, "Jose\u{301}");
@@ -393,7 +435,6 @@ fn typing_in_search_does_not_trigger_playback_shortcuts() {
 
 #[test]
 fn now_playing_renders_with_a_populated_queue() {
-    use slint::Model;
     let ui = test_window();
     let library = Library {
         tracks: vec![
@@ -424,6 +465,7 @@ fn now_playing_renders_with_a_populated_queue() {
     };
     catalog.rebuild(&ui, &remaining, &library.tracks);
     assert!(catalog.song(&library.tracks[1]).is_some());
+    catalog.artist(&music, "");
     assert_eq!(music.get_artist_releases().row_count(), 1);
     assert_eq!(music.get_artist_songs().row_count(), 1);
 }

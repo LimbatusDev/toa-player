@@ -74,7 +74,12 @@ export component AppWindow inherits Window {
     forward-focus: keys;
     keys := FocusScope {
         enabled: Nav.onboarding-step < 0 && !Nav.about-open;
+        visible: Nav.onboarding-step < 0;
+        changed enabled => {
+            if self.enabled { self.focus(); }
+        }
         key-pressed(event) => {
+            if !self.enabled { return reject; }
             if event.text == Key.Escape {
                 if Nav.player-open { Nav.player-open = false; }
                 else if Nav.screen != Nav.section { Nav.back(); }
@@ -107,58 +112,57 @@ export component AppWindow inherits Window {
             } else { return reject; }
             return accept;
         }
-    Rectangle {
-        y: 0;
-        visible: !Music.compact;
-        height: max(0px, parent.height - player.height);
-
-        sidebar := Sidebar {
-            x: 0;
-            width: root.width < 1120px ? 190px : 232px;
-            visible: !Nav.player-open;
-            languages: root.languages;
-            language-index <=> root.language-index;
-            open-file => { root.open-file(); }
-            language-changed(index) => { root.language-changed(index); }
-        }
-
         Rectangle {
-            x: sidebar.width;
-            width: parent.width - self.x;
-            visible: !Nav.player-open;
+            y: 0;
+            visible: !Music.compact;
+            height: max(0px, parent.height - player.height);
 
-            // Keep the search field and list viewport while browsing a result.
-            if Nav.section == Screen.search: SearchView {
-                visible: Nav.screen == Screen.search;
+            sidebar := Sidebar {
+                x: 0;
+                width: root.width < 1120px ? 190px : 232px;
+                visible: !Nav.player-open;
+                languages: root.languages;
+                language-index <=> root.language-index;
+                open-file => { root.open-file(); }
+                language-changed(index) => { root.language-changed(index); }
             }
-            for _ in [Nav.visit]: Reveal {
-                visible: Nav.screen != Screen.search;
-                if Nav.screen == Screen.listen: ListenView { }
-                if Nav.screen == Screen.library: LibraryView { }
-                if Nav.screen == Screen.favorites: FavoritesView { }
-                if Nav.screen == Screen.album: AlbumView { }
-                if Nav.screen == Screen.artist: ArtistView { }
+
+            Rectangle {
+                x: sidebar.width;
+                width: parent.width - self.x;
+                visible: !Nav.player-open;
+
+                // Keep the search field and list viewport while browsing a result.
+                if Nav.section == Screen.search: SearchView {
+                    visible: Nav.screen == Screen.search;
+                }
+                for _ in [Nav.visit]: Reveal {
+                    visible: Nav.screen != Screen.search;
+                    if Nav.screen == Screen.listen: ListenView { }
+                    if Nav.screen == Screen.library: LibraryView { }
+                    if Nav.screen == Screen.favorites: FavoritesView { }
+                    if Nav.screen == Screen.album: AlbumView { }
+                    if Nav.screen == Screen.artist: ArtistView { }
+                }
+            }
+
+            // Back from Now Playing: the page underneath keeps its place and fades back in.
+            if !Nav.player-open: FadeIn { }
+            if Nav.player-open: Reveal {
+                rise: 32px;
+                NowPlayingView { }
             }
         }
 
-        // Back from Now Playing: the page underneath keeps its place and fades back in.
-        if !Nav.player-open: FadeIn { }
-
-        if Nav.player-open: Reveal {
-            rise: 32px;
-            NowPlayingView { }
+        player := PlayerBar {
+            y: Music.compact ? (parent.height - self.height) / 2 : parent.height - self.height;
+            track: root.track;
+            playing: root.playing;
+            elapsed: root.elapsed;
+            volume <=> root.volume;
+            toggle-playback => { root.toggle-playback(); }
+            volume-changed(value) => { root.volume-changed(value); }
         }
-    }
-
-    player := PlayerBar {
-        y: Music.compact ? (parent.height - self.height) / 2 : parent.height - self.height;
-        track: root.track;
-        playing: root.playing;
-        elapsed: root.elapsed;
-        volume <=> root.volume;
-        toggle-playback => { root.toggle-playback(); }
-        volume-changed(value) => { root.volume-changed(value); }
-    }
     }
 
     // Overlays come last so they paint over the app, player bar included.

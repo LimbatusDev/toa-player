@@ -18,7 +18,8 @@ export component Pressable inherits Rectangle {
         width: 0;
         enabled: root.enabled;
         key-pressed(event) => {
-            if event.text == Key.Return || event.text == Key.Space {
+            // Space is the global play/pause shortcut, even when Slint auto-focuses a button.
+            if event.text == Key.Return {
                 root.clicked();
                 return accept;
             }
@@ -40,6 +41,8 @@ export component Pressable inherits Rectangle {
     @children
 
     if keys.has-focus: Rectangle {
+        x: -3px;
+        width: parent.width + 6px;
         border-width: 2px;
         border-radius: max(4px, root.border-radius);
         border-color: Theme.accent;

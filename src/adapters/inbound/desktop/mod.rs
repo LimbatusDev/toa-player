@@ -22,7 +22,7 @@ use toa_core::{
 };
 
 use super::SystemCommand;
-use catalog::Catalog;
+use catalog::{Catalog, SearchIndex};
 use scan::Scan;
 use worker::{Job, Update};
 
@@ -32,6 +32,7 @@ enum Event {
     Scan(Scan),
     System(SystemCommand),
     Updated(Update),
+    Indexed(SearchIndex),
     Error(ScanError),
 }
 
@@ -73,6 +74,10 @@ impl Controller {
         match event {
             Event::Scan(scan) => self.scanned(scan),
             Event::Updated(update) => self.render(update),
+            Event::Indexed(index) => self
+                .catalog
+                .borrow_mut()
+                .indexed(&self.ui().global::<Music>(), index),
             Event::Error(error) => show_error(match error {
                 ScanError::Playback(error) => describe(&self.ui(), error),
                 ScanError::Storage(message) | ScanError::Discovery(message) => message,

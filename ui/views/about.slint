@@ -41,7 +41,7 @@ component Paragraph inherits Text {
 }
 
 // "About Toa": the story of the name, the version and the credits.
-export component AboutDialog inherits Rectangle {
+export component AboutDialog inherits FocusScope {
     // The player version, from Cargo.toml.
     in property <string> version;
 
@@ -68,14 +68,12 @@ export component AboutDialog inherits Rectangle {
         scroll-event(_) => { return accept; }
     }
 
-    keys := FocusScope {
-        key-pressed(event) => {
-            if event.text == Key.Escape {
-                root.dismiss();
-                return accept;
-            }
-            return reject;
+    key-pressed(event) => {
+        if event.text == Key.Escape {
+            root.dismiss();
+            return accept;
         }
+        return reject;
     }
 
     // Leave the screen once the closing motion ends.
@@ -90,7 +88,7 @@ export component AboutDialog inherits Rectangle {
         if root.progress == 0 {
             root.shown = true;
         }
-        keys.focus();
+        root.focus();
     }
 
     dialog := Rectangle {

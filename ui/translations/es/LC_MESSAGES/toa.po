@@ -139,6 +139,10 @@ msgid "Lyrics coming soon"
 msgstr "Letras próximamente"
 
 msgctxt "SearchView"
+msgid "Searching…"
+msgstr "Buscando…"
+
+msgctxt "SearchView"
 msgid "No songs found"
 msgstr "No se encontraron canciones"
 

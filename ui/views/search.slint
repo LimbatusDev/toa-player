@@ -64,7 +64,7 @@ export component SearchView inherits Rectangle {
         }
         Rectangle { height: 32px; }
         SectionTitle {
-            text: Music.results.length == 0 ? @tr("No songs found") : @tr("Songs");
+            text: Music.search-pending ? @tr("Searching…") : Music.results.length == 0 ? @tr("No songs found") : @tr("Songs");
         }
         Rectangle { height: 8px; }
         SongTable {
