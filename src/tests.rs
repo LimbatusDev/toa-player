@@ -11,6 +11,59 @@ use toa_core::{
 use super::{Database, LocalFiles, Player, RodioOutput, Tags, fs};
 
 #[test]
+fn rescan_reuses_saved_tags_and_updates_duplicate_queue_entries() {
+    use std::{path::PathBuf, sync::{Arc, atomic::{AtomicUsize, Ordering}}};
+    use toa_core::{domain::Track, ports::outbound::MetadataReader};
+
+    struct Reader(Arc<AtomicUsize>);
+    impl MetadataReader for Reader {
+        fn read(&self, path: PathBuf) -> Track {
+            self.0.fetch_add(1, Ordering::Relaxed);
+            Track {
+                title: fs::read_to_string(&path).unwrap(),
+                ..Track::from_path(path)
+            }
+        }
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let music = dir.path().join("music");
+    fs::create_dir(&music).unwrap();
+    let file = music.join("1.wav");
+    fs::write(&file, "First").unwrap();
+    fs::write(music.join("2.wav"), "Second").unwrap();
+    let reads = Arc::new(AtomicUsize::new(0));
+    let load = || Player::load(
+        Output { state: Rc::new(Cell::new(PlaybackState::Stopped)), position: Duration::ZERO },
+        LocalFiles(Reader(reads.clone())),
+        Database::open(&dir.path().join("music.sqlite3")).unwrap(),
+    ).unwrap();
+    let mut player = load();
+    player.request_scan(ScanRequest::Open(vec![music]));
+    let result = player.take_scan().unwrap().run(|_, _, _| {});
+    player.finish_scan(result).unwrap();
+    player.execute(Command::Enqueue { track: Box::new(player.queue()[0].clone()), next: true }).unwrap();
+    player.shutdown().unwrap();
+    drop(player);
+
+    let mut player = load();
+    player.request_scan(ScanRequest::Rescan);
+    let result = player.take_scan().unwrap().run(|_, _, _| {});
+    player.finish_scan(result).unwrap();
+    assert_eq!(reads.load(Ordering::Relaxed), 2);
+    player.execute(Command::Play).unwrap();
+    player.execute(Command::Seek(Duration::from_secs(8))).unwrap();
+    fs::write(&file, "Renamed").unwrap();
+    player.request_scan(ScanRequest::Rescan);
+    let result = player.take_scan().unwrap().run(|_, _, _| {});
+    player.finish_scan(result).unwrap();
+    assert_eq!(reads.load(Ordering::Relaxed), 3);
+    assert_eq!(player.status().track.unwrap().title, "Renamed");
+    assert_eq!(player.status().upcoming[0].title, "Renamed");
+    assert_eq!(player.status().position, Duration::from_secs(8));
+}
+
+#[test]
 fn queued_rescan_uses_the_folders_from_the_previous_import() {
     let dir = tempfile::tempdir().unwrap();
     let music = dir.path().join("music");

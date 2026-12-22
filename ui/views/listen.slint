@@ -32,8 +32,8 @@ export component ListenView inherits Rectangle {
             spacing: 36px;
             Pressable {
                 label: @tr("Open the album {}", root.featured.title);
-                width: 320px;
-                height: 320px;
+                width: min(320px, pane.content-width * 0.37);
+                height: self.width;
                 clicked => { Nav.open-album(root.index); }
                 Cover {
                     width: parent.width;
@@ -55,7 +55,7 @@ export component ListenView inherits Rectangle {
                     overflow: elide;
                     wrap: word-wrap;
                     max-height: 174px;
-                    font-size: 68px;
+                    font-size: root.width < 900px ? 50px : 68px;
                     font-weight: 700;
                     letter-spacing: -3px;
                     color: Theme.ink;

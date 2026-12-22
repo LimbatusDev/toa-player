@@ -99,7 +99,7 @@ export component NowPlayingView inherits Rectangle {
                 horizontal-stretch: 1;
                 Text {
                     text: root.title;
-                    font-size: 64px;
+                    font-size: root.width < 1120px ? 46px : 64px;
                     font-weight: 700;
                     letter-spacing: -2.9px;
                     color: Theme.ink;

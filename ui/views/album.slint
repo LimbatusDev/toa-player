@@ -7,17 +7,20 @@ import { AlbumGrid, TrackRow } from "../components/songs.slint";
 
 export component AlbumView inherits Rectangle {
     property <Album> album: Music.albums[Nav.album];
+    property <length> art-size: min(380px, pane.content-width * 0.4);
+    property <length> gap: root.width < 900px ? 32px : 64px;
+    property <length> list-width: pane.content-width - art-size - gap;
 
     pane := ScrollPane {
         HorizontalLayout {
-            spacing: 64px;
+            spacing: root.gap;
             alignment: start;
 
             VerticalLayout {
-                width: 380px;
+                width: root.art-size;
                 alignment: start;
                 Cover {
-                    height: 380px;
+                    height: root.art-size;
                     art: Music.artwork[Nav.album];
                     accessible-role: image;
                     accessible-label: @tr("Album cover");
@@ -36,7 +39,7 @@ export component AlbumView inherits Rectangle {
                     LinkButton {
                         text: root.album.artist;
                         font-size: 18px;
-                        limit: 380px;
+                        limit: root.art-size;
                         clicked => { Nav.open-artist(root.album.artist); }
                     }
                 }
@@ -62,7 +65,7 @@ export component AlbumView inherits Rectangle {
             }
 
             VerticalLayout {
-                width: pane.content-width - 380px - 64px;
+                width: root.list-width;
                 alignment: start;
                 for track[i] in root.album.tracks: TrackRow {
                     song: { album: Nav.album, track: i };
@@ -74,8 +77,8 @@ export component AlbumView inherits Rectangle {
                 }
                 Rectangle { height: 14px; }
                 AlbumGrid {
-                    available: pane.content-width - 380px - 64px;
-                    fixed-columns: 4;
+                    available: root.list-width;
+                    fixed-columns: root.list-width < 480px ? 2 : 4;
                     albums: Music.suggestions;
                 }
             }

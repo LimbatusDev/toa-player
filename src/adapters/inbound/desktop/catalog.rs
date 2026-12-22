@@ -317,6 +317,38 @@ fn test_window() -> AppWindow {
 }
 
 #[test]
+fn typing_in_search_does_not_trigger_playback_shortcuts() {
+    use slint::platform::{Key, WindowEvent};
+    use std::{cell::Cell, rc::Rc};
+    let ui = test_window();
+    let nav = ui.global::<Nav>();
+    nav.set_onboarding_step(-1);
+    let toggles = Rc::new(Cell::new(0));
+    let count = toggles.clone();
+    ui.on_toggle_playback(move || count.set(count.get() + 1));
+    ui.set_volume(0.5);
+    ui.on_volume_changed(|_| panic!("Typing must not mute the player"));
+    ui.show().unwrap();
+    let press = |text: slint::SharedString| {
+        ui.window().dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+        ui.window().dispatch_event(WindowEvent::KeyReleased { text });
+    };
+    ui.window().dispatch_event(WindowEvent::WindowActiveChanged(true));
+    ui.window().dispatch_event(WindowEvent::KeyPressed { text: Key::Control.into() });
+    press("f".into());
+    ui.window().dispatch_event(WindowEvent::KeyReleased { text: Key::Control.into() });
+    ui.window().take_snapshot().unwrap();
+    assert_eq!(nav.get_screen(), super::Screen::Search);
+    press("m".into());
+    press(" ".into());
+    assert_eq!(nav.get_query(), "m ");
+    assert_eq!(toggles.get(), 0);
+    press(Key::Escape.into());
+    press(" ".into());
+    assert_eq!(toggles.get(), 1);
+}
+
+#[test]
 fn now_playing_renders_with_a_populated_queue() {
     use slint::Model;
     let ui = test_window();
