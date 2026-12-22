@@ -1,8 +1,10 @@
+mod language;
+
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
 use rfd::{FileDialog, MessageDialog, MessageLevel};
 use toa_core::{
-    domain::{PlaybackState, PlaybackStatus},
+    domain::{PlaybackError, PlaybackState, PlaybackStatus},
     ports::inbound::PlaybackControls,
 };
 
@@ -25,32 +27,39 @@ fn refresh(ui: &AppWindow, status: PlaybackStatus<'_>) {
     ui.set_elapsed(elapsed.into());
 }
 
-fn show_error(error: &str) {
+fn show_error(ui: &AppWindow, error: PlaybackError) {
+    let message = match error {
+        PlaybackError::OpenFile(reason) => ui.invoke_file_open_error(reason.into()),
+        PlaybackError::DecodeAudio(reason) => ui.invoke_decode_error(reason.into()),
+        PlaybackError::OpenOutput(reason) => ui.invoke_output_error(reason.into()),
+    };
     MessageDialog::new()
         .set_level(MessageLevel::Error)
         .set_title("Toa")
-        .set_description(error)
+        .set_description(message.as_str())
         .show();
 }
 
 pub fn run(mut playback: impl PlaybackControls + 'static) -> Result<(), slint::PlatformError> {
     let ui = AppWindow::new()?;
+    language::setup(&ui, dirs::config_dir().map(|dir| dir.join("toa")));
     refresh(&ui, playback.poll());
     let playback = Rc::new(RefCell::new(playback));
 
     let window = ui.as_weak();
     let controls = playback.clone();
     ui.on_open_file(move || {
+        let ui = window.unwrap();
         let Some(path) = FileDialog::new()
-            .add_filter("Audio", &["mp3", "flac", "wav", "m4a", "ogg"])
+            .set_title(ui.get_file_dialog_title().as_str())
+            .add_filter(ui.get_audio_filter().as_str(), &["mp3", "flac", "wav", "m4a", "ogg"])
             .pick_file()
         else {
             return;
         };
-        let ui = window.unwrap();
         let result = controls.borrow_mut().open(path);
         if let Err(error) = result {
-            show_error(&error);
+            show_error(&ui, error);
             return;
         }
         refresh(&ui, controls.borrow_mut().poll());
@@ -62,7 +71,7 @@ pub fn run(mut playback: impl PlaybackControls + 'static) -> Result<(), slint::P
         let ui = window.unwrap();
         let result = controls.borrow_mut().toggle();
         if let Err(error) = result {
-            show_error(&error);
+            show_error(&ui, error);
         }
         refresh(&ui, controls.borrow_mut().poll());
     });

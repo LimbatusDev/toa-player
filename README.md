@@ -38,6 +38,11 @@ slider to adjust the sound.
 - **Pause** → **Play** resumes where you left off.
 - **Stop** → **Play** restarts the same track from the beginning.
 
+### Change language
+
+Toa starts in English. Choose **Español** or **English** from the dropdown below
+**Open file…**. The change takes effect immediately and Toa remembers your choice.
+
 ## Development
 
 Toa is written in [Rust](https://www.rust-lang.org/), with [Slint](https://slint.dev/)
@@ -47,7 +52,7 @@ for the desktop interface and [Rodio](https://docs.rs/rodio/) for audio playback
 
 | Directory | What you'll find |
 | --- | --- |
-| [`ui/`](ui/) | The [main window](ui/app.slint) and reusable Slint components |
+| [`ui/`](ui/) | The [main window](ui/app.slint), reusable Slint components and [translations](ui/translations/) |
 | [`crates/toa-core/`](crates/toa-core/) | Track state, playback logic and interfaces |
 | [`src/adapters/`](src/adapters/) | [Desktop callbacks](src/adapters/inbound/desktop/mod.rs) and [audio output](src/adapters/outbound/audio/rodio.rs) |
 | [`assets/`](assets/) | App icon and logo |
