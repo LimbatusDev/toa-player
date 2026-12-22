@@ -31,8 +31,18 @@ slint = { version = "1.19", default-features = false, features = [
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3.2", features = ["NSApplication", "NSImage", "NSRunningApplication"] }
-objc2-foundation = { version = "0.3.2", features = ["NSData"] }
+objc2-app-kit = { version = "0.3.2", features = [
+    "objc2-core-foundation",
+    "NSApplication",
+    "NSButton",
+    "NSControl",
+    "NSImage",
+    "NSResponder",
+    "NSRunningApplication",
+    "NSView",
+    "NSWindow",
+] }
+objc2-foundation = { version = "0.3.2", features = ["NSArray", "NSData"] }
 
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
 souvlaki = { version = "0.9.3", default-features = false, features = ["use_zbus"] }

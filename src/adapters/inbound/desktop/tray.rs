@@ -134,6 +134,77 @@ pub(super) fn install_dock_reopen_handler(sender: Sender) {
 #[cfg(not(target_os = "macos"))]
 pub(super) fn install_dock_reopen_handler(_sender: Sender) {}
 
+/// Positions macOS's traffic-light buttons so they align with Toa's sidebar logo
+/// and sit symmetrically inside the integrated titlebar.
+#[cfg(target_os = "macos")]
+pub(super) fn position_traffic_lights(window_width: f32, compact: bool) {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::{NSApplication, NSWindowButton, NSWindowStyleMask};
+
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
+    };
+    let (left_x, titlebar_height) = if compact {
+        (14.0, 32.0)
+    } else if window_width < 1120.0 {
+        (18.0, 48.0)
+    } else {
+        (24.0, 48.0)
+    };
+
+    let app = NSApplication::sharedApplication(mtm);
+    for window in app.windows() {
+        if window.styleMask().contains(NSWindowStyleMask::FullScreen) {
+            continue;
+        }
+        let Some(close) = window.standardWindowButton(NSWindowButton::CloseButton) else {
+            continue;
+        };
+        let Some(parent) = (unsafe { close.superview() }) else {
+            continue;
+        };
+        let Some(container) = (unsafe { parent.superview() }) else {
+            continue;
+        };
+
+        let mut container_rect = container.frame();
+        container_rect.size.height = titlebar_height;
+        container_rect.origin.y = window.frame().size.height - titlebar_height;
+        if container.frame() != container_rect {
+            container.setFrame(container_rect);
+        }
+
+        let mut parent_rect = parent.frame();
+        parent_rect.origin.y = 0.0;
+        parent_rect.size.height = titlebar_height;
+        if parent.frame() != parent_rect {
+            parent.setFrame(parent_rect);
+        }
+
+        for (index, kind) in [
+            NSWindowButton::CloseButton,
+            NSWindowButton::MiniaturizeButton,
+            NSWindowButton::ZoomButton,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            if let Some(button) = window.standardWindowButton(kind) {
+                let mut origin = button.frame().origin;
+                origin.x = left_x + index as f64 * 20.0;
+                origin.y = parent.frame().size.height
+                    - (titlebar_height + button.frame().size.height) / 2.0;
+                if button.frame().origin != origin {
+                    button.setFrameOrigin(origin);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(super) fn position_traffic_lights(_window_width: f32, _compact: bool) {}
+
 pub(super) struct Tray {
     _icon: TrayIcon,
 }

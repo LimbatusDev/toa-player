@@ -5,6 +5,7 @@ export { Music, Action, SourceAction, SongRef, Album, TrackInfo, FolderInfo, Rep
 export { Nav, Screen, SettingsTab } from "navigation.slint";
 import { Nav, PlayerPane, Screen, SettingsTab } from "navigation.slint";
 export { Settings } from "settings.slint";
+import { Settings } from "settings.slint";
 import { Sidebar } from "components/sidebar.slint";
 import { PlayerBar } from "components/player-bar.slint";
 import { ListenView } from "views/listen.slint";
@@ -25,10 +26,12 @@ export component AppWindow inherits Window {
     preferred-width: 1280px;
     preferred-height: 820px;
     min-width: Music.compact ? 420px : 960px;
-    min-height: Music.compact ? 128px : 640px;
+    min-height: Music.compact ? (Settings.is-macos ? 156px : 128px) : 640px;
     background: Theme.bg;
     default-font-family: "Figtree";
     default-font-size: 15px;
+    changed width => { root.layout-window(); }
+    changed height => { root.layout-window(); }
 
     // Set from Cargo.toml by the desktop adapter.
     in property <string> version;
@@ -51,6 +54,8 @@ export component AppWindow inherits Window {
     callback language-changed(int);
     callback tick();
     callback pump();
+    callback drag-window();
+    callback layout-window();
 
     pure public function seek-error(reason: string) -> string {
         return @tr("Could not seek: {}", reason);
@@ -194,7 +199,7 @@ export component AppWindow inherits Window {
         }
 
         player := PlayerBar {
-            y: Music.compact ? (parent.height - self.height) / 2 : parent.height - self.height;
+            y: Music.compact ? (Settings.is-macos ? 28px + (parent.height - 28px - self.height) / 2 : (parent.height - self.height) / 2) : parent.height - self.height;
             track: root.track;
             playing: root.playing;
             elapsed: root.elapsed;
@@ -210,5 +215,18 @@ export component AppWindow inherits Window {
     if Nav.onboarding-step < 0: FadeIn { }
     if Nav.about-open: AboutDialog {
         version: root.version;
+    }
+
+    // Integrated macOS titlebar drag area (leaves space for the traffic-light buttons).
+    if Settings.is-macos: TouchArea {
+        x: Music.compact ? 80px : (root.width < 1120px ? 80px : 96px);
+        y: 0;
+        width: max(0px, parent.width - self.x);
+        height: 28px;
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                root.drag-window();
+            }
+        }
     }
 }

@@ -12,7 +12,7 @@ use toa_core::{
 use super::{
     Action, AppWindow, Controller, Event, Music, RepeatMode, SearchIndex, Settings,
     catalog::{Catalog, artwork},
-    format_time, settings, show_error,
+    format_time, settings, show_error, tray,
     worker::{Job, QueueChange, Update},
 };
 
@@ -177,7 +177,8 @@ impl Controller {
         let size = if compact {
             self.normal_size
                 .set(ui.window().size().to_logical(ui.window().scale_factor()));
-            LogicalSize::new(480., 128.)
+            let height = if cfg!(target_os = "macos") { 156. } else { 128. };
+            LogicalSize::new(480., height)
         } else {
             self.normal_size.get()
         };
@@ -194,12 +195,28 @@ impl Controller {
         slint::Timer::single_shot(Duration::ZERO, move || {
             if let Some(ui) = weak.upgrade() {
                 ui.window().set_size(size);
+                tray::position_traffic_lights(size.width, compact);
             }
         });
     }
 
     pub(super) fn bind(self: &Rc<Self>, ui: &AppWindow) {
         let music = ui.global::<Music>();
+        let weak = ui.as_weak();
+        ui.on_drag_window(move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.window().with_winit_window(|window| {
+                    let _ = window.drag_window();
+                });
+            }
+        });
+        let weak = ui.as_weak();
+        ui.on_layout_window(move || {
+            if let Some(ui) = weak.upgrade() {
+                let logical = ui.window().size().to_logical(ui.window().scale_factor());
+                tray::position_traffic_lights(logical.width, ui.global::<Music>().get_compact());
+            }
+        });
         let c = self.clone();
         ui.on_tick(move || {
             if !c.tick_pending.replace(true) {

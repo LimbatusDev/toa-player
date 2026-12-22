@@ -127,6 +127,8 @@ impl Controller {
                 ui.window().set_minimized(false);
                 ui.window()
                     .with_winit_window(|window| window.focus_window());
+                let logical = ui.window().size().to_logical(ui.window().scale_factor());
+                tray::position_traffic_lights(logical.width, ui.global::<Music>().get_compact());
             }
             Event::System(SystemCommand::Quit) => {
                 let _ = slint::quit_event_loop();
@@ -155,6 +157,18 @@ impl Desktop {
             builder.with_x11();
             slint::BackendSelector::new()
                 .with_winit_event_loop_builder(builder)
+                .select()?;
+        }
+        #[cfg(target_os = "macos")]
+        {
+            use slint::winit_030::winit::platform::macos::WindowAttributesExtMacOS;
+            slint::BackendSelector::new()
+                .with_winit_window_attributes_hook(|attrs| {
+                    attrs
+                        .with_titlebar_transparent(true)
+                        .with_title_hidden(true)
+                        .with_fullsize_content_view(true)
+                })
                 .select()?;
         }
         let ui = AppWindow::new()?;
@@ -243,9 +257,14 @@ impl Desktop {
             tray::set_dock_visible(false);
         }
         let reopen_sender = controller.sender.clone();
+        let weak_chrome = ui.as_weak();
         slint::Timer::single_shot(Duration::from_millis(50), move || {
             if !start_hidden {
                 tray::set_app_icon();
+                if let Some(ui) = weak_chrome.upgrade() {
+                    let logical = ui.window().size().to_logical(ui.window().scale_factor());
+                    tray::position_traffic_lights(logical.width, ui.global::<Music>().get_compact());
+                }
             }
             tray::install_dock_reopen_handler(reopen_sender.clone());
         });
