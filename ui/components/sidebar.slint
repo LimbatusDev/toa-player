@@ -30,6 +30,7 @@ export component Sidebar inherits Rectangle {
         Logo { }
 
         VerticalLayout {
+            vertical-stretch: 0;
             accessible-role: list;
             accessible-label: @tr("Sections");
             TabButton {
@@ -50,6 +51,7 @@ export component Sidebar inherits Rectangle {
         }
 
         VerticalLayout {
+            vertical-stretch: 0;
             Text {
                 text: @tr("Your playlists");
                 font-size: 14px;
@@ -81,6 +83,7 @@ export component Sidebar inherits Rectangle {
         }
 
         VerticalLayout {
+            vertical-stretch: 0;
             spacing: 8px;
             open := Pressable {
                 label: open-label.text;
