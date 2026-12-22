@@ -4,6 +4,8 @@ mod language;
 mod navigation;
 mod scan;
 mod sources;
+#[cfg(test)]
+mod tests;
 mod worker;
 
 use std::{
@@ -66,6 +68,34 @@ struct Controller {
 }
 
 impl Controller {
+    fn new(
+        ui: &AppWindow,
+        player: impl PlayerControls + Send + 'static,
+        sender: Sender,
+        jobs: mpsc::Sender<Job>,
+    ) -> Rc<Self> {
+        let upcoming = Rc::new(VecModel::default());
+        ui.global::<Music>().set_up_next(upcoming.clone().into());
+        let controller = Rc::new(Self {
+            player: Arc::new(Mutex::new(player)),
+            jobs,
+            sender,
+            catalog: RefCell::new(Catalog::default()),
+            upcoming,
+            revision: Cell::new(None),
+            elapsed: Cell::new(None),
+            duration: Cell::new(None),
+            preferences_pending: Cell::new(true),
+            tick_pending: Cell::new(false),
+            following: RefCell::default(),
+            normal_size: Cell::new(LogicalSize::new(1280., 820.)),
+        });
+        controller.render(Update::default());
+        controller.bind(ui);
+        controller.bind_navigation(ui);
+        controller
+    }
+
     fn ui(&self) -> AppWindow {
         self.sender.ui.unwrap()
     }
@@ -148,26 +178,7 @@ impl Desktop {
         let Self { ui, sender, events } = self;
         let folder = player.library().folders.first().cloned();
         let (jobs, rx) = mpsc::channel();
-        let upcoming = Rc::new(VecModel::default());
-        ui.global::<Music>().set_up_next(upcoming.clone().into());
-        let controller = Rc::new(Controller {
-            player: Arc::new(Mutex::new(player)),
-            jobs,
-            sender,
-            catalog: RefCell::new(Catalog::default()),
-            upcoming,
-            revision: Cell::new(None),
-            elapsed: Cell::new(None),
-            duration: Cell::new(None),
-            preferences_pending: Cell::new(true),
-            tick_pending: Cell::new(false),
-            following: RefCell::default(),
-            normal_size: Cell::new(LogicalSize::new(1280., 820.)),
-        });
-        controller.render(Update::default());
-        let worker = worker::start(controller.player.clone(), rx, controller.sender.clone());
-        controller.bind(&ui);
-        controller.bind_navigation(&ui);
+        let controller = Controller::new(&ui, player, sender, jobs);
         let c = controller.clone();
         ui.on_pump(move || {
             for event in events.try_iter() {
@@ -175,6 +186,7 @@ impl Desktop {
             }
         });
         ui.show()?;
+        let worker = worker::start(controller.player.clone(), rx, controller.sender.clone());
         controller.bind_sources(&ui, formats, folder);
         let result = slint::run_event_loop();
         let _ = controller.jobs.send(Job::Shutdown);

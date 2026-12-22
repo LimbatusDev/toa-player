@@ -11,6 +11,8 @@ use toa_core::{
     domain::{Cover, Track},
 };
 
+#[cfg(test)]
+use super::tests::test_window;
 use super::{Album, AppWindow, Music, Nav, SongRef, TrackInfo, format_time};
 
 #[derive(Default)]
@@ -315,9 +317,10 @@ fn library_renders_only_visible_artwork_and_filters_normalized_fields() {
     catalog.rebuild(&ui, &library, &[]);
     let music = ui.global::<Music>();
     catalog.search(&music, " RIO-999 ");
-    catalog.indexed(&music, SearchIndex::build(Arc::default()));
     assert!(music.get_search_pending());
     catalog.indexed(&music, SearchIndex::build(library.tracks.clone()));
+    // A slower result from a previous scan cannot replace the active index.
+    catalog.indexed(&music, SearchIndex::build(Arc::default()));
     assert!(!music.get_search_pending());
     assert_eq!(music.get_results().row_count(), 1);
     assert_eq!(music.get_results().row_data(0).unwrap().album, 999);
@@ -343,94 +346,11 @@ fn library_renders_only_visible_artwork_and_filters_normalized_fields() {
         ui.window().take_snapshot().unwrap();
     }
     assert!((1..30).contains(&requested.borrow().len()));
-}
-
-#[cfg(test)]
-fn test_window() -> AppWindow {
-    use i_slint_backend_testing::{TestingBackend, TestingBackendOptions};
-
-    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
-        mock_time: true,
-        threading: false,
-        renderer_name: Some("software".into()),
-    })))
-    .unwrap();
-    AppWindow::new().unwrap()
-}
-
-#[test]
-fn space_controls_playback_on_startup_and_after_closing_a_dialog() {
-    use slint::platform::{Key, WindowEvent};
-    use std::{cell::Cell, rc::Rc};
-    let ui = test_window();
-    let nav = ui.global::<Nav>();
-    nav.set_onboarding_step(-1);
-    let toggles = Rc::new(Cell::new(0));
-    let count = toggles.clone();
-    ui.on_toggle_playback(move || count.set(count.get() + 1));
-    ui.show().unwrap();
-    ui.window()
-        .dispatch_event(WindowEvent::WindowActiveChanged(true));
-    let press = |text: slint::SharedString| {
-        ui.window()
-            .dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
-        ui.window()
-            .dispatch_event(WindowEvent::KeyReleased { text });
-    };
+    requested.borrow_mut().clear();
+    catalog.artist(&music, "José");
+    nav.invoke_open_artist("José".into());
     ui.window().take_snapshot().unwrap();
-    press(" ".into());
-    assert_eq!(toggles.get(), 1);
-    nav.set_about_open(true);
-    ui.window().take_snapshot().unwrap();
-    press(" ".into());
-    assert_eq!(toggles.get(), 1);
-    press(Key::Tab.into());
-    press(Key::Escape.into());
-    i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(300));
-    slint::platform::update_timers_and_animations();
-    ui.window().take_snapshot().unwrap();
-    assert!(!nav.get_about_open());
-    press(" ".into());
-    assert_eq!(toggles.get(), 2);
-}
-
-#[test]
-fn typing_in_search_does_not_trigger_playback_shortcuts() {
-    use slint::platform::{Key, WindowEvent};
-    use std::{cell::Cell, rc::Rc};
-    let ui = test_window();
-    let nav = ui.global::<Nav>();
-    nav.set_onboarding_step(-1);
-    let toggles = Rc::new(Cell::new(0));
-    let count = toggles.clone();
-    ui.on_toggle_playback(move || count.set(count.get() + 1));
-    ui.set_volume(0.5);
-    ui.on_volume_changed(|_| panic!("Typing must not mute the player"));
-    ui.show().unwrap();
-    let press = |text: slint::SharedString| {
-        ui.window()
-            .dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
-        ui.window()
-            .dispatch_event(WindowEvent::KeyReleased { text });
-    };
-    ui.window()
-        .dispatch_event(WindowEvent::WindowActiveChanged(true));
-    ui.window().dispatch_event(WindowEvent::KeyPressed {
-        text: Key::Control.into(),
-    });
-    press("f".into());
-    ui.window().dispatch_event(WindowEvent::KeyReleased {
-        text: Key::Control.into(),
-    });
-    ui.window().take_snapshot().unwrap();
-    assert_eq!(nav.get_screen(), super::Screen::Search);
-    press("m".into());
-    press(" ".into());
-    assert_eq!(nav.get_query(), "m ");
-    assert_eq!(toggles.get(), 0);
-    press(Key::Escape.into());
-    press(" ".into());
-    assert_eq!(toggles.get(), 1);
+    assert!((1..30).contains(&requested.borrow().len()));
 }
 
 #[test]
