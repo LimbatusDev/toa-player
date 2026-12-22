@@ -25,6 +25,8 @@ export component AppWindow inherits Window {
     }
 
     VerticalBox {
+        width: min(root.width, 640px);
+        alignment: center;
         padding: 20px;
         spacing: 18px;
         HorizontalLayout {
