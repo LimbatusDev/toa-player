@@ -47,7 +47,9 @@ export component AboutDialog inherits Rectangle {
         background: #02041C;
         opacity: 0.72;
     }
-    TouchArea { }
+    TouchArea {
+        scroll-event(_) => { return accept; }
+    }
 
     keys := FocusScope {
         key-pressed(event) => {

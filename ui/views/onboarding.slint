@@ -298,7 +298,9 @@ export component OnboardingView inherits Rectangle {
     accessible-label: @tr("Welcome");
 
     // Keep clicks from reaching the app underneath.
-    TouchArea { }
+    TouchArea {
+        scroll-event(_) => { return accept; }
+    }
 
     Timer {
         interval: 550ms;
