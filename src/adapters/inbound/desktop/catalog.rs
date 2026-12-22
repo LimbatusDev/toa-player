@@ -317,6 +317,42 @@ fn test_window() -> AppWindow {
 }
 
 #[test]
+fn space_controls_playback_on_startup_and_after_closing_a_dialog() {
+    use slint::platform::{Key, WindowEvent};
+    use std::{cell::Cell, rc::Rc};
+    let ui = test_window();
+    let nav = ui.global::<Nav>();
+    nav.set_onboarding_step(-1);
+    let toggles = Rc::new(Cell::new(0));
+    let count = toggles.clone();
+    ui.on_toggle_playback(move || count.set(count.get() + 1));
+    ui.show().unwrap();
+    ui.window()
+        .dispatch_event(WindowEvent::WindowActiveChanged(true));
+    let press = |text: slint::SharedString| {
+        ui.window()
+            .dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+        ui.window()
+            .dispatch_event(WindowEvent::KeyReleased { text });
+    };
+    ui.window().take_snapshot().unwrap();
+    press(" ".into());
+    assert_eq!(toggles.get(), 1);
+    nav.set_about_open(true);
+    ui.window().take_snapshot().unwrap();
+    press(" ".into());
+    assert_eq!(toggles.get(), 1);
+    press(Key::Tab.into());
+    press(Key::Escape.into());
+    i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(300));
+    slint::platform::update_timers_and_animations();
+    ui.window().take_snapshot().unwrap();
+    assert!(!nav.get_about_open());
+    press(" ".into());
+    assert_eq!(toggles.get(), 2);
+}
+
+#[test]
 fn typing_in_search_does_not_trigger_playback_shortcuts() {
     use slint::platform::{Key, WindowEvent};
     use std::{cell::Cell, rc::Rc};
