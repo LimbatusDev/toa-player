@@ -1,10 +1,34 @@
 //! Souvlaki publishes MPRIS on Linux and uses MPRemoteCommandCenter on macOS.
-pub use souvlaki::{MediaControlEvent, SeekDirection};
+mod commands;
+
+use super::SystemCommand;
 use souvlaki::{MediaControls, MediaMetadata, MediaPlayback, MediaPosition, PlatformConfig};
 use std::{path::PathBuf, time::Duration};
-use toa_core::domain::{PlaybackState, PlaybackStatus};
+use toa_core::{domain::{PlaybackState, PlaybackStatus}, ports::outbound::NowPlaying};
 
-pub struct Media {
+pub struct Media(Option<Connection>);
+
+impl Media {
+    pub fn connect(send: impl Fn(SystemCommand) + Send + 'static) -> Self {
+        let connection = Connection::connect(send)
+            .map_err(|e| eprintln!("Media controls unavailable: {e:?}"))
+            .ok();
+        Self(connection)
+    }
+}
+
+impl NowPlaying for Media {
+    fn publish(&mut self, status: &PlaybackStatus<'_>) {
+        if let Some(connection) = &mut self.0
+            && let Err(error) = connection.publish(status)
+        {
+            eprintln!("Media controls unavailable: {error:?}");
+            self.0 = None;
+        }
+    }
+}
+
+struct Connection {
     controls: MediaControls,
     path: Option<PathBuf>,
     duration: Option<Duration>,
@@ -15,16 +39,20 @@ pub struct Media {
     shuffle: Option<bool>,
 }
 
-impl Media {
-    pub fn connect(
-        send: impl Fn(MediaControlEvent) + Send + 'static,
+impl Connection {
+    fn connect(
+        send: impl Fn(SystemCommand) + Send + 'static,
     ) -> Result<Self, souvlaki::Error> {
         let mut controls = MediaControls::new(PlatformConfig {
             dbus_name: "toa",
             display_name: "Toa",
             hwnd: None,
         })?;
-        controls.attach(send)?;
+        controls.attach(move |event| {
+            if let Some(command) = commands::translate(event) {
+                send(command);
+            }
+        })?;
         Ok(Self {
             controls,
             path: None,
@@ -37,14 +65,14 @@ impl Media {
         })
     }
 
-    pub fn publish(&mut self, status: &PlaybackStatus) -> Result<(), souvlaki::Error> {
+    fn publish(&mut self, status: &PlaybackStatus) -> Result<(), souvlaki::Error> {
         if let Some(track) = status.track
             && (self.path.as_ref() != Some(&track.path) || self.duration != status.duration)
         {
             let url = track
                 .cover
                 .as_ref()
-                .and_then(|p| url::Url::from_file_path(p).ok());
+                .and_then(|cover| url::Url::from_file_path(&cover.path).ok());
             self.controls.set_metadata(MediaMetadata {
                 title: Some(&track.title),
                 artist: Some(&track.artist),

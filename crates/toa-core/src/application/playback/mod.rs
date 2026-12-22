@@ -19,6 +19,10 @@ pub struct Playback<A> {
 }
 
 impl<A: AudioOutput> Playback<A> {
+    pub(super) fn tracks(&self) -> &[Track] {
+        &self.queue.tracks
+    }
+
     pub fn new(output: A) -> Self {
         Self::restore(output, Session::default())
     }
@@ -203,7 +207,7 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
         self.output.set_volume(self.volume);
     }
 
-    fn poll(&mut self) -> PlaybackStatus<'_> {
+    fn tick(&mut self) {
         if self.state != PlaybackState::Stopped {
             self.state = self.output.poll_state();
             if self.state == PlaybackState::Stopped {
@@ -215,6 +219,9 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
                 self.position = self.output.position();
             }
         }
+    }
+
+    fn status(&self) -> PlaybackStatus<'_> {
         PlaybackStatus {
             track: self.queue.current.map(|i| &self.queue.tracks[i]),
             state: self.state,

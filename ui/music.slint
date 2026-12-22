@@ -4,6 +4,7 @@ export struct Album { title: string, artist: string, genre: string, year: string
 export struct SongRef { album: int, track: int }
 export enum Action { previous, next, shuffle, repeat, play-album, play-upcoming, move-up, move-down, remove, compact }
 export enum SourceAction { choose, scan, add, rescan, open-folder }
+export enum RepeatMode { off, queue, track }
 export global Music {
     in property <[Album]> albums;
     in property <[int]> library-albums;
@@ -21,7 +22,7 @@ export global Music {
     in property <float> progress;
     in property <bool> seekable;
     in property <bool> shuffle;
-    in property <int> repeat-mode;
+    in property <RepeatMode> repeat-mode;
     in-out property <bool> compact;
     in property <string> folder;
     in property <bool> scanning;

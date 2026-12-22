@@ -1,0 +1,53 @@
+use std::{path::PathBuf, time::Duration};
+
+use crate::{
+    application::{Library, ScanJob, ScanResult},
+    domain::{PlaybackError, PlaybackStatus, Track},
+};
+
+#[derive(Debug, PartialEq)]
+pub enum Command {
+    Play,
+    Pause,
+    Toggle,
+    Stop,
+    Next,
+    Previous,
+    Seek(Duration),
+    Forward(Duration),
+    Backward(Duration),
+    SetVolume(f32),
+    SetShuffle(bool),
+    ToggleShuffle,
+    CycleRepeat,
+    PlayTracks { tracks: Vec<Track>, start: usize },
+    PlayUpcoming(usize),
+    Enqueue { track: Box<Track>, next: bool },
+    EditUpcoming { from: usize, to: Option<usize> },
+}
+
+pub enum ScanRequest {
+    Open(Vec<PathBuf>),
+    Add(Vec<PathBuf>),
+    Rescan,
+}
+
+pub trait PlayerControls {
+    fn execute(&mut self, command: Command) -> Result<(), PlaybackError>;
+    fn status(&self) -> PlaybackStatus<'_>;
+    fn library(&self) -> &Library;
+    fn queue(&self) -> &[Track];
+    fn tick(&mut self) -> Result<(), String>;
+    fn shutdown(&mut self) -> Result<(), String>;
+
+    fn request_scan(&mut self, request: ScanRequest);
+    fn take_scan(&mut self) -> Option<ScanJob>;
+    fn finish_scan(&mut self, result: ScanResult) -> Result<(), ScanError>;
+}
+
+#[derive(Debug)]
+pub enum ScanError {
+    Playback(PlaybackError),
+    Storage(String),
+    Discovery(String),
+}

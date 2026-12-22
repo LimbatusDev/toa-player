@@ -1,7 +1,7 @@
 import { Theme } from "theme.slint";
 export { Theme, ThemeMode } from "theme.slint";
 import { Music } from "music.slint";
-export { Music, Action, SourceAction, SongRef, Album, TrackInfo } from "music.slint";
+export { Music, Action, SourceAction, SongRef, Album, TrackInfo, RepeatMode } from "music.slint";
 export { Nav } from "navigation.slint";
 import { Nav, Screen } from "navigation.slint";
 import { Sidebar } from "components/sidebar.slint";
@@ -44,7 +44,7 @@ export component AppWindow inherits Window {
     callback stop();
     callback volume-changed(float);
     callback language-changed(int);
-    callback refresh();
+    callback tick();
     callback pump();
 
     pure public function seek-error(reason: string) -> string {
@@ -66,7 +66,7 @@ export component AppWindow inherits Window {
     Timer {
         interval: 250ms;
         running: root.playing;
-        triggered => { root.refresh(); }
+        triggered => { root.tick(); }
     }
 
     Rectangle {

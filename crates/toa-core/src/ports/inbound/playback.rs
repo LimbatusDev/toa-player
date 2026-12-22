@@ -20,5 +20,8 @@ pub trait PlaybackControls {
     fn toggle(&mut self) -> Result<(), PlaybackError>;
     fn stop(&mut self);
     fn set_volume(&mut self, volume: f32);
-    fn poll(&mut self) -> PlaybackStatus<'_>;
+    /// Process the audio device's state, including natural track completion.
+    fn tick(&mut self);
+    /// Read the last known state without starting or advancing playback.
+    fn status(&self) -> PlaybackStatus<'_>;
 }

@@ -10,13 +10,13 @@ use lofty::{
     picture::PictureType,
     prelude::{Accessor, ItemKey},
 };
-use toa_core::{domain::Track, ports::outbound::MetadataReader};
+use toa_core::{domain::{Cover, Track}, ports::outbound::MetadataReader};
 
 pub struct Tags(pub PathBuf);
 
 impl Tags {
     // Decode once per distinct cover, off the event loop. Keep a small copy for grids.
-    fn cover(&self, data: &[u8]) -> Option<PathBuf> {
+    fn cover(&self, data: &[u8]) -> Option<Cover> {
         let mut hash = DefaultHasher::new();
         data.hash(&mut hash);
         let path = self.0.join(format!("{:016x}.png", hash.finish()));
@@ -25,9 +25,9 @@ impl Tags {
             let image = image::load_from_memory(data).ok()?;
             fs::create_dir_all(&self.0).ok()?;
             image.thumbnail(800, 800).save(&path).ok()?;
-            image.thumbnail(220, 220).save(thumb).ok()?;
+            image.thumbnail(220, 220).save(&thumb).ok()?;
         }
-        Some(path)
+        Some(Cover { path, thumbnail: Some(thumb) })
     }
 }
 

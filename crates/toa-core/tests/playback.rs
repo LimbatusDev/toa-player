@@ -29,6 +29,8 @@ impl AudioOutput for TestOutput {
         if path == Path::new("missing.mp3") {
             return Err(PlaybackError::OpenFile("File not found".into()));
         }
+        // Replacing the player also discards the previous track's end signal.
+        self.ended.set(false);
         self.state = PlaybackState::Playing;
         self.position = position;
         Ok(())
@@ -78,7 +80,7 @@ fn failed_open_keeps_the_current_track() {
         Err(PlaybackError::OpenFile(_))
     ));
 
-    let status = playback.poll();
+    let status = playback.status();
     assert_eq!(status.state, PlaybackState::Playing);
     assert_eq!(status.track.unwrap().title, "Río");
 }
@@ -88,15 +90,15 @@ fn toggle_resumes_a_paused_track_and_reopens_a_stopped_track() {
     let mut playback = Playback::new(TestOutput::default());
     playback.open(TRACK.into()).unwrap();
     playback.toggle().unwrap();
-    assert_eq!(playback.poll().state, PlaybackState::Paused);
+    assert_eq!(playback.status().state, PlaybackState::Paused);
     playback.toggle().unwrap();
-    assert_eq!(playback.poll().state, PlaybackState::Playing);
+    assert_eq!(playback.status().state, PlaybackState::Playing);
 
     playback.stop();
-    assert_eq!(playback.poll().state, PlaybackState::Stopped);
+    assert_eq!(playback.status().state, PlaybackState::Stopped);
     playback.set_volume(0.5);
     playback.toggle().unwrap();
-    let status = playback.poll();
+    let status = playback.status();
     assert_eq!(status.state, PlaybackState::Playing);
     assert_eq!(status.track.unwrap().path, Path::new(TRACK));
     assert_eq!(status.volume, 0.5);
@@ -107,6 +109,21 @@ fn track(name: &str) -> Track {
 }
 
 #[test]
+fn reading_status_before_next_does_not_skip_a_track_at_the_end() {
+    let output = TestOutput::default();
+    let ended = output.ended.clone();
+    let mut player = Playback::new(output);
+    player.play_tracks(["a", "b", "c"].map(track).into(), 0).unwrap();
+    ended.set(true);
+
+    // A media command can arrive between the end of a track and the next timer tick.
+    assert_eq!(player.status().track, Some(&track("a")));
+    player.next().unwrap();
+    player.tick();
+    assert_eq!(player.status().track, Some(&track("b")));
+}
+
+#[test]
 fn editing_upcoming_preserves_current_audio_and_duplicate_entries() {
     let mut player = Playback::new(TestOutput::default());
     player.open(TRACK.into()).unwrap();
@@ -114,18 +131,18 @@ fn editing_upcoming_preserves_current_audio_and_duplicate_entries() {
     player.enqueue(track("b"), false);
     player.enqueue(track("c"), true);
     player.enqueue(track("b"), false);
-    assert_eq!(player.poll().upcoming, [track("c"), track("b"), track("b")]);
+    assert_eq!(player.status().upcoming, [track("c"), track("b"), track("b")]);
     player.edit_upcoming(1, Some(0));
     player.edit_upcoming(2, None);
     player.edit_upcoming(9, None);
-    let status = player.poll();
+    let status = player.status();
     assert_eq!(status.position, Duration::from_secs(17));
     assert_eq!(status.track, Some(&track(TRACK)));
     assert_eq!(status.upcoming, [track("b"), track("c")]);
     player.play_upcoming(1).unwrap();
-    assert_eq!(player.poll().track, Some(&track("c")));
+    assert_eq!(player.status().track, Some(&track("c")));
     player.previous().unwrap();
-    assert_eq!(player.poll().track, Some(&track("b")));
+    assert_eq!(player.status().track, Some(&track("b")));
 }
 
 #[test]
@@ -138,17 +155,21 @@ fn natural_end_skips_unavailable_files_and_respects_both_repeat_modes() {
         .unwrap();
     player.set_repeat(Repeat::Track);
     ended.set(true);
-    assert_eq!(player.poll().track, Some(&track("a")));
+    player.tick();
+    assert_eq!(player.status().track, Some(&track("a")));
     player.next().unwrap();
-    assert_eq!(player.poll().track, Some(&track("b")));
+    assert_eq!(player.status().track, Some(&track("b")));
     player.set_repeat(Repeat::Queue);
     ended.set(true);
-    assert_eq!(player.poll().track, Some(&track("a")));
+    player.tick();
+    assert_eq!(player.status().track, Some(&track("a")));
     player.set_repeat(Repeat::Off);
     ended.set(true);
-    assert_eq!(player.poll().track, Some(&track("b")));
+    player.tick();
+    assert_eq!(player.status().track, Some(&track("b")));
     ended.set(true);
-    let status = player.poll();
+    player.tick();
+    let status = player.status();
     assert_eq!(status.state, PlaybackState::Stopped);
     assert_eq!(status.position, Duration::ZERO);
     assert_eq!(status.track, Some(&track("b")));
@@ -161,7 +182,7 @@ fn failed_next_leaves_the_current_selection_and_position_intact() {
     player.enqueue(track("missing.mp3"), false);
     player.seek(Duration::from_secs(9)).unwrap();
     assert!(player.next().is_err());
-    let status = player.poll();
+    let status = player.status();
     assert_eq!(status.state, PlaybackState::Playing);
     assert_eq!(status.position, Duration::from_secs(9));
     assert_eq!(status.track, Some(&track(TRACK)));
@@ -175,7 +196,7 @@ fn shuffle_only_changes_upcoming_and_can_be_undone() {
     player.play_tracks(tracks.to_vec(), 1).unwrap();
     player.set_shuffle(true);
     assert_eq!(player.session().tracks[..2], tracks[..2]);
-    let mut shuffled = player.poll().upcoming.to_vec();
+    let mut shuffled = player.status().upcoming.to_vec();
     shuffled.sort_by(|a, b| a.path.cmp(&b.path));
     assert_eq!(shuffled, ["c", "c", "d", "e"].map(track));
     let mut player = Playback::restore(TestOutput::default(), player.session());
@@ -197,7 +218,7 @@ fn restoring_a_session_is_silent_until_play_and_seeks_from_the_saved_position() 
         repeat: Repeat::Queue,
     };
     let mut player = Playback::restore(TestOutput::default(), session);
-    let status = player.poll();
+    let status = player.status();
     assert_eq!(status.state, PlaybackState::Stopped);
     assert_eq!(status.track, Some(&selected));
     assert_eq!(status.upcoming, [track("c")]);
@@ -205,10 +226,10 @@ fn restoring_a_session_is_silent_until_play_and_seeks_from_the_saved_position() 
     assert!(status.shuffle);
     assert_eq!(status.repeat, Repeat::Queue);
     player.toggle().unwrap();
-    assert_eq!(player.poll().position, Duration::from_secs(37));
+    assert_eq!(player.status().position, Duration::from_secs(37));
     player.toggle().unwrap();
     player.seek(Duration::from_secs(200)).unwrap();
-    let status = player.poll();
+    let status = player.status();
     assert_eq!(status.state, PlaybackState::Paused);
     assert_eq!(status.position, selected.duration.unwrap());
 }

@@ -7,7 +7,7 @@ use std::{
 use rusqlite::{Connection, OptionalExtension, params};
 use toa_core::{
     application::{Library, Session},
-    domain::{Repeat, Track},
+    domain::{Cover, Repeat, Track},
     ports::outbound::MusicStore,
 };
 
@@ -20,7 +20,7 @@ impl Database {
             CREATE TABLE IF NOT EXISTS folders(path BLOB PRIMARY KEY);
             CREATE TABLE IF NOT EXISTS tracks(
                 path BLOB PRIMARY KEY, title TEXT, artist TEXT, album TEXT, album_artist TEXT,
-                genre TEXT, year INTEGER, number INTEGER, duration INTEGER, cover BLOB);
+                 genre TEXT, year INTEGER, number INTEGER, duration INTEGER, cover BLOB, thumbnail BLOB);
             CREATE TABLE IF NOT EXISTS recent(path BLOB);
             CREATE TABLE IF NOT EXISTS queue(path BLOB, original INTEGER);
             CREATE TABLE IF NOT EXISTS session(
@@ -28,6 +28,10 @@ impl Database {
         ")?;
         if db.prepare("SELECT * FROM queue")?.column_count() == 1 {
             db.execute("ALTER TABLE queue ADD COLUMN original INTEGER", [])?;
+        }
+        if !db.prepare("SELECT * FROM tracks")?.column_names().any(|name| name == "thumbnail") {
+            // Old rows can use their full-size cover until the next rescan.
+            db.execute("ALTER TABLE tracks ADD COLUMN thumbnail BLOB", [])?;
         }
         Ok(Self(db))
     }
@@ -42,8 +46,10 @@ impl Database {
     fn read(&self) -> rusqlite::Result<(Library, Session)> {
         let tracks: Vec<Track> = self
             .0
-            .prepare("SELECT * FROM tracks ORDER BY rowid")?
+            .prepare("SELECT path, title, artist, album, album_artist, genre, year, number,
+                      duration, cover, thumbnail FROM tracks ORDER BY rowid")?
             .query_map([], |row| {
+                let thumbnail = row.get::<_, Option<Vec<u8>>>(10)?.map(decode);
                 Ok(Track {
                     path: decode(row.get(0)?),
                     title: row.get(1)?,
@@ -56,7 +62,10 @@ impl Database {
                     duration: row
                         .get::<_, Option<i64>>(8)?
                         .map(|ms| Duration::from_millis(ms.max(0) as u64)),
-                    cover: row.get::<_, Option<Vec<u8>>>(9)?.map(decode),
+                    cover: row.get::<_, Option<Vec<u8>>>(9)?.map(|path| Cover {
+                        path: decode(path),
+                        thumbnail,
+                    }),
                 })
             })?
             .collect::<rusqlite::Result<_>>()?;
@@ -111,7 +120,8 @@ impl Database {
             tx.execute("INSERT INTO folders VALUES (?)", [encode(folder)])?;
         }
         {
-            let mut add = tx.prepare("INSERT INTO tracks VALUES (?,?,?,?,?,?,?,?,?,?)")?;
+            let mut add = tx.prepare("INSERT INTO tracks (path, title, artist, album, album_artist,
+                genre, year, number, duration, cover, thumbnail) VALUES (?,?,?,?,?,?,?,?,?,?,?)")?;
             for t in &library.tracks {
                 add.execute(params![
                     encode(&t.path),
@@ -123,7 +133,8 @@ impl Database {
                     t.year,
                     t.number,
                     t.duration.map(|d| d.as_millis() as i64),
-                    t.cover.as_deref().map(encode)
+                    t.cover.as_ref().map(|c| encode(&c.path)),
+                    t.cover.as_ref().and_then(|c| c.thumbnail.as_deref()).map(encode)
                 ])?;
             }
         }
@@ -140,7 +151,11 @@ impl Database {
                 session.position.as_millis() as i64,
                 session.volume,
                 session.shuffle,
-                session.repeat as i32
+                match session.repeat {
+                    Repeat::Off => 0,
+                    Repeat::Queue => 1,
+                    Repeat::Track => 2,
+                }
             ],
         )?;
         for path in recent {
@@ -202,7 +217,10 @@ mod tests {
             artist: "Mar".into(),
             number: Some(5),
             year: Some(2025),
-            cover: Some("art.png".into()),
+            cover: Some(Cover {
+                path: "art.png".into(),
+                thumbnail: Some("previews/mini.png".into()),
+            }),
             duration: Some(Duration::from_millis(190_500)),
             ..Track::from_path("songs/5.flac".into())
         };

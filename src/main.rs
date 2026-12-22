@@ -9,8 +9,8 @@ use adapters::{
         storage::Database,
     },
 };
-use std::{error::Error, fs, sync::Arc};
-use toa_core::{application::Playback, ports::outbound::MusicStore};
+use std::{error::Error, fs};
+use toa_core::application::Player;
 
 fn main() -> Result<(), Box<dyn Error>> {
     let data = dirs::data_local_dir()
@@ -18,9 +18,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         .join("toa");
     fs::create_dir_all(&data)?;
     let store = Database::open(&data.join("music.sqlite3"))?;
-    let (library, session) = store.load()?;
     let source = LocalFiles(Tags(data.join("covers")));
-    let playback = Playback::restore(RodioOutput::default(), session);
-    desktop::run(playback, library, Arc::new(source), store, FORMATS)?;
+    let desktop = desktop::Desktop::new()?;
+    let mut player = Player::load(RodioOutput::default(), source, store)?;
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    player.set_now_playing(adapters::inbound::media::Media::connect(desktop.system_commands()));
+    desktop.run(player, FORMATS)?;
     Ok(())
 }

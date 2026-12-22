@@ -1,7 +1,7 @@
 import { Theme } from "../theme.slint";
 import { Nav, PlayerPane } from "../navigation.slint";
 import { Mock } from "../mock.slint";
-import { Album, Music, Action, SongRef } from "../music.slint";
+import { Album, Music, Action, SongRef, RepeatMode } from "../music.slint";
 import { Waves } from "waves.slint";
 import { Cover } from "art.slint";
 import { Icon, IconName } from "icons.slint";
@@ -220,11 +220,11 @@ export component PlayerBar inherits Rectangle {
             VerticalLayout {
                 alignment: center;
                 IconButton {
-                    label: Music.repeat-mode == 2 ? @tr("Repeat track") : Music.repeat-mode == 1 ? @tr("Repeat queue") : @tr("Repeat");
+                    label: Music.repeat-mode == RepeatMode.track ? @tr("Repeat track") : Music.repeat-mode == RepeatMode.queue ? @tr("Repeat queue") : @tr("Repeat");
                     icon: IconName.repeat;
-                    active: Music.repeat-mode > 0;
+                    active: Music.repeat-mode != RepeatMode.off;
                     clicked => { Music.action(Action.repeat, 0); }
-                    if Music.repeat-mode == 2: Text {
+                    if Music.repeat-mode == RepeatMode.track: Text {
                         text: "1"; color: Theme.accent; font-size: 11px; font-weight: 700;
                     }
                 }

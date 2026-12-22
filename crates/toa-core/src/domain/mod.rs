@@ -2,4 +2,4 @@ mod playback;
 mod track;
 
 pub use playback::{PlaybackError, PlaybackState, PlaybackStatus, Repeat};
-pub use track::Track;
+pub use track::{Cover, Track};

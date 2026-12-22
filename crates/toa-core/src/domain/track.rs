@@ -3,6 +3,12 @@ use std::{
     time::Duration,
 };
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Cover {
+    pub path: PathBuf,
+    pub thumbnail: Option<PathBuf>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Track {
     pub path: PathBuf,
@@ -14,7 +20,7 @@ pub struct Track {
     pub year: Option<u32>,
     pub number: Option<u32>,
     pub duration: Option<Duration>,
-    pub cover: Option<PathBuf>,
+    pub cover: Option<Cover>,
 }
 
 impl Track {

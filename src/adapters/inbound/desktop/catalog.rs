@@ -1,10 +1,10 @@
 use std::{
     collections::{HashMap, HashSet},
-    path::{Path, PathBuf},
+    path::PathBuf,
 };
 
 use slint::{ComponentHandle, Image, ModelRc};
-use toa_core::{application::Library, domain::Track};
+use toa_core::{application::Library, domain::{Cover, Track}};
 
 use super::{Album, AppWindow, Music, Nav, SongRef, TrackInfo, format_time};
 
@@ -20,12 +20,17 @@ pub(super) fn model<T: Clone + 'static>(rows: Vec<T>) -> ModelRc<T> {
     ModelRc::new(slint::VecModel::from(rows))
 }
 
-pub(super) fn artwork(path: Option<&Path>, thumbnail: bool) -> Image {
-    let Some(path) = path else {
+pub(super) fn artwork(cover: Option<&Cover>, thumbnail: bool) -> Image {
+    let Some(cover) = cover else {
         return Image::default();
     };
-    let thumb = path.with_extension("thumb.png");
-    Image::load_from_path(if thumbnail { &thumb } else { path }).unwrap_or_default()
+    if thumbnail
+        && let Some(path) = &cover.thumbnail
+        && let Ok(image) = Image::load_from_path(path)
+    {
+        return image;
+    }
+    Image::load_from_path(&cover.path).unwrap_or_default()
 }
 
 fn info(track: &Track) -> TrackInfo {
@@ -83,7 +88,7 @@ impl Catalog {
                     artist: first.album_key().0.into(),
                     year: first.year.map(|y| y.to_string()).unwrap_or_default().into(),
                     genre: first.genre.as_str().into(),
-                    art: artwork(tracks.iter().find_map(|t| t.cover.as_deref()), true),
+                    art: artwork(tracks.iter().find_map(|t| t.cover.as_ref()), true),
                     tracks: model(tracks.iter().map(info).collect()),
                 }
             })
