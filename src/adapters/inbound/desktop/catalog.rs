@@ -4,7 +4,10 @@ use std::{
 };
 
 use slint::{ComponentHandle, Image, ModelRc};
-use toa_core::{application::Library, domain::{Cover, Track}};
+use toa_core::{
+    application::Library,
+    domain::{Cover, Track},
+};
 
 use super::{Album, AppWindow, Music, Nav, SongRef, TrackInfo, format_time};
 

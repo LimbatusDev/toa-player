@@ -29,7 +29,11 @@ impl Database {
         if db.prepare("SELECT * FROM queue")?.column_count() == 1 {
             db.execute("ALTER TABLE queue ADD COLUMN original INTEGER", [])?;
         }
-        if !db.prepare("SELECT * FROM tracks")?.column_names().any(|name| name == "thumbnail") {
+        if !db
+            .prepare("SELECT * FROM tracks")?
+            .column_names()
+            .any(|name| name == "thumbnail")
+        {
             // Old rows can use their full-size cover until the next rescan.
             db.execute("ALTER TABLE tracks ADD COLUMN thumbnail BLOB", [])?;
         }
@@ -46,8 +50,10 @@ impl Database {
     fn read(&self) -> rusqlite::Result<(Library, Session)> {
         let tracks: Vec<Track> = self
             .0
-            .prepare("SELECT path, title, artist, album, album_artist, genre, year, number,
-                      duration, cover, thumbnail FROM tracks ORDER BY rowid")?
+            .prepare(
+                "SELECT path, title, artist, album, album_artist, genre, year, number,
+                      duration, cover, thumbnail FROM tracks ORDER BY rowid",
+            )?
             .query_map([], |row| {
                 let thumbnail = row.get::<_, Option<Vec<u8>>>(10)?.map(decode);
                 Ok(Track {
@@ -120,8 +126,10 @@ impl Database {
             tx.execute("INSERT INTO folders VALUES (?)", [encode(folder)])?;
         }
         {
-            let mut add = tx.prepare("INSERT INTO tracks (path, title, artist, album, album_artist,
-                genre, year, number, duration, cover, thumbnail) VALUES (?,?,?,?,?,?,?,?,?,?,?)")?;
+            let mut add = tx.prepare(
+                "INSERT INTO tracks (path, title, artist, album, album_artist,
+                genre, year, number, duration, cover, thumbnail) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            )?;
             for t in &library.tracks {
                 add.execute(params![
                     encode(&t.path),
@@ -134,7 +142,10 @@ impl Database {
                     t.number,
                     t.duration.map(|d| d.as_millis() as i64),
                     t.cover.as_ref().map(|c| encode(&c.path)),
-                    t.cover.as_ref().and_then(|c| c.thumbnail.as_deref()).map(encode)
+                    t.cover
+                        .as_ref()
+                        .and_then(|c| c.thumbnail.as_deref())
+                        .map(encode)
                 ])?;
             }
         }

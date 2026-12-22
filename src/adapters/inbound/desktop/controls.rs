@@ -15,7 +15,9 @@ use super::{
 impl Controller {
     pub(super) fn rebuild(&self) {
         let player = self.player.borrow();
-        self.catalog.borrow_mut().rebuild(&self.ui(), player.library(), player.queue());
+        self.catalog
+            .borrow_mut()
+            .rebuild(&self.ui(), player.library(), player.queue());
         self.revision.set(None);
         self.render();
     }
@@ -54,7 +56,11 @@ impl Controller {
             music.set_now_playing(catalog.song(track).unwrap_or_default());
             music.set_cover(artwork(track.cover.as_ref(), false));
         }
-        let upcoming = status.upcoming.iter().filter_map(|t| catalog.song(t)).collect();
+        let upcoming = status
+            .upcoming
+            .iter()
+            .filter_map(|t| catalog.song(t))
+            .collect();
         music.set_up_next(model(upcoming));
         catalog.recent(&music, player.library());
     }
@@ -75,11 +81,18 @@ impl Controller {
             Action::Shuffle => Command::ToggleShuffle,
             Action::Repeat => Command::CycleRepeat,
             Action::PlayAlbum => Command::PlayTracks {
-                tracks: self.catalog.borrow().album(index), start: 0,
+                tracks: self.catalog.borrow().album(index),
+                start: 0,
             },
             Action::PlayUpcoming => Command::PlayUpcoming(i),
-            Action::MoveUp => Command::EditUpcoming { from: i, to: Some(i.saturating_sub(1)) },
-            Action::MoveDown => Command::EditUpcoming { from: i, to: Some(i.saturating_add(1)) },
+            Action::MoveUp => Command::EditUpcoming {
+                from: i,
+                to: Some(i.saturating_sub(1)),
+            },
+            Action::MoveDown => Command::EditUpcoming {
+                from: i,
+                to: Some(i.saturating_add(1)),
+            },
             Action::Remove => Command::EditUpcoming { from: i, to: None },
             Action::Compact => return self.toggle_compact(),
         };
@@ -91,7 +104,8 @@ impl Controller {
         let music = ui.global::<Music>();
         let compact = !music.get_compact();
         let size = if compact {
-            self.normal_size.set(ui.window().size().to_logical(ui.window().scale_factor()));
+            self.normal_size
+                .set(ui.window().size().to_logical(ui.window().scale_factor()));
             LogicalSize::new(480., 128.)
         } else {
             self.normal_size.get()
@@ -132,32 +146,50 @@ impl Controller {
         let c = self.clone();
         music.on_play_from(move |song| {
             let tracks = c.catalog.borrow().album(song.album);
-            c.execute(Command::PlayTracks { tracks, start: song.track as usize });
+            c.execute(Command::PlayTracks {
+                tracks,
+                start: song.track as usize,
+            });
         });
         let c = self.clone();
         music.on_play_songs(move |songs, index| {
-            let tracks = songs.iter().filter_map(|s| c.catalog.borrow().track(s)).collect();
-            c.execute(Command::PlayTracks { tracks, start: index as usize });
+            let tracks = songs
+                .iter()
+                .filter_map(|s| c.catalog.borrow().track(s))
+                .collect();
+            c.execute(Command::PlayTracks {
+                tracks,
+                start: index as usize,
+            });
         });
         let c = self.clone();
         music.on_enqueue(move |song, next| {
             if let Some(track) = c.catalog.borrow().track(song) {
-                c.execute(Command::Enqueue { track: Box::new(track), next });
+                c.execute(Command::Enqueue {
+                    track: Box::new(track),
+                    next,
+                });
             }
         });
         let c = self.clone();
         music.on_search(move |query| {
             c.catalog.borrow_mut().search(
-                &c.ui().global::<Music>(), c.player.borrow().library(), query.to_string(),
+                &c.ui().global::<Music>(),
+                c.player.borrow().library(),
+                query.to_string(),
             );
         });
         let c = self.clone();
         music.on_show_album(move |index| {
-            c.catalog.borrow().suggestions(&c.ui().global::<Music>(), index);
+            c.catalog
+                .borrow()
+                .suggestions(&c.ui().global::<Music>(), index);
         });
         let c = self.clone();
         music.on_show_artist(move |artist| {
-            c.catalog.borrow().artist(&c.ui().global::<Music>(), artist.as_str());
+            c.catalog
+                .borrow()
+                .artist(&c.ui().global::<Music>(), artist.as_str());
         });
     }
 }

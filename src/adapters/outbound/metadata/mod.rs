@@ -10,7 +10,10 @@ use lofty::{
     picture::PictureType,
     prelude::{Accessor, ItemKey},
 };
-use toa_core::{domain::{Cover, Track}, ports::outbound::MetadataReader};
+use toa_core::{
+    domain::{Cover, Track},
+    ports::outbound::MetadataReader,
+};
 
 pub struct Tags(pub PathBuf);
 
@@ -27,7 +30,10 @@ impl Tags {
             image.thumbnail(800, 800).save(&path).ok()?;
             image.thumbnail(220, 220).save(&thumb).ok()?;
         }
-        Some(Cover { path, thumbnail: Some(thumb) })
+        Some(Cover {
+            path,
+            thumbnail: Some(thumb),
+        })
     }
 }
 

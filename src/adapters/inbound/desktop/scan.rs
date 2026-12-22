@@ -4,7 +4,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use toa_core::{application::{ScanJob, ScanResult}, domain::Cover};
+use toa_core::{
+    application::{ScanJob, ScanResult},
+    domain::Cover,
+};
 
 pub(super) enum Scan {
     Progress {

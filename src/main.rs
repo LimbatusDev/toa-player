@@ -22,7 +22,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     let desktop = desktop::Desktop::new()?;
     let mut player = Player::load(RodioOutput::default(), source, store)?;
     #[cfg(any(target_os = "linux", target_os = "macos"))]
-    player.set_now_playing(adapters::inbound::media::Media::connect(desktop.system_commands()));
+    player.set_now_playing(adapters::inbound::media::Media::connect(
+        desktop.system_commands(),
+    ));
     desktop.run(player, FORMATS)?;
     Ok(())
 }

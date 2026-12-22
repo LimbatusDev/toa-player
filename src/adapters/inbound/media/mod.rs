@@ -4,7 +4,10 @@ mod commands;
 use super::SystemCommand;
 use souvlaki::{MediaControls, MediaMetadata, MediaPlayback, MediaPosition, PlatformConfig};
 use std::{path::PathBuf, time::Duration};
-use toa_core::{domain::{PlaybackState, PlaybackStatus}, ports::outbound::NowPlaying};
+use toa_core::{
+    domain::{PlaybackState, PlaybackStatus},
+    ports::outbound::NowPlaying,
+};
 
 pub struct Media(Option<Connection>);
 
@@ -40,9 +43,7 @@ struct Connection {
 }
 
 impl Connection {
-    fn connect(
-        send: impl Fn(SystemCommand) + Send + 'static,
-    ) -> Result<Self, souvlaki::Error> {
+    fn connect(send: impl Fn(SystemCommand) + Send + 'static) -> Result<Self, souvlaki::Error> {
         let mut controls = MediaControls::new(PlatformConfig {
             dbus_name: "toa",
             display_name: "Toa",

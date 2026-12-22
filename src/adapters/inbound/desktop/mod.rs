@@ -61,11 +61,14 @@ impl Controller {
         match event {
             Event::Scan(scan) => self.scanned(scan),
             Event::System(SystemCommand::Playback(command)) => self.execute(command),
-            Event::System(SystemCommand::OpenFile(path)) => self.scan(ScanRequest::Open(vec![path])),
+            Event::System(SystemCommand::OpenFile(path)) => {
+                self.scan(ScanRequest::Open(vec![path]))
+            }
             Event::System(SystemCommand::Raise) => {
                 let ui = self.ui();
                 ui.window().set_minimized(false);
-                ui.window().with_winit_window(|window| window.focus_window());
+                ui.window()
+                    .with_winit_window(|window| window.focus_window());
             }
             Event::System(SystemCommand::Quit) => {
                 let _ = slint::quit_event_loop();
@@ -86,7 +89,9 @@ impl Desktop {
         // Leave native Wayland available on desktops without an X server.
         #[cfg(target_os = "linux")]
         if std::env::var_os("DISPLAY").is_some_and(|display| !display.is_empty()) {
-            use slint::winit_030::winit::{event_loop::EventLoop, platform::x11::EventLoopBuilderExtX11};
+            use slint::winit_030::winit::{
+                event_loop::EventLoop, platform::x11::EventLoopBuilderExtX11,
+            };
             let mut builder = EventLoop::with_user_event();
             builder.with_x11();
             slint::BackendSelector::new()
@@ -101,7 +106,10 @@ impl Desktop {
             welcome(&ui, config);
         }
         let (tx, events) = mpsc::channel();
-        let sender = Sender { ui: ui.as_weak(), events: tx };
+        let sender = Sender {
+            ui: ui.as_weak(),
+            events: tx,
+        };
         Ok(Self { ui, sender, events })
     }
 
