@@ -7,6 +7,7 @@ mod settings;
 mod sources;
 #[cfg(test)]
 mod tests;
+mod tray;
 mod worker;
 
 use std::{
@@ -121,6 +122,7 @@ impl Controller {
             }
             Event::System(SystemCommand::Raise) => {
                 let ui = self.ui();
+                let _ = ui.show();
                 ui.window().set_minimized(false);
                 ui.window()
                     .with_winit_window(|window| window.focus_window());
@@ -216,10 +218,29 @@ impl Desktop {
                 c.handle(event);
             }
         });
-        ui.show()?;
+        let tray = tray::Tray::new(controller.sender.clone());
+        let has_tray = tray.is_some();
+        let weak = ui.as_weak();
+        ui.window().on_close_requested(move || {
+            if !has_tray
+                || !weak
+                    .upgrade()
+                    .is_some_and(|ui| ui.global::<Settings>().get_keep_playing_on_close())
+            {
+                let _ = slint::quit_event_loop();
+            }
+            slint::CloseRequestResponse::HideWindow
+        });
+        let start_hidden = has_tray && std::env::args().any(|arg| arg == "--hidden");
+        if !start_hidden {
+            ui.show()?;
+        }
+        tray::set_app_icon();
+        slint::Timer::single_shot(Duration::from_millis(50), tray::set_app_icon);
         let worker = worker::start(controller.player.clone(), rx, controller.sender.clone());
         controller.bind_sources(&ui, formats, folder);
-        let result = slint::run_event_loop();
+        let result = slint::run_event_loop_until_quit();
+        drop(tray);
         let _ = controller.jobs.send(Job::Shutdown);
         if worker.join().is_err() {
             eprintln!("Player thread exited unexpectedly");
