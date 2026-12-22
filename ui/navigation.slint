@@ -1,10 +1,12 @@
 import { Music, SourceAction } from "music.slint";
 // Which screen is on view. This is UI state only; nothing here plays music.
-export enum Screen { listen, search, library, album, artist, favorites }
+export enum Screen { listen, search, library, album, artist, favorites, settings }
+export enum SettingsTab { sources, playback, equalizer, appearance, shortcuts, general }
 export enum PlayerPane { queue, lyrics }
 
 export global Nav {
     in-out property <Screen> screen: Screen.listen;
+    in-out property <SettingsTab> settings-tab: SettingsTab.appearance;
     // Counts page visits, so a page plays its entrance even when the screen type repeats.
     in-out property <int> visit: 0;
     // The sidebar entry that stays highlighted while an album or artist is open.

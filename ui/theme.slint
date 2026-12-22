@@ -5,6 +5,7 @@ export enum ThemeMode { ink, warm, system }
 // Colours from the Toa design: ink (dark), warm white (light), or as the system.
 export global Theme {
     in-out property <ThemeMode> mode: ThemeMode.system;
+    callback mode-changed(ThemeMode);
     out property <bool> light: mode == ThemeMode.warm || (mode == ThemeMode.system && Palette.color-scheme == ColorScheme.light);
     out property <color> bg: light ? #FFF9EC : #070B40;
     out property <color> ink: light ? #070B40 : #FFF9EC;

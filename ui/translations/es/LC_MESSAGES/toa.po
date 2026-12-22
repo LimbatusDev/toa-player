@@ -545,3 +545,51 @@ msgid "{n} album"
 msgid_plural "{n} albums"
 msgstr[0] "{n} disco"
 msgstr[1] "{n} discos"
+
+msgctxt "Sidebar"
+msgid "Settings"
+msgstr "Ajustes"
+
+msgctxt "SettingsView"
+msgid "Settings"
+msgstr "Ajustes"
+
+msgctxt "SettingsView"
+msgid "Settings sections"
+msgstr "Secciones de ajustes"
+
+msgctxt "SettingsView"
+msgid "Sources"
+msgstr "Fuentes"
+
+msgctxt "SettingsView"
+msgid "Playback"
+msgstr "Reproducción"
+
+msgctxt "SettingsView"
+msgid "Equalizer"
+msgstr "Ecualizador"
+
+msgctxt "SettingsView"
+msgid "Appearance"
+msgstr "Aspecto"
+
+msgctxt "SettingsView"
+msgid "Shortcuts"
+msgstr "Atajos"
+
+msgctxt "SettingsView"
+msgid "General"
+msgstr "General"
+
+msgctxt "SettingsView"
+msgid "Theme"
+msgstr "Tema"
+
+msgctxt "SettingsView"
+msgid "For the menus, not your music"
+msgstr "El de los menús, no el de tu música"
+
+msgctxt "SettingsView"
+msgid "Coming soon"
+msgstr "Próximamente"

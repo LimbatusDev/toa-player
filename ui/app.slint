@@ -2,8 +2,8 @@ import { Theme } from "theme.slint";
 export { Theme, ThemeMode } from "theme.slint";
 import { Music, SourceAction } from "music.slint";
 export { Music, Action, SourceAction, SongRef, Album, TrackInfo, RepeatMode } from "music.slint";
-export { Nav, Screen } from "navigation.slint";
-import { Nav, Screen } from "navigation.slint";
+export { Nav, Screen, SettingsTab } from "navigation.slint";
+import { Nav, Screen, SettingsTab } from "navigation.slint";
 import { Sidebar } from "components/sidebar.slint";
 import { PlayerBar } from "components/player-bar.slint";
 import { ListenView } from "views/listen.slint";
@@ -12,6 +12,7 @@ import { LibraryView } from "views/library.slint";
 import { FavoritesView } from "views/favorites.slint";
 import { AlbumView } from "views/album.slint";
 import { ArtistView } from "views/artist.slint";
+import { SettingsView } from "views/settings.slint";
 import { NowPlayingView } from "views/now-playing.slint";
 import { OnboardingView } from "views/onboarding.slint";
 import { AboutDialog } from "views/about.slint";
@@ -96,6 +97,10 @@ export component AppWindow inherits Window {
                     else { root.open-file(); }
                     return accept;
                 }
+                if event.text == "," && !Music.compact {
+                    Nav.go(Screen.settings);
+                    return accept;
+                }
                 return reject;
             }
             if Nav.editing && Nav.screen == Screen.search && !Nav.player-open && !Music.compact { return reject; }
@@ -121,10 +126,7 @@ export component AppWindow inherits Window {
                 x: 0;
                 width: root.width < 1120px ? 190px : 232px;
                 visible: !Nav.player-open;
-                languages: root.languages;
-                language-index <=> root.language-index;
                 open-file => { root.open-file(); }
-                language-changed(index) => { root.language-changed(index); }
             }
 
             Rectangle {
@@ -146,6 +148,11 @@ export component AppWindow inherits Window {
                     if Nav.screen == Screen.favorites: FavoritesView { }
                     if Nav.screen == Screen.album: AlbumView { }
                     if Nav.screen == Screen.artist: ArtistView { }
+                    if Nav.screen == Screen.settings: SettingsView {
+                        languages: root.languages;
+                        language-index <=> root.language-index;
+                        language-changed(index) => { root.language-changed(index); }
+                    }
                 }
             }
 

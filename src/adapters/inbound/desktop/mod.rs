@@ -196,6 +196,18 @@ impl Desktop {
     }
 }
 
+fn save_theme(config: &std::path::Path, mode: ThemeMode) {
+    let theme = match mode {
+        ThemeMode::Ink => "ink",
+        ThemeMode::Warm => "warm",
+        ThemeMode::System => "system",
+    };
+    if let Err(e) = fs::create_dir_all(config).and_then(|_| fs::write(config.join("welcome"), theme))
+    {
+        eprintln!("Could not save welcome preferences: {e}");
+    }
+}
+
 fn welcome(ui: &AppWindow, config: std::path::PathBuf) {
     let file = config.join("welcome");
     if let Ok(theme) = fs::read_to_string(&file) {
@@ -207,14 +219,14 @@ fn welcome(ui: &AppWindow, config: std::path::PathBuf) {
         ui.global::<Nav>().set_onboarding_step(-1);
     }
     let weak = ui.as_weak();
+    let welcome_config = config.clone();
     ui.global::<Music>().on_welcome_finished(move || {
-        let theme = match weak.unwrap().global::<Theme>().get_mode() {
-            ThemeMode::Ink => "ink",
-            ThemeMode::Warm => "warm",
-            ThemeMode::System => "system",
-        };
-        if let Err(e) = fs::create_dir_all(&config).and_then(|_| fs::write(&file, theme)) {
-            eprintln!("Could not save welcome preferences: {e}");
+        save_theme(&welcome_config, weak.unwrap().global::<Theme>().get_mode());
+    });
+    let weak = ui.as_weak();
+    ui.global::<Theme>().on_mode_changed(move |mode| {
+        if weak.unwrap().global::<Nav>().get_onboarding_step() < 0 {
+            save_theme(&config, mode);
         }
     });
 }
