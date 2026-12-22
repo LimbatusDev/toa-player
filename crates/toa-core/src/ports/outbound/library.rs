@@ -9,7 +9,8 @@ use crate::{
 };
 
 pub trait MetadataReader: Send + Sync {
-    fn read(&self, path: PathBuf) -> Track;
+    /// Failed reads should be retried, even if the file's timestamp hasn't changed.
+    fn read(&self, path: &Path) -> Option<Track>;
 }
 
 #[derive(Default)]
@@ -22,7 +23,7 @@ pub struct Discovery {
 
 pub trait MusicSource: Send + Sync {
     fn discover(&self, paths: &[PathBuf]) -> Discovery;
-    fn read(&self, file: PathBuf) -> Track;
+    fn read(&self, file: &Path) -> Option<Track>;
     fn stamp(&self, _file: &Path) -> Option<FileStamp> {
         None
     }

@@ -1,4 +1,9 @@
-use std::{cell::Cell, path::Path, rc::Rc, time::Duration};
+use std::{
+    cell::Cell,
+    path::{Path, PathBuf},
+    rc::Rc,
+    time::Duration,
+};
 
 use toa_core::{
     application::{Playback, Session},
@@ -12,6 +17,7 @@ struct TestOutput {
     state: PlaybackState,
     position: Duration,
     ended: Rc<Cell<bool>>,
+    prepared: Rc<Cell<Option<PathBuf>>>,
 }
 
 impl Default for TestOutput {
@@ -20,11 +26,16 @@ impl Default for TestOutput {
             state: PlaybackState::Stopped,
             position: Duration::ZERO,
             ended: Rc::default(),
+            prepared: Rc::default(),
         }
     }
 }
 
 impl AudioOutput for TestOutput {
+    fn prepare(&mut self, path: &Path) {
+        self.prepared.set(Some(path.to_owned()));
+    }
+
     fn play(&mut self, path: &Path, _volume: f32, position: Duration) -> Result<(), PlaybackError> {
         if path == Path::new("missing.mp3") {
             return Err(PlaybackError::OpenFile("File not found".into()));
@@ -106,6 +117,36 @@ fn toggle_resumes_a_paused_track_and_reopens_a_stopped_track() {
 
 fn track(name: &str) -> Track {
     Track::from_path(name.into())
+}
+
+#[test]
+fn preparation_follows_edits_and_repeat_without_advancing() {
+    let output = TestOutput::default();
+    let prepared = output.prepared.clone();
+    let ended = output.ended.clone();
+    let mut player = Playback::new(output);
+    let mut first = track("first");
+    first.duration = Some(Duration::from_secs(60));
+    player
+        .play_tracks(vec![first.clone(), track("second")], 0)
+        .unwrap();
+    player.tick();
+    assert_eq!(prepared.take(), None);
+    player.seek(Duration::from_secs(59)).unwrap();
+    player.tick();
+    assert_eq!(prepared.take(), Some("second".into()));
+    player.enqueue(track("new"), true);
+    player.tick();
+    assert_eq!(prepared.take(), Some("new".into()));
+    player.set_repeat(Repeat::Track);
+    player.tick();
+    assert_eq!(prepared.take(), Some("first".into()));
+    assert_eq!(player.status().track, Some(&first));
+    assert_eq!(player.status().position, Duration::from_secs(59));
+    ended.set(true);
+    player.tick();
+    assert_eq!(player.status().track, Some(&first));
+    assert_eq!(player.status().position, Duration::ZERO);
 }
 
 #[test]

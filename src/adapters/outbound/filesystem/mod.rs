@@ -53,7 +53,7 @@ impl<M: MetadataReader> MusicSource for LocalFiles<M> {
         found
     }
 
-    fn read(&self, file: PathBuf) -> Track {
+    fn read(&self, file: &Path) -> Option<Track> {
         self.0.read(file)
     }
 
@@ -86,5 +86,5 @@ fn an_offline_folder_does_not_block_scanning_other_folders() {
     assert!(scan.warning.is_some());
     assert_eq!(scan.scanned_folders, [root]);
     assert_eq!(scan.files, std::slice::from_ref(&file));
-    assert_eq!(files.read(file).title, "Track");
+    assert!(files.read(&file).is_none());
 }

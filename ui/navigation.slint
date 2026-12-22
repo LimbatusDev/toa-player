@@ -22,7 +22,6 @@ export global Nav {
 
     // Welcome flow: steps 0-3, or -1 once the app is showing.
     in-out property <int> onboarding-step: 0;
-    in-out property <bool> local-source: true;
 
     public function go(target: Screen) {
         screen = target;
@@ -64,7 +63,7 @@ export global Nav {
     }
 
     public function onboarding-back() {
-        onboarding-step = onboarding-step == 3 && !local-source ? 1 : onboarding-step - 1;
+        onboarding-step -= 1;
     }
 
     public function finish-onboarding() {

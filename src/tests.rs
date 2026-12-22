@@ -12,23 +12,20 @@ use super::{Database, LocalFiles, Player, RodioOutput, Tags, fs};
 
 #[test]
 fn rescan_reuses_saved_tags_and_updates_duplicate_queue_entries() {
-    use std::{
-        path::PathBuf,
-        sync::{
-            Arc,
-            atomic::{AtomicUsize, Ordering},
-        },
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
     };
     use toa_core::{domain::Track, ports::outbound::MetadataReader};
 
     struct Reader(Arc<AtomicUsize>);
     impl MetadataReader for Reader {
-        fn read(&self, path: PathBuf) -> Track {
+        fn read(&self, path: &Path) -> Option<Track> {
             self.0.fetch_add(1, Ordering::Relaxed);
-            Track {
-                title: fs::read_to_string(&path).unwrap(),
-                ..Track::from_path(path)
-            }
+            Some(Track {
+                title: fs::read_to_string(path).ok()?,
+                ..Track::from_path(path.into())
+            })
         }
     }
 
@@ -80,6 +77,22 @@ fn rescan_reuses_saved_tags_and_updates_duplicate_queue_entries() {
     assert_eq!(player.status().track.unwrap().title, "Renamed");
     assert_eq!(player.status().upcoming[0].title, "Renamed");
     assert_eq!(player.status().position, Duration::from_secs(8));
+
+    fs::write(&file, [0xff]).unwrap();
+    for _ in 0..2 {
+        player.request_scan(ScanRequest::Rescan);
+        let result = player.take_scan().unwrap().run(|_, _, _| {});
+        player.finish_scan(result).unwrap();
+        assert_eq!(player.status().track.unwrap().title, "Renamed");
+    }
+    assert_eq!(reads.load(Ordering::Relaxed), 5);
+    fs::remove_file(&file).unwrap();
+    player.request_scan(ScanRequest::Rescan);
+    let result = player.take_scan().unwrap().run(|_, _, _| {});
+    player.finish_scan(result).unwrap();
+    assert_eq!(player.library().tracks.len(), 1);
+    assert_eq!(player.status().track.unwrap().title, "Renamed");
+    assert_eq!(load().library().tracks.len(), 1);
 }
 
 #[test]
@@ -164,6 +177,41 @@ impl AudioOutput for Output {
     fn duration(&self) -> Option<Duration> {
         None
     }
+}
+
+#[test]
+fn failed_checkpoint_retries_queue_and_history_together() {
+    let dir = tempfile::tempdir().unwrap();
+    let database = dir.path().join("music.sqlite3");
+    let mut player = Player::load(
+        Output {
+            state: Rc::new(Cell::new(PlaybackState::Stopped)),
+            position: Duration::ZERO,
+        },
+        LocalFiles(Tags(dir.path().join("covers"))),
+        Database::open(&database).unwrap(),
+    ).unwrap();
+    let file = dir.path().join("track.wav");
+    fs::write(&file, []).unwrap();
+    player.request_scan(ScanRequest::Open(vec![file.clone()]));
+    let result = player.take_scan().unwrap().run(|_, _, _| {});
+    player.finish_scan(result).unwrap();
+
+    let db = rusqlite::Connection::open(&database).unwrap();
+    db.execute_batch("CREATE TRIGGER fail_save BEFORE INSERT ON queue
+        BEGIN SELECT RAISE(ABORT, 'write failed'); END;").unwrap();
+    assert!(player.shutdown().is_err());
+    let recent: i64 = db.query_row("SELECT COUNT(*) FROM recent", [], |row| row.get(0)).unwrap();
+    assert_eq!(recent, 0);
+    db.execute_batch("DROP TRIGGER fail_save").unwrap();
+    player.shutdown().unwrap();
+    let restored = Player::load(
+        RodioOutput::default(),
+        LocalFiles(Tags(dir.path().join("covers"))),
+        Database::open(&database).unwrap(),
+    ).unwrap();
+    assert_eq!(restored.library().recent, [file]);
+    assert_eq!(restored.queue(), player.queue());
 }
 
 #[test]

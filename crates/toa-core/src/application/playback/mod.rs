@@ -107,26 +107,26 @@ impl<A: AudioOutput> Playback<A> {
         Ok(())
     }
 
+    // Preparation and advancement must agree, even after a queue edit. A disconnected
+    // drive must never make repeat mode loop through unavailable files forever.
+    fn candidates(&self, automatic: bool) -> impl Iterator<Item = usize> + use<A> {
+        let start = self.queue.start();
+        let end = self.queue.tracks.len();
+        let (first, wrap) = match self.repeat {
+            Repeat::Track if automatic => (start.saturating_sub(1)..start, 0),
+            Repeat::Queue => (start..end, start),
+            _ => (start..end, 0),
+        };
+        first.chain(0..wrap)
+    }
+
     fn advance(&mut self, automatic: bool) -> Result<(), PlaybackError> {
-        let len = self.queue.tracks.len();
-        if automatic && self.repeat == Repeat::Track {
-            return self.start(self.queue.current.unwrap_or(0), Duration::ZERO);
-        }
-        let mut index = self.queue.start();
         let mut error = None;
-        // A disconnected drive must not cause an infinite repeat loop.
-        for _ in 0..len {
-            if index == len {
-                if self.repeat != Repeat::Queue {
-                    break;
-                }
-                index = 0;
-            }
+        for index in self.candidates(automatic) {
             match self.start(index, Duration::ZERO) {
                 Ok(()) => return Ok(()),
                 Err(e) => error = Some(e),
             }
-            index += 1;
         }
         if let Some(error) = error {
             return Err(error);
@@ -262,30 +262,25 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
     }
 
     fn tick(&mut self) {
-        if self.state != PlaybackState::Stopped {
-            self.state = self.output.poll_state();
-            if self.state == PlaybackState::Stopped {
-                self.position = Duration::ZERO;
-                if self.advance(true).is_err() {
-                    self.stop();
-                }
-            } else {
-                self.position = self.output.position();
-                if self.state == PlaybackState::Playing
-                    && self
-                        .duration
-                        .is_some_and(|d| d.saturating_sub(self.position) <= Duration::from_secs(2))
-                {
-                    let next = match self.repeat {
-                        Repeat::Track => self.queue.current,
-                        Repeat::Queue if self.queue.start() == self.queue.tracks.len() => Some(0),
-                        _ => Some(self.queue.start()),
-                    };
-                    if let Some(track) = next.and_then(|i| self.queue.tracks.get(i)) {
-                        self.output.prepare(&track.path);
-                    }
-                }
+        if self.state == PlaybackState::Stopped {
+            return;
+        }
+        self.state = self.output.poll_state();
+        if self.state == PlaybackState::Stopped {
+            self.position = Duration::ZERO;
+            if self.advance(true).is_err() {
+                self.stop();
             }
+            return;
+        }
+        self.position = self.output.position();
+        if self.state == PlaybackState::Playing
+            && self.duration.is_some_and(|d| {
+                !d.is_zero() && d.saturating_sub(self.position) <= Duration::from_secs(2)
+            })
+            && let Some(next) = self.candidates(true).next()
+        {
+            self.output.prepare(&self.queue.tracks[next].path);
         }
     }
 

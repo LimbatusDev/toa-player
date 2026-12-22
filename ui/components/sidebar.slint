@@ -47,12 +47,11 @@ export component Sidebar inherits Rectangle {
                 selected: Nav.section == Screen.library;
                 clicked => { Nav.go(Screen.library); }
             }
-        }
-
-        TabButton {
-            text: @tr("Favorites");
-            selected: Nav.section == Screen.favorites;
-            clicked => { Nav.go(Screen.favorites); }
+            TabButton {
+                text: @tr("Favorites");
+                selected: Nav.section == Screen.favorites;
+                clicked => { Nav.go(Screen.favorites); }
+            }
         }
 
         // Pinned to the bottom of the sidebar.

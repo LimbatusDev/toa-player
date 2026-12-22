@@ -7,32 +7,6 @@ import { Logo, BrandMark, Wordmark } from "../components/brand.slint";
 import { PillButton, Pressable, TabButton } from "../components/controls.slint";
 import { Motion, Reveal } from "../components/motion.slint";
 
-component Checkbox inherits Rectangle {
-    in property <bool> checked;
-
-    width: 20px;
-    height: 20px;
-    border-radius: 5px;
-    border-width: checked ? 0 : 2px;
-    border-color: Theme.muted;
-    background: checked ? Theme.accent : transparent;
-    animate background, border-width { duration: Motion.hover; easing: ease-out; }
-
-    if checked: Path {
-        width: 14px;
-        height: 14px;
-        x: 3px;
-        y: 3px;
-        viewbox-width: 24;
-        viewbox-height: 24;
-        stroke: Theme.bg;
-        stroke-width: 2.5px;
-        stroke-line-cap: round;
-        stroke-line-join: round;
-        commands: "M 4 12.5 L 9.5 18 L 20 6";
-    }
-}
-
 component RadioDot inherits Rectangle {
     in property <bool> checked;
 
@@ -67,24 +41,6 @@ component SourceText inherits VerticalLayout {
         text: root.note;
         color: Theme.muted;
         overflow: elide;
-    }
-}
-
-component SmallButton inherits Pressable {
-    in property <string> text;
-
-    height: 44px;
-    width: caption.preferred-width + 32px;
-    border-radius: 22px;
-    background: Theme.surface;
-    opacity: self.pressed ? 0.85 : 1;
-
-    caption := Text {
-        x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2;
-        text: root.text;
-        font-weight: 600;
-        color: Theme.ink;
     }
 }
 
@@ -392,11 +348,22 @@ component StepColumns inherits Reveal {
     }
 }
 
-component BackButton inherits PillButton {
-    text: @tr("OnboardingView" => "Back");
-    large: true;
-    ghost: true;
-    clicked => { Nav.onboarding-back(); }
+component StepActions inherits HorizontalLayout {
+    in property <string> text;
+    callback next();
+    alignment: start;
+    PillButton {
+        text: root.text;
+        primary: true;
+        large: true;
+        clicked => { root.next(); }
+    }
+    PillButton {
+        text: @tr("OnboardingView" => "Back");
+        large: true;
+        ghost: true;
+        clicked => { Nav.onboarding-back(); }
+    }
 }
 
 // The welcome flow: hello, music sources, scan, and theme, over a river that fills as you go.
@@ -485,143 +452,90 @@ export component OnboardingView inherits Rectangle {
         }
     }
 
-    // Step 2: where your music comes from
-    if step == 1: StepColumns {
+    // The folder picker and scan share the same cover preview.
+    if step == 1 || step == 2: StepColumns {
         y: 80px;
         height: root.height - 80px - root.wave-height;
         gap: root.gap;
-                VerticalLayout {
-                    width: root.text-width;
-                    alignment: center;
-                    Title {
-                        font-size: root.small ? 38px : 56px;
-                        text: @tr("Where does your music come from?");
+        if root.step == 1: VerticalLayout {
+            width: root.text-width;
+            alignment: center;
+            Title {
+                font-size: root.small ? 38px : 56px;
+                text: @tr("Where does your music come from?");
+            }
+            Rectangle { height: 18px; }
+            Lead { text: @tr("Choose a music folder. You can add more later."); }
+            Rectangle { height: 30px; }
+            Pressable {
+                label: @tr("Change folder");
+                height: 78px;
+                border-radius: 14px;
+                border-width: 2px;
+                border-color: self.hovered ? Theme.accent : Theme.line;
+                animate border-color { duration: Motion.hover; easing: ease-out; }
+                clicked => { Music.source(SourceAction.choose); }
+                HorizontalLayout {
+                    padding-left: 20px;
+                    padding-right: 20px;
+                    spacing: 16px;
+                    VerticalLayout {
+                        alignment: center;
+                        SourceIcon { commands: "M 4 5 H 20 V 16 H 4 Z M 2.5 19.5 H 21.5"; }
                     }
-                    Rectangle { height: 18px; }
-                    Lead {
-                        text: @tr("Choose a music folder. You can add more later.");
+                    SourceText {
+                        horizontal-stretch: 1;
+                        name: @tr("This computer");
+                        note: Music.folder == "" ? @tr("Choose a folder") : Music.folder;
                     }
-                    Rectangle { height: 30px; }
-
-                    // This computer
-                    Rectangle {
-                        height: 78px;
-                        border-radius: 14px;
-                        border-width: 2px;
-                        border-color: Nav.local-source ? Theme.accent : Theme.line;
-                        animate border-color { duration: Motion.hover; easing: ease-out; }
-                        HorizontalLayout {
-                            padding-left: 20px;
-                            padding-right: 14px;
-                            spacing: 12px;
-                            Pressable {
-                                label: @tr("This computer");
-                                horizontal-stretch: 1;
-                                accessible-role: checkbox;
-                                accessible-checked: Nav.local-source;
-                                clicked => { Nav.local-source = !Nav.local-source; }
-                                HorizontalLayout {
-                                    spacing: 16px;
-                                    VerticalLayout {
-                                        alignment: center;
-                                        Checkbox {
-                                            checked: Nav.local-source;
-                                        }
-                                    }
-                                    VerticalLayout {
-                                        alignment: center;
-                                        SourceIcon {
-                                            commands: "M 4 5 H 20 V 16 H 4 Z M 2.5 19.5 H 21.5";
-                                        }
-                                    }
-                                    SourceText {
-                                        horizontal-stretch: 1;
-                                        name: @tr("This computer");
-                                        note: Music.folder == "" ? @tr("Choose a folder") : Music.folder;
-                                    }
-                                }
-                            }
-                            VerticalLayout {
-                                alignment: center;
-                                SmallButton {
-                                    text: @tr("Change");
-                                    label: @tr("Change folder");
-                                    clicked => {
-                                        Music.source(SourceAction.choose);
-                                        Nav.local-source = true;
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    Rectangle { height: 28px; }
-                    HorizontalLayout {
-                        alignment: start;
-                        PillButton {
-                            text: @tr("Continue");
-                            primary: true;
-                            large: true;
-                            enabled: Nav.local-source;
-                            clicked => { Nav.start-scan(); }
-                        }
-                        BackButton { }
-                    }
-                }
-                VerticalLayout {
-                    width: root.art-width;
-                    alignment: center;
-                    CoverSlots {
-                        size: root.art-width;
-                        show-found: false;
-                    }
-                }
-    }
-
-    // Step 3: finding your music
-    if step == 2: StepColumns {
-        y: 80px;
-        height: root.height - 80px - root.wave-height;
-        gap: root.gap;
-                VerticalLayout {
-                    width: root.text-width;
-                    alignment: center;
-                    Title {
-                        font-size: root.small ? 38px : 56px;
-                        text: root.ready ? (Music.scan-songs == 0 ? @tr("No songs found") : @tr("Your music is here")) : @tr("Finding your music");
-                    }
-                    Rectangle { height: 18px; }
                     Text {
-                        property <int> songs: Music.scan-songs;
-                        property <int> albums: Music.scan-albums;
-                        text: @tr("{n} song" | "{n} songs" % songs) + ", " + @tr("{n} album" | "{n} albums" % albums);
-                        font-size: 22px;
+                        text: @tr("Change");
+                        color: Theme.accent;
                         font-weight: 600;
-                        color: Theme.ink;
-                    }
-                    Rectangle { height: 18px; }
-                    Lead {
-                        text: @tr("See the wave below? When a song plays, it shows how far along it is. Drag it to move through the song.");
-                    }
-                    Rectangle { height: 32px; }
-                    HorizontalLayout {
-                        alignment: start;
-                        PillButton {
-                            text: root.ready ? @tr("Continue") : @tr("Keep going while it searches");
-                            primary: true;
-                            large: true;
-                            clicked => { Nav.onboarding-step = 3; }
-                        }
-                        BackButton { }
+                        vertical-alignment: center;
                     }
                 }
-                VerticalLayout {
-                    width: root.art-width;
-                    alignment: center;
-                    CoverSlots {
-                        size: root.art-width;
-                        show-found: true;
-                    }
-                }
+            }
+            Rectangle { height: 28px; }
+            StepActions {
+                text: @tr("Continue");
+                next => { Nav.start-scan(); }
+            }
+        }
+        if root.step == 2: VerticalLayout {
+            width: root.text-width;
+            alignment: center;
+            Title {
+                font-size: root.small ? 38px : 56px;
+                text: root.ready ? (Music.scan-songs == 0 ? @tr("No songs found") : @tr("Your music is here")) : @tr("Finding your music");
+            }
+            Rectangle { height: 18px; }
+            Text {
+                property <int> songs: Music.scan-songs;
+                property <int> albums: Music.scan-albums;
+                text: @tr("{n} song" | "{n} songs" % songs) + ", " + @tr("{n} album" | "{n} albums" % albums);
+                font-size: 22px;
+                font-weight: 600;
+                color: Theme.ink;
+            }
+            Rectangle { height: 18px; }
+            Lead {
+                text: @tr("See the wave below? When a song plays, it shows how far along it is. Drag it to move through the song.");
+            }
+            Rectangle { height: 32px; }
+            StepActions {
+                text: root.ready ? @tr("Continue") : @tr("Keep going while it searches");
+                next => { Nav.onboarding-step = 3; }
+            }
+        }
+        VerticalLayout {
+            width: root.art-width;
+            alignment: center;
+            CoverSlots {
+                size: root.art-width;
+                show-found: root.step == 2;
+            }
+        }
     }
 
     // Step 4: night or day
@@ -629,60 +543,42 @@ export component OnboardingView inherits Rectangle {
         y: 80px;
         height: root.height - 80px - root.wave-height;
         gap: root.gap;
-                VerticalLayout {
-                    width: root.look-width;
-                    alignment: center;
-                    Title {
-                        font-size: root.small ? 38px : 56px;
-                        text: @tr("Night or day?");
-                    }
-                    Rectangle { height: 18px; }
-                    Lead {
-                        text: @tr("Choose how Toa looks. The album covers bring the rest of the colour.");
-                    }
-                    Rectangle { height: 32px; }
-                    HorizontalLayout {
-                        alignment: start;
-                        PillButton {
-                            text: @tr("Start listening");
-                            primary: true;
-                            large: true;
-                            clicked => { Nav.finish-onboarding(); }
-                        }
-                        BackButton { }
-                    }
+        VerticalLayout {
+            width: root.look-width;
+            alignment: center;
+            Title {
+                font-size: root.small ? 38px : 56px;
+                text: @tr("Night or day?");
+            }
+            Rectangle { height: 18px; }
+            Lead {
+                text: @tr("Choose how Toa looks. The album covers bring the rest of the colour.");
+            }
+            Rectangle { height: 32px; }
+            StepActions {
+                text: @tr("Start listening");
+                next => { Nav.finish-onboarding(); }
+            }
+        }
+        HorizontalLayout {
+            width: root.cards-width;
+            spacing: 16px;
+            alignment: stretch;
+            accessible-role: list;
+            accessible-label: @tr("Theme");
+            for choice in [
+                { mode: ThemeMode.ink, name: @tr("Ink"), note: @tr("Night blue") },
+                { mode: ThemeMode.warm, name: @tr("Light"), note: @tr("Warm white") },
+                { mode: ThemeMode.system, name: @tr("Automatic"), note: @tr("Like your system") },
+            ]: VerticalLayout {
+                alignment: center;
+                ThemeCard {
+                    mode: choice.mode;
+                    name: choice.name;
+                    note: choice.note;
                 }
-                HorizontalLayout {
-                    width: root.cards-width;
-                    spacing: 16px;
-                    alignment: stretch;
-                    accessible-role: list;
-                    accessible-label: @tr("Theme");
-                    VerticalLayout {
-                        alignment: center;
-                        ThemeCard {
-                            mode: ThemeMode.ink;
-                            name: @tr("Ink");
-                            note: @tr("Night blue");
-                        }
-                    }
-                    VerticalLayout {
-                        alignment: center;
-                        ThemeCard {
-                            mode: ThemeMode.warm;
-                            name: @tr("Light");
-                            note: @tr("Warm white");
-                        }
-                    }
-                    VerticalLayout {
-                        alignment: center;
-                        ThemeCard {
-                            mode: ThemeMode.system;
-                            name: @tr("Automatic");
-                            note: @tr("Like your system");
-                        }
-                    }
-                }
+            }
+        }
     }
 
     // The river: it fills as you move through the steps.

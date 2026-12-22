@@ -109,7 +109,6 @@ component SongRow inherits ListRow {
         horizontal-alignment: right;
         vertical-alignment: center;
     }
-
 }
 
 // Song, artist, album and duration columns.
@@ -169,7 +168,6 @@ export component SongTable inherits VerticalLayout {
         for song[i] in root.songs: SongRow {
             width: rows.visible-width;
             song: song;
-            order: i;
             clicked => { Music.play-songs(root.songs, i); }
         }
     }
@@ -302,7 +300,6 @@ export component TrackRow inherits ListRow {
             vertical-alignment: center;
         }
     }
-
 }
 
 // Row with a small cover: an artist's top songs and the queue.
@@ -350,12 +347,10 @@ export component CoverRow inherits ListRow {
             vertical-alignment: center;
         }
     }
-
 }
 
 // A release on the artist page: cover, title, kind and year.
 export component ReleaseRow inherits ListRow {
-    animate-in: true;
     in property <int> index;
     property <Album> album: Music.albums[index];
 
@@ -376,11 +371,13 @@ export component ReleaseRow inherits ListRow {
         }
         VerticalLayout {
             alignment: center;
+            horizontal-stretch: 1;
             Text {
                 text: album.title;
                 font-size: 16px;
                 font-weight: 600;
                 color: Theme.ink;
+                overflow: elide;
             }
             Text {
                 text: album.year;
@@ -388,5 +385,4 @@ export component ReleaseRow inherits ListRow {
             }
         }
     }
-
 }

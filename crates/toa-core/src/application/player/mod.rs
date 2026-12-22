@@ -143,8 +143,17 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
     }
 
     fn tick(&mut self) -> Result<(), String> {
+        // Only timer-driven progress is throttled. Commands (including sub-second
+        // seeks) and track or state changes reach the system controls immediately.
+        let published = |playback: &Playback<A>| {
+            let status = playback.status();
+            (status.revision, status.state, status.position.as_secs())
+        };
+        let before = published(&self.playback);
         self.playback.tick();
-        self.playback_updated();
+        if before != published(&self.playback) {
+            self.playback_updated();
+        }
         if self.last_save.elapsed() >= SAVE_INTERVAL {
             self.save()?;
         }

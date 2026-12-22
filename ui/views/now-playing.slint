@@ -125,7 +125,7 @@ export component NowPlayingView inherits Rectangle {
                         clicked => { Nav.open-album(root.now.album); }
                     }
                 }
-                Rectangle { height: 36px; }
+                Rectangle { height: root.height < 570px ? 16px : 36px; }
                 SectionTitle {
                     text: @tr("Up next");
                 }
@@ -135,7 +135,7 @@ export component NowPlayingView inherits Rectangle {
                     color: Theme.muted;
                 }
                 queue := ListView {
-                    height: max(0px, min(256px, root.height - 408px, 64px * Music.up-next.length));
+                    height: min(256px, max(128px, root.height - 408px), 64px * Music.up-next.length);
                     horizontal-scrollbar-policy: always-off;
                     for song[i] in Music.up-next: HorizontalLayout {
                         width: queue.visible-width;
@@ -143,7 +143,6 @@ export component NowPlayingView inherits Rectangle {
                         CoverRow {
                             horizontal-stretch: 1;
                             song: song;
-                            order: i;
                             show-artist: true;
                             art-size: 44px;
                             clicked => { Music.action(Action.play-upcoming, i); }

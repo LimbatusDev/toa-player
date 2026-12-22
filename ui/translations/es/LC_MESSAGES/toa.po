@@ -66,10 +66,6 @@ msgctxt "LibraryView"
 msgid "Add a folder or drop music here."
 msgstr "Añade una carpeta o arrastra música aquí."
 
-msgctxt "AboutDialog"
-msgid "Coming soon"
-msgstr "Próximamente"
-
 msgctxt "ArtistView"
 msgid "{n} album"
 msgid_plural "{n} albums"
@@ -109,10 +105,6 @@ msgstr[1] "{n} canciones"
 msgctxt "ListenView"
 msgid "Albums"
 msgstr "Álbumes"
-
-msgctxt "PlaylistView"
-msgid "Coming soon"
-msgstr "Próximamente"
 
 msgctxt "NowPlayingView"
 msgid "Nothing playing"
@@ -370,10 +362,6 @@ msgctxt "NowPlayingView"
 msgid "Close"
 msgstr "Cerrar"
 
-msgctxt "PlaylistView"
-msgid "Play"
-msgstr "Reproducir"
-
 msgctxt "SearchView"
 msgid "Search"
 msgstr "Buscar"
@@ -385,10 +373,6 @@ msgstr "Buscar canción, disco o artista"
 msgctxt "SearchView"
 msgid "Song, album or artist"
 msgstr "Canción, disco o artista"
-
-msgctxt "SearchView"
-msgid "Top searches"
-msgstr "Lo más buscado"
 
 msgctxt "Sidebar"
 msgid "About Toa"
@@ -429,22 +413,6 @@ msgstr "Cambiar"
 msgctxt "OnboardingView"
 msgid "Change folder"
 msgstr "Cambiar de carpeta"
-
-msgctxt "OnboardingView"
-msgid "Coming soon"
-msgstr "Próximamente"
-
-msgctxt "OnboardingView"
-msgid "Connect"
-msgstr "Conectar"
-
-msgctxt "OnboardingView"
-msgid "Connect Spotify, coming soon"
-msgstr "Conectar Spotify, próximamente"
-
-msgctxt "OnboardingView"
-msgid "More services are coming soon."
-msgstr "Pronto llegarán más servicios."
 
 msgctxt "OnboardingView"
 msgid "Continue"
@@ -529,14 +497,6 @@ msgstr "La onda del reproductor es ese río: se ilumina por donde va la canción
 msgctxt "AboutDialog"
 msgid "Version"
 msgstr "Versión"
-
-msgctxt "AboutDialog"
-msgid "Check for updates"
-msgstr "Buscar actualizaciones"
-
-msgctxt "AboutDialog"
-msgid "You're up to date"
-msgstr "Estás al día"
 
 msgctxt "AboutDialog"
 msgid "Made by"

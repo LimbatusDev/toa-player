@@ -2,7 +2,7 @@ use std::{
     collections::hash_map::DefaultHasher,
     fs,
     hash::{Hash, Hasher},
-    path::PathBuf,
+    path::{Path, PathBuf},
 };
 
 use lofty::{
@@ -38,11 +38,9 @@ impl Tags {
 }
 
 impl MetadataReader for Tags {
-    fn read(&self, path: PathBuf) -> Track {
-        let mut track = Track::from_path(path);
-        let Ok(file) = lofty::read_from_path(&track.path) else {
-            return track;
-        };
+    fn read(&self, path: &Path) -> Option<Track> {
+        let file = lofty::read_from_path(path).ok()?;
+        let mut track = Track::from_path(path.into());
         let duration = file.properties().duration();
         track.duration = (!duration.is_zero()).then_some(duration);
         if let Some(tag) = file.primary_tag().or_else(|| file.first_tag()) {
@@ -67,6 +65,6 @@ impl MetadataReader for Tags {
                     .or_else(|| tag.pictures().first())
             })
             .and_then(|picture| self.cover(picture.data()));
-        track
+        Some(track)
     }
 }

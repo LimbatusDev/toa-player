@@ -45,9 +45,23 @@ compact and full views. On Linux, Toa exposes playback controls over MPRIS.
 File drops on Linux use X11 or XWayland. On Wayland-only desktops, use the
 file and folder pickers.
 
-Toa stores the library, queue and playback position locally. When you reopen
-the player, press **Play** to resume. The remaining placeholders, including
-playlists and lyrics, live in `ui/mock.slint`.
+Click the heart beside the current song to add it to **Favorites**. Use
+**Follow** on an artist's page to remember that artist. Toa saves these choices,
+your library, queue and playback position locally. When you reopen the player,
+press **Play** to resume.
+
+### Keyboard shortcuts
+
+| Keys | Action |
+| --- | --- |
+| Space | Play or pause |
+| ← / → | Seek back or forward 5 seconds |
+| ↑ / ↓ | Raise or lower volume |
+| M | Mute or restore volume |
+| Ctrl+F / ⌘F | Focus search |
+| Ctrl+O / ⌘O | Open files (hold Shift to open folders) |
+| Tab / Enter | Focus / activate a control |
+| Esc | Close the current view, go back or leave the search field |
 
 ### Change language
 
@@ -84,9 +98,10 @@ Slint / media keys → PlayerControls → Player
 ```
 
 `Player` queues scans, updates the library and listening history, and saves the
-session. The desktop runs scan jobs on a worker thread. Its timer calls `tick()`
-to handle track completion, while `status()` reads the current selection without
-advancing the queue.
+session. The desktop serializes playback commands and database writes on a
+worker thread. Scanning and search indexing run separately. Only the playback
+timer requests `tick()` to handle track completion. Reading `status()` leaves
+the queue unchanged.
 
 ### Commands
 

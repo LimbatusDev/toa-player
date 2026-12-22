@@ -2,31 +2,37 @@ import { Theme } from "../theme.slint";
 import { Nav } from "../navigation.slint";
 import { Music } from "../music.slint";
 import { Cover } from "../components/art.slint";
-import { PillButton, ScrollPane, SectionTitle } from "../components/controls.slint";
+import { ListView } from "std-widgets.slint";
+import { PillButton, SectionTitle } from "../components/controls.slint";
 import { CoverRow, ReleaseRow } from "../components/songs.slint";
 
 export component ArtistView inherits Rectangle {
 
-    ScrollPane {
+    VerticalLayout {
+        padding-left: 40px;
+        padding-right: 40px;
+        padding-top: 32px;
+        padding-bottom: 16px;
         Cover {
-            height: 212px;
+            height: min(212px, root.height * 0.25);
             art: Music.artwork[Music.artist-releases[0]];
             accessible-role: image;
             accessible-label: @tr("Artist image");
         }
 
         HorizontalLayout {
-            padding-top: 24px;
-            spacing: 32px;
+            padding-top: 18px;
+            spacing: 24px;
+            vertical-stretch: 0;
             VerticalLayout {
                 horizontal-stretch: 1;
                 alignment: end;
                 Text {
                     text: Music.artist-name;
                     overflow: elide;
-                    font-size: 76px;
+                    font-size: root.width < 900px ? 42px : 64px;
                     font-weight: 700;
-                    letter-spacing: -3.4px;
+                    letter-spacing: -1.8px;
                     color: Theme.ink;
                 }
                 Text {
@@ -42,6 +48,7 @@ export component ArtistView inherits Rectangle {
                     PillButton {
                         text: @tr("Play");
                         primary: true;
+                        enabled: Music.artist-songs.length > 0;
                         with-play-icon: true;
                         clicked => { Music.play-songs(Music.artist-songs, 0); }
                     }
@@ -60,33 +67,40 @@ export component ArtistView inherits Rectangle {
         }
 
         HorizontalLayout {
-            padding-top: 32px;
-            spacing: 64px;
+            vertical-stretch: 1;
+            padding-top: 24px;
+            spacing: root.width < 900px ? 30px : 64px;
             VerticalLayout {
-                alignment: start;
                 horizontal-stretch: 1;
                 preferred-width: 440px;
                 SectionTitle {
                     text: @tr("Songs");
                 }
                 Rectangle { height: 6px; }
-                for song[i] in Music.artist-songs: CoverRow {
-                    song: song;
-                    order: i;
-                    clicked => { Music.play-songs(Music.artist-songs, i); }
+                songs := ListView {
+                    vertical-stretch: 1;
+                    horizontal-scrollbar-policy: always-off;
+                    for song[i] in Music.artist-songs: CoverRow {
+                        width: songs.visible-width;
+                        song: song;
+                        clicked => { Music.play-songs(Music.artist-songs, i); }
+                    }
                 }
             }
             VerticalLayout {
-                alignment: start;
                 horizontal-stretch: 1;
                 preferred-width: 320px;
                 SectionTitle {
                     text: @tr("Discography");
                 }
                 Rectangle { height: 6px; }
-                for release[i] in Music.artist-releases: ReleaseRow {
-                    index: release;
-                    order: Music.artist-songs.length + i;
+                releases := ListView {
+                    vertical-stretch: 1;
+                    horizontal-scrollbar-policy: always-off;
+                    for release in Music.artist-releases: ReleaseRow {
+                        width: releases.visible-width;
+                        index: release;
+                    }
                 }
             }
         }

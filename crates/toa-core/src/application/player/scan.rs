@@ -83,15 +83,24 @@ impl ScanJob {
         let mut play = Vec::new();
         for (index, file) in discovery.files.into_iter().enumerate() {
             let stamp = self.source.stamp(&file);
-            let cached = previous
-                .remove(&file)
-                .filter(|t| stamp.is_some() && stamp == t.stamp && self.source.cover_available(t));
-            let track = match cached {
-                Some(track) => track,
-                None => {
-                    let mut track = self.source.read(file);
+            let old = previous.remove(&file);
+            let cached = old.is_some_and(|track| {
+                stamp.is_some() && stamp == track.stamp && self.source.cover_available(track)
+            });
+            let fresh = if cached {
+                None
+            } else {
+                self.source.read(&file).map(|mut track| {
                     track.stamp = stamp;
-                    changed.push(track);
+                    track
+                })
+            };
+            // Keep good tags across temporary read errors. A new, unreadable file
+            // remains playable by name but has no stamp, so the next scan retries.
+            let track = match (fresh, old) {
+                (None, Some(track)) => track,
+                (fresh, _) => {
+                    changed.push(fresh.unwrap_or_else(|| Track::from_path(file)));
                     changed.last().unwrap()
                 }
             };
