@@ -190,7 +190,8 @@ fn failed_checkpoint_retries_queue_and_history_together() {
         },
         LocalFiles(Tags(dir.path().join("covers"))),
         Database::open(&database).unwrap(),
-    ).unwrap();
+    )
+    .unwrap();
     let file = dir.path().join("track.wav");
     fs::write(&file, []).unwrap();
     player.request_scan(ScanRequest::Open(vec![file.clone()]));
@@ -198,10 +199,15 @@ fn failed_checkpoint_retries_queue_and_history_together() {
     player.finish_scan(result).unwrap();
 
     let db = rusqlite::Connection::open(&database).unwrap();
-    db.execute_batch("CREATE TRIGGER fail_save BEFORE INSERT ON queue
-        BEGIN SELECT RAISE(ABORT, 'write failed'); END;").unwrap();
+    db.execute_batch(
+        "CREATE TRIGGER fail_save BEFORE INSERT ON queue
+        BEGIN SELECT RAISE(ABORT, 'write failed'); END;",
+    )
+    .unwrap();
     assert!(player.shutdown().is_err());
-    let recent: i64 = db.query_row("SELECT COUNT(*) FROM recent", [], |row| row.get(0)).unwrap();
+    let recent: i64 = db
+        .query_row("SELECT COUNT(*) FROM recent", [], |row| row.get(0))
+        .unwrap();
     assert_eq!(recent, 0);
     db.execute_batch("DROP TRIGGER fail_save").unwrap();
     player.shutdown().unwrap();
@@ -209,7 +215,8 @@ fn failed_checkpoint_retries_queue_and_history_together() {
         RodioOutput::default(),
         LocalFiles(Tags(dir.path().join("covers"))),
         Database::open(&database).unwrap(),
-    ).unwrap();
+    )
+    .unwrap();
     assert_eq!(restored.library().recent, [file]);
     assert_eq!(restored.queue(), player.queue());
 }
