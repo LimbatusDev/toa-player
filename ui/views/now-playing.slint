@@ -1,6 +1,7 @@
 import { Theme } from "../theme.slint";
 import { Nav, PlayerPane } from "../navigation.slint";
-import { Album, Mock, SongRef } from "../mock.slint";
+import { Mock } from "../mock.slint";
+import { Album, Music, Action, SongRef } from "../music.slint";
 import { Cover } from "../components/art.slint";
 import { IconButton, LinkButton, SectionTitle, TabButton } from "../components/controls.slint";
 import { IconName } from "../components/icons.slint";
@@ -56,9 +57,10 @@ component Lyrics inherits Rectangle {
 
 // Full-screen "Now playing" over the library, with the queue or the lyrics.
 export component NowPlayingView inherits Rectangle {
-    property <SongRef> now: Mock.now-playing;
-    property <Album> album: Mock.albums[now.album];
-    property <string> title: album.tracks[now.track].title;
+    property <SongRef> now: Music.now-playing;
+    property <Album> album: Music.albums[now.album];
+    property <string> title: Music.has-track ? album.tracks[now.track].title : @tr("Nothing playing");
+    property <string> artist: Music.has-track ? album.tracks[now.track].artist : "";
 
     background: Theme.bg;
     accessible-role: groupbox;
@@ -85,7 +87,7 @@ export component NowPlayingView inherits Rectangle {
                     width: art-size;
                     height: art-size;
                     border-radius: 8px;
-                    art: root.album.art;
+                    art: Music.cover;
                     accessible-role: image;
                     accessible-label: @tr("Album cover");
                 }
@@ -100,21 +102,23 @@ export component NowPlayingView inherits Rectangle {
                     font-weight: 700;
                     letter-spacing: -2.9px;
                     color: Theme.ink;
-                    wrap: word-wrap;
+                    overflow: elide;
                 }
                 Rectangle { height: 6px; }
                 HorizontalLayout {
                     alignment: start;
                     LinkButton {
-                        text: root.album.artist;
+                        text: root.artist;
+                        limit: 360px;
                         font-size: 22px;
-                        clicked => { Nav.open-artist(); }
+                        clicked => { Nav.open-artist(root.artist); }
                     }
                 }
                 HorizontalLayout {
                     alignment: start;
                     LinkButton {
-                        text: root.album.title;
+                        text: Music.has-track ? root.album.title : "";
+                        limit: 360px;
                         font-size: 17px;
                         text-color: Theme.muted;
                         clicked => { Nav.open-album(root.now.album); }
@@ -125,11 +129,54 @@ export component NowPlayingView inherits Rectangle {
                     text: @tr("Up next");
                 }
                 Rectangle { height: 6px; }
-                for song[i] in Mock.up-next: CoverRow {
-                    song: song;
-                    order: i;
-                    show-artist: true;
-                    art-size: 44px;
+                if Music.up-next.length == 0: Text {
+                    text: @tr("The queue is empty.");
+                    color: Theme.muted;
+                }
+                Flickable {
+                    height: min(256px, root.height - 408px, 64px * Music.up-next.length);
+                    content-width: self.width;
+                    content-height: Music.up-next.length * 64px;
+                    for song[i] in Music.up-next: HorizontalLayout {
+                        width: parent.width;
+                        height: 64px;
+                        y: i * 64px;
+                        CoverRow {
+                            horizontal-stretch: 1;
+                            song: song;
+                            order: i;
+                            show-artist: true;
+                            art-size: 44px;
+                            clicked => { Music.action(Action.play-upcoming, i); }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            HorizontalLayout {
+                                LinkButton {
+                                    text: "↑";
+                                    label: @tr("Move up");
+                                    font-size: 21px;
+                                    enabled: i > 0;
+                                    opacity: self.enabled ? 1 : 0.3;
+                                    clicked => { Music.action(Action.move-up, i); }
+                                }
+                                Rectangle { width: 12px; }
+                                LinkButton {
+                                    text: "↓";
+                                    label: @tr("Move down");
+                                    font-size: 21px;
+                                    enabled: i + 1 < Music.up-next.length;
+                                    opacity: self.enabled ? 1 : 0.3;
+                                    clicked => { Music.action(Action.move-down, i); }
+                                }
+                                IconButton {
+                                    label: @tr("Remove from queue");
+                                    icon: IconName.close;
+                                    clicked => { Music.action(Action.remove, i); }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -153,7 +200,7 @@ export component NowPlayingView inherits Rectangle {
                 Cover {
                     height: art-size;
                     border-radius: 8px;
-                    art: root.album.art;
+                    art: Music.cover;
                     accessible-role: image;
                     accessible-label: @tr("Album cover");
                 }
@@ -169,10 +216,10 @@ export component NowPlayingView inherits Rectangle {
                 HorizontalLayout {
                     alignment: start;
                     LinkButton {
-                        text: root.album.artist;
+                        text: root.artist;
                         font-size: 18px;
                         text-color: Theme.muted;
-                        clicked => { Nav.open-artist(); }
+                        clicked => { Nav.open-artist(root.artist); }
                     }
                 }
             }
@@ -180,7 +227,8 @@ export component NowPlayingView inherits Rectangle {
             VerticalLayout {
                 horizontal-stretch: 1;
                 padding-top: 52px;
-                Lyrics {
+                if Mock.lyrics.length == 0: SectionTitle { text: @tr("Lyrics coming soon"); }
+                if Mock.lyrics.length > 0: Lyrics {
                     vertical-stretch: 1;
                 }
             }

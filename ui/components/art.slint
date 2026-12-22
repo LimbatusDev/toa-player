@@ -1,22 +1,24 @@
-import { Art } from "../mock.slint";
+import { Theme } from "../theme.slint";
 
-// Album art: mock paths drawn in a 100 x 100 box and stretched to fit.
 export component Cover inherits Rectangle {
-    in property <Art> art;
+    in property <image> art;
     border-radius: 6px;
     clip: true;
-    background: art.background;
-
-    for layer in art.layers: Path {
-        x: 0;
-        y: 0;
-        width: parent.width;
-        height: parent.height;
-        viewbox-width: 100;
-        viewbox-height: 100;
-        fit: fill;
-        clip: true;
-        commands: layer.path;
-        fill: layer.fill;
+    background: Theme.surface;
+    if art.width > 0: Image {
+        source: root.art;
+        image-fit: cover;
+    }
+    if art.width == 0: Rectangle {
+        width: min(parent.height, parent.width) * 0.72;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: Theme.line;
+        Rectangle {
+            width: parent.width * 0.32;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: Theme.accent;
+        }
     }
 }

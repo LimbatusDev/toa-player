@@ -1,21 +1,30 @@
 import { Theme } from "../theme.slint";
 import { Nav, PlayerPane } from "../navigation.slint";
-import { Album, Mock, SongRef } from "../mock.slint";
+import { Mock } from "../mock.slint";
+import { Album, Music, Action, SongRef } from "../music.slint";
+import { Waves } from "waves.slint";
 import { Cover } from "art.slint";
 import { Icon, IconName } from "icons.slint";
-import { IconButton, Pressable, VolumeSlider } from "controls.slint";
+import { IconButton, Pressable, VolumeSlider, LinkButton } from "controls.slint";
 
 // The water-current seek strip: the played part fills with water.
 component SeekWave inherits Rectangle {
     in property <float> progress;
     // Glides between position updates instead of stepping.
-    property <float> flowing: progress;
-    animate flowing { duration: 250ms; easing: linear; }
+    property <float> animated: progress;
+    property <float> flowing: scrub.pressed ? scrub.fraction : animated;
+    animate animated { duration: 250ms; easing: linear; }
 
     height: 52px;
-    accessible-role: progress-indicator;
+    accessible-role: slider;
+    accessible-enabled: Music.seekable;
     accessible-label: @tr("Position in the song");
-    accessible-value: round(progress * 100) + "%";
+    accessible-value: round(progress * 100);
+    accessible-value-minimum: 0;
+    accessible-value-maximum: 100;
+    accessible-value-step: 1;
+    accessible-action-increment => { Music.seek(min(1, progress + 0.01)); }
+    accessible-action-decrement => { Music.seek(max(0, progress - 0.01)); }
 
     Path {
         width: parent.width;
@@ -25,7 +34,7 @@ component SeekWave inherits Rectangle {
         fit: fill;
         fill: Theme.bed;
         opacity: 0.4;
-        commands: Mock.wave-back;
+        commands: Waves.wave-back;
     }
 
     Path {
@@ -35,7 +44,7 @@ component SeekWave inherits Rectangle {
         viewbox-height: 52;
         fit: fill;
         fill: Theme.bed;
-        commands: Mock.wave-front;
+        commands: Waves.wave-front;
     }
 
     Rectangle {
@@ -52,7 +61,7 @@ component SeekWave inherits Rectangle {
             fit: fill;
             fill: Theme.water;
             opacity: 0.4;
-            commands: Mock.wave-back;
+            commands: Waves.wave-back;
         }
 
         Path {
@@ -63,7 +72,7 @@ component SeekWave inherits Rectangle {
             viewbox-height: 52;
             fit: fill;
             fill: Theme.water;
-            commands: Mock.wave-front;
+            commands: Waves.wave-front;
         }
     }
 
@@ -73,10 +82,20 @@ component SeekWave inherits Rectangle {
         border-radius: 1px;
         background: Theme.ink;
     }
+
+    scrub := TouchArea {
+        enabled: Music.seekable;
+        mouse-cursor: pointer;
+        property <float> fraction: clamp(self.mouse-x / self.width, 0, 1);
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.up && event.button == PointerEventButton.left {
+                Music.seek(self.fraction);
+            }
+        }
+    }
 }
 
 // The bottom player: what's playing, transport controls, and volume.
-// A file opened from the sidebar replaces the mock title and time.
 export component PlayerBar inherits Rectangle {
     in property <string> track;
     in property <bool> playing;
@@ -85,12 +104,9 @@ export component PlayerBar inherits Rectangle {
     callback toggle-playback();
     callback volume-changed(float);
 
-    property <SongRef> now: Mock.now-playing;
-    property <Album> album: Mock.albums[now.album];
-    property <bool> local-file: track != "";
-    property <bool> liked: Mock.now-playing-liked;
-    property <bool> shuffle;
-    property <bool> repeat;
+    property <SongRef> now: Music.now-playing;
+    property <Album> album: Music.albums[now.album];
+    property <string> caption: Music.has-track ? track : @tr("Nothing playing");
 
     height: 128px;
     background: Theme.bg;
@@ -100,10 +116,56 @@ export component PlayerBar inherits Rectangle {
     SeekWave {
         y: 0;
         width: parent.width;
-        progress: Mock.progress;
+        progress: Music.progress;
     }
 
-    Rectangle {
+    if Music.compact: HorizontalLayout {
+        y: 52px;
+        height: 72px;
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 6px;
+        VerticalLayout {
+            alignment: center;
+            Cover { width: 48px; height: 48px; art: Music.cover; }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Text { text: root.caption; color: Theme.ink; font-weight: 600; overflow: elide; }
+            Text { text: root.elapsed; color: Theme.muted; font-size: 13px; }
+        }
+        VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                IconButton {
+                    label: @tr("Previous");
+                    icon: IconName.previous;
+                    clicked => { Music.action(Action.previous, 0); }
+                }
+                IconButton {
+                    label: root.playing ? @tr("AppWindow" => "Pause") : @tr("AppWindow" => "Play");
+                    icon: root.playing ? IconName.pause : IconName.play-large;
+                    fill: Theme.accent;
+                    icon-color: Theme.bg;
+                    clicked => { root.toggle-playback(); }
+                }
+                IconButton {
+                    label: @tr("Next");
+                    icon: IconName.next;
+                    clicked => { Music.action(Action.next, 0); }
+                }
+                LinkButton {
+                    text: "↗";
+                    label: @tr("Full player");
+                    font-size: 22px;
+                    clicked => { Music.action(Action.compact, 0); }
+                }
+            }
+        }
+    }
+
+    if !Music.compact: Rectangle {
         y: 52px;
         height: 70px;
 
@@ -117,8 +179,8 @@ export component PlayerBar inherits Rectangle {
                 IconButton {
                     label: @tr("Shuffle");
                     icon: IconName.shuffle;
-                    active: root.shuffle;
-                    clicked => { root.shuffle = !root.shuffle; }
+                    active: Music.shuffle;
+                    clicked => { Music.action(Action.shuffle, 0); }
                 }
             }
             VerticalLayout {
@@ -127,6 +189,7 @@ export component PlayerBar inherits Rectangle {
                     label: @tr("Previous");
                     icon: IconName.previous;
                     icon-size: 22px;
+                    clicked => { Music.action(Action.previous, 0); }
                 }
             }
             HorizontalLayout {
@@ -151,15 +214,19 @@ export component PlayerBar inherits Rectangle {
                     label: @tr("Next");
                     icon: IconName.next;
                     icon-size: 22px;
+                    clicked => { Music.action(Action.next, 0); }
                 }
             }
             VerticalLayout {
                 alignment: center;
                 IconButton {
-                    label: @tr("Repeat");
+                    label: Music.repeat-mode == 2 ? @tr("Repeat track") : Music.repeat-mode == 1 ? @tr("Repeat queue") : @tr("Repeat");
                     icon: IconName.repeat;
-                    active: root.repeat;
-                    clicked => { root.repeat = !root.repeat; }
+                    active: Music.repeat-mode > 0;
+                    clicked => { Music.action(Action.repeat, 0); }
+                    if Music.repeat-mode == 2: Text {
+                        text: "1"; color: Theme.accent; font-size: 11px; font-weight: 700;
+                    }
                 }
             }
         }
@@ -182,20 +249,20 @@ export component PlayerBar inherits Rectangle {
                             width: 54px;
                             height: 54px;
                             border-radius: 4px;
-                            art: root.album.art;
+                            art: Music.cover;
                         }
                     }
                     VerticalLayout {
                         alignment: center;
                         Text {
-                            text: root.local-file ? root.track : root.album.tracks[root.now.track].title;
+                            text: root.caption;
                             font-size: 16px;
                             font-weight: 600;
                             color: Theme.ink;
                             overflow: elide;
                         }
-                        if !root.local-file: Text {
-                            text: root.album.artist;
+                        if Music.has-track: Text {
+                            text: root.album.tracks[root.now.track].artist;
                             color: Theme.muted;
                             overflow: elide;
                         }
@@ -208,9 +275,9 @@ export component PlayerBar inherits Rectangle {
                     label: @tr("Like");
                     icon: IconName.heart;
                     icon-size: 21px;
-                    icon-filled: root.liked;
-                    accessible-checked: root.liked;
-                    clicked => { root.liked = !root.liked; }
+                    icon-filled: Mock.now-playing-liked;
+                    accessible-checked: Mock.now-playing-liked;
+                    clicked => { Mock.now-playing-liked = !Mock.now-playing-liked; }
                 }
             }
         }
@@ -218,16 +285,24 @@ export component PlayerBar inherits Rectangle {
         HorizontalLayout {
             x: controls.x + controls.width + 24px;
             width: parent.width - self.x - 32px;
-            spacing: 20px;
+            spacing: 12px;
             alignment: end;
             Text {
-                text: root.local-file ? root.elapsed
-                    : @tr("{} of {}", Mock.elapsed, root.album.tracks[root.now.track].duration);
+                text: root.elapsed;
                 color: Theme.muted;
                 vertical-alignment: center;
             }
             HorizontalLayout {
                 spacing: 6px;
+                VerticalLayout {
+                    alignment: center;
+                    LinkButton {
+                        text: "↙";
+                        label: @tr("Compact player");
+                        font-size: 22px;
+                        clicked => { Music.action(Action.compact, 0); }
+                    }
+                }
                 VerticalLayout {
                     alignment: center;
                     IconButton {

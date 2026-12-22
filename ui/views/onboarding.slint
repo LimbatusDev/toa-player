@@ -1,6 +1,7 @@
 import { Theme, ThemeMode } from "../theme.slint";
 import { Nav } from "../navigation.slint";
-import { Mock } from "../mock.slint";
+import { Music, SourceAction } from "../music.slint";
+import { Waves } from "../components/waves.slint";
 import { Cover } from "../components/art.slint";
 import { Logo } from "../components/brand.slint";
 import { PillButton, Pressable, TabButton } from "../components/controls.slint";
@@ -252,7 +253,7 @@ component CoverSlots inherits Rectangle {
     width: size;
     height: 2 * cell + gap;
 
-    for album[i] in Mock.library-albums: Rectangle {
+    for i in 8: Rectangle {
         x: mod(i, 4) * (root.cell + root.gap);
         y: floor(i / 4) * (root.cell + root.gap);
         width: root.cell;
@@ -261,15 +262,15 @@ component CoverSlots inherits Rectangle {
         background: Theme.surface;
 
         // Found covers pop in, as the design's `pop`: growing from 88% as they appear.
-        property <float> pop: root.show-found && i < Nav.scan ? 1 : 0;
+        property <float> pop: root.show-found && i < Music.scan-covers.length ? 1 : 0;
         animate pop { duration: Motion.pop; easing: Motion.settle; }
 
-        Cover {
+        if i < Music.scan-covers.length: Cover {
             width: parent.width * (0.88 + 0.12 * pop);
             height: self.width;
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
-            art: Mock.albums[album].art;
+            art: Music.scan-covers[i];
         }
 
         // A curtain in the slot's colour hides the cover until it is found.
@@ -312,7 +313,7 @@ component Wave inherits Rectangle {
         fit: fill;
         fill: root.tint;
         opacity: 0.4;
-        commands: Mock.onboarding-wave-back;
+        commands: Waves.onboarding-wave-back;
     }
 
     Path {
@@ -324,7 +325,7 @@ component Wave inherits Rectangle {
         viewbox-height: 52;
         fit: fill;
         fill: root.tint;
-        commands: Mock.onboarding-wave-front;
+        commands: Waves.onboarding-wave-front;
     }
 }
 
@@ -380,8 +381,8 @@ component River inherits Rectangle {
 // The welcome flow: hello, music sources, scan, and theme, over a river that fills as you go.
 export component OnboardingView inherits Rectangle {
     property <int> step: Nav.onboarding-step;
-    property <float> progress: step == 0 ? 0.10 : step == 1 ? 0.34 : step == 2 ? 0.34 + Nav.scan * 0.05 : 1.0;
-    property <bool> ready: Nav.scan >= 8;
+    property <float> progress: step == 0 ? 0.10 : step == 1 ? 0.34 : step == 2 ? 0.34 + Music.scan-progress * 0.40 : 1.0;
+    property <bool> ready: !Music.scanning;
     property <length> wave-height: 150px;
     // Two columns, as the design's flex: text on the left, pictures on the right.
     property <length> available: root.width - 192px - 96px;
@@ -397,17 +398,6 @@ export component OnboardingView inherits Rectangle {
     // Keep clicks from reaching the app underneath.
     TouchArea {
         scroll-event(_) => { return accept; }
-    }
-
-    Timer {
-        interval: 550ms;
-        running: Nav.scanning && Nav.scan < 8;
-        triggered => {
-            Nav.scan += 1;
-            if Nav.scan >= 8 {
-                Nav.scanning = false;
-            }
-        }
     }
 
     // Step 1: hello
@@ -547,7 +537,7 @@ export component OnboardingView inherits Rectangle {
                                     SourceText {
                                         horizontal-stretch: 1;
                                         name: @tr("This computer");
-                                        note: Mock.music-folders[Nav.folder];
+                                        note: Music.folder == "" ? @tr("Choose a folder") : Music.folder;
                                     }
                                 }
                             }
@@ -557,7 +547,7 @@ export component OnboardingView inherits Rectangle {
                                     text: @tr("Change");
                                     label: @tr("Change folder");
                                     clicked => {
-                                        Nav.folder = 1 - Nav.folder;
+                                        Music.source(SourceAction.choose);
                                         Nav.local-source = true;
                                     }
                                 }
@@ -649,12 +639,12 @@ export component OnboardingView inherits Rectangle {
                     width: root.text-width;
                     alignment: center;
                     Title {
-                        text: root.ready ? @tr("Your music is here") : @tr("Finding your music");
+                        text: root.ready ? (Music.scan-songs == 0 ? @tr("No songs found") : @tr("Your music is here")) : @tr("Finding your music");
                     }
                     Rectangle { height: 18px; }
                     Text {
-                        property <int> songs: Mock.scan-song-totals[Nav.scan];
-                        property <int> albums: Nav.scan;
+                        property <int> songs: Music.scan-songs;
+                        property <int> albums: Music.scan-albums;
                         text: @tr("{n} song" | "{n} songs" % songs) + ", " + @tr("{n} album" | "{n} albums" % albums);
                         font-size: 22px;
                         font-weight: 600;

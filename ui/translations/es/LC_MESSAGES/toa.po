@@ -15,6 +15,138 @@ msgid "Open audio file"
 msgstr "Abrir archivo de audio"
 
 msgctxt "AppWindow"
+msgid "Could not seek: {}"
+msgstr "No se pudo cambiar la posición: {}"
+
+msgctxt "PlayerBar"
+msgid "Nothing playing"
+msgstr "Nada en reproducción"
+
+msgctxt "PlayerBar"
+msgid "Full player"
+msgstr "Reproductor completo"
+
+msgctxt "PlayerBar"
+msgid "Repeat track"
+msgstr "Repetir pista"
+
+msgctxt "PlayerBar"
+msgid "Repeat queue"
+msgstr "Repetir cola"
+
+msgctxt "PlayerBar"
+msgid "Compact player"
+msgstr "Reproductor compacto"
+
+msgctxt "QueueButtons"
+msgid "Play next"
+msgstr "Reproducir a continuación"
+
+msgctxt "QueueButtons"
+msgid "Add to queue"
+msgstr "Añadir a la cola"
+
+msgctxt "Sidebar"
+msgid "Open folder…"
+msgstr "Abrir carpeta…"
+
+msgctxt "LibraryView"
+msgid "Add folder…"
+msgstr "Añadir carpeta…"
+
+msgctxt "LibraryView"
+msgid "Rescan"
+msgstr "Volver a escanear"
+
+msgctxt "LibraryView"
+msgid "Scanning… {} songs"
+msgstr "Buscando… {} canciones"
+
+msgctxt "LibraryView"
+msgid "Add a folder or drop music here."
+msgstr "Añade una carpeta o arrastra música aquí."
+
+msgctxt "AboutDialog"
+msgid "Coming soon"
+msgstr "Próximamente"
+
+msgctxt "ArtistView"
+msgid "{n} album"
+msgid_plural "{n} albums"
+msgstr[0] "{n} álbum"
+msgstr[1] "{n} álbumes"
+
+msgctxt "ArtistView"
+msgid "Songs"
+msgstr "Canciones"
+
+msgctxt "OnboardingView"
+msgid "Choose a folder"
+msgstr "Elige una carpeta"
+
+msgctxt "OnboardingView"
+msgid "No songs found"
+msgstr "No se encontraron canciones"
+
+msgctxt "ListenView"
+msgid "Scanning… {} songs"
+msgstr "Buscando… {} canciones"
+
+msgctxt "ListenView"
+msgid "Add a folder or drop music here."
+msgstr "Añade una carpeta o arrastra música aquí."
+
+msgctxt "ListenView"
+msgid "Add folder…"
+msgstr "Añadir carpeta…"
+
+msgctxt "ListenView"
+msgid "{n} song"
+msgid_plural "{n} songs"
+msgstr[0] "{n} canción"
+msgstr[1] "{n} canciones"
+
+msgctxt "ListenView"
+msgid "Albums"
+msgstr "Álbumes"
+
+msgctxt "PlaylistView"
+msgid "Coming soon"
+msgstr "Próximamente"
+
+msgctxt "NowPlayingView"
+msgid "Nothing playing"
+msgstr "Nada en reproducción"
+
+msgctxt "NowPlayingView"
+msgid "The queue is empty."
+msgstr "La cola está vacía."
+
+msgctxt "NowPlayingView"
+msgid "Move up"
+msgstr "Subir"
+
+msgctxt "NowPlayingView"
+msgid "Move down"
+msgstr "Bajar"
+
+msgctxt "NowPlayingView"
+msgid "Remove from queue"
+msgstr "Quitar de la cola"
+
+msgctxt "NowPlayingView"
+msgid "Lyrics coming soon"
+msgstr "Letras próximamente"
+
+msgctxt "SearchView"
+msgid "No songs found"
+msgstr "No se encontraron canciones"
+
+msgctxt "SearchView"
+msgid "Songs"
+msgstr "Canciones"
+
+msgctxt "AppWindow"
 msgid "Audio files"
 msgstr "Archivos de audio"
 

@@ -1,13 +1,12 @@
 import { Theme } from "../theme.slint";
 import { Nav } from "../navigation.slint";
-import { Album, Mock } from "../mock.slint";
+import { Album, Music, Action } from "../music.slint";
 import { Cover } from "../components/art.slint";
 import { LinkButton, PillButton, ScrollPane, SectionTitle } from "../components/controls.slint";
 import { AlbumGrid, TrackRow } from "../components/songs.slint";
 
 export component AlbumView inherits Rectangle {
-    property <Album> album: Mock.albums[Nav.album];
-    property <int> library-size: Mock.library-albums.length;
+    property <Album> album: Music.albums[Nav.album];
 
     pane := ScrollPane {
         HorizontalLayout {
@@ -37,11 +36,12 @@ export component AlbumView inherits Rectangle {
                     LinkButton {
                         text: root.album.artist;
                         font-size: 18px;
-                        clicked => { Nav.open-artist(); }
+                        limit: 380px;
+                        clicked => { Nav.open-artist(root.album.artist); }
                     }
                 }
                 Text {
-                    text: root.album.genre + ", " + root.album.year;
+                    text: root.album.genre + (root.album.year != "" && root.album.genre != "" ? ", " : "") + root.album.year;
                     color: Theme.muted;
                 }
                 Rectangle { height: 22px; }
@@ -52,6 +52,7 @@ export component AlbumView inherits Rectangle {
                         text: @tr("Play");
                         primary: true;
                         with-play-icon: true;
+                        clicked => { Music.action(Action.play-album, Nav.album); }
                     }
                     PillButton {
                         text: @tr("Back");
@@ -68,19 +69,14 @@ export component AlbumView inherits Rectangle {
                     order: i;
                 }
                 Rectangle { height: 40px; }
-                SectionTitle {
+                if Music.suggestions.length > 0: SectionTitle {
                     text: @tr("Keep listening");
                 }
                 Rectangle { height: 14px; }
                 AlbumGrid {
                     available: pane.content-width - 380px - 64px;
                     fixed-columns: 4;
-                    albums: [
-                        Mock.library-albums[mod(Nav.album + 1, root.library-size)],
-                        Mock.library-albums[mod(Nav.album + 5, root.library-size)],
-                        Mock.library-albums[mod(Nav.album + 6, root.library-size)],
-                        Mock.library-albums[mod(Nav.album + 7, root.library-size)],
-                    ];
+                    albums: Music.suggestions;
                 }
             }
         }

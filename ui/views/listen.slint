@@ -1,26 +1,40 @@
 import { Theme } from "../theme.slint";
 import { Nav } from "../navigation.slint";
-import { Album, Mock } from "../mock.slint";
+import { Album, Music, Action, SourceAction } from "../music.slint";
 import { Cover } from "../components/art.slint";
 import { Heading, PillButton, Pressable, ScrollPane, SectionTitle } from "../components/controls.slint";
 import { AlbumGrid } from "../components/songs.slint";
 
 export component ListenView inherits Rectangle {
-    property <Album> featured: Mock.albums[Mock.featured-album];
+    property <int> index: Music.recently-played.length > 0 ? Music.recently-played[0] : 0;
+    property <Album> featured: Music.albums[index];
 
     pane := ScrollPane {
         Heading {
             text: @tr("Listen");
         }
 
-        HorizontalLayout {
+        if Music.library-albums.length == 0: VerticalLayout {
+            padding-top: 56px;
+            spacing: 22px;
+            SectionTitle {
+                text: Music.scanning ? @tr("Scanning… {} songs", Music.scan-songs) : @tr("Add a folder or drop music here.");
+            }
+            PillButton {
+                text: @tr("Add folder…");
+                primary: true;
+                enabled: !Music.scanning;
+                clicked => { Music.source(SourceAction.add); }
+            }
+        }
+        if Music.library-albums.length > 0: HorizontalLayout {
             padding-top: 28px;
             spacing: 36px;
             Pressable {
                 label: @tr("Open the album {}", root.featured.title);
                 width: 320px;
                 height: 320px;
-                clicked => { Nav.open-album(Mock.featured-album); }
+                clicked => { Nav.open-album(root.index); }
                 Cover {
                     width: parent.width;
                     height: parent.height;
@@ -31,12 +45,13 @@ export component ListenView inherits Rectangle {
                 alignment: end;
                 horizontal-stretch: 1;
                 Text {
-                    text: Mock.featured-label;
+                    text: root.featured.artist;
                     font-size: 17px;
                     color: Theme.muted;
                 }
                 Text {
                     text: root.featured.title;
+                    overflow: elide;
                     font-size: 88px;
                     font-weight: 700;
                     letter-spacing: -4px;
@@ -44,7 +59,7 @@ export component ListenView inherits Rectangle {
                 }
                 Text {
                     max-width: 420px;
-                    text: Mock.featured-blurb;
+                    text: @tr("{n} song" | "{n} songs" % root.featured.tracks.length);
                     font-size: 17px;
                     color: Theme.ink;
                     wrap: word-wrap;
@@ -57,23 +72,24 @@ export component ListenView inherits Rectangle {
                         text: @tr("Play");
                         primary: true;
                         with-play-icon: true;
+                        clicked => { Music.action(Action.play-album, root.index); }
                     }
                     PillButton {
                         text: @tr("View album");
-                        clicked => { Nav.open-album(Mock.featured-album); }
+                        clicked => { Nav.open-album(root.index); }
                     }
                 }
             }
         }
 
         Rectangle { height: 40px; }
-        SectionTitle {
-            text: @tr("Played recently");
+        if Music.library-albums.length > 0: SectionTitle {
+            text: Music.recently-played.length > 0 ? @tr("Played recently") : @tr("Albums");
         }
         Rectangle { height: 14px; }
         AlbumGrid {
             available: pane.content-width;
-            albums: Mock.recently-played;
+            albums: Music.recently-played.length > 0 ? Music.recently-played : Music.library-albums;
         }
     }
 }

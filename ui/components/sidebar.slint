@@ -2,6 +2,7 @@ import { ComboBox } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { Nav, Screen } from "../navigation.slint";
 import { Mock } from "../mock.slint";
+import { Music, SourceAction } from "../music.slint";
 import { Logo } from "brand.slint";
 import { Icon, IconName } from "icons.slint";
 import { LinkButton, Pressable, TabButton } from "controls.slint";
@@ -84,6 +85,11 @@ export component Sidebar inherits Rectangle {
             vertical-stretch: 1;
             alignment: end;
             spacing: 4px;
+            LinkButton {
+                text: @tr("Open folder…");
+                text-color: Theme.muted;
+                clicked => { Music.source(SourceAction.open-folder); }
+            }
             open := Pressable {
                 label: open-label.text;
                 height: 44px;

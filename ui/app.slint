@@ -1,4 +1,8 @@
 import { Theme } from "theme.slint";
+export { Theme, ThemeMode } from "theme.slint";
+import { Music, Action } from "music.slint";
+export { Music, Action, SourceAction, SongRef, Album, TrackInfo } from "music.slint";
+export { Nav } from "navigation.slint";
 import { Nav, Screen } from "navigation.slint";
 import { Sidebar } from "components/sidebar.slint";
 import { PlayerBar } from "components/player-bar.slint";
@@ -18,9 +22,8 @@ export component AppWindow inherits Window {
     icon: @image-url("../assets/branding/toa-icon.svg");
     preferred-width: 1280px;
     preferred-height: 820px;
-    // The design has no narrow layout; below this the sidebar and player bar clip.
-    min-width: 1200px;
-    min-height: 760px;
+    min-width: Music.compact ? 420px : 1200px;
+    min-height: Music.compact ? 128px : 760px;
     background: Theme.bg;
     default-font-family: "Figtree";
     default-font-size: 15px;
@@ -42,6 +45,11 @@ export component AppWindow inherits Window {
     callback volume-changed(float);
     callback language-changed(int);
     callback refresh();
+    callback pump();
+
+    pure public function seek-error(reason: string) -> string {
+        return @tr("Could not seek: {}", reason);
+    }
 
     pure public function file-open-error(reason: string) -> string {
         return @tr("Could not open the file: {}", reason);
@@ -63,7 +71,8 @@ export component AppWindow inherits Window {
 
     Rectangle {
         y: 0;
-        height: parent.height - player.height;
+        visible: !Music.compact;
+        height: max(0px, parent.height - player.height);
 
         Sidebar {
             x: 0;
@@ -100,7 +109,7 @@ export component AppWindow inherits Window {
     }
 
     player := PlayerBar {
-        y: parent.height - self.height;
+        y: Music.compact ? (parent.height - self.height) / 2 : parent.height - self.height;
         track: root.track;
         playing: root.playing;
         elapsed: root.elapsed;

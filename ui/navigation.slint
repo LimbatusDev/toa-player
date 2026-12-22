@@ -1,3 +1,4 @@
+import { Music, SourceAction } from "music.slint";
 // Which screen is on view. This is UI state only; nothing here plays music.
 export enum Screen { listen, search, library, album, artist, playlist }
 export enum PlayerPane { queue, lyrics }
@@ -15,14 +16,10 @@ export global Nav {
     in-out property <bool> player-open: false;
     in-out property <PlayerPane> pane: PlayerPane.queue;
     in-out property <bool> about-open: false;
-    in-out property <bool> updates-checked: false;
 
     // Welcome flow: steps 0-3, or -1 once the app is showing.
     in-out property <int> onboarding-step: 0;
     in-out property <bool> local-source: true;
-    in-out property <int> folder: 0;
-    in-out property <int> scan: 0;
-    in-out property <bool> scanning: false;
 
     public function go(target: Screen) {
         screen = target;
@@ -42,12 +39,14 @@ export global Nav {
             previous = screen;
         }
         album = index;
+        Music.show-album(index);
         screen = Screen.album;
         player-open = false;
         visit += 1;
     }
 
-    public function open-artist() {
+    public function open-artist(name: string) {
+        Music.show-artist(name);
         if screen != Screen.album && screen != Screen.artist {
             previous = screen;
         }
@@ -69,26 +68,22 @@ export global Nav {
     }
 
     public function start-scan() {
-        scan = 0;
-        scanning = true;
-        onboarding-step = 2;
+        if !Music.scanning { Music.source(SourceAction.scan); }
+        if Music.scanning { onboarding-step = 2; }
     }
 
     public function onboarding-back() {
-        scanning = false;
         onboarding-step = onboarding-step == 3 && !local-source ? 1 : onboarding-step - 1;
     }
 
     public function finish-onboarding() {
-        scanning = false;
-        scan = 8;
+        Music.welcome-finished();
         onboarding-step = -1;
         go(Screen.listen);
     }
 
     public function replay-onboarding() {
         about-open = false;
-        scan = 0;
         onboarding-step = 0;
     }
 }

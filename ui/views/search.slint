@@ -1,10 +1,11 @@
 import { Theme } from "../theme.slint";
-import { Mock } from "../mock.slint";
+import { Music } from "../music.slint";
 import { Icon, IconName } from "../components/icons.slint";
 import { Heading, ScrollPane, SectionTitle } from "../components/controls.slint";
 import { SongTable } from "../components/songs.slint";
 
 export component SearchView inherits Rectangle {
+    init => { Music.search(""); }
     ScrollPane {
         Heading {
             text: @tr("Search");
@@ -31,6 +32,7 @@ export component SearchView inherits Rectangle {
                 vertical-alignment: center;
                 accessible-label: @tr("Search for a song, album or artist");
                 single-line: true;
+                edited => { Music.search(self.text); }
             }
             Text {
                 visible: query.text == "";
@@ -51,11 +53,11 @@ export component SearchView inherits Rectangle {
         }
         Rectangle { height: 32px; }
         SectionTitle {
-            text: @tr("Top searches");
+            text: Music.results.length == 0 ? @tr("No songs found") : @tr("Songs");
         }
         Rectangle { height: 8px; }
         SongTable {
-            songs: Mock.top-searches;
+            songs: Music.results;
         }
     }
 }

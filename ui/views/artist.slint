@@ -1,17 +1,17 @@
 import { Theme } from "../theme.slint";
 import { Nav } from "../navigation.slint";
 import { Mock } from "../mock.slint";
+import { Music } from "../music.slint";
 import { Cover } from "../components/art.slint";
 import { PillButton, ScrollPane, SectionTitle } from "../components/controls.slint";
 import { CoverRow, ReleaseRow } from "../components/songs.slint";
 
 export component ArtistView inherits Rectangle {
-    property <bool> following;
 
     ScrollPane {
         Cover {
             height: 212px;
-            art: Mock.albums[Mock.artist-cover-album].art;
+            art: Music.albums[Music.artist-releases[0]].art;
             accessible-role: image;
             accessible-label: @tr("Artist image");
         }
@@ -23,14 +23,15 @@ export component ArtistView inherits Rectangle {
                 horizontal-stretch: 1;
                 alignment: end;
                 Text {
-                    text: Mock.artist-name;
+                    text: Music.artist-name;
+                    overflow: elide;
                     font-size: 76px;
                     font-weight: 700;
                     letter-spacing: -3.4px;
                     color: Theme.ink;
                 }
                 Text {
-                    text: Mock.artist-summary;
+                    text: @tr("{n} album" | "{n} albums" % Music.artist-releases.length);
                     font-size: 17px;
                     color: Theme.muted;
                 }
@@ -43,11 +44,12 @@ export component ArtistView inherits Rectangle {
                         text: @tr("Play");
                         primary: true;
                         with-play-icon: true;
+                        clicked => { Music.play-songs(Music.artist-songs, 0); }
                     }
                     PillButton {
-                        text: root.following ? @tr("Following") : @tr("Follow");
-                        accessible-checked: root.following;
-                        clicked => { root.following = !root.following; }
+                        text: Mock.following ? @tr("Following") : @tr("Follow");
+                        accessible-checked: Mock.following;
+                        clicked => { Mock.following = !Mock.following; }
                     }
                     PillButton {
                         text: @tr("Back");
@@ -65,12 +67,13 @@ export component ArtistView inherits Rectangle {
                 horizontal-stretch: 1;
                 preferred-width: 440px;
                 SectionTitle {
-                    text: @tr("Most played");
+                    text: @tr("Songs");
                 }
                 Rectangle { height: 6px; }
-                for song[i] in Mock.artist-top-songs: CoverRow {
+                for song[i] in Music.artist-songs: CoverRow {
                     song: song;
                     order: i;
+                    clicked => { Music.play-songs(Music.artist-songs, i); }
                 }
             }
             VerticalLayout {
@@ -81,9 +84,9 @@ export component ArtistView inherits Rectangle {
                     text: @tr("Discography");
                 }
                 Rectangle { height: 6px; }
-                for release[i] in Mock.artist-releases: ReleaseRow {
+                for release[i] in Music.artist-releases: ReleaseRow {
                     index: release;
-                    order: Mock.artist-top-songs.length + i;
+                    order: Music.artist-songs.length + i;
                 }
             }
         }

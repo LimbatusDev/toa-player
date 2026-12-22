@@ -1,4 +1,5 @@
 import { Theme } from "../theme.slint";
+import { Mock } from "../mock.slint";
 import { Nav } from "../navigation.slint";
 import { LinkButton, PillButton } from "../components/controls.slint";
 import { Motion } from "../components/motion.slint";
@@ -172,9 +173,9 @@ export component AboutDialog inherits Rectangle {
                         vertical-alignment: center;
                     }
                     LinkButton {
-                        text: Nav.updates-checked ? @tr("You're up to date") : @tr("Check for updates");
+                        text: Mock.updates-checked ? @tr("Coming soon") : @tr("Check for updates");
                         text-color: Theme.accent;
-                        clicked => { Nav.updates-checked = true; }
+                        clicked => { Mock.updates-checked = true; }
                     }
                 }
                 InfoRow {
