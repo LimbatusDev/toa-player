@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use crate::{
-    domain::{PlaybackState, PlaybackStatus, Track},
+    domain::{PlaybackError, PlaybackState, PlaybackStatus, Track},
     ports::{inbound::PlaybackControls, outbound::AudioOutput},
 };
 
@@ -22,13 +22,13 @@ impl<A: AudioOutput> Playback<A> {
 }
 
 impl<A: AudioOutput> PlaybackControls for Playback<A> {
-    fn open(&mut self, path: PathBuf) -> Result<(), String> {
+    fn open(&mut self, path: PathBuf) -> Result<(), PlaybackError> {
         self.output.play(&path, self.volume)?;
         self.track = Some(Track::from_path(path));
         Ok(())
     }
 
-    fn toggle(&mut self) -> Result<(), String> {
+    fn toggle(&mut self) -> Result<(), PlaybackError> {
         match self.output.poll_state() {
             PlaybackState::Playing => self.output.set_paused(true),
             PlaybackState::Paused => self.output.set_paused(false),

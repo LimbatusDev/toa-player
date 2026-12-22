@@ -1,7 +1,10 @@
 use std::{fs::File, path::Path, time::Duration};
 
 use rodio::{Decoder, DeviceSinkBuilder, MixerDeviceSink, Player, Source};
-use toa_core::{domain::PlaybackState, ports::outbound::AudioOutput};
+use toa_core::{
+    domain::{PlaybackError, PlaybackState},
+    ports::outbound::AudioOutput,
+};
 
 #[derive(Default)]
 pub struct RodioOutput {
@@ -11,14 +14,14 @@ pub struct RodioOutput {
 }
 
 impl AudioOutput for RodioOutput {
-    fn play(&mut self, path: &Path, volume: f32) -> Result<(), String> {
-        let file = File::open(path).map_err(|e| format!("Could not open the file: {e}"))?;
-        let source = Decoder::try_from(file).map_err(|e| format!("Could not decode audio: {e}"))?;
+    fn play(&mut self, path: &Path, volume: f32) -> Result<(), PlaybackError> {
+        let file = File::open(path).map_err(|e| PlaybackError::OpenFile(e.to_string()))?;
+        let source = Decoder::try_from(file).map_err(|e| PlaybackError::DecodeAudio(e.to_string()))?;
         let output = match &self.output {
             Some(output) => output,
             None => {
                 let mut output = DeviceSinkBuilder::open_default_sink()
-                    .map_err(|e| format!("Could not open an audio output: {e}"))?;
+                    .map_err(|e| PlaybackError::OpenOutput(e.to_string()))?;
                 output.log_on_drop(false);
                 self.output.insert(output)
             }

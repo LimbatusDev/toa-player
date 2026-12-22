@@ -2,6 +2,13 @@ use std::time::Duration;
 
 use super::Track;
 
+#[derive(Debug)]
+pub enum PlaybackError {
+    OpenFile(String),
+    DecodeAudio(String),
+    OpenOutput(String),
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlaybackState {
     Stopped,

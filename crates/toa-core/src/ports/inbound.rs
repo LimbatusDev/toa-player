@@ -1,10 +1,10 @@
 use std::path::PathBuf;
 
-use crate::domain::PlaybackStatus;
+use crate::domain::{PlaybackError, PlaybackStatus};
 
 pub trait PlaybackControls {
-    fn open(&mut self, path: PathBuf) -> Result<(), String>;
-    fn toggle(&mut self) -> Result<(), String>;
+    fn open(&mut self, path: PathBuf) -> Result<(), PlaybackError>;
+    fn toggle(&mut self) -> Result<(), PlaybackError>;
     fn stop(&mut self);
     fn set_volume(&mut self, volume: f32);
     fn poll(&mut self) -> PlaybackStatus<'_>;

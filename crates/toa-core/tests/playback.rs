@@ -2,7 +2,7 @@ use std::{path::Path, time::Duration};
 
 use toa_core::{
     application::Playback,
-    domain::PlaybackState,
+    domain::{PlaybackError, PlaybackState},
     ports::{inbound::PlaybackControls, outbound::AudioOutput},
 };
 
@@ -11,9 +11,9 @@ const TRACK: &str = "music/Río.flac";
 struct TestOutput(PlaybackState);
 
 impl AudioOutput for TestOutput {
-    fn play(&mut self, path: &Path, _volume: f32) -> Result<(), String> {
+    fn play(&mut self, path: &Path, _volume: f32) -> Result<(), PlaybackError> {
         if path != Path::new(TRACK) {
-            return Err("File not found".into());
+            return Err(PlaybackError::OpenFile("File not found".into()));
         }
         self.0 = PlaybackState::Playing;
         Ok(())
@@ -50,7 +50,10 @@ impl AudioOutput for TestOutput {
 fn failed_open_keeps_the_current_track() {
     let mut playback = Playback::new(TestOutput(PlaybackState::Stopped));
     playback.open(TRACK.into()).unwrap();
-    assert!(playback.open("missing.mp3".into()).is_err());
+    assert!(matches!(
+        playback.open("missing.mp3".into()),
+        Err(PlaybackError::OpenFile(_))
+    ));
 
     let status = playback.poll();
     assert_eq!(status.state, PlaybackState::Playing);
