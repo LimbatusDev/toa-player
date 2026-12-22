@@ -40,6 +40,100 @@ pub(super) fn set_app_icon() {
 #[cfg(not(target_os = "macos"))]
 pub(super) fn set_app_icon() {}
 
+/// Shows or hides Toa's Dock icon on macOS (`Regular` vs `Accessory` activation policy).
+#[cfg(target_os = "macos")]
+pub(super) fn set_dock_visible(visible: bool) {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
+
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
+    };
+    let app = NSApplication::sharedApplication(mtm);
+    let policy = if visible {
+        NSApplicationActivationPolicy::Regular
+    } else {
+        NSApplicationActivationPolicy::Accessory
+    };
+    if app.activationPolicy() != policy {
+        app.setActivationPolicy(policy);
+        if visible {
+            set_app_icon();
+        }
+    }
+    if visible {
+        app.activate();
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(super) fn set_dock_visible(_visible: bool) {}
+
+/// Hooks `applicationShouldHandleReopen:hasVisibleWindows:` on macOS's app delegate
+/// so clicking the Dock icon reopens Toa when the window was hidden to the tray.
+#[cfg(target_os = "macos")]
+pub(super) fn install_dock_reopen_handler(sender: Sender) {
+    use std::cell::RefCell;
+    use std::ffi::CString;
+
+    use objc2::runtime::{AnyClass, AnyObject, Bool, MethodImplementation, Sel};
+    use objc2::{Encode, MainThreadMarker, sel};
+    use objc2_app_kit::NSApplication;
+
+    thread_local! {
+        static REOPEN_SENDER: RefCell<Option<Sender>> = const { RefCell::new(None) };
+    }
+
+    extern "C-unwind" fn application_should_handle_reopen(
+        _delegate: *mut AnyObject,
+        _selector: Sel,
+        _application: *mut NSApplication,
+        has_visible_windows: Bool,
+    ) -> Bool {
+        if !has_visible_windows.as_bool() {
+            REOPEN_SENDER.with(|slot| {
+                if let Some(sender) = slot.borrow().as_ref() {
+                    sender.send(Event::System(SystemCommand::Raise));
+                }
+            });
+        }
+        Bool::YES
+    }
+
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
+    };
+    REOPEN_SENDER.with(|slot| *slot.borrow_mut() = Some(sender));
+
+    let app = NSApplication::sharedApplication(mtm);
+    let Some(delegate) = app.delegate() else {
+        return;
+    };
+    let delegate: &AnyObject = AsRef::<AnyObject>::as_ref(&*delegate);
+    let class = delegate.class();
+    let selector = sel!(applicationShouldHandleReopen:hasVisibleWindows:);
+    let implementation: extern "C-unwind" fn(
+        *mut AnyObject,
+        Sel,
+        *mut NSApplication,
+        Bool,
+    ) -> Bool = application_should_handle_reopen;
+    let Ok(types) = CString::new(format!("{}@:@{}", Bool::ENCODING, Bool::ENCODING)) else {
+        return;
+    };
+    unsafe {
+        objc2::ffi::class_replaceMethod(
+            class as *const AnyClass as *mut AnyClass,
+            selector,
+            implementation.__imp(),
+            types.as_ptr(),
+        );
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(super) fn install_dock_reopen_handler(_sender: Sender) {}
+
 pub(super) struct Tray {
     _icon: TrayIcon,
 }

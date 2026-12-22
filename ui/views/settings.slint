@@ -758,6 +758,17 @@ export component SettingsView inherits ScrollPane {
                     }
                 }
 
+                if Settings.is-macos && Settings.keep-playing-on-close: SettingRow {
+                    title: @tr("Hide from Dock when closing the window");
+                    subtitle: @tr("Stays available in the menu bar");
+
+                    ToggleSwitch {
+                        label: @tr("Hide from Dock when closing the window");
+                        checked <=> Settings.hide-from-dock;
+                        toggled(_) => { Settings.general-changed(); }
+                    }
+                }
+
                 SettingRow {
                     title: @tr("Keep mini player on top");
                     subtitle: @tr("Stays above other windows");

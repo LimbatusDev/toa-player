@@ -851,3 +851,11 @@ msgstr "Vuelve a ver los primeros pasos"
 msgctxt "SettingsView"
 msgid "View"
 msgstr "Ver"
+
+msgctxt "SettingsView"
+msgid "Hide from Dock when closing the window"
+msgstr "Ocultar del Dock al cerrar la ventana"
+
+msgctxt "SettingsView"
+msgid "Stays available in the menu bar"
+msgstr "Sigue disponible en la barra de menú"

@@ -121,6 +121,7 @@ impl Controller {
                 self.scan(ScanRequest::Open(vec![path]))
             }
             Event::System(SystemCommand::Raise) => {
+                tray::set_dock_visible(true);
                 let ui = self.ui();
                 let _ = ui.show();
                 ui.window().set_minimized(false);
@@ -222,21 +223,32 @@ impl Desktop {
         let has_tray = tray.is_some();
         let weak = ui.as_weak();
         ui.window().on_close_requested(move || {
-            if !has_tray
-                || !weak
-                    .upgrade()
-                    .is_some_and(|ui| ui.global::<Settings>().get_keep_playing_on_close())
-            {
+            let Some(ui) = weak.upgrade() else {
                 let _ = slint::quit_event_loop();
+                return slint::CloseRequestResponse::HideWindow;
+            };
+            let settings = ui.global::<Settings>();
+            if !has_tray || !settings.get_keep_playing_on_close() {
+                let _ = slint::quit_event_loop();
+            } else if settings.get_hide_from_dock() {
+                tray::set_dock_visible(false);
             }
             slint::CloseRequestResponse::HideWindow
         });
         let start_hidden = has_tray && std::env::args().any(|arg| arg == "--hidden");
         if !start_hidden {
             ui.show()?;
+            tray::set_app_icon();
+        } else if ui.global::<Settings>().get_hide_from_dock() {
+            tray::set_dock_visible(false);
         }
-        tray::set_app_icon();
-        slint::Timer::single_shot(Duration::from_millis(50), tray::set_app_icon);
+        let reopen_sender = controller.sender.clone();
+        slint::Timer::single_shot(Duration::from_millis(50), move || {
+            if !start_hidden {
+                tray::set_app_icon();
+            }
+            tray::install_dock_reopen_handler(reopen_sender.clone());
+        });
         let worker = worker::start(controller.player.clone(), rx, controller.sender.clone());
         controller.bind_sources(&ui, formats, folder);
         let result = slint::run_event_loop_until_quit();
