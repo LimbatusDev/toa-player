@@ -16,7 +16,8 @@ pub struct RodioOutput {
 impl AudioOutput for RodioOutput {
     fn play(&mut self, path: &Path, volume: f32) -> Result<(), PlaybackError> {
         let file = File::open(path).map_err(|e| PlaybackError::OpenFile(e.to_string()))?;
-        let source = Decoder::try_from(file).map_err(|e| PlaybackError::DecodeAudio(e.to_string()))?;
+        let source =
+            Decoder::try_from(file).map_err(|e| PlaybackError::DecodeAudio(e.to_string()))?;
         let output = match &self.output {
             Some(output) => output,
             None => {

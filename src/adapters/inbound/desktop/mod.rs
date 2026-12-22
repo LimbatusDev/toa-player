@@ -52,7 +52,10 @@ pub fn run(mut playback: impl PlaybackControls + 'static) -> Result<(), slint::P
         let ui = window.unwrap();
         let Some(path) = FileDialog::new()
             .set_title(ui.get_file_dialog_title().as_str())
-            .add_filter(ui.get_audio_filter().as_str(), &["mp3", "flac", "wav", "m4a", "ogg"])
+            .add_filter(
+                ui.get_audio_filter().as_str(),
+                &["mp3", "flac", "wav", "m4a", "ogg"],
+            )
             .pick_file()
         else {
             return;
