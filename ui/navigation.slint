@@ -6,7 +6,7 @@ export enum PlayerPane { queue, lyrics }
 
 export global Nav {
     in-out property <Screen> screen: Screen.listen;
-    in-out property <SettingsTab> settings-tab: SettingsTab.sources;
+    in-out property <SettingsTab> settings-tab: SettingsTab.general;
     // Counts page visits, so a page plays its entrance even when the screen type repeats.
     in-out property <int> visit: 0;
     // The sidebar entry that stays highlighted while an album or artist is open.

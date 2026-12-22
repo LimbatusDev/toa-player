@@ -353,6 +353,12 @@ export component SettingsView inherits ScrollPane {
             accessible-label: @tr("Settings sections");
 
             TabButton {
+                text: @tr("General");
+                font-size: 16px;
+                selected: Nav.settings-tab == SettingsTab.general;
+                clicked => { Nav.settings-tab = SettingsTab.general; }
+            }
+            TabButton {
                 text: @tr("Sources");
                 font-size: 16px;
                 selected: Nav.settings-tab == SettingsTab.sources;
@@ -381,12 +387,6 @@ export component SettingsView inherits ScrollPane {
                 font-size: 16px;
                 selected: Nav.settings-tab == SettingsTab.shortcuts;
                 clicked => { Nav.settings-tab = SettingsTab.shortcuts; }
-            }
-            TabButton {
-                text: @tr("General");
-                font-size: 16px;
-                selected: Nav.settings-tab == SettingsTab.general;
-                clicked => { Nav.settings-tab = SettingsTab.general; }
             }
         }
 
