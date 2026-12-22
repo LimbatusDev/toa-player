@@ -30,6 +30,7 @@ export component SearchView inherits Rectangle {
             }
             query := TextInput {
                 text <=> Nav.query;
+                enabled: Nav.screen == Screen.search && !Nav.player-open && !Nav.about-open && !Music.compact;
                 changed has-focus => { Nav.editing = self.has-focus; }
                 x: 42px;
                 width: parent.width - 42px;

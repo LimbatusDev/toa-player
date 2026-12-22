@@ -138,6 +138,9 @@ export component AppWindow inherits Window {
                 }
                 for _ in [Nav.visit]: Reveal {
                     visible: Nav.screen != Screen.search;
+                    init => {
+                        if keys.enabled && Nav.screen != Screen.search { keys.focus(); }
+                    }
                     if Nav.screen == Screen.listen: ListenView { }
                     if Nav.screen == Screen.library: LibraryView { }
                     if Nav.screen == Screen.favorites: FavoritesView { }
@@ -150,7 +153,10 @@ export component AppWindow inherits Window {
             if !Nav.player-open: FadeIn { }
             if Nav.player-open: Reveal {
                 rise: 32px;
-                NowPlayingView { }
+                NowPlayingView {
+                    // A hidden search field must release the keyboard to the player.
+                    init => { keys.focus(); }
+                }
             }
         }
 
