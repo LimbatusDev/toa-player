@@ -271,6 +271,18 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
                 }
             } else {
                 self.position = self.output.position();
+                if self.state == PlaybackState::Playing
+                    && self.duration.is_some_and(|d| d.saturating_sub(self.position) <= Duration::from_secs(2))
+                {
+                    let next = match self.repeat {
+                        Repeat::Track => self.queue.current,
+                        Repeat::Queue if self.queue.start() == self.queue.tracks.len() => Some(0),
+                        _ => Some(self.queue.start()),
+                    };
+                    if let Some(track) = next.and_then(|i| self.queue.tracks.get(i)) {
+                        self.output.prepare(&track.path);
+                    }
+                }
             }
         }
     }

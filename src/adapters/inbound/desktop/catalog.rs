@@ -104,7 +104,8 @@ impl Catalog {
             self.albums[group].push(id);
             self.by_path.insert(track.path.clone(), song.clone());
             if in_library {
-                self.search_index.push((normalize(&track.search_fields().join("\0")), song.clone()));
+                self.search_index
+                    .push((normalize(&track.search_fields().join("\0")), song.clone()));
                 songs.push(song);
             }
         }
@@ -128,7 +129,9 @@ impl Catalog {
         self.library_albums = count as usize;
         music.set_albums(model(albums));
         // MapModel resolves only requested rows. Slint's bounded image cache owns decoded thumbnails.
-        music.set_artwork(ModelRc::new(VecModel::from(covers).map(|cover| artwork(cover.as_ref(), true))));
+        music.set_artwork(ModelRc::new(
+            VecModel::from(covers).map(|cover| artwork(cover.as_ref(), true)),
+        ));
         music.set_library_albums(model((0..count).collect()));
         music.set_library_songs(model(songs));
         music.set_has_folders(!library.folders.is_empty());
@@ -147,7 +150,9 @@ impl Catalog {
     }
 
     fn item(&self, id: usize) -> &Track {
-        self.tracks.get(id).unwrap_or_else(|| &self.outside_library[id - self.tracks.len()])
+        self.tracks
+            .get(id)
+            .unwrap_or_else(|| &self.outside_library[id - self.tracks.len()])
     }
 
     pub fn album_path(&self, album: i32) -> Option<PathBuf> {
@@ -167,7 +172,12 @@ impl Catalog {
     }
 
     pub fn album(&self, index: i32) -> Vec<Track> {
-        self.albums.get(index as usize).into_iter().flatten().map(|&id| self.item(id).clone()).collect()
+        self.albums
+            .get(index as usize)
+            .into_iter()
+            .flatten()
+            .map(|&id| self.item(id).clone())
+            .collect()
     }
 
     pub fn recent(&self, music: &Music, library: &Library) {
@@ -184,8 +194,13 @@ impl Catalog {
     }
 
     pub fn favorites(&self, music: &Music, library: &Library) {
-        let mut favorites: Vec<_> = library.favorites.iter().filter_map(|p| self.by_path.get(p))
-            .filter(|s| (s.album as usize) < self.library_albums).cloned().collect();
+        let mut favorites: Vec<_> = library
+            .favorites
+            .iter()
+            .filter_map(|p| self.by_path.get(p))
+            .filter(|s| (s.album as usize) < self.library_albums)
+            .cloned()
+            .collect();
         favorites.sort_by_key(|s| (s.album, s.track));
         music.set_favorites(model(favorites));
     }
@@ -202,9 +217,12 @@ impl Catalog {
         if self.query.is_empty() {
             music.set_results(music.get_library_songs());
         } else {
-            let results = self.search_index.iter()
+            let results = self
+                .search_index
+                .iter()
                 .filter(|(text, _)| text.contains(&self.query))
-                .map(|(_, song)| song.clone()).collect();
+                .map(|(_, song)| song.clone())
+                .collect();
             music.set_results(model(results));
         }
     }
@@ -251,7 +269,10 @@ fn library_renders_only_visible_artwork_and_filters_normalized_fields() {
             ..Track::from_path(format!("music/Río-{i}.wav").into())
         })
         .collect::<Vec<_>>();
-    let library = Library { tracks: tracks.into(), ..Library::default() };
+    let library = Library {
+        tracks: tracks.into(),
+        ..Library::default()
+    };
     let mut catalog = Catalog::default();
     catalog.rebuild(&ui, &library, &[]);
     let music = ui.global::<Music>();
@@ -265,10 +286,12 @@ fn library_renders_only_visible_artwork_and_filters_normalized_fields() {
 
     let requested = Rc::new(RefCell::new(HashSet::new()));
     let seen = requested.clone();
-    music.set_artwork(ModelRc::new(VecModel::from_iter(0..1000).map(move |index| {
-        seen.borrow_mut().insert(index);
-        Image::default()
-    })));
+    music.set_artwork(ModelRc::new(VecModel::from_iter(0..1000).map(
+        move |index| {
+            seen.borrow_mut().insert(index);
+            Image::default()
+        },
+    )));
     let nav = ui.global::<Nav>();
     nav.set_onboarding_step(-1);
     nav.invoke_go(Screen::Library);

@@ -63,7 +63,12 @@ impl Controller {
         }
     }
 
-    pub(super) fn bind_sources(self: &Rc<Self>, ui: &AppWindow, formats: &'static [&'static str], folder: Option<std::path::PathBuf>) {
+    pub(super) fn bind_sources(
+        self: &Rc<Self>,
+        ui: &AppWindow,
+        formats: &'static [&'static str],
+        folder: Option<std::path::PathBuf>,
+    ) {
         let c = self.clone();
         ui.on_open_file(move || {
             let ui = c.ui();

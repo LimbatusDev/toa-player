@@ -1,7 +1,8 @@
 use std::{
     fs::File,
+    io::BufReader,
     path::{Path, PathBuf},
-    time::Duration,
+    time::{Duration, SystemTime},
 };
 
 use rodio::{Decoder, DeviceSinkBuilder, MixerDeviceSink, Player, Source};
@@ -18,6 +19,17 @@ pub struct RodioOutput {
     duration: Option<Duration>,
     // Player counts samples from append, even if the decoder was already positioned.
     offset: Duration,
+    prepared: Option<Prepared>,
+}
+
+struct Prepared {
+    path: PathBuf,
+    decoder: Option<(SystemTime, Decoder<BufReader<File>>)>,
+}
+
+fn decode(path: &Path) -> Result<Decoder<BufReader<File>>, PlaybackError> {
+    let file = File::open(path).map_err(|e| PlaybackError::OpenFile(e.to_string()))?;
+    Decoder::try_from(file).map_err(|e| PlaybackError::DecodeAudio(e.to_string()))
 }
 
 impl RodioOutput {
@@ -28,9 +40,14 @@ impl RodioOutput {
         position: Duration,
         paused: bool,
     ) -> Result<(), PlaybackError> {
-        let file = File::open(&path).map_err(|e| PlaybackError::OpenFile(e.to_string()))?;
-        let mut source =
-            Decoder::try_from(file).map_err(|e| PlaybackError::DecodeAudio(e.to_string()))?;
+        let ready = self.prepared.take()
+            .filter(|p| p.path == path && position.is_zero())
+            .and_then(|p| p.decoder)
+            .filter(|(stamp, _)| path.metadata().and_then(|m| m.modified()).ok() == Some(*stamp));
+        let mut source = match ready {
+            Some((_, decoder)) => decoder,
+            None => decode(&path)?,
+        };
         if !position.is_zero() {
             source
                 .try_seek(position)
@@ -61,6 +78,16 @@ impl RodioOutput {
 }
 
 impl AudioOutput for RodioOutput {
+    fn prepare(&mut self, path: &Path) {
+        if self.prepared.as_ref().is_some_and(|p| p.path == path) {
+            return;
+        }
+        // Called on the player worker. Remember failed attempts until the next play.
+        let decoder = path.metadata().and_then(|m| m.modified()).ok()
+            .and_then(|stamp| decode(path).ok().map(|source| (stamp, source)));
+        self.prepared = Some(Prepared { path: path.into(), decoder });
+    }
+
     fn play(&mut self, path: &Path, volume: f32, position: Duration) -> Result<(), PlaybackError> {
         self.start(path.to_owned(), volume, position, false)
     }
@@ -92,6 +119,7 @@ impl AudioOutput for RodioOutput {
     fn stop(&mut self) {
         self.player = None;
         self.output = None;
+        self.prepared = None;
     }
 
     fn set_volume(&mut self, volume: f32) {
@@ -104,7 +132,9 @@ impl AudioOutput for RodioOutput {
         match &self.player {
             None => PlaybackState::Stopped,
             Some(player) if player.empty() => {
-                self.stop();
+                // Release the device, but allow the next play to consume the prepared decoder.
+                self.player = None;
+                self.output = None;
                 PlaybackState::Stopped
             }
             Some(player) if player.is_paused() => PlaybackState::Paused,

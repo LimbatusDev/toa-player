@@ -23,7 +23,9 @@ impl Controller {
             let nav = ui.global::<Nav>();
             let page = match nav.get_screen() {
                 Screen::Album => {
-                    let Some(path) = c.catalog.borrow().album_path(nav.get_album()) else { return };
+                    let Some(path) = c.catalog.borrow().album_path(nav.get_album()) else {
+                        return;
+                    };
                     Page::Album(path)
                 }
                 Screen::Artist => Page::Artist(ui.global::<Music>().get_artist_name()),
@@ -41,7 +43,9 @@ impl Controller {
                     None => break nav.get_section(),
                     Some(Page::Section(screen)) => break screen,
                     Some(Page::Album(path)) => {
-                        let Some(index) = c.catalog.borrow().album_index(&path) else { continue };
+                        let Some(index) = c.catalog.borrow().album_index(&path) else {
+                            continue;
+                        };
                         nav.set_album(index);
                         music.invoke_show_album(index);
                         break Screen::Album;

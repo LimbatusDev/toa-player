@@ -3,9 +3,9 @@ mod commands;
 
 use super::SystemCommand;
 use souvlaki::{MediaControls, MediaMetadata, MediaPlayback, MediaPosition, PlatformConfig};
-use std::{path::PathBuf, time::Duration};
+use std::time::Duration;
 use toa_core::{
-    domain::{PlaybackState, PlaybackStatus},
+    domain::{PlaybackState, PlaybackStatus, Track},
     ports::outbound::NowPlaying,
 };
 
@@ -33,7 +33,7 @@ impl NowPlaying for Media {
 
 struct Connection {
     controls: MediaControls,
-    path: Option<PathBuf>,
+    track: Option<Track>,
     duration: Option<Duration>,
     previous: Option<MediaPlayback>,
     #[cfg(target_os = "linux")]
@@ -56,7 +56,7 @@ impl Connection {
         })?;
         Ok(Self {
             controls,
-            path: None,
+            track: None,
             duration: None,
             previous: None,
             #[cfg(target_os = "linux")]
@@ -68,7 +68,7 @@ impl Connection {
 
     fn publish(&mut self, status: &PlaybackStatus) -> Result<(), souvlaki::Error> {
         if let Some(track) = status.track
-            && (self.path.as_ref() != Some(&track.path) || self.duration != status.duration)
+            && (self.track.as_ref() != Some(track) || self.duration != status.duration)
         {
             let url = track
                 .cover
@@ -81,7 +81,7 @@ impl Connection {
                 duration: status.duration,
                 cover_url: url.as_ref().map(|u| u.as_str()),
             })?;
-            self.path = Some(track.path.clone());
+            self.track = Some(track.clone());
             self.duration = status.duration;
             self.previous = None;
         }
@@ -91,7 +91,12 @@ impl Connection {
             PlaybackState::Paused => MediaPlayback::Paused { progress },
             PlaybackState::Stopped => MediaPlayback::Stopped,
         };
-        if Some(&playback) != self.previous.as_ref() {
+        let changed = match (&self.previous, &playback) {
+            (Some(MediaPlayback::Playing { progress: Some(old) }), MediaPlayback::Playing { progress: Some(new) }) =>
+                old.0.as_secs() != new.0.as_secs() || new.0 < old.0,
+            (previous, next) => previous.as_ref() != Some(next),
+        };
+        if changed {
             self.controls.set_playback(playback.clone())?;
             self.previous = Some(playback);
         }
