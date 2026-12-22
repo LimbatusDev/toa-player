@@ -1,0 +1,75 @@
+use std::{fs::File, path::Path, time::Duration};
+
+use rodio::{Decoder, DeviceSinkBuilder, MixerDeviceSink, Player, Source};
+use toa_core::{domain::PlaybackState, ports::outbound::AudioOutput};
+
+#[derive(Default)]
+pub struct RodioOutput {
+    output: Option<MixerDeviceSink>,
+    player: Option<Player>,
+    duration: Option<Duration>,
+}
+
+impl AudioOutput for RodioOutput {
+    fn play(&mut self, path: &Path, volume: f32) -> Result<(), String> {
+        let file = File::open(path).map_err(|e| format!("Could not open the file: {e}"))?;
+        let source = Decoder::try_from(file).map_err(|e| format!("Could not decode audio: {e}"))?;
+        let output = match &self.output {
+            Some(output) => output,
+            None => {
+                let mut output = DeviceSinkBuilder::open_default_sink()
+                    .map_err(|e| format!("Could not open an audio output: {e}"))?;
+                output.log_on_drop(false);
+                self.output.insert(output)
+            }
+        };
+
+        // Keep the previous track playing until the new file and output are ready.
+        let player = Player::connect_new(output.mixer());
+        player.set_volume(volume);
+        self.duration = source.total_duration();
+        self.player.insert(player).append(source);
+        Ok(())
+    }
+
+    fn set_paused(&mut self, paused: bool) {
+        if let Some(player) = &self.player {
+            if paused {
+                player.pause();
+            } else {
+                player.play();
+            }
+        }
+    }
+
+    fn stop(&mut self) {
+        self.player = None;
+        self.output = None;
+    }
+
+    fn set_volume(&mut self, volume: f32) {
+        if let Some(player) = &self.player {
+            player.set_volume(volume);
+        }
+    }
+
+    fn poll_state(&mut self) -> PlaybackState {
+        match &self.player {
+            None => PlaybackState::Stopped,
+            Some(player) if player.empty() => {
+                self.stop();
+                PlaybackState::Stopped
+            }
+            Some(player) if player.is_paused() => PlaybackState::Paused,
+            Some(_) => PlaybackState::Playing,
+        }
+    }
+
+    fn position(&self) -> Duration {
+        self.player.as_ref().map_or(Duration::ZERO, Player::get_pos)
+    }
+
+    fn duration(&self) -> Option<Duration> {
+        self.duration
+    }
+}

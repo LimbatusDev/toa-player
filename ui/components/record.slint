@@ -1,0 +1,26 @@
+export component Record inherits Rectangle {
+    width: 68px;
+    height: 68px;
+    border-radius: 34px;
+    background: #20232a;
+
+    for size in [56, 46, 36]: Rectangle {
+        width: size * 1px;
+        height: self.width;
+        border-radius: self.width / 2;
+        border-width: 1px;
+        border-color: #3b3e45;
+    }
+    Rectangle {
+        width: 26px;
+        height: 26px;
+        border-radius: 13px;
+        background: #ff875e;
+        Rectangle {
+            width: 6px;
+            height: 6px;
+            border-radius: 3px;
+            background: #20232a;
+        }
+    }
+}

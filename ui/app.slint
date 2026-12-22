@@ -1,0 +1,91 @@
+import { Button, Palette, Slider, VerticalBox } from "std-widgets.slint";
+import { Record } from "components/record.slint";
+
+export component AppWindow inherits Window {
+    title: "Toa";
+    preferred-width: 460px;
+    min-width: 420px;
+    background: Palette.background;
+
+    in property <string> track;
+    in property <bool> playing;
+    in property <bool> can-stop;
+    in property <string> elapsed;
+    in-out property <float> volume;
+    callback open-file();
+    callback toggle-playback();
+    callback stop();
+    callback volume-changed(float);
+    callback refresh();
+
+    Timer {
+        interval: 250ms;
+        running: root.playing;
+        triggered => { root.refresh(); }
+    }
+
+    VerticalBox {
+        padding: 20px;
+        spacing: 18px;
+        HorizontalLayout {
+            spacing: 16px;
+            Record { }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 4px;
+                Text {
+                    text: root.track == "" ? "No track selected" : root.track;
+                    font-size: 18px;
+                    font-weight: 600;
+                    overflow: elide;
+                    color: Palette.foreground;
+                }
+                Text {
+                    text: root.track == "" ? "MP3, FLAC, WAV, M4A, Ogg" : root.elapsed;
+                    color: Palette.foreground;
+                    opacity: 0.7;
+                    font-size: 13px;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 0;
+                Button {
+                    text: "Open file…";
+                    primary: root.track == "";
+                    clicked => { root.open-file(); }
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: 10px;
+            Button {
+                text: root.playing ? "Pause" : "Play";
+                min-width: 64px;
+                enabled: root.track != "";
+                primary: self.enabled;
+                clicked => { root.toggle-playback(); }
+            }
+            Button {
+                text: "Stop";
+                min-width: 64px;
+                enabled: root.can-stop;
+                clicked => { root.stop(); }
+            }
+            Text {
+                text: "Volume";
+                color: Palette.foreground;
+                vertical-alignment: center;
+            }
+            Slider {
+                horizontal-stretch: 1;
+                accessible-label: "Volume";
+                maximum: 1;
+                step: 0.01;
+                value <=> root.volume;
+                changed(value) => { root.volume-changed(value); }
+            }
+        }
+    }
+}
