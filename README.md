@@ -1,62 +1,76 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/branding/toa-logo.svg">
-  <img align="right" height="88" src="assets/branding/toa-icon.svg" alt="Toa">
-</picture>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/branding/toa-logo.svg">
+    <img src="assets/branding/toa-icon.svg" height="88" alt="">
+  </picture>
+</p>
 
-# Toa
+<h1 align="center">Toa</h1>
 
-Toa is a desktop music player written in Rust, with a [Slint](https://slint.dev/)
-interface and [Rodio](https://docs.rs/rodio/) audio playback.
+<p align="center">
+  A simple desktop player for your local music files.<br>
+  <strong>MP3 · FLAC · WAV · M4A · Ogg Vorbis</strong>
+</p>
 
-## Run
+## Getting started
 
-Install stable Rust and Cargo. On macOS, install the Xcode Command Line Tools.
-On Debian or Ubuntu, install `build-essential`, `pkg-config`, and `libasound2-dev`.
+### Requirements
+
+Install [Git](https://git-scm.com/downloads) and [stable Rust with Cargo](https://rustup.rs/).
+Then install the build tools for your system:
+
+- **macOS:** `xcode-select --install` to install the Xcode Command Line Tools.
+- **Debian or Ubuntu:** `sudo apt install build-essential pkg-config libasound2-dev`
+
+### Run from source
 
 ```sh
+git clone https://github.com/LimbatusDev/toa-player.git
+cd toa-player
 cargo run
 ```
 
-Choose **Open file…** to start playing an MP3, FLAC, WAV, M4A, or Ogg Vorbis
-file. **Stop** resets the track to the beginning. **Play** starts it again.
+### Play a track
 
-## Brand assets
+Click **Open file…** and choose a track to start listening. Drag the **Volume**
+slider to adjust the sound.
 
-- [App icon](assets/branding/toa-icon.svg) (SVG, 1024 × 1024) — the square icon used by the player window.
-- [Toa logo](assets/branding/toa-logo.svg) (SVG, 420 × 600) — transparent with warm white lettering. Use it on a dark background such as `#070B40`.
-
-## Architecture
-
-`src/main.rs` wires the desktop adapter to the playback use case and selects
-the audio backend. The core has no external dependencies.
-
-```text
-Slint desktop → PlaybackControls → Playback → AudioOutput → Rodio
-                 inbound port                 outbound port
-```
-
-- `crates/toa-core/src/domain/` holds tracks and playback state.
-- `crates/toa-core/src/application/` implements use cases, grouped by feature.
-  `library/`, `queue/` and `session/` are reserved for v0.1.
-- `crates/toa-core/src/ports/` defines the Rust traits for incoming commands
-  and outgoing calls. Both kinds of adapters depend on these contracts.
-- `src/adapters/inbound/` contains the Slint desktop adapter, with space for
-  MPRIS and macOS media controls.
-- `src/adapters/outbound/` contains the Rodio backend, with space for file
-  discovery, metadata readers and local storage.
-- `ui/` contains Slint views and components. `packaging/` reserves directories
-  for `.deb`, `.rpm` and macOS app bundles.
-
-To replace Rodio, implement `AudioOutput` in `src/adapters/outbound/audio/`
-and pass the new backend to `Playback::new` in `src/main.rs`.
+- **Pause** → **Play** resumes where you left off.
+- **Stop** → **Play** restarts the same track from the beginning.
 
 ## Development
 
-`build.rs` compiles `ui/app.slint` using the settings in `ui/slint-project.json`.
+Toa is written in [Rust](https://www.rust-lang.org/), with [Slint](https://slint.dev/)
+for the desktop interface and [Rodio](https://docs.rs/rodio/) for audio playback.
 
-```sh
-cargo fmt --all --check
-make check
-make lint
-cargo test -p toa-core
+### Project structure
+
+| Directory | What you'll find |
+| --- | --- |
+| [`ui/`](ui/) | The [main window](ui/app.slint) and reusable Slint components |
+| [`crates/toa-core/`](crates/toa-core/) | Track state, playback logic and interfaces |
+| [`src/adapters/`](src/adapters/) | [Desktop callbacks](src/adapters/inbound/desktop/mod.rs) and [audio output](src/adapters/outbound/audio/rodio.rs) |
+| [`assets/`](assets/) | App icon and logo |
+
+### Architecture
+
+Toa uses a hexagonal architecture. The playback core has no external dependencies.
+[`src/main.rs`](src/main.rs) connects it to the desktop and audio adapters.
+
+```text
+Slint → PlaybackControls → Playback → AudioOutput → Rodio
 ```
+
+### Commands
+
+| Command | Description |
+| --- | --- |
+| `cargo run` | Launch the player |
+| `make build` | Build the workspace |
+| `make check` | Check the workspace, including the Slint UI |
+| `make format` | Format Rust source files |
+| `make lint` | Run Clippy on all targets |
+| `cargo test -p toa-core` | Run the playback tests |
+
+The playback tests use a simulated audio output, so you can run them without
+an audio device or music files.
