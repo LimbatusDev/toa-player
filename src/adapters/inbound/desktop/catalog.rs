@@ -330,13 +330,20 @@ fn typing_in_search_does_not_trigger_playback_shortcuts() {
     ui.on_volume_changed(|_| panic!("Typing must not mute the player"));
     ui.show().unwrap();
     let press = |text: slint::SharedString| {
-        ui.window().dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
-        ui.window().dispatch_event(WindowEvent::KeyReleased { text });
+        ui.window()
+            .dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+        ui.window()
+            .dispatch_event(WindowEvent::KeyReleased { text });
     };
-    ui.window().dispatch_event(WindowEvent::WindowActiveChanged(true));
-    ui.window().dispatch_event(WindowEvent::KeyPressed { text: Key::Control.into() });
+    ui.window()
+        .dispatch_event(WindowEvent::WindowActiveChanged(true));
+    ui.window().dispatch_event(WindowEvent::KeyPressed {
+        text: Key::Control.into(),
+    });
     press("f".into());
-    ui.window().dispatch_event(WindowEvent::KeyReleased { text: Key::Control.into() });
+    ui.window().dispatch_event(WindowEvent::KeyReleased {
+        text: Key::Control.into(),
+    });
     ui.window().take_snapshot().unwrap();
     assert_eq!(nav.get_screen(), super::Screen::Search);
     press("m".into());
