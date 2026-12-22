@@ -94,6 +94,42 @@ component SeekWave inherits Rectangle {
     }
 }
 
+component Transport inherits HorizontalLayout {
+    in property <bool> playing;
+    callback toggle-playback();
+    spacing: Music.compact ? 0px : 14px;
+    VerticalLayout {
+        alignment: center;
+        IconButton {
+            label: @tr("PlayerBar" => "Previous");
+            icon: IconName.previous;
+            icon-size: Music.compact ? 20px : 22px;
+            clicked => { Music.action(Action.previous, 0); }
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        IconButton {
+            label: root.playing ? @tr("AppWindow" => "Pause") : @tr("AppWindow" => "Play");
+            icon: root.playing ? IconName.pause : IconName.play-large;
+            size: Music.compact ? 44px : 52px;
+            icon-size: Music.compact ? 20px : 22px;
+            fill: Theme.accent;
+            icon-color: Theme.bg;
+            clicked => { root.toggle-playback(); }
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        IconButton {
+            label: @tr("PlayerBar" => "Next");
+            icon: IconName.next;
+            icon-size: Music.compact ? 20px : 22px;
+            clicked => { Music.action(Action.next, 0); }
+        }
+    }
+}
+
 // The bottom player: what's playing, transport controls, and volume.
 export component PlayerBar inherits Rectangle {
     in property <string> track;
@@ -137,22 +173,9 @@ export component PlayerBar inherits Rectangle {
         VerticalLayout {
             alignment: center;
             HorizontalLayout {
-                IconButton {
-                    label: @tr("Previous");
-                    icon: IconName.previous;
-                    clicked => { Music.action(Action.previous, 0); }
-                }
-                IconButton {
-                    label: root.playing ? @tr("AppWindow" => "Pause") : @tr("AppWindow" => "Play");
-                    icon: root.playing ? IconName.pause : IconName.play-large;
-                    fill: Theme.accent;
-                    icon-color: Theme.bg;
-                    clicked => { root.toggle-playback(); }
-                }
-                IconButton {
-                    label: @tr("Next");
-                    icon: IconName.next;
-                    clicked => { Music.action(Action.next, 0); }
+                Transport {
+                    playing: root.playing;
+                    toggle-playback => { root.toggle-playback(); }
                 }
                 LinkButton {
                     text: "↗";
@@ -182,39 +205,9 @@ export component PlayerBar inherits Rectangle {
                     clicked => { Music.action(Action.shuffle, 0); }
                 }
             }
-            VerticalLayout {
-                alignment: center;
-                IconButton {
-                    label: @tr("Previous");
-                    icon: IconName.previous;
-                    icon-size: 22px;
-                    clicked => { Music.action(Action.previous, 0); }
-                }
-            }
-            HorizontalLayout {
-                padding-left: 6px;
-                padding-right: 6px;
-                VerticalLayout {
-                    alignment: center;
-                    IconButton {
-                        label: root.playing ? @tr("AppWindow" => "Pause") : @tr("AppWindow" => "Play");
-                        icon: root.playing ? IconName.pause : IconName.play-large;
-                        size: 52px;
-                        icon-size: 22px;
-                        fill: Theme.accent;
-                        icon-color: Theme.bg;
-                        clicked => { root.toggle-playback(); }
-                    }
-                }
-            }
-            VerticalLayout {
-                alignment: center;
-                IconButton {
-                    label: @tr("Next");
-                    icon: IconName.next;
-                    icon-size: 22px;
-                    clicked => { Music.action(Action.next, 0); }
-                }
+            Transport {
+                playing: root.playing;
+                toggle-playback => { root.toggle-playback(); }
             }
             VerticalLayout {
                 alignment: center;
@@ -283,9 +276,9 @@ export component PlayerBar inherits Rectangle {
         }
 
         HorizontalLayout {
-            x: controls.x + controls.width + 24px;
-            width: parent.width - self.x - 32px;
-            spacing: 12px;
+            x: controls.x + controls.width + (root.width < 1120px ? 8px : 24px);
+            width: parent.width - self.x - (root.width < 1120px ? 12px : 32px);
+            spacing: root.width < 1120px ? 4px : 12px;
             alignment: end;
             Text {
                 text: root.elapsed;
@@ -303,7 +296,7 @@ export component PlayerBar inherits Rectangle {
                         clicked => { Music.action(Action.compact, 0); }
                     }
                 }
-                VerticalLayout {
+                if root.width >= 1120px: VerticalLayout {
                     alignment: center;
                     IconButton {
                         label: @tr("Show lyrics");
@@ -334,6 +327,7 @@ export component PlayerBar inherits Rectangle {
                 VerticalLayout {
                     alignment: center;
                     VolumeSlider {
+                        width: root.width < 1120px ? 76px : 110px;
                         label: @tr("AppWindow" => "Volume");
                         value <=> root.volume;
                         changed(value) => { root.volume-changed(value); }

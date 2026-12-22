@@ -411,8 +411,8 @@ msgid "Where does your music come from?"
 msgstr "¿De dónde sale tu música?"
 
 msgctxt "OnboardingView"
-msgid "Pick a source, or both. You can add others later."
-msgstr "Elige una fuente o las dos. Después puedes sumar otras."
+msgid "Choose a music folder. You can add more later."
+msgstr "Elige una carpeta de música. Podrás añadir más después."
 
 msgctxt "OnboardingView"
 msgid "This computer"

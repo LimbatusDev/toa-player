@@ -378,15 +378,38 @@ component River inherits Rectangle {
     }
 }
 
+component StepColumns inherits Reveal {
+    in property <length> gap;
+    VerticalLayout {
+        padding-left: root.gap;
+        padding-right: root.gap;
+        alignment: center;
+        HorizontalLayout {
+            spacing: root.gap;
+            alignment: center;
+            @children
+        }
+    }
+}
+
+component BackButton inherits PillButton {
+    text: @tr("OnboardingView" => "Back");
+    large: true;
+    ghost: true;
+    clicked => { Nav.onboarding-back(); }
+}
+
 // The welcome flow: hello, music sources, scan, and theme, over a river that fills as you go.
 export component OnboardingView inherits Rectangle {
     property <int> step: Nav.onboarding-step;
     property <float> progress: step == 0 ? 0.10 : step == 1 ? 0.34 : step == 2 ? 0.34 + Music.scan-progress * 0.40 : 1.0;
     property <bool> ready: !Music.scanning;
-    property <length> wave-height: 150px;
+    property <bool> small: root.width < 1180px || root.height < 740px;
+    property <length> wave-height: small ? 84px : 150px;
+    property <length> gap: small ? 32px : 96px;
     // Two columns, as the design's flex: text on the left, pictures on the right.
-    property <length> available: root.width - 192px - 96px;
-    property <length> art-width: max(400px, (available - 420px - 480px) / 2 + 480px);
+    property <length> available: root.width - 3 * gap;
+    property <length> art-width: small ? available * 0.5 : max(400px, (available - 420px - 480px) / 2 + 480px);
     property <length> text-width: min(520px, available - art-width);
     property <length> cards-width: max(480px, (available - 360px - 560px) / 2 + 560px);
     property <length> look-width: min(440px, available - cards-width);
@@ -463,26 +486,20 @@ export component OnboardingView inherits Rectangle {
     }
 
     // Step 2: where your music comes from
-    if step == 1: Reveal {
+    if step == 1: StepColumns {
         y: 80px;
         height: root.height - 80px - root.wave-height;
-
-        VerticalLayout {
-            padding-left: 96px;
-            padding-right: 96px;
-            alignment: center;
-            HorizontalLayout {
-                spacing: 96px;
-                alignment: center;
+        gap: root.gap;
                 VerticalLayout {
                     width: root.text-width;
                     alignment: center;
                     Title {
+                        font-size: root.small ? 38px : 56px;
                         text: @tr("Where does your music come from?");
                     }
                     Rectangle { height: 18px; }
                     Lead {
-                        text: @tr("Pick a source, or both. You can add others later.");
+                        text: @tr("Choose a music folder. You can add more later.");
                     }
                     Rectangle { height: 30px; }
 
@@ -492,7 +509,7 @@ export component OnboardingView inherits Rectangle {
                         border-radius: 14px;
                         border-width: 2px;
                         border-color: Nav.local-source ? Theme.accent : Theme.line;
-                    animate border-color { duration: Motion.hover; easing: ease-out; }
+                        animate border-color { duration: Motion.hover; easing: ease-out; }
                         HorizontalLayout {
                             padding-left: 20px;
                             padding-right: 14px;
@@ -537,45 +554,6 @@ export component OnboardingView inherits Rectangle {
                             }
                         }
                     }
-                    Rectangle { height: 12px; }
-
-                    // Spotify: shown, but not available yet.
-                    Rectangle {
-                        height: 78px;
-                        border-radius: 14px;
-                        border-width: 2px;
-                        border-color: Theme.line;
-                        opacity: 0.5;
-                        HorizontalLayout {
-                            padding-left: 20px;
-                            padding-right: 14px;
-                            spacing: 16px;
-                            VerticalLayout {
-                                alignment: center;
-                                SourceIcon {
-                                    commands: "M 7 18.5 A 4.5 4.5 0 0 1 6.4 9.54 A 6 6 0 0 1 18 8.5 A 5 5 0 0 1 18 18.5 Z";
-                                }
-                            }
-                            SourceText {
-                                horizontal-stretch: 1;
-                                name: "Spotify";
-                                note: @tr("Coming soon");
-                            }
-                            VerticalLayout {
-                                alignment: center;
-                                SmallButton {
-                                    text: @tr("Connect");
-                                    label: @tr("Connect Spotify, coming soon");
-                                    enabled: false;
-                                }
-                            }
-                        }
-                    }
-                    Rectangle { height: 14px; }
-                    Text {
-                        text: @tr("More services are coming soon.");
-                        color: Theme.muted;
-                    }
                     Rectangle { height: 28px; }
                     HorizontalLayout {
                         alignment: start;
@@ -586,12 +564,7 @@ export component OnboardingView inherits Rectangle {
                             enabled: Nav.local-source;
                             clicked => { Nav.start-scan(); }
                         }
-                        PillButton {
-                            text: @tr("Back");
-                            large: true;
-                            ghost: true;
-                            clicked => { Nav.onboarding-back(); }
-                        }
+                        BackButton { }
                     }
                 }
                 VerticalLayout {
@@ -602,26 +575,18 @@ export component OnboardingView inherits Rectangle {
                         show-found: false;
                     }
                 }
-            }
-        }
     }
 
     // Step 3: finding your music
-    if step == 2: Reveal {
+    if step == 2: StepColumns {
         y: 80px;
         height: root.height - 80px - root.wave-height;
-
-        VerticalLayout {
-            padding-left: 96px;
-            padding-right: 96px;
-            alignment: center;
-            HorizontalLayout {
-                spacing: 96px;
-                alignment: center;
+        gap: root.gap;
                 VerticalLayout {
                     width: root.text-width;
                     alignment: center;
                     Title {
+                        font-size: root.small ? 38px : 56px;
                         text: root.ready ? (Music.scan-songs == 0 ? @tr("No songs found") : @tr("Your music is here")) : @tr("Finding your music");
                     }
                     Rectangle { height: 18px; }
@@ -646,12 +611,7 @@ export component OnboardingView inherits Rectangle {
                             large: true;
                             clicked => { Nav.onboarding-step = 3; }
                         }
-                        PillButton {
-                            text: @tr("Back");
-                            large: true;
-                            ghost: true;
-                            clicked => { Nav.onboarding-back(); }
-                        }
+                        BackButton { }
                     }
                 }
                 VerticalLayout {
@@ -662,26 +622,18 @@ export component OnboardingView inherits Rectangle {
                         show-found: true;
                     }
                 }
-            }
-        }
     }
 
     // Step 4: night or day
-    if step == 3: Reveal {
+    if step == 3: StepColumns {
         y: 80px;
         height: root.height - 80px - root.wave-height;
-
-        VerticalLayout {
-            padding-left: 96px;
-            padding-right: 96px;
-            alignment: center;
-            HorizontalLayout {
-                spacing: 96px;
-                alignment: center;
+        gap: root.gap;
                 VerticalLayout {
                     width: root.look-width;
                     alignment: center;
                     Title {
+                        font-size: root.small ? 38px : 56px;
                         text: @tr("Night or day?");
                     }
                     Rectangle { height: 18px; }
@@ -697,12 +649,7 @@ export component OnboardingView inherits Rectangle {
                             large: true;
                             clicked => { Nav.finish-onboarding(); }
                         }
-                        PillButton {
-                            text: @tr("Back");
-                            large: true;
-                            ghost: true;
-                            clicked => { Nav.onboarding-back(); }
-                        }
+                        BackButton { }
                     }
                 }
                 HorizontalLayout {
@@ -736,8 +683,6 @@ export component OnboardingView inherits Rectangle {
                         }
                     }
                 }
-            }
-        }
     }
 
     // The river: it fills as you move through the steps.
