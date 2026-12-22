@@ -48,8 +48,6 @@ impl Controller {
         }
         if self.preferences_pending.replace(false) || rebuild {
             self.catalog.borrow().favorites(&music, library);
-            self.following.replace(library.following.clone());
-            music.set_following(library.following.contains(music.get_artist_name().as_str()));
         }
         music.set_has_folders(!library.folders.is_empty());
         let status = player.status();
@@ -288,9 +286,6 @@ impl Controller {
         });
         let c = self.clone();
         music.on_show_artist(move |artist| {
-            c.ui()
-                .global::<Music>()
-                .set_following(c.following.borrow().contains(artist.as_str()));
             c.catalog
                 .borrow()
                 .artist(&c.ui().global::<Music>(), artist.as_str());

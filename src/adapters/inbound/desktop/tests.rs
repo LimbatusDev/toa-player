@@ -93,6 +93,45 @@ fn typing_in_search_does_not_trigger_playback_shortcuts() {
 }
 
 #[test]
+fn followed_artists_survive_navigation_back_to_favorites() {
+    let ui = test_window();
+    let dir = tempfile::tempdir().unwrap();
+    let mut player = Player::load(
+        RodioOutput::default(),
+        LocalFiles(Tags(dir.path().join("covers"))),
+        Database::open(&dir.path().join("music.sqlite3")).unwrap(),
+    )
+    .unwrap();
+    player.toggle_following("José").unwrap();
+    let (events, _rx) = mpsc::channel();
+    let (jobs, _work) = mpsc::channel();
+    let sender = Sender {
+        ui: ui.as_weak(),
+        events,
+    };
+    let _controller = Controller::new(&ui, player, sender, jobs);
+    let nav = ui.global::<Nav>();
+    let music = ui.global::<Music>();
+    nav.set_onboarding_step(-1);
+    nav.invoke_go(Screen::Favorites);
+    nav.set_favorite_artists(true);
+    ui.show().unwrap();
+    ui.window().take_snapshot().unwrap();
+    let artist = music.get_followed_artists().row_data(0).unwrap();
+    nav.invoke_open_artist(artist);
+    assert!(music.get_following());
+    nav.invoke_open_artist("Mar".into());
+    assert!(!music.get_following());
+    nav.invoke_back();
+    assert_eq!(nav.get_screen(), Screen::Artist);
+    assert_eq!(music.get_artist_name(), "José");
+    assert!(music.get_following());
+    nav.invoke_back();
+    assert_eq!(nav.get_screen(), Screen::Favorites);
+    assert!(nav.get_favorite_artists());
+}
+
+#[test]
 fn queued_edits_are_rendered_in_order_even_when_the_ui_misses_intermediate_revisions() {
     let ui = test_window();
     let dir = tempfile::tempdir().unwrap();

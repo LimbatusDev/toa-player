@@ -229,6 +229,15 @@ impl Catalog {
             .collect();
         favorites.sort_by_key(|s| (s.album, s.track));
         music.set_favorites(model(favorites));
+        let mut artists: Vec<_> = library.following.iter().collect();
+        artists.sort_by_cached_key(|name| normalize(name));
+        music.set_followed_artists(model(
+            artists
+                .into_iter()
+                .map(|name| name.as_str().into())
+                .collect(),
+        ));
+        music.set_following(library.following.contains(music.get_artist_name().as_str()));
     }
 
     pub fn indexed(&mut self, music: &Music, index: SearchIndex) {
@@ -291,6 +300,12 @@ impl Catalog {
             }
         }
         music.set_artist_name(artist.into());
+        music.set_following(
+            music
+                .get_followed_artists()
+                .iter()
+                .any(|name| name == artist),
+        );
         music.set_artist_songs(model(songs));
         music.set_artist_releases(model(releases));
     }

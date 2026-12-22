@@ -63,7 +63,6 @@ struct Controller {
     duration: Cell<Option<Duration>>,
     preferences_pending: Cell<bool>,
     tick_pending: Cell<bool>,
-    following: RefCell<std::collections::HashSet<String>>,
     normal_size: Cell<LogicalSize>,
 }
 
@@ -87,7 +86,6 @@ impl Controller {
             duration: Cell::new(None),
             preferences_pending: Cell::new(true),
             tick_pending: Cell::new(false),
-            following: RefCell::default(),
             normal_size: Cell::new(LogicalSize::new(1280., 820.)),
         });
         controller.render(Update::default());

@@ -13,7 +13,7 @@ export component ArtistView inherits Rectangle {
         padding-right: 40px;
         padding-top: 32px;
         padding-bottom: 16px;
-        Cover {
+        if Music.artist-releases.length > 0: Cover {
             height: min(212px, root.height * 0.25);
             art: Music.artwork[Music.artist-releases[0]];
             accessible-role: image;

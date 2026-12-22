@@ -1,19 +1,50 @@
+import { ListView } from "std-widgets.slint";
+import { Nav } from "../navigation.slint";
 import { Music } from "../music.slint";
-import { Heading, SectionTitle } from "../components/controls.slint";
+import { Heading, LinkButton, SectionTitle, TabButton } from "../components/controls.slint";
 import { SongTable } from "../components/songs.slint";
 
 export component FavoritesView inherits Rectangle {
     VerticalLayout {
         padding: 40px;
         spacing: 16px;
-        Heading { text: @tr("Sidebar" => "Favorites"); }
-        if Music.favorites.length == 0: SectionTitle {
-            text: @tr("Use the heart in the player to save songs here.");
-            wrap: word-wrap;
+        HorizontalLayout {
+            vertical-stretch: 0;
+            spacing: 24px;
+            Heading {
+                horizontal-stretch: 1;
+                text: @tr("Sidebar" => "Favorites");
+            }
+            TabButton {
+                text: @tr("LibraryView" => "Songs");
+                selected: !Nav.favorite-artists;
+                clicked => { Nav.favorite-artists = false; }
+            }
+            TabButton {
+                text: @tr("Artists");
+                selected: Nav.favorite-artists;
+                clicked => { Nav.favorite-artists = true; }
+            }
         }
-        Rectangle {
+        if !Nav.favorite-artists && Music.favorites.length > 0: SongTable {
             vertical-stretch: 1;
-            if Music.favorites.length > 0: SongTable { songs: Music.favorites; }
+            songs: Music.favorites;
+        }
+        if Nav.favorite-artists && Music.followed-artists.length > 0: artists := ListView {
+            vertical-stretch: 1;
+            horizontal-scrollbar-policy: always-off;
+            for artist in Music.followed-artists: LinkButton {
+                text: artist;
+                font-size: 18px;
+                limit: artists.visible-width;
+                clicked => { Nav.open-artist(artist); }
+            }
+        }
+        if (Nav.favorite-artists ? Music.followed-artists.length : Music.favorites.length) == 0: SectionTitle {
+            vertical-stretch: 1;
+            vertical-alignment: top;
+            text: Nav.favorite-artists ? @tr("Artists you follow will appear here.") : @tr("Use the heart in the player to save songs here.");
+            wrap: word-wrap;
         }
     }
 }

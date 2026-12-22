@@ -46,7 +46,7 @@ File drops on Linux use X11 or XWayland. On Wayland-only desktops, use the
 file and folder pickers.
 
 Click the heart beside the current song to add it to **Favorites**. Use
-**Follow** on an artist's page to remember that artist. Toa saves these choices,
+**Follow** on an artist's page to find them in **Favorites → Artists**. Toa saves these choices,
 your library, queue and playback position locally. When you reopen the player,
 press **Play** to resume.
 

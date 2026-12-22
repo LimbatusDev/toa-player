@@ -243,6 +243,14 @@ msgid "Favorites"
 msgstr "Favoritos"
 
 msgctxt "FavoritesView"
+msgid "Artists"
+msgstr "Artistas"
+
+msgctxt "FavoritesView"
+msgid "Artists you follow will appear here."
+msgstr "Aquí aparecerán los artistas que sigas."
+
+msgctxt "FavoritesView"
 msgid "Use the heart in the player to save songs here."
 msgstr "Pulsa el corazón del reproductor para guardar canciones aquí."
 
