@@ -65,6 +65,6 @@ fn main() {
     shoot(&window, &dir, "6-playlist");
     click(&window, 90.0, 779.0);
     shoot(&window, &dir, "7-now-playing");
-    click(&window, 1135.0, 50.0);
+    click(&window, 1159.0, 50.0);
     shoot(&window, &dir, "8-lyrics");
 }
