@@ -68,8 +68,9 @@ export component ArtistView inherits Rectangle {
                     text: @tr("Most played");
                 }
                 Rectangle { height: 6px; }
-                for song in Mock.artist-top-songs: CoverRow {
+                for song[i] in Mock.artist-top-songs: CoverRow {
                     song: song;
+                    order: i;
                 }
             }
             VerticalLayout {
@@ -80,8 +81,9 @@ export component ArtistView inherits Rectangle {
                     text: @tr("Discography");
                 }
                 Rectangle { height: 6px; }
-                for release in Mock.artist-releases: ReleaseRow {
+                for release[i] in Mock.artist-releases: ReleaseRow {
                     index: release;
+                    order: Mock.artist-top-songs.length + i;
                 }
             }
         }

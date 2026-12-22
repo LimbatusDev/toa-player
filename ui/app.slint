@@ -11,6 +11,7 @@ import { ArtistView } from "views/artist.slint";
 import { NowPlayingView } from "views/now-playing.slint";
 import { OnboardingView } from "views/onboarding.slint";
 import { AboutDialog } from "views/about.slint";
+import { FadeIn, Reveal } from "components/motion.slint";
 
 export component AppWindow inherits Window {
     title: "Toa";
@@ -78,15 +79,24 @@ export component AppWindow inherits Window {
             width: parent.width - 232px;
             visible: !Nav.player-open;
 
-            if Nav.screen == Screen.listen: ListenView { }
-            if Nav.screen == Screen.search: SearchView { }
-            if Nav.screen == Screen.library: LibraryView { }
-            if Nav.screen == Screen.playlist: PlaylistView { }
-            if Nav.screen == Screen.album: AlbumView { }
-            if Nav.screen == Screen.artist: ArtistView { }
+            // A new page each visit, so every page rises into place.
+            for _ in [Nav.visit]: Reveal {
+                if Nav.screen == Screen.listen: ListenView { }
+                if Nav.screen == Screen.search: SearchView { }
+                if Nav.screen == Screen.library: LibraryView { }
+                if Nav.screen == Screen.playlist: PlaylistView { }
+                if Nav.screen == Screen.album: AlbumView { }
+                if Nav.screen == Screen.artist: ArtistView { }
+            }
         }
 
-        if Nav.player-open: NowPlayingView { }
+        // Back from Now Playing: the page underneath keeps its place and fades back in.
+        if !Nav.player-open: FadeIn { }
+
+        if Nav.player-open: Reveal {
+            rise: 32px;
+            NowPlayingView { }
+        }
     }
 
     player := PlayerBar {
@@ -101,6 +111,8 @@ export component AppWindow inherits Window {
 
     // Overlays come last so they paint over the app, player bar included.
     if Nav.onboarding-step >= 0: OnboardingView { }
+    // After the welcome, the app fades in, as the design's `shellIn`.
+    if Nav.onboarding-step < 0: FadeIn { }
     if Nav.about-open: AboutDialog {
         version: root.version;
     }

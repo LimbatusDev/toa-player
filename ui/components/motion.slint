@@ -1,0 +1,105 @@
+import { Theme } from "../theme.slint";
+
+// Motion from the Toa design's CSS: `enter`, `pop`, `fade` and the river's `flow`.
+// Every `animate` here is skipped when the system asks for reduced motion.
+export global Motion {
+    // Content settling into place: fast start, long soft landing.
+    out property <easing> settle: cubic-bezier(0.2, 0.7, 0.2, 1);
+    out property <duration> enter: 550ms;
+    out property <duration> pop: 450ms;
+    out property <duration> fade: 500ms;
+    out property <duration> flow: 700ms;
+    out property <duration> exit: 220ms;
+    out property <duration> hover: 160ms;
+    // Gap between neighbours in a cascade, and the most neighbours that wait.
+    out property <duration> stagger: 35ms;
+    out property <int> stagger-limit: 12;
+    out property <length> rise: 14px;
+}
+
+// Content that rises into place as it appears, under a curtain in the colour behind it.
+// A curtain is used instead of fading the content, so overlapping shapes never show through.
+export component Reveal inherits Rectangle {
+    in property <duration> delay;
+    in property <length> rise: Motion.rise;
+    in property <duration> duration: Motion.enter;
+    in property <color> curtain: Theme.bg;
+    property <bool> shown;
+    out property <float> progress: shown ? 1 : 0;
+
+    animate progress {
+        duration: root.duration;
+        delay: root.delay;
+        easing: Motion.settle;
+    }
+
+    // Read the starting value first, so the change below animates.
+    init => {
+        if root.progress == 0 {
+            root.shown = true;
+        }
+    }
+
+    Rectangle {
+        y: (1 - root.progress) * root.rise;
+        width: parent.width;
+        height: parent.height;
+        @children
+    }
+
+    if root.progress < 1: Rectangle {
+        y: -1px;
+        height: parent.height + root.rise + 2px;
+        background: root.curtain;
+        opacity: 1 - root.progress;
+    }
+}
+
+// One step of a cascade: a curtain over a row or card that lifts a little after
+// the one before it, so a list arrives like a wave.
+export component Arrive inherits Rectangle {
+    in property <int> order;
+    in property <color> curtain: Theme.bg;
+    property <bool> shown;
+    out property <float> progress: shown ? 1 : 0;
+
+    animate progress {
+        duration: Motion.enter;
+        delay: 60ms + min(root.order, Motion.stagger-limit) * Motion.stagger;
+        easing: Motion.settle;
+    }
+
+    init => {
+        if root.progress == 0 {
+            root.shown = true;
+        }
+    }
+
+    if root.progress < 1: Rectangle {
+        background: root.curtain;
+        opacity: 1 - root.progress;
+    }
+}
+
+// A full-window curtain that fades away once, as the app appears after the welcome.
+export component FadeIn inherits Rectangle {
+    in property <color> curtain: Theme.bg;
+    property <bool> shown;
+    property <float> progress: shown ? 1 : 0;
+
+    animate progress {
+        duration: Motion.fade;
+        easing: ease-out;
+    }
+
+    init => {
+        if root.progress == 0 {
+            root.shown = true;
+        }
+    }
+
+    if root.progress < 1: Rectangle {
+        background: root.curtain;
+        opacity: 1 - root.progress;
+    }
+}

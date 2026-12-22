@@ -5,6 +5,7 @@ import { Cover } from "../components/art.slint";
 import { IconButton, LinkButton, SectionTitle, TabButton } from "../components/controls.slint";
 import { IconName } from "../components/icons.slint";
 import { CoverRow } from "../components/songs.slint";
+import { Reveal } from "../components/motion.slint";
 
 // Lyrics that scroll under soft top and bottom fades; the current line is in the accent.
 component Lyrics inherits Rectangle {
@@ -66,113 +67,122 @@ export component NowPlayingView inherits Rectangle {
     // Keep clicks from reaching the screens underneath.
     TouchArea { }
 
-    if Nav.pane == PlayerPane.queue: HorizontalLayout {
-        property <length> art-size: min(600px, root.height - 120px, root.width - 160px - 88px - 380px);
+    // Switching panes, the new one rises into place.
+    if Nav.pane == PlayerPane.queue: Reveal {
         // Starts below the Queue / Lyrics / Close row.
         x: 80px;
         y: 84px;
         width: root.width - 160px;
         height: root.height - 120px;
-        spacing: 88px;
 
-        VerticalLayout {
-            alignment: center;
-            Cover {
-                width: art-size;
-                height: art-size;
-                border-radius: 8px;
-                art: root.album.art;
-                accessible-role: image;
-                accessible-label: @tr("Album cover");
-            }
-        }
+        HorizontalLayout {
+            property <length> art-size: min(600px, root.height - 120px, root.width - 160px - 88px - 380px);
+            spacing: 88px;
 
-        VerticalLayout {
-            alignment: center;
-            horizontal-stretch: 1;
-            Text {
-                text: root.title;
-                font-size: 64px;
-                font-weight: 700;
-                letter-spacing: -2.9px;
-                color: Theme.ink;
-                wrap: word-wrap;
-            }
-            Rectangle { height: 6px; }
-            HorizontalLayout {
-                alignment: start;
-                LinkButton {
-                    text: root.album.artist;
-                    font-size: 22px;
-                    clicked => { Nav.open-artist(); }
+            VerticalLayout {
+                alignment: center;
+                Cover {
+                    width: art-size;
+                    height: art-size;
+                    border-radius: 8px;
+                    art: root.album.art;
+                    accessible-role: image;
+                    accessible-label: @tr("Album cover");
                 }
             }
-            HorizontalLayout {
-                alignment: start;
-                LinkButton {
-                    text: root.album.title;
-                    font-size: 17px;
-                    text-color: Theme.muted;
-                    clicked => { Nav.open-album(root.now.album); }
+
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Text {
+                    text: root.title;
+                    font-size: 64px;
+                    font-weight: 700;
+                    letter-spacing: -2.9px;
+                    color: Theme.ink;
+                    wrap: word-wrap;
                 }
-            }
-            Rectangle { height: 36px; }
-            SectionTitle {
-                text: @tr("Up next");
-            }
-            Rectangle { height: 6px; }
-            for song in Mock.up-next: CoverRow {
-                song: song;
-                show-artist: true;
-                art-size: 44px;
+                Rectangle { height: 6px; }
+                HorizontalLayout {
+                    alignment: start;
+                    LinkButton {
+                        text: root.album.artist;
+                        font-size: 22px;
+                        clicked => { Nav.open-artist(); }
+                    }
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    LinkButton {
+                        text: root.album.title;
+                        font-size: 17px;
+                        text-color: Theme.muted;
+                        clicked => { Nav.open-album(root.now.album); }
+                    }
+                }
+                Rectangle { height: 36px; }
+                SectionTitle {
+                    text: @tr("Up next");
+                }
+                Rectangle { height: 6px; }
+                for song[i] in Mock.up-next: CoverRow {
+                    song: song;
+                    order: i;
+                    show-artist: true;
+                    art-size: 44px;
+                }
             }
         }
     }
 
-    if Nav.pane == PlayerPane.lyrics: HorizontalLayout {
-        property <length> art-size: min(460px, root.height - 248px);
+    // Switching panes, the new one rises into place.
+    if Nav.pane == PlayerPane.lyrics: Reveal {
         // Starts below the Queue / Lyrics / Close row.
         x: 80px;
         y: 84px;
         width: root.width - 160px;
         height: root.height - 120px;
-        spacing: 88px;
 
-        VerticalLayout {
-            width: art-size;
-            alignment: center;
-            Cover {
-                height: art-size;
-                border-radius: 8px;
-                art: root.album.art;
-                accessible-role: image;
-                accessible-label: @tr("Album cover");
-            }
-            Rectangle { height: 24px; }
-            Text {
-                text: root.title;
-                font-size: 40px;
-                font-weight: 700;
-                letter-spacing: -1.4px;
-                color: Theme.ink;
-                wrap: word-wrap;
-            }
-            HorizontalLayout {
-                alignment: start;
-                LinkButton {
-                    text: root.album.artist;
-                    font-size: 18px;
-                    text-color: Theme.muted;
-                    clicked => { Nav.open-artist(); }
+        HorizontalLayout {
+            property <length> art-size: min(460px, root.height - 248px);
+            spacing: 88px;
+
+            VerticalLayout {
+                width: art-size;
+                alignment: center;
+                Cover {
+                    height: art-size;
+                    border-radius: 8px;
+                    art: root.album.art;
+                    accessible-role: image;
+                    accessible-label: @tr("Album cover");
+                }
+                Rectangle { height: 24px; }
+                Text {
+                    text: root.title;
+                    font-size: 40px;
+                    font-weight: 700;
+                    letter-spacing: -1.4px;
+                    color: Theme.ink;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    LinkButton {
+                        text: root.album.artist;
+                        font-size: 18px;
+                        text-color: Theme.muted;
+                        clicked => { Nav.open-artist(); }
+                    }
                 }
             }
-        }
 
-        VerticalLayout {
-            horizontal-stretch: 1;
-            padding-top: 52px;
-            Lyrics {
-                vertical-stretch: 1;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                padding-top: 52px;
+                Lyrics {
+                    vertical-stretch: 1;
+                }
             }
         }
     }

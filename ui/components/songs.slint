@@ -3,6 +3,7 @@ import { Nav } from "../navigation.slint";
 import { Album, Mock, SongRef } from "../mock.slint";
 import { Cover } from "art.slint";
 import { LinkButton, Pressable } from "controls.slint";
+import { Arrive, Motion } from "motion.slint";
 
 export global Playing {
     public pure function is-current(song: SongRef) -> bool {
@@ -11,12 +12,15 @@ export global Playing {
 }
 
 component SongRow inherits Rectangle {
+    // Place in its list; later rows arrive a moment later.
+    in property <int> order;
     in property <SongRef> song;
     property <Album> album: Mock.albums[song.album];
     property <bool> current: Playing.is-current(song);
 
     height: 58px;
     background: hover.has-hover ? Theme.surface : transparent;
+    animate background { duration: Motion.hover; easing: ease-out; }
 
     hover := TouchArea { }
 
@@ -76,6 +80,10 @@ component SongRow inherits Rectangle {
         background: Theme.line;
 
     }
+
+    Arrive {
+        order: root.order;
+    }
 }
 
 // Song, artist, album and duration columns.
@@ -129,8 +137,9 @@ export component SongTable inherits VerticalLayout {
         }
     }
 
-    for song in songs: SongRow {
+    for song[i] in songs: SongRow {
         song: song;
+        order: i;
     }
 }
 
@@ -138,14 +147,20 @@ export component AlbumCard inherits Pressable {
     in property <int> index;
     in property <length> title-size: 15px;
     in property <length> text-gap: 10px;
+    // Place in the grid's wave; later cards arrive a moment later.
+    in property <int> order;
     property <Album> album: Mock.albums[index];
+    // Rises into place as it arrives, and lifts a little under the pointer.
+    property <length> settle: (1 - arrive.progress) * 18px;
+    property <length> lift: self.hovered ? -4px : 0;
+    animate lift { duration: 240ms; easing: ease-out-quad; }
 
     label: album.title;
     clicked => { Nav.open-album(index); }
 
     Cover {
         x: 0;
-        y: 0;
+        y: root.settle + root.lift;
         width: parent.width;
         height: parent.width;
         art: album.art;
@@ -153,7 +168,7 @@ export component AlbumCard inherits Pressable {
 
     Text {
         x: 0;
-        y: parent.width + root.text-gap;
+        y: root.settle + parent.width + root.text-gap;
         width: parent.width;
         text: album.title;
         font-size: root.title-size;
@@ -164,11 +179,17 @@ export component AlbumCard inherits Pressable {
 
     Text {
         x: 0;
-        y: parent.width + root.text-gap + root.title-size * 1.35;
+        y: root.settle + parent.width + root.text-gap + root.title-size * 1.35;
         width: parent.width;
         text: album.artist;
         color: Theme.muted;
         overflow: elide;
+    }
+
+    arrive := Arrive {
+        y: -4px;
+        height: parent.height + 26px;
+        order: root.order;
     }
 }
 
@@ -196,6 +217,8 @@ export component AlbumGrid inherits Rectangle {
         width: root.cell;
         height: root.card-height;
         index: album;
+        // Diagonal wave: from the top-left corner outwards.
+        order: mod(i, root.columns) + floor(i / root.columns);
         title-size: root.title-size;
         text-gap: root.text-gap;
     }
@@ -203,6 +226,8 @@ export component AlbumGrid inherits Rectangle {
 
 // Numbered row on an album's track list.
 export component TrackRow inherits Pressable {
+    // Place in its list; later rows arrive a moment later.
+    in property <int> order;
     in property <SongRef> song;
     property <bool> current: Playing.is-current(song);
     property <Album> album: Mock.albums[song.album];
@@ -210,6 +235,7 @@ export component TrackRow inherits Pressable {
     label: album.tracks[song.track].title;
     height: 58px;
     background: self.hovered ? Theme.surface : transparent;
+    animate background { duration: Motion.hover; easing: ease-out; }
 
     HorizontalLayout {
         padding-left: 8px;
@@ -246,10 +272,16 @@ export component TrackRow inherits Pressable {
         background: Theme.line;
 
     }
+
+    Arrive {
+        order: root.order;
+    }
 }
 
 // Row with a small cover: an artist's top songs and the queue.
 export component CoverRow inherits Pressable {
+    // Place in its list; later rows arrive a moment later.
+    in property <int> order;
     in property <SongRef> song;
     in property <bool> show-artist;
     in property <length> art-size: 42px;
@@ -259,6 +291,7 @@ export component CoverRow inherits Pressable {
     label: album.tracks[song.track].title;
     height: show-artist ? 64px : 58px;
     background: self.hovered ? Theme.surface : transparent;
+    animate background { duration: Motion.hover; easing: ease-out; }
 
     HorizontalLayout {
         padding-right: 8px;
@@ -304,16 +337,23 @@ export component CoverRow inherits Pressable {
         background: Theme.line;
 
     }
+
+    Arrive {
+        order: root.order;
+    }
 }
 
 // A release on the artist page: cover, title, kind and year.
 export component ReleaseRow inherits Pressable {
+    // Place in its list; later rows arrive a moment later.
+    in property <int> order;
     in property <int> index;
     property <Album> album: Mock.albums[index];
 
     label: album.title;
     height: 72px;
     background: self.hovered ? Theme.surface : transparent;
+    animate background { duration: Motion.hover; easing: ease-out; }
     clicked => { Nav.open-album(index); }
 
     HorizontalLayout {
@@ -350,5 +390,9 @@ export component ReleaseRow inherits Pressable {
 
         background: Theme.line;
 
+    }
+
+    Arrive {
+        order: root.order;
     }
 }

@@ -4,6 +4,8 @@ export enum PlayerPane { queue, lyrics }
 
 export global Nav {
     in-out property <Screen> screen: Screen.listen;
+    // Counts page visits, so a page plays its entrance even when the screen type repeats.
+    in-out property <int> visit: 0;
     // The sidebar entry that stays highlighted while an album or artist is open.
     in-out property <Screen> section: Screen.listen;
     in-out property <Screen> previous: Screen.listen;
@@ -27,6 +29,7 @@ export global Nav {
         section = target;
         previous = target;
         player-open = false;
+        visit += 1;
     }
 
     public function open-playlist(index: int) {
@@ -41,6 +44,7 @@ export global Nav {
         album = index;
         screen = Screen.album;
         player-open = false;
+        visit += 1;
     }
 
     public function open-artist() {

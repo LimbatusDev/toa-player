@@ -1,6 +1,7 @@
 import { Theme } from "../theme.slint";
 import { Nav } from "../navigation.slint";
 import { LinkButton, PillButton } from "../components/controls.slint";
+import { Motion } from "../components/motion.slint";
 
 // One label and value row of the dialog's fact list.
 component InfoRow inherits Rectangle {
@@ -42,10 +43,24 @@ export component AboutDialog inherits Rectangle {
     // The player version, from Cargo.toml.
     in property <string> version;
 
-    // Dim the app behind the dialog and keep clicks from reaching it.
+    property <bool> shown;
+    property <bool> closing;
+    // 0 while closed, 1 while open. Opening settles slowly; closing is quick.
+    property <float> progress: shown && !closing ? 1 : 0;
+
+    animate progress {
+        duration: root.closing ? Motion.exit : Motion.enter;
+        easing: root.closing ? ease-in-quad : Motion.settle;
+    }
+
+    function dismiss() {
+        root.closing = true;
+    }
+
+    // Dim the app behind the dialog, as the design's `fade`, and keep clicks from reaching it.
     Rectangle {
         background: #02041C;
-        opacity: 0.72;
+        opacity: 0.72 * root.progress;
     }
     TouchArea {
         scroll-event(_) => { return accept; }
@@ -54,20 +69,35 @@ export component AboutDialog inherits Rectangle {
     keys := FocusScope {
         key-pressed(event) => {
             if event.text == Key.Escape {
-                Nav.about-open = false;
+                root.dismiss();
                 return accept;
             }
             return reject;
         }
     }
 
+    // Leave the screen once the closing motion ends.
+    Timer {
+        interval: Motion.exit;
+        running: root.closing;
+        triggered => { Nav.about-open = false; }
+    }
+
     init => {
+        // Read the starting value first, so the change below animates.
+        if root.progress == 0 {
+            root.shown = true;
+        }
         keys.focus();
     }
 
     dialog := Rectangle {
+        // Rises into place as it opens, as the design's `enter`.
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2 + (1 - root.progress) * Motion.rise;
         width: min(860px, root.width - 48px);
         height: min(content.preferred-height, root.height - 48px);
+        opacity: root.progress;
         border-radius: 20px;
         border-width: 1px;
         border-color: Theme.line;
@@ -177,7 +207,7 @@ export component AboutDialog inherits Rectangle {
                     PillButton {
                         text: @tr("Close");
                         primary: true;
-                        clicked => { Nav.about-open = false; }
+                        clicked => { root.dismiss(); }
                     }
                     PillButton {
                         text: @tr("Show the welcome again");

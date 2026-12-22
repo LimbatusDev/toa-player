@@ -5,6 +5,7 @@ import { Mock } from "../mock.slint";
 import { Logo } from "brand.slint";
 import { Icon, IconName } from "icons.slint";
 import { LinkButton, Pressable, TabButton } from "controls.slint";
+import { Motion } from "motion.slint";
 
 export component Sidebar inherits Rectangle {
     in property <[string]> languages;
@@ -100,6 +101,7 @@ export component Sidebar inherits Rectangle {
                     open-label := Text {
                         text: @tr("AppWindow" => "Open file…");
                         color: open.hovered ? Theme.ink : Theme.muted;
+                        animate color { duration: Motion.hover; easing: ease-out; }
                         font-weight: 500;
                         vertical-alignment: center;
                     }

@@ -8,6 +8,9 @@ import { IconButton, Pressable, VolumeSlider } from "controls.slint";
 // The water-current seek strip: the played part fills with water.
 component SeekWave inherits Rectangle {
     in property <float> progress;
+    // Glides between position updates instead of stepping.
+    property <float> flowing: progress;
+    animate flowing { duration: 250ms; easing: linear; }
 
     height: 52px;
     accessible-role: progress-indicator;
@@ -37,7 +40,7 @@ component SeekWave inherits Rectangle {
 
     Rectangle {
         x: 0;
-        width: parent.width * root.progress;
+        width: parent.width * root.flowing;
         clip: true;
 
         Path {
@@ -65,7 +68,7 @@ component SeekWave inherits Rectangle {
     }
 
     Rectangle {
-        x: parent.width * root.progress - 1px;
+        x: parent.width * root.flowing - 1px;
         width: 2px;
         border-radius: 1px;
         background: Theme.ink;
