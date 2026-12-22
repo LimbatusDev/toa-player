@@ -40,7 +40,9 @@ impl RodioOutput {
         position: Duration,
         paused: bool,
     ) -> Result<(), PlaybackError> {
-        let ready = self.prepared.take()
+        let ready = self
+            .prepared
+            .take()
             .filter(|p| p.path == path && position.is_zero())
             .and_then(|p| p.decoder)
             .filter(|(stamp, _)| path.metadata().and_then(|m| m.modified()).ok() == Some(*stamp));
@@ -83,9 +85,15 @@ impl AudioOutput for RodioOutput {
             return;
         }
         // Called on the player worker. Remember failed attempts until the next play.
-        let decoder = path.metadata().and_then(|m| m.modified()).ok()
+        let decoder = path
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
             .and_then(|stamp| decode(path).ok().map(|source| (stamp, source)));
-        self.prepared = Some(Prepared { path: path.into(), decoder });
+        self.prepared = Some(Prepared {
+            path: path.into(),
+            decoder,
+        });
     }
 
     fn play(&mut self, path: &Path, volume: f32, position: Duration) -> Result<(), PlaybackError> {

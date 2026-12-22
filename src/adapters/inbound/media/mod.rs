@@ -92,8 +92,14 @@ impl Connection {
             PlaybackState::Stopped => MediaPlayback::Stopped,
         };
         let changed = match (&self.previous, &playback) {
-            (Some(MediaPlayback::Playing { progress: Some(old) }), MediaPlayback::Playing { progress: Some(new) }) =>
-                old.0.as_secs() != new.0.as_secs() || new.0 < old.0,
+            (
+                Some(MediaPlayback::Playing {
+                    progress: Some(old),
+                }),
+                MediaPlayback::Playing {
+                    progress: Some(new),
+                },
+            ) => old.0.as_secs() != new.0.as_secs() || new.0 < old.0,
             (previous, next) => previous.as_ref() != Some(next),
         };
         if changed {

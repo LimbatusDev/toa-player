@@ -272,7 +272,9 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
             } else {
                 self.position = self.output.position();
                 if self.state == PlaybackState::Playing
-                    && self.duration.is_some_and(|d| d.saturating_sub(self.position) <= Duration::from_secs(2))
+                    && self
+                        .duration
+                        .is_some_and(|d| d.saturating_sub(self.position) <= Duration::from_secs(2))
                 {
                     let next = match self.repeat {
                         Repeat::Track => self.queue.current,
