@@ -187,6 +187,18 @@ impl Database {
         tx.commit()
     }
 
+    fn delete_folder(&mut self, folder: &Path, removed: &HashSet<PathBuf>) -> rusqlite::Result<()> {
+        let tx = self.0.transaction()?;
+        tx.execute("DELETE FROM folders WHERE path = ?", [encode(folder)])?;
+        {
+            let mut delete = tx.prepare("DELETE FROM tracks WHERE path = ?")?;
+            for path in removed {
+                delete.execute([encode(path)])?;
+            }
+        }
+        tx.commit()
+    }
+
     fn write_session(&mut self, session: Checkpoint<'_>) -> rusqlite::Result<()> {
         let tx = self.0.transaction()?;
         tx.execute(
@@ -254,6 +266,11 @@ impl MusicStore for Database {
         removed: &HashSet<PathBuf>,
     ) -> Result<(), String> {
         self.write_library(folders, changed, removed)
+            .map_err(|e| e.to_string())
+    }
+
+    fn remove_folder(&mut self, folder: &Path, removed: &HashSet<PathBuf>) -> Result<(), String> {
+        self.delete_folder(folder, removed)
             .map_err(|e| e.to_string())
     }
 

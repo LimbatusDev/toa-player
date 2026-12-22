@@ -593,3 +593,47 @@ msgstr "El de los menús, no el de tu música"
 msgctxt "SettingsView"
 msgid "Coming soon"
 msgstr "Próximamente"
+
+msgctxt "SettingsView"
+msgid "This computer"
+msgstr "Esta computadora"
+
+msgctxt "SettingsView"
+msgid "{n} song"
+msgid_plural "{n} songs"
+msgstr[0] "{n} canción"
+msgstr[1] "{n} canciones"
+
+msgctxt "SettingsView"
+msgid "Remove"
+msgstr "Quitar"
+
+msgctxt "SettingsView"
+msgid "No folders added yet."
+msgstr "Aún no has añadido carpetas."
+
+msgctxt "SettingsView"
+msgid "Add folder"
+msgstr "Añadir carpeta"
+
+msgctxt "SettingsView"
+msgid "Rescan"
+msgstr "Volver a buscar"
+
+msgctxt "SettingsView"
+msgid "Scanning…"
+msgstr "Buscando…"
+
+msgctxt "SettingsView"
+msgid "Scanning… {n} song"
+msgid_plural "Scanning… {n} songs"
+msgstr[0] "Buscando… {n} canción"
+msgstr[1] "Buscando… {n} canciones"
+
+msgctxt "SettingsView"
+msgid "Services"
+msgstr "Servicios"
+
+msgctxt "SettingsView"
+msgid "More services coming soon."
+msgstr "Pronto llegarán más servicios."

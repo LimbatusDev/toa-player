@@ -1,7 +1,7 @@
 import { Theme } from "theme.slint";
 export { Theme, ThemeMode } from "theme.slint";
 import { Music, SourceAction } from "music.slint";
-export { Music, Action, SourceAction, SongRef, Album, TrackInfo, RepeatMode } from "music.slint";
+export { Music, Action, SourceAction, SongRef, Album, TrackInfo, FolderInfo, RepeatMode } from "music.slint";
 export { Nav, Screen, SettingsTab } from "navigation.slint";
 import { Nav, Screen, SettingsTab } from "navigation.slint";
 import { Sidebar } from "components/sidebar.slint";
@@ -126,7 +126,6 @@ export component AppWindow inherits Window {
                 x: 0;
                 width: root.width < 1120px ? 190px : 232px;
                 visible: !Nav.player-open;
-                open-file => { root.open-file(); }
             }
 
             Rectangle {

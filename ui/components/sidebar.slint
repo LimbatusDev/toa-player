@@ -1,14 +1,9 @@
 import { Theme } from "../theme.slint";
 import { Nav, Screen } from "../navigation.slint";
-import { Music, SourceAction } from "../music.slint";
 import { Logo } from "brand.slint";
-import { Icon, IconName } from "icons.slint";
-import { LinkButton, Pressable, TabButton } from "controls.slint";
-import { Motion } from "motion.slint";
+import { LinkButton, TabButton } from "controls.slint";
 
 export component Sidebar inherits Rectangle {
-    callback open-file();
-
     Rectangle {
         x: parent.width - 1px;
         width: 1px;
@@ -55,34 +50,6 @@ export component Sidebar inherits Rectangle {
             vertical-stretch: 1;
             alignment: end;
             spacing: 4px;
-            LinkButton {
-                text: @tr("Open folder…");
-                text-color: Theme.muted;
-                clicked => { Music.source(SourceAction.open-folder); }
-            }
-            open := Pressable {
-                label: open-label.text;
-                height: 44px;
-                clicked => { root.open-file(); }
-                HorizontalLayout {
-                    spacing: 10px;
-                    VerticalLayout {
-                        alignment: center;
-                        Icon {
-                            name: IconName.add;
-                            size: 18px;
-                            color: Theme.muted;
-                        }
-                    }
-                    open-label := Text {
-                        text: @tr("AppWindow" => "Open file…");
-                        color: open.hovered ? Theme.ink : Theme.muted;
-                        animate color { duration: Motion.hover; easing: ease-out; }
-                        font-weight: 500;
-                        vertical-alignment: center;
-                    }
-                }
-            }
             TabButton {
                 text: @tr("Settings");
                 font-size: 15px;

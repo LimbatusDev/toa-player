@@ -124,6 +124,13 @@ impl Controller {
         });
 
         let c = self.clone();
+        ui.global::<Music>().on_remove_folder(move |index| {
+            if let Some(path) = c.catalog.borrow().folder_path(index) {
+                c.submit(Job::RemoveFolder(path));
+            }
+        });
+
+        let c = self.clone();
         let dropped = Rc::new(RefCell::new(Vec::new()));
         ui.window().on_winit_window_event(move |_, event| {
             if let winit::event::WindowEvent::DroppedFile(path) = event {

@@ -1,4 +1,7 @@
-use std::{path::PathBuf, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 use crate::{
     application::{Library, ScanJob, ScanResult},
@@ -39,6 +42,7 @@ pub trait PlayerControls {
     fn queue(&self) -> &[Track];
     fn toggle_favorite(&mut self) -> Result<(), String>;
     fn toggle_following(&mut self, artist: &str) -> Result<(), String>;
+    fn remove_folder(&mut self, folder: &Path) -> Result<(), String>;
     fn tick(&mut self) -> Result<(), String>;
     fn shutdown(&mut self) -> Result<(), String>;
 

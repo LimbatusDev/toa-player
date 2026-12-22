@@ -2,6 +2,7 @@
 export struct TrackInfo { title: string, artist: string, duration: string }
 export struct Album { title: string, artist: string, genre: string, year: string, tracks: [TrackInfo] }
 export struct SongRef { album: int, track: int }
+export struct FolderInfo { name: string, path: string, songs: int }
 export enum Action { previous, next, shuffle, repeat, play-album, play-upcoming, move-up, move-down, remove, compact }
 export enum SourceAction { choose, scan, add, rescan, open-folder }
 export enum RepeatMode { off, queue, track }
@@ -34,6 +35,7 @@ export global Music {
     in property <RepeatMode> repeat-mode;
     in-out property <bool> compact;
     in property <string> folder;
+    in property <[FolderInfo]> folders;
     in property <bool> scanning;
     in property <float> scan-progress;
     in property <int> scan-songs;
@@ -41,6 +43,7 @@ export global Music {
     in property <[image]> scan-covers;
     in property <bool> has-folders;
     callback source(SourceAction);
+    callback remove-folder(int);
     callback action(Action, int);
     callback seek(float);
     callback skip(int);

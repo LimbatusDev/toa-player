@@ -40,6 +40,7 @@ pub trait MusicStore {
         changed: &[Track],
         removed: &HashSet<PathBuf>,
     ) -> Result<(), String>;
+    fn remove_folder(&mut self, folder: &Path, removed: &HashSet<PathBuf>) -> Result<(), String>;
     fn save_session(&mut self, checkpoint: Checkpoint<'_>) -> Result<(), String>;
     fn set_favorite(&mut self, path: &Path, liked: bool) -> Result<(), String>;
     fn set_following(&mut self, artist: &str, following: bool) -> Result<(), String>;

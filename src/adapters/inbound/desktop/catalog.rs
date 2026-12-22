@@ -13,12 +13,13 @@ use toa_core::{
 
 #[cfg(test)]
 use super::tests::test_window;
-use super::{Album, AppWindow, Music, Nav, SongRef, TrackInfo, format_time};
+use super::{Album, AppWindow, FolderInfo, Music, Nav, SongRef, TrackInfo, format_time};
 
 #[derive(Default)]
 pub(super) struct Catalog {
     by_path: HashMap<PathBuf, SongRef>,
     tracks: Arc<Vec<Track>>,
+    folders: Vec<PathBuf>,
     outside_library: Vec<Track>,
     albums: Vec<Vec<usize>>,
     search_index: Vec<String>,
@@ -81,7 +82,11 @@ fn info(track: &Track) -> TrackInfo {
 
 impl Catalog {
     pub fn is_current(&self, library: &Library) -> bool {
-        Arc::ptr_eq(&self.tracks, &library.tracks)
+        Arc::ptr_eq(&self.tracks, &library.tracks) && self.folders == library.folders
+    }
+
+    pub fn folder_path(&self, index: i32) -> Option<PathBuf> {
+        self.folders.get(index as usize).cloned()
     }
 
     pub fn rebuild(&mut self, ui: &AppWindow, library: &Library, queue: &[Track]) {
@@ -158,6 +163,26 @@ impl Catalog {
         ));
         music.set_library_albums(model((0..count).collect()));
         music.set_library_songs(model(songs));
+        self.folders = library.folders.clone();
+        music.set_folders(model(
+            library
+                .folders
+                .iter()
+                .map(|folder| FolderInfo {
+                    name: folder
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_else(|| folder.to_string_lossy().into_owned())
+                        .into(),
+                    path: folder.to_string_lossy().as_ref().into(),
+                    songs: library
+                        .tracks
+                        .iter()
+                        .filter(|track| track.path.starts_with(folder))
+                        .count() as i32,
+                })
+                .collect(),
+        ));
         music.set_has_folders(!library.folders.is_empty());
         self.filter(&music);
         if let Some(song) = selected.and_then(|p| self.by_path.get(&p)) {

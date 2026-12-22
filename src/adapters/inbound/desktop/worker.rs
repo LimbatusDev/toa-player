@@ -1,4 +1,5 @@
 use std::{
+    path::PathBuf,
     sync::{Arc, Mutex, mpsc},
     thread,
 };
@@ -15,6 +16,7 @@ pub(super) enum Job {
     Tick,
     Favorite,
     Follow(String),
+    RemoveFolder(PathBuf),
     Request(ScanRequest),
     Finish(ScanResult),
     Shutdown,
@@ -70,6 +72,9 @@ pub(super) fn start(
                 }
                 Job::Favorite => player.toggle_favorite().map_err(ScanError::Storage),
                 Job::Follow(artist) => player.toggle_following(&artist).map_err(ScanError::Storage),
+                Job::RemoveFolder(folder) => {
+                    player.remove_folder(&folder).map_err(ScanError::Storage)
+                }
                 Job::Request(request) => {
                     player.request_scan(request);
                     if let Some(job) = player.take_scan() {

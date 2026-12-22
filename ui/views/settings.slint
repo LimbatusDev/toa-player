@@ -1,6 +1,7 @@
 import { Theme, ThemeMode } from "../theme.slint";
 import { Nav, SettingsTab } from "../navigation.slint";
-import { Heading, Pressable, ScrollPane, TabButton } from "../components/controls.slint";
+import { Music, SourceAction } from "../music.slint";
+import { Heading, PillButton, Pressable, ScrollPane, TabButton } from "../components/controls.slint";
 import { ThemeCard } from "../components/theme-cards.slint";
 import { Motion } from "../components/motion.slint";
 
@@ -197,6 +198,79 @@ export component SettingsView inherits ScrollPane {
             max-width: 680px;
             alignment: start;
 
+            if Nav.settings-tab == SettingsTab.sources: VerticalLayout {
+                alignment: start;
+
+                Text {
+                    text: @tr("This computer");
+                    color: Theme.ink;
+                    font-size: 18px;
+                    font-weight: 700;
+                }
+
+                Rectangle { height: 6px; }
+
+                for folder[i] in Music.folders: SettingRow {
+                    title: folder.name;
+                    subtitle: @tr("{n} song" | "{n} songs" % folder.songs);
+
+                    PillButton {
+                        text: @tr("Remove");
+                        height: 38px;
+                        clicked => { Music.remove-folder(i); }
+                    }
+                }
+
+                if Music.folders.length == 0: VerticalLayout {
+                    padding-top: 16px;
+                    padding-bottom: 16px;
+                    Text {
+                        text: @tr("No folders added yet.");
+                        color: Theme.muted;
+                        font-size: 14px;
+                    }
+                    Rectangle { height: 16px; }
+                    Divider { }
+                }
+
+                HorizontalLayout {
+                    padding-top: 20px;
+                    spacing: 12px;
+                    alignment: start;
+                    PillButton {
+                        text: @tr("Add folder");
+                        primary: true;
+                        clicked => { Music.source(SourceAction.add); }
+                    }
+                    PillButton {
+                        text: Music.scanning
+                            ? (Music.scan-songs > 0 ? @tr("Scanning… {n} song" | "Scanning… {n} songs" % Music.scan-songs) : @tr("Scanning…"))
+                            : @tr("Rescan");
+                        enabled: Music.has-folders && !Music.scanning;
+                        clicked => { Music.source(SourceAction.rescan); }
+                    }
+                }
+
+                Rectangle { height: 40px; }
+
+                Text {
+                    text: @tr("Services");
+                    color: Theme.ink;
+                    font-size: 18px;
+                    font-weight: 700;
+                }
+
+                Rectangle { height: 14px; }
+                Divider { }
+                Rectangle { height: 16px; }
+
+                Text {
+                    text: @tr("More services coming soon.");
+                    color: Theme.muted;
+                    font-size: 14px;
+                }
+            }
+
             if Nav.settings-tab == SettingsTab.appearance: VerticalLayout {
                 alignment: start;
 
@@ -242,7 +316,7 @@ export component SettingsView inherits ScrollPane {
                 }
             }
 
-            if Nav.settings-tab != SettingsTab.appearance: VerticalLayout {
+            if Nav.settings-tab != SettingsTab.sources && Nav.settings-tab != SettingsTab.appearance: VerticalLayout {
                 alignment: start;
                 padding-top: 8px;
                 Text {

@@ -1,6 +1,10 @@
 mod scan;
 
-use std::time::{Duration, Instant};
+use std::{
+    collections::HashSet,
+    path::Path,
+    time::{Duration, Instant},
+};
 
 use super::{Library, Playback};
 use crate::{
@@ -139,6 +143,32 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
         } else {
             self.library.following.remove(artist);
         }
+        Ok(())
+    }
+
+    fn remove_folder(&mut self, folder: &Path) -> Result<(), String> {
+        if !self.library.folders.iter().any(|saved| saved == folder) {
+            return Ok(());
+        }
+        let remaining: Vec<_> = self
+            .library
+            .folders
+            .iter()
+            .filter(|saved| saved.as_path() != folder)
+            .collect();
+        let removed: HashSet<_> = self
+            .library
+            .tracks
+            .iter()
+            .filter(|track| {
+                track.path.starts_with(folder)
+                    && !remaining.iter().any(|other| track.path.starts_with(other))
+            })
+            .map(|track| track.path.clone())
+            .collect();
+        self.store.remove_folder(folder, &removed)?;
+        self.library.folders.retain(|saved| saved.as_path() != folder);
+        self.library.apply(Vec::new(), removed);
         Ok(())
     }
 
