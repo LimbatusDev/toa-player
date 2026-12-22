@@ -5,9 +5,19 @@ use std::{
 };
 
 use slint::{ComponentHandle, Model, SharedString, VecModel};
+use toa_core::domain::{EQ_BANDS, Equalizer};
 
 use super::{AppWindow, Settings};
 use crate::adapters::outbound::audio;
+
+pub const EQ_PRESETS: [[i32; EQ_BANDS]; 6] = [
+    [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],     // Flat
+    [7, 8, 6, 3, 0, -1, -1, 0, 1, 1],   // Bass
+    [-2, -1, 0, 2, 4, 4, 3, 1, 0, -1],  // Vocals
+    [3, 2, 1, 1, 2, 2, 3, 3, 2, 1],     // Acoustic
+    [5, 4, 1, 0, -2, 2, 1, 2, 4, 5],    // Electronic
+    [-4, -3, -1, 1, 2, 2, 1, 0, -2, -3], // Late night
+];
 
 #[derive(Clone, Debug)]
 pub struct PlaybackSettings {
@@ -26,6 +36,12 @@ impl Default for PlaybackSettings {
             audio_output: None,
         }
     }
+}
+
+#[derive(Clone, Debug)]
+pub struct LoadedSettings {
+    pub playback: PlaybackSettings,
+    pub equalizer: Equalizer,
 }
 
 pub fn load(config_dir: Option<&Path>) -> PlaybackSettings {
@@ -71,6 +87,73 @@ fn save(config_dir: &Path, settings: &PlaybackSettings) {
     }
 }
 
+pub fn load_equalizer(config_dir: Option<&Path>) -> Equalizer {
+    let mut eq = Equalizer::default();
+    let Some(text) = config_dir.and_then(|dir| fs::read_to_string(dir.join("equalizer")).ok())
+    else {
+        return eq;
+    };
+    for line in text.lines() {
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
+        match key.trim() {
+            "enabled" => eq.enabled = value.trim() == "true",
+            "prevent_clipping" => eq.prevent_clipping = value.trim() != "false",
+            "bands" => {
+                for (i, part) in value.split(',').take(EQ_BANDS).enumerate() {
+                    if let Ok(db) = part.trim().parse::<i32>() {
+                        eq.bands[i] = db.clamp(-12, 12) as f32;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    eq
+}
+
+pub(super) fn save_equalizer(config_dir: Option<&Path>, eq: &Equalizer) {
+    let Some(dir) = config_dir else {
+        return;
+    };
+    let bands = eq
+        .bands
+        .iter()
+        .map(|v| (v.round() as i32).clamp(-12, 12).to_string())
+        .collect::<Vec<_>>()
+        .join(",");
+    let content = format!(
+        "enabled={}\nprevent_clipping={}\nbands={}\n",
+        eq.enabled, eq.prevent_clipping, bands,
+    );
+    if let Err(error) =
+        fs::create_dir_all(dir).and_then(|_| fs::write(dir.join("equalizer"), content))
+    {
+        eprintln!("Could not save equalizer preferences: {error}");
+    }
+}
+
+pub(super) fn matching_preset(bands: &[i32; EQ_BANDS]) -> i32 {
+    EQ_PRESETS
+        .iter()
+        .position(|preset| preset == bands)
+        .map_or(-1, |i| i as i32)
+}
+
+pub(super) fn current_equalizer(settings: &Settings<'_>) -> Equalizer {
+    let model = settings.get_eq_bands();
+    let mut bands = [0.0; EQ_BANDS];
+    for (i, slot) in bands.iter_mut().enumerate() {
+        *slot = model.row_data(i).unwrap_or(0).clamp(-12, 12) as f32;
+    }
+    Equalizer {
+        enabled: settings.get_eq_enabled(),
+        prevent_clipping: settings.get_eq_prevent_clipping(),
+        bands,
+    }
+}
+
 pub(super) fn selected_output(settings: &Settings<'_>) -> Option<String> {
     let index = settings.get_audio_output_index();
     if index <= 0 {
@@ -89,29 +172,40 @@ pub(super) fn refresh_labels(ui: &AppWindow) {
     }
 }
 
-pub(super) fn setup(ui: &AppWindow, config_dir: Option<PathBuf>) -> PlaybackSettings {
-    let loaded = load(config_dir.as_deref());
+pub(super) fn setup(ui: &AppWindow, config_dir: Option<PathBuf>) -> LoadedSettings {
+    let playback = load(config_dir.as_deref());
+    let equalizer = load_equalizer(config_dir.as_deref());
     let devices = audio::output_devices();
     let mut labels = Vec::with_capacity(devices.len() + 1);
     labels.push(ui.get_system_audio_output());
     labels.extend(devices.iter().cloned().map(SharedString::from));
 
-    let output_index = loaded
+    let output_index = playback
         .audio_output
         .as_deref()
         .and_then(|saved| devices.iter().position(|name| name == saved))
         .map_or(0, |i| (i + 1) as i32);
 
+    let mut band_ints = [0_i32; EQ_BANDS];
+    for (i, &v) in equalizer.bands.iter().enumerate() {
+        band_ints[i] = (v.round() as i32).clamp(-12, 12);
+    }
+
     let settings = ui.global::<Settings>();
-    settings.set_crossfade(loaded.crossfade);
-    settings.set_normalize_volume(loaded.normalize_volume);
-    settings.set_resume_on_start(loaded.resume_on_start);
+    settings.set_crossfade(playback.crossfade);
+    settings.set_normalize_volume(playback.normalize_volume);
+    settings.set_resume_on_start(playback.resume_on_start);
     settings.set_audio_outputs(Rc::new(VecModel::from(labels)).into());
     settings.set_audio_output_index(output_index);
+    settings.set_eq_enabled(equalizer.enabled);
+    settings.set_eq_prevent_clipping(equalizer.prevent_clipping);
+    settings.set_eq_preset(matching_preset(&band_ints));
+    settings.set_eq_bands(Rc::new(VecModel::from(band_ints.to_vec())).into());
 
     let weak = ui.as_weak();
+    let playback_dir = config_dir;
     settings.on_playback_changed(move || {
-        let Some(dir) = &config_dir else {
+        let Some(dir) = &playback_dir else {
             return;
         };
         let ui = weak.unwrap();
@@ -126,5 +220,8 @@ pub(super) fn setup(ui: &AppWindow, config_dir: Option<PathBuf>) -> PlaybackSett
             },
         );
     });
-    loaded
+    LoadedSettings {
+        playback,
+        equalizer,
+    }
 }

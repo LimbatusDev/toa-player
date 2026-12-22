@@ -9,4 +9,13 @@ export global Settings {
     callback playback-changed();
     callback audio-output-changed(int);
     callback crossfade-changed(int);
+
+    // Equalizer
+    in-out property <bool> eq-enabled: false;
+    in-out property <bool> eq-prevent-clipping: true;
+    in-out property <int> eq-preset: 0;
+    in-out property <[int]> eq-bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    callback eq-preset-selected(int);
+    callback eq-band-changed(int, int);
+    callback eq-changed();
 }

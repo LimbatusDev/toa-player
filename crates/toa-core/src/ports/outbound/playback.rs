@@ -1,6 +1,6 @@
 use std::{path::Path, time::Duration};
 
-use crate::domain::{PlaybackError, PlaybackState, PlaybackStatus};
+use crate::domain::{Equalizer, PlaybackError, PlaybackState, PlaybackStatus};
 
 pub trait AudioOutput {
     /// A successful play replaces the previous stream, including any pending end signal.
@@ -21,6 +21,8 @@ pub trait AudioOutput {
     fn set_output_device(&mut self, _device: Option<&str>) -> Result<(), PlaybackError> {
         Ok(())
     }
+    /// Updates the real-time graphic equalizer settings.
+    fn set_equalizer(&mut self, _equalizer: Equalizer) {}
     fn seek(&mut self, position: Duration) -> Result<(), PlaybackError>;
     fn set_paused(&mut self, paused: bool);
     fn stop(&mut self);

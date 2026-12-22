@@ -5,7 +5,7 @@ use std::{
 
 use crate::{
     application::{Library, ScanJob, ScanResult},
-    domain::{PlaybackError, PlaybackStatus, Track},
+    domain::{Equalizer, PlaybackError, PlaybackStatus, Track},
 };
 
 #[derive(Debug, PartialEq)]
@@ -22,6 +22,7 @@ pub enum Command {
     SetVolume(f32),
     SetCrossfade(Duration),
     SetOutputDevice(Option<String>),
+    SetEqualizer(Equalizer),
     SetShuffle(bool),
     ToggleShuffle,
     CycleRepeat,

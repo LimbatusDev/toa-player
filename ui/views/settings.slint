@@ -4,6 +4,7 @@ import { Music, SourceAction } from "../music.slint";
 import { Settings } from "../settings.slint";
 import { Heading, PillButton, Pressable, ScrollPane, TabButton } from "../components/controls.slint";
 import { ThemeCard } from "../components/theme-cards.slint";
+import { EqualizerGraph } from "../components/equalizer-graph.slint";
 import { Motion } from "../components/motion.slint";
 
 // Styled dropdown button matching Toa's surface aesthetic.
@@ -512,6 +513,62 @@ export component SettingsView inherits ScrollPane {
                 }
             }
 
+            if Nav.settings-tab == SettingsTab.equalizer: VerticalLayout {
+                alignment: start;
+
+                SettingRow {
+                    title: @tr("Equalizer");
+                    subtitle: @tr("Local files only");
+
+                    ToggleSwitch {
+                        label: @tr("Equalizer");
+                        checked <=> Settings.eq-enabled;
+                        toggled(_) => { Settings.eq-changed(); }
+                    }
+                }
+
+                HorizontalLayout {
+                    padding-top: 20px;
+                    padding-bottom: 20px;
+                    spacing: 8px;
+                    alignment: start;
+
+                    for preset[i] in [
+                        @tr("Flat"),
+                        @tr("Bass"),
+                        @tr("Vocals"),
+                        @tr("Acoustic"),
+                        @tr("Electronic"),
+                        @tr("Late night"),
+                    ]: PillButton {
+                        text: preset;
+                        height: 36px;
+                        primary: Settings.eq-preset == i;
+                        clicked => { Settings.eq-preset-selected(i); }
+                    }
+                }
+
+                EqualizerGraph {
+                    bands: Settings.eq-bands;
+                    active: Settings.eq-enabled;
+                    band-changed(band, db) => { Settings.eq-band-changed(band, db); }
+                }
+
+                Rectangle { height: 20px; }
+                Divider { }
+
+                SettingRow {
+                    title: @tr("Prevent distortion");
+                    subtitle: @tr("Lowers overall volume slightly when boosting bands");
+
+                    ToggleSwitch {
+                        label: @tr("Prevent distortion");
+                        checked <=> Settings.eq-prevent-clipping;
+                        toggled(_) => { Settings.eq-changed(); }
+                    }
+                }
+            }
+
             if Nav.settings-tab == SettingsTab.appearance: VerticalLayout {
                 alignment: start;
 
@@ -557,7 +614,7 @@ export component SettingsView inherits ScrollPane {
                 }
             }
 
-            if Nav.settings-tab != SettingsTab.sources && Nav.settings-tab != SettingsTab.playback && Nav.settings-tab != SettingsTab.appearance: VerticalLayout {
+            if Nav.settings-tab != SettingsTab.sources && Nav.settings-tab != SettingsTab.playback && Nav.settings-tab != SettingsTab.equalizer && Nav.settings-tab != SettingsTab.appearance: VerticalLayout {
                 alignment: start;
                 padding-top: 8px;
                 Text {

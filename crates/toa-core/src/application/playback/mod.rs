@@ -2,7 +2,7 @@ use std::{path::PathBuf, time::Duration};
 
 use super::{Checkpoint, Session, queue::Queue};
 use crate::{
-    domain::{PlaybackError, PlaybackState, PlaybackStatus, Repeat, Track},
+    domain::{Equalizer, PlaybackError, PlaybackState, PlaybackStatus, Repeat, Track},
     ports::{inbound::PlaybackControls, outbound::AudioOutput},
 };
 
@@ -111,6 +111,10 @@ impl<A: AudioOutput> Playback<A> {
 
     pub(super) fn set_output_device(&mut self, device: Option<&str>) -> Result<(), PlaybackError> {
         self.output.set_output_device(device)
+    }
+
+    pub(super) fn set_equalizer(&mut self, equalizer: Equalizer) {
+        self.output.set_equalizer(equalizer);
     }
 
     fn start(&mut self, index: usize, position: Duration) -> Result<(), PlaybackError> {

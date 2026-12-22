@@ -18,9 +18,11 @@ use rodio::{
     },
 };
 use toa_core::{
-    domain::{PlaybackError, PlaybackState},
+    domain::{Equalizer, PlaybackError, PlaybackState},
     ports::outbound::AudioOutput,
 };
+
+use super::equalizer::{EqualizerHandle, EqualizerSource};
 
 /// Returns the names of all available audio output devices on the host.
 pub fn output_devices() -> Vec<String> {
@@ -44,6 +46,7 @@ pub struct RodioOutput {
     output: Option<MixerDeviceSink>,
     player: Option<Player>,
     fading_cancel: Option<Arc<AtomicBool>>,
+    equalizer: Arc<EqualizerHandle>,
     device: Option<String>,
     path: PathBuf,
     duration: Option<Duration>,
@@ -153,6 +156,7 @@ impl RodioOutput {
         self.duration = source.total_duration();
         self.offset = position;
 
+        let source = EqualizerSource::new(source, self.equalizer.clone());
         self.cancel_fade_out();
         let previous = self.player.replace(player);
         if !fade.is_zero() {
@@ -217,6 +221,10 @@ impl AudioOutput for RodioOutput {
             self.output = None;
         }
         Ok(())
+    }
+
+    fn set_equalizer(&mut self, equalizer: Equalizer) {
+        self.equalizer.update(equalizer);
     }
 
     fn seek(&mut self, position: Duration) -> Result<(), PlaybackError> {

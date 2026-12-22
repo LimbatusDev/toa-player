@@ -20,7 +20,7 @@ use std::{
 use rfd::{MessageDialog, MessageLevel};
 use slint::{LogicalSize, VecModel, Weak, winit_030::WinitWindowAccessor};
 use toa_core::{
-    domain::PlaybackError,
+    domain::{Equalizer, PlaybackError},
     ports::inbound::{PlayerControls, ScanError, ScanRequest},
 };
 
@@ -132,7 +132,7 @@ pub struct Desktop {
     ui: AppWindow,
     sender: Sender,
     events: mpsc::Receiver<Event>,
-    playback: settings::PlaybackSettings,
+    loaded: settings::LoadedSettings,
 }
 
 impl Desktop {
@@ -154,7 +154,7 @@ impl Desktop {
         ui.set_version(env!("CARGO_PKG_VERSION").into());
         let config = dirs::config_dir().map(|dir| dir.join("toa"));
         language::setup(&ui, config.clone());
-        let playback = settings::setup(&ui, config.clone());
+        let loaded = settings::setup(&ui, config.clone());
         if let Some(config) = config {
             welcome(&ui, config);
         }
@@ -167,20 +167,24 @@ impl Desktop {
             ui,
             sender,
             events,
-            playback,
+            loaded,
         })
     }
 
     pub fn resume_on_start(&self) -> bool {
-        self.playback.resume_on_start
+        self.loaded.playback.resume_on_start
     }
 
     pub fn crossfade(&self) -> Duration {
-        Duration::from_secs(self.playback.crossfade.max(0) as u64)
+        Duration::from_secs(self.loaded.playback.crossfade.max(0) as u64)
     }
 
     pub fn audio_output(&self) -> Option<&str> {
-        self.playback.audio_output.as_deref()
+        self.loaded.playback.audio_output.as_deref()
+    }
+
+    pub fn equalizer(&self) -> Equalizer {
+        self.loaded.equalizer
     }
 
     pub fn system_commands(&self) -> impl Fn(SystemCommand) + Send + 'static {

@@ -8,7 +8,7 @@ use std::{
 
 use super::{Library, Playback};
 use crate::{
-    domain::{PlaybackError, PlaybackState, PlaybackStatus, Repeat, Track},
+    domain::{Equalizer, PlaybackError, PlaybackState, PlaybackStatus, Repeat, Track},
     ports::{
         inbound::{Command, PlaybackControls, PlayerControls, ScanError, ScanRequest},
         outbound::{AudioOutput, MusicSource, MusicStore, NowPlaying},
@@ -53,6 +53,10 @@ impl<A: AudioOutput, S: MusicStore> Player<A, S> {
 
     pub fn set_output_device(&mut self, device: Option<&str>) {
         let _ = self.playback.set_output_device(device);
+    }
+
+    pub fn set_equalizer(&mut self, equalizer: Equalizer) {
+        self.playback.set_equalizer(equalizer);
     }
 
     pub fn set_now_playing(&mut self, mut observer: impl NowPlaying + Send + 'static) {
@@ -104,6 +108,7 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
             Command::SetVolume(_) => return Ok(()),
             Command::SetCrossfade(duration) => playback.set_crossfade(duration),
             Command::SetOutputDevice(device) => playback.set_output_device(device.as_deref())?,
+            Command::SetEqualizer(equalizer) => playback.set_equalizer(equalizer),
             Command::SetShuffle(enabled) => playback.set_shuffle(enabled),
             Command::ToggleShuffle => playback.set_shuffle(!playback.status().shuffle),
             Command::CycleRepeat => playback.set_repeat(match playback.status().repeat {

@@ -691,3 +691,51 @@ msgstr "Por dónde suena la música"
 msgctxt "SettingsView"
 msgid "System default"
 msgstr "La del sistema"
+
+msgctxt "SettingsView"
+msgid "Flat"
+msgstr "Plano"
+
+msgctxt "SettingsView"
+msgid "Bass"
+msgstr "Graves"
+
+msgctxt "SettingsView"
+msgid "Vocals"
+msgstr "Voces"
+
+msgctxt "SettingsView"
+msgid "Acoustic"
+msgstr "Acústico"
+
+msgctxt "SettingsView"
+msgid "Electronic"
+msgstr "Electrónica"
+
+msgctxt "SettingsView"
+msgid "Late night"
+msgstr "De noche"
+
+msgctxt "SettingsView"
+msgid "Prevent distortion"
+msgstr "Evitar que distorsione"
+
+msgctxt "SettingsView"
+msgid "Lowers overall volume slightly when boosting bands"
+msgstr "Baja un poco el volumen general si subes mucho una banda"
+
+msgctxt "EqualizerGraph"
+msgid "Equalizer curve"
+msgstr "Curva del ecualizador"
+
+msgctxt "EqualizerGraph"
+msgid "Bass"
+msgstr "Graves"
+
+msgctxt "EqualizerGraph"
+msgid "Mids"
+msgstr "Medios"
+
+msgctxt "EqualizerGraph"
+msgid "Treble"
+msgstr "Agudos"

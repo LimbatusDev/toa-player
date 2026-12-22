@@ -25,6 +25,25 @@ pub enum PlaybackState {
     Playing,
 }
 
+pub const EQ_BANDS: usize = 10;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Equalizer {
+    pub enabled: bool,
+    pub prevent_clipping: bool,
+    pub bands: [f32; EQ_BANDS],
+}
+
+impl Default for Equalizer {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            prevent_clipping: true,
+            bands: [0.0; EQ_BANDS],
+        }
+    }
+}
+
 pub struct PlaybackStatus<'a> {
     pub track: Option<&'a Track>,
     pub state: PlaybackState,

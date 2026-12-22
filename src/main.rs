@@ -24,6 +24,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let desktop = desktop::Desktop::new()?;
     let mut player = Player::load(RodioOutput::default(), source, store)?;
     player.set_crossfade(desktop.crossfade());
+    player.set_equalizer(desktop.equalizer());
     if let Some(device) = desktop.audio_output() {
         player.set_output_device(Some(device));
     }

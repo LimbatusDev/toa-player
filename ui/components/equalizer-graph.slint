@@ -1,0 +1,205 @@
+import { Theme } from "../theme.slint";
+import { Motion } from "motion.slint";
+
+// Interactive 10-band graphic equalizer curve with draggable points.
+export component EqualizerGraph inherits VerticalLayout {
+    in property <[int]> bands;
+    in property <bool> active: true;
+    callback band-changed(int, int);
+
+    property <[string]> freqs: ["32", "64", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"];
+
+    pure function gain(i: int) -> int {
+        return i >= 0 && i < root.bands.length ? clamp(root.bands[i], -12, 12) : 0;
+    }
+
+    // Maps dB in [-12, +12] to viewbox Y in [18, 182] (center 100 = 0 dB).
+    pure function y-of(i: int) -> float {
+        return 100.0 - (gain(i) / 12.0) * 82.0;
+    }
+
+    pure function format-db(v: int) -> string {
+        return v > 0 ? "+" + v : "" + v;
+    }
+
+    spacing: 12px;
+    opacity: active ? 1.0 : 0.45;
+    animate opacity { duration: Motion.hover; easing: ease-out; }
+
+    HorizontalLayout {
+        spacing: 12px;
+
+        // dB scale on the left (+12, 0, -12).
+        VerticalLayout {
+            width: 26px;
+            padding-top: 6px;
+            padding-bottom: 6px;
+            Text {
+                text: "+12";
+                color: Theme.muted;
+                font-size: 12px;
+                horizontal-alignment: right;
+            }
+            Rectangle { vertical-stretch: 1; }
+            Text {
+                text: "0";
+                color: Theme.muted;
+                font-size: 12px;
+                horizontal-alignment: right;
+            }
+            Rectangle { vertical-stretch: 1; }
+            Text {
+                text: "-12";
+                color: Theme.muted;
+                font-size: 12px;
+                horizontal-alignment: right;
+            }
+        }
+
+        // Interactive curve surface.
+        graph := Rectangle {
+            horizontal-stretch: 1;
+            height: 196px;
+            border-radius: 12px;
+            background: Theme.surface;
+            clip: true;
+            accessible-role: slider;
+            accessible-label: @tr("Equalizer curve");
+
+            // Smooth filled cyan EQ curve across all 10 bands.
+            Path {
+                width: parent.width;
+                height: parent.height;
+                viewbox-width: 1000;
+                viewbox-height: 200;
+                fit: fill;
+                fill: Theme.water;
+
+                MoveTo { x: 0; y: 200; }
+                LineTo { x: 0; y: root.y-of(0); }
+                LineTo { x: 50; y: root.y-of(0); }
+                CubicTo { control-1-x: 98; control-1-y: root.y-of(0); control-2-x: 102; control-2-y: root.y-of(1); x: 150; y: root.y-of(1); }
+                CubicTo { control-1-x: 198; control-1-y: root.y-of(1); control-2-x: 202; control-2-y: root.y-of(2); x: 250; y: root.y-of(2); }
+                CubicTo { control-1-x: 298; control-1-y: root.y-of(2); control-2-x: 302; control-2-y: root.y-of(3); x: 350; y: root.y-of(3); }
+                CubicTo { control-1-x: 398; control-1-y: root.y-of(3); control-2-x: 402; control-2-y: root.y-of(4); x: 450; y: root.y-of(4); }
+                CubicTo { control-1-x: 498; control-1-y: root.y-of(4); control-2-x: 502; control-2-y: root.y-of(5); x: 550; y: root.y-of(5); }
+                CubicTo { control-1-x: 598; control-1-y: root.y-of(5); control-2-x: 602; control-2-y: root.y-of(6); x: 650; y: root.y-of(6); }
+                CubicTo { control-1-x: 698; control-1-y: root.y-of(6); control-2-x: 702; control-2-y: root.y-of(7); x: 750; y: root.y-of(7); }
+                CubicTo { control-1-x: 798; control-1-y: root.y-of(7); control-2-x: 802; control-2-y: root.y-of(8); x: 850; y: root.y-of(8); }
+                CubicTo { control-1-x: 898; control-1-y: root.y-of(8); control-2-x: 902; control-2-y: root.y-of(9); x: 950; y: root.y-of(9); }
+                LineTo { x: 1000; y: root.y-of(9); }
+                LineTo { x: 1000; y: 200; }
+                Close { }
+            }
+
+            // Center 0 dB reference line.
+            Rectangle {
+                x: 0px;
+                y: parent.height / 2 - 0.5px;
+                width: parent.width;
+                height: 1px;
+                background: Theme.ink;
+                opacity: 0.22;
+            }
+
+            // Draggable circular band handles.
+            for idx in [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]: Rectangle {
+                x: parent.width * (0.05 + idx * 0.1) - self.width / 2;
+                y: parent.height * (root.y-of(idx) / 200.0) - self.height / 2;
+                width: 14px;
+                height: 14px;
+                border-radius: 7px;
+                background: #ffffff;
+                border-width: 2.5px;
+                border-color: Theme.bg;
+            }
+
+            TouchArea {
+                enabled: root.active;
+                mouse-cursor: root.active ? pointer : default;
+
+                function apply(mx: length, my: length) {
+                    root.band-changed(
+                        clamp(floor(mx / (self.width / 10.0)), 0, 9),
+                        round(clamp((0.5 - my / self.height) / 0.41 * 12.0, -12.0, 12.0))
+                    );
+                }
+
+                pointer-event(event) => {
+                    if event.kind == PointerEventKind.down {
+                        apply(self.mouse-x, self.mouse-y);
+                    }
+                }
+                moved => {
+                    if self.pressed {
+                        apply(self.mouse-x, self.mouse-y);
+                    }
+                }
+            }
+        }
+    }
+
+    // Per-band dB values and frequency labels aligned with the graph columns.
+    HorizontalLayout {
+        padding-left: 38px;
+        for idx in [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]: VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 2px;
+            Text {
+                text: root.format-db(root.gain(idx));
+                color: root.gain(idx) == 0 ? Theme.muted : Theme.ink;
+                font-size: 13px;
+                font-weight: 700;
+                horizontal-alignment: center;
+            }
+            Text {
+                text: root.freqs[idx];
+                color: Theme.muted;
+                font-size: 12px;
+                horizontal-alignment: center;
+            }
+        }
+    }
+
+    // Frequency range group labels (Bass: 3 bands, Mids: 4 bands, Treble: 3 bands).
+    HorizontalLayout {
+        padding-left: 38px;
+        spacing: 8px;
+
+        VerticalLayout {
+            horizontal-stretch: 3;
+            spacing: 6px;
+            Rectangle { height: 1px; background: Theme.line; }
+            Text {
+                text: @tr("Bass");
+                color: Theme.muted;
+                font-size: 12px;
+                horizontal-alignment: center;
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 4;
+            spacing: 6px;
+            Rectangle { height: 1px; background: Theme.line; }
+            Text {
+                text: @tr("Mids");
+                color: Theme.muted;
+                font-size: 12px;
+                horizontal-alignment: center;
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 3;
+            spacing: 6px;
+            Rectangle { height: 1px; background: Theme.line; }
+            Text {
+                text: @tr("Treble");
+                color: Theme.muted;
+                font-size: 12px;
+                horizontal-alignment: center;
+            }
+        }
+    }
+}
