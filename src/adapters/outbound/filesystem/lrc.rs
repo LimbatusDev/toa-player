@@ -1,23 +1,54 @@
 //! UTF-8 LRC sidecars next to local music. Positive offsets show lyrics earlier.
-use std::{fs::File, io::Read, path::Path, time::Duration};
+use std::{
+    fs::File,
+    io::{self, Read},
+    path::Path,
+    time::Duration,
+};
 
-pub type Line = (Duration, String);
+use toa_core::{
+    domain::Track,
+    ports::outbound::{Lyrics, LyricsError, LyricsProvider},
+};
 
-pub fn read(track: &Path) -> Vec<Line> {
-    const LIMIT: u64 = 1024 * 1024;
-    for ext in ["lrc", "LRC"] {
-        let path = track.with_extension(ext);
-        if path.is_file()
-            && let Ok(file) = File::open(path)
-        {
-            let mut text = String::new();
-            if file.take(LIMIT + 1).read_to_string(&mut text).is_ok() && text.len() as u64 <= LIMIT
-            {
-                return parse(&text);
+pub struct Sidecar;
+
+impl LyricsProvider for Sidecar {
+    fn lyrics(&self, track: &Track) -> Result<Option<Lyrics>, LyricsError> {
+        let Some(path) = track.local_path() else {
+            return Ok(None);
+        };
+        let mut failure = None;
+        for ext in ["lrc", "LRC"] {
+            match read(&path.with_extension(ext)) {
+                Ok(lines) if !lines.is_empty() => return Ok(Some(lines)),
+                Ok(_) | Err(LyricsError::Io(io::ErrorKind::NotFound)) => {}
+                Err(error) => {
+                    failure.get_or_insert(error);
+                }
             }
         }
+        failure.map_or(Ok(None), Err)
     }
-    Vec::new()
+}
+
+fn read(path: &Path) -> Result<Lyrics, LyricsError> {
+    const LIMIT: u64 = 1024 * 1024;
+    let io_error = |err: io::Error| LyricsError::Io(err.kind());
+    // Avoid blocking the worker on a named pipe masquerading as a sidecar.
+    if !path.metadata().map_err(io_error)?.is_file() {
+        return Ok(Vec::new());
+    }
+    let mut bytes = Vec::new();
+    File::open(path)
+        .map_err(io_error)?
+        .take(LIMIT + 1)
+        .read_to_end(&mut bytes)
+        .map_err(io_error)?;
+    if bytes.len() as u64 > LIMIT {
+        return Err(LyricsError::TooLarge);
+    }
+    parse(std::str::from_utf8(&bytes).map_err(|_| LyricsError::InvalidData)?)
 }
 
 fn timestamp(raw: &str) -> Option<u64> {
@@ -39,7 +70,7 @@ fn timestamp(raw: &str) -> Option<u64> {
     Some(u64::from(minutes) * 60_000 + u64::from(seconds) * 1000 + millis)
 }
 
-fn parse(text: &str) -> Vec<Line> {
+fn parse(text: &str) -> Result<Lyrics, LyricsError> {
     let mut lines = Vec::new();
     let mut offset = 0i32;
     for raw in text.trim_start_matches('\u{feff}').lines() {
@@ -59,14 +90,14 @@ fn parse(text: &str) -> Vec<Line> {
         }
         // Bound expansion of repeated timestamps, including pathological files.
         if lines.len() + stamps.len() > 4096 || rest.len() > 4096 {
-            return Vec::new();
+            return Err(LyricsError::TooLarge);
         }
         for ms in stamps {
             lines.push((ms, rest.to_owned()));
         }
     }
     lines.sort_by_key(|line| line.0);
-    lines
+    Ok(lines
         .into_iter()
         .map(|(ms, text)| {
             (
@@ -74,7 +105,7 @@ fn parse(text: &str) -> Vec<Line> {
                 text,
             )
         })
-        .collect()
+        .collect())
 }
 
 #[cfg(test)]
@@ -85,14 +116,14 @@ mod tests {
     fn reads_multiple_timestamps_and_global_offsets_in_chronological_order() {
         let lines = parse(
             "\u{feff}[ar:Toa]\r\n[00:03.5][00:01.250]Río\r\n[00:00.01]Intro\n[00:02.20]Dos\n[offset:+50]",
-        );
+        ).unwrap();
         assert_eq!(
             lines,
             [(0, "Intro"), (1200, "Río"), (2150, "Dos"), (3450, "Río")]
                 .map(|(ms, s)| (Duration::from_millis(ms), s.to_owned()))
         );
         assert_eq!(
-            parse("[offset:-100]\n[01:05]Text")[0].0,
+            parse("[offset:-100]\n[01:05]Text").unwrap()[0].0,
             Duration::from_millis(65100)
         );
     }
@@ -100,7 +131,8 @@ mod tests {
     #[test]
     fn ignores_invalid_tags_and_preserves_timed_blanks() {
         assert_eq!(
-            parse("untimed\n[00:90]No\n[invalid]\n[00:01.2a]Bad\n[00:02.00]\n[00:03][Chorus]"),
+            parse("untimed\n[00:90]No\n[invalid]\n[00:01.2a]Bad\n[00:02.00]\n[00:03][Chorus]")
+                .unwrap(),
             [
                 (Duration::from_secs(2), String::new()),
                 (Duration::from_secs(3), "[Chorus]".into())
@@ -111,12 +143,31 @@ mod tests {
     #[test]
     fn sidecar_lookup_handles_uppercase_extensions_missing_and_invalid_files() {
         let dir = tempfile::tempdir().unwrap();
-        let track = dir.path().join("Una.canción.flac");
-        assert!(read(&track).is_empty());
-        let file = track.with_extension("LRC");
+        let path = dir.path().join("Una.canción.flac");
+        let track = Track::from_path(path.clone());
+        assert_eq!(Sidecar.lyrics(&track), Ok(None));
+        let file = path.with_extension("LRC");
+        std::fs::write(&file, "[ar:Toa]\nUntimed").unwrap();
+        assert_eq!(Sidecar.lyrics(&track), Ok(None));
         std::fs::write(&file, [0xff]).unwrap();
-        assert!(read(&track).is_empty());
+        assert_eq!(Sidecar.lyrics(&track), Err(LyricsError::InvalidData));
+        std::fs::write(&file, vec![0; 1024 * 1024 + 1]).unwrap();
+        assert_eq!(Sidecar.lyrics(&track), Err(LyricsError::TooLarge));
         std::fs::write(&file, "[00:01.08]Una canción").unwrap();
-        assert_eq!(read(&track)[0].1, "Una canción");
+        assert_eq!(Sidecar.lyrics(&track).unwrap().unwrap()[0].1, "Una canción");
+    }
+
+    #[test]
+    fn never_interprets_remote_items_as_local_files() {
+        use toa_core::domain::{SourceId, TrackId};
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("private.flac");
+        std::fs::write(path.with_extension("lrc"), "[00:01]Private").unwrap();
+        let track = Track::from_id(TrackId::Remote {
+            source: SourceId("server".into()),
+            item: path.to_string_lossy().into_owned(),
+        });
+        assert_eq!(Sidecar.lyrics(&track), Ok(None));
     }
 }
