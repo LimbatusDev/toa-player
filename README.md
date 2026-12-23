@@ -78,6 +78,13 @@ files, directories, unsupported formats and streaming URLs. An existing list
 with the same name stays intact. **Export M3U…** writes UTF-8 with relative
 paths for songs inside the destination folder and absolute paths elsewhere.
 
+### Synchronized lyrics
+
+Save a UTF-8 LRC file beside the track, for example **Río.lrc** beside
+**Río.flac**, then open **Now playing → Lyrics**. Toa highlights the current
+line and follows seeks. Click a line to jump to it. Multiple timestamps per
+line and a global offset in milliseconds are supported. Lyrics stay local.
+
 ### Keyboard shortcuts
 
 | Keys | Action |

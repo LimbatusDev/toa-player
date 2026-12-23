@@ -59,6 +59,12 @@ impl Controller {
         }
         music.set_has_folders(!library.folders.is_empty());
         let status = player.status();
+        self.lyrics.borrow_mut().update(
+            &music,
+            &self.sender,
+            status.track.map(|t| t.path.as_path()),
+            status.position,
+        );
         let liked = status
             .track
             .is_some_and(|track| library.favorites.contains(&track.path));
@@ -248,6 +254,12 @@ impl Controller {
             } else {
                 Command::Forward(by)
             });
+        });
+        let c = self.clone();
+        music.on_seek_lyric(move |index| {
+            if let Some(time) = c.lyrics.borrow().timestamp(index) {
+                c.execute(Command::Seek(time));
+            }
         });
         let c = self.clone();
         music.on_seek(move |fraction| {

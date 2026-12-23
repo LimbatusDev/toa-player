@@ -10,6 +10,9 @@ export enum RepeatMode { off, queue, track }
 export global Music {
     in property <[Album]> albums;
     in property <[image]> artwork;
+    in property <[string]> lyrics;
+    in property <int> current-lyric: -1;
+    callback seek-lyric(int);
     in property <[string]> playlists;
     in property <int> playlist-index;
     in property <[SongRef]> playlist-songs;

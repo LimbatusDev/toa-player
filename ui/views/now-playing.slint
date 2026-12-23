@@ -1,43 +1,65 @@
 import { Theme } from "../theme.slint";
 import { ListView } from "std-widgets.slint";
 import { Nav, PlayerPane } from "../navigation.slint";
-import { Mock } from "../mock.slint";
 import { Album, Music, Action, SongRef } from "../music.slint";
 import { Cover } from "../components/art.slint";
-import { IconButton, LinkButton, SectionTitle, TabButton } from "../components/controls.slint";
+import { Pressable, IconButton, LinkButton, SectionTitle, TabButton } from "../components/controls.slint";
 import { IconName } from "../components/icons.slint";
 import { CoverRow } from "../components/songs.slint";
 import { Reveal } from "../components/motion.slint";
 
 // Lyrics that scroll under soft top and bottom fades; the current line is in the accent.
 component Lyrics inherits Rectangle {
-    // Roughly where the current line sits, so it opens a third of the way down.
-    property <length> line-height: 56px;
-    property <length> current-offset: 48px + Mock.current-lyric * line-height + 2 * 28px;
+    property <length> current-offset: 0px;
+    // Defer the initial selection until wrapped rows have their final positions.
+    property <bool> ready;
+    Timer {
+        interval: 16ms;
+        running: !root.ready;
+        triggered => { root.ready = true; }
+    }
+    property <int> current-line: ready ? Music.current-lyric : -1;
+    changed current-line => {
+        if current-line < 0 { root.current-offset = 0px; }
+    }
+    changed current-offset => {
+        flick.content-y = -max(0px, root.current-offset - root.height * 0.30);
+    }
+    changed height => {
+        flick.content-y = -max(0px, root.current-offset - root.height * 0.30);
+    }
 
     flick := Flickable {
-        x: 0;
-        y: 0;
         width: root.width;
         height: root.height;
         content-width: root.width;
         content-height: lines.preferred-height;
-        content-y: -max(0px, root.current-offset - root.height * 0.3);
 
         lines := VerticalLayout {
             width: root.width;
             padding-top: 48px;
-            padding-bottom: root.height * 0.45;
-            for line[i] in Mock.lyrics: VerticalLayout {
-                padding-top: line.new-stanza && i > 0 ? 36px : 8px;
-                padding-bottom: 8px;
-                Text {
-                    text: line.text;
-                    font-size: 32px;
-                    font-weight: 700;
-                    letter-spacing: -0.8px;
-                    wrap: word-wrap;
-                    color: i == Mock.current-lyric ? Theme.accent : Theme.muted;
+            padding-bottom: root.height * 0.75;
+            for line[i] in Music.lyrics: Pressable {
+                label: line;
+                property <bool> current: i == root.current-line;
+                changed current => {
+                    if self.current { root.current-offset = self.y; }
+                }
+                changed y => {
+                    if self.current { root.current-offset = self.y; }
+                }
+                clicked => { Music.seek-lyric(i); }
+                VerticalLayout {
+                    padding-top: 8px;
+                    padding-bottom: 8px;
+                    Text {
+                        text: line;
+                        font-size: 30px;
+                        font-weight: 700;
+                        letter-spacing: -0.8px;
+                        wrap: word-wrap;
+                        color: i == Music.current-lyric ? Theme.accent : Theme.muted;
+                    }
                 }
             }
         }
@@ -226,8 +248,11 @@ export component NowPlayingView inherits Rectangle {
             VerticalLayout {
                 horizontal-stretch: 1;
                 padding-top: 52px;
-                if Mock.lyrics.length == 0: SectionTitle { text: @tr("Lyrics coming soon"); }
-                if Mock.lyrics.length > 0: Lyrics {
+                if Music.lyrics.length == 0: SectionTitle {
+                    wrap: word-wrap;
+                    text: @tr("Place a matching .lrc file next to the song to see lyrics.");
+                }
+                if Music.lyrics.length > 0: Lyrics {
                     vertical-stretch: 1;
                 }
             }

@@ -1,6 +1,7 @@
 mod catalog;
 mod controls;
 mod language;
+mod lyrics;
 mod navigation;
 mod playlists;
 mod scan;
@@ -35,6 +36,10 @@ slint::include_modules!();
 
 enum Event {
     Scan(Scan),
+    Lyrics(
+        std::path::PathBuf,
+        Vec<crate::adapters::outbound::filesystem::lrc::Line>,
+    ),
     Imported(crate::adapters::outbound::filesystem::m3u::Import),
     System(SystemCommand),
     TrayPlayback(Command),
@@ -64,6 +69,7 @@ struct Controller {
     jobs: mpsc::Sender<Job>,
     catalog: RefCell<Catalog>,
     playlists: RefCell<playlists::Playlists>,
+    lyrics: RefCell<lyrics::Lyrics>,
     upcoming: Rc<VecModel<SongRef>>,
     revision: Cell<Option<u64>>,
     elapsed: Cell<Option<(u64, Option<u64>)>>,
@@ -88,6 +94,7 @@ impl Controller {
             sender,
             catalog: RefCell::new(Catalog::default()),
             playlists: RefCell::default(),
+            lyrics: RefCell::default(),
             upcoming,
             revision: Cell::new(None),
             elapsed: Cell::new(None),
@@ -109,6 +116,11 @@ impl Controller {
 
     fn handle(&self, event: Event) {
         match event {
+            Event::Lyrics(path, lines) => {
+                self.lyrics
+                    .borrow_mut()
+                    .loaded(&self.ui().global::<Music>(), path, lines)
+            }
             Event::Imported(list) => self.imported(list),
             Event::Scan(scan) => self.scanned(scan),
             Event::Updated(update) => self.render(update),

@@ -127,8 +127,8 @@ msgid "Remove from queue"
 msgstr "Quitar de la cola"
 
 msgctxt "NowPlayingView"
-msgid "Lyrics coming soon"
-msgstr "Letras próximamente"
+msgid "Place a matching .lrc file next to the song to see lyrics."
+msgstr "Guarda un archivo .lrc con el mismo nombre junto a la canción para ver la letra."
 
 msgctxt "SearchView"
 msgid "Searching…"

@@ -1,3 +1,4 @@
+pub mod lrc;
 pub mod m3u;
 
 use std::{
