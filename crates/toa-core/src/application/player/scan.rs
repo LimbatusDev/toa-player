@@ -310,12 +310,7 @@ impl ScanJob {
                 // Only complete directory walks can establish that a file disappeared.
                 let removed = previous
                     .into_keys()
-                    .filter(|path| {
-                        discovery
-                            .scanned_folders
-                            .iter()
-                            .any(|folder| path.starts_with(folder))
-                    })
+                    .filter(|path| discovery.covers(path))
                     .map(|path| TrackId::Local(path.to_owned()))
                     .collect();
                 let mut result = ScanResult {

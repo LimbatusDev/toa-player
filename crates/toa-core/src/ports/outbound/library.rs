@@ -21,10 +21,25 @@ pub struct Discovery {
     pub scanned_folders: Vec<PathBuf>,
     /// Keep these roots manageable without pruning their unreadable subtrees.
     pub partial_folders: Vec<PathBuf>,
+    /// Directory links deliberately skipped inside another root. A separate
+    /// scan starting at the link can still establish its own coverage.
+    pub skipped_folders: HashSet<PathBuf>,
     pub warning: Option<String>,
 }
 
 impl Discovery {
+    pub fn covers(&self, path: &Path) -> bool {
+        for ancestor in path.ancestors() {
+            if self.scanned_folders.iter().any(|root| root == ancestor) {
+                return true;
+            }
+            if self.skipped_folders.contains(ancestor) {
+                return false;
+            }
+        }
+        false
+    }
+
     /// Preserve discovery order without copying every path into the set.
     pub fn unique_files(&self) -> Vec<&Path> {
         let mut seen = HashSet::with_capacity(self.files.len());

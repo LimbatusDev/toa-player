@@ -69,7 +69,11 @@ impl<M: MetadataReader> MusicSource for LocalFiles<M> {
                 // Keep the path chosen by the user for linked audio. WalkDir
                 // still does not recurse through directory links inside a root.
                 let kind = entry.file_type();
-                if !(kind.is_file() || kind.is_symlink() && entry.path().is_file()) {
+                if kind.is_symlink() && !entry.path().is_file() {
+                    found.skipped_folders.insert(entry.into_path());
+                    continue;
+                }
+                if !kind.is_file() && !kind.is_symlink() {
                     continue;
                 }
                 let path = entry.into_path();

@@ -14,6 +14,40 @@ use super::{
 
 #[cfg(unix)]
 #[test]
+fn importing_a_parent_does_not_prune_an_independently_watched_directory_link() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("music");
+    let other = dir.path().join("other");
+    fs::create_dir(&root).unwrap();
+    fs::create_dir(&other).unwrap();
+    let song = other.join("song.wav");
+    fs::write(&song, []).unwrap();
+    let link = root.join("link");
+    std::os::unix::fs::symlink(other, &link).unwrap();
+    let load = || {
+        Player::load(
+            Output::default(),
+            LocalFiles(cached_tags(dir.path().into())),
+            Database::open(&dir.path().join("music.sqlite3")).unwrap(),
+        )
+        .unwrap()
+    };
+    let mut player = load();
+    for path in [link, root] {
+        player.request_scan(ScanRequest::Add(vec![path]));
+        let result = player.take_scan().unwrap().run(|_, _, _| {});
+        player.finish_scan(result).unwrap();
+        assert_eq!(load().library().tracks.len(), 1);
+    }
+    fs::remove_file(song).unwrap();
+    player.request_scan(ScanRequest::Refresh);
+    let result = player.take_scan().unwrap().run(|_, _, _| {});
+    player.finish_scan(result).unwrap();
+    assert!(load().library().tracks.is_empty());
+}
+
+#[cfg(unix)]
+#[test]
 fn partial_imports_remain_manageable_and_do_not_prune_unreadable_tracks() {
     use std::os::unix::fs::PermissionsExt;
     use toa_core::ports::inbound::ScanError;
