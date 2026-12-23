@@ -53,7 +53,11 @@ impl Controller {
             );
         });
         let c = self.clone();
-        music.on_toggle_favorite(move || c.submit(Job::Favorite));
+        music.on_toggle_favorite(move || {
+            if let Some(id) = c.visible_track() {
+                c.submit(Job::Favorite(id));
+            }
+        });
         let c = self.clone();
         music.on_toggle_following(move || {
             c.submit(Job::Follow(

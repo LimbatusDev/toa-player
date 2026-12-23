@@ -503,6 +503,145 @@ fn playlist_edits_require_the_visible_rows_of_only_the_target_playlist() {
     );
 }
 
+// The next timer tick sees the end of the current stream.
+struct EndedOutput;
+
+impl toa_core::ports::outbound::AudioOutput for EndedOutput {
+    fn play(
+        &mut self,
+        _: &std::path::Path,
+        _: f32,
+        _: Duration,
+    ) -> Result<(), toa_core::domain::PlaybackError> {
+        Ok(())
+    }
+
+    fn seek(&mut self, _: Duration) -> Result<(), toa_core::domain::PlaybackError> {
+        Ok(())
+    }
+
+    fn set_paused(&mut self, _: bool) {}
+    fn stop(&mut self) {}
+    fn set_volume(&mut self, _: f32) {}
+    fn poll_state(&mut self) -> toa_core::domain::PlaybackState {
+        toa_core::domain::PlaybackState::Stopped
+    }
+    fn position(&self) -> Duration {
+        Duration::ZERO
+    }
+    fn duration(&self) -> Option<Duration> {
+        Some(Duration::from_secs(100))
+    }
+}
+
+fn playing_queue(names: &[&str]) -> Player<EndedOutput, Database> {
+    use toa_core::{domain::Track, ports::inbound::Command};
+
+    let mut player = Player::load(
+        EndedOutput,
+        LocalFiles(cached_tags(Default::default())),
+        Database::open(std::path::Path::new(":memory:")).unwrap(),
+    )
+    .unwrap();
+    player
+        .execute(Command::PlayTracks {
+            tracks: names
+                .iter()
+                .map(|name| Track::from_path(name.into()))
+                .collect(),
+            start: 0,
+        })
+        .unwrap();
+    player
+}
+
+#[test]
+fn favorites_and_playlist_additions_use_the_visible_track_and_queue() {
+    use super::PlaylistAction;
+    use toa_core::{
+        domain::{Track, TrackId},
+        ports::inbound::{Command, PlaylistEdit},
+    };
+
+    let mut player = playing_queue(&["a.wav", "b.wav", "a.wav"]);
+    player
+        .edit_playlist("", PlaylistEdit::Create("Mix".into(), vec![]))
+        .unwrap();
+    let snapshot = before_render(player, |ui, controller| {
+        let music = ui.global::<Music>();
+        ui.invoke_tick();
+        music.invoke_toggle_favorite();
+        music.invoke_edit_playlist(PlaylistAction::AddCurrent, "".into(), 0);
+        controller.execute(Command::AppendQueue(vec![Track::from_path("c.wav".into())]));
+        music.invoke_edit_playlist(PlaylistAction::AddQueue, "".into(), 0);
+    });
+    let [a, b] = ["a.wav", "b.wav"].map(TrackId::from);
+    assert_eq!(snapshot.playback.status().track.unwrap().id, b);
+    assert_eq!(snapshot.playback.tracks().len(), 4);
+    assert_eq!(snapshot.library.favorites.len(), 1);
+    assert!(snapshot.library.favorites.contains_key(&a));
+    assert_eq!(
+        snapshot.library.playlists["Mix"].as_slice(),
+        [a.clone(), a.clone(), b, a]
+    );
+}
+
+#[test]
+fn timeline_and_lyric_seeks_cannot_jump_into_a_new_play_of_the_same_song() {
+    use super::Event;
+
+    let player = playing_queue(&["a.wav", "a.wav"]);
+    let snapshot = before_render(player, |ui, controller| {
+        let music = ui.global::<Music>();
+        controller.handle(Event::Lyrics(
+            "a.wav".into(),
+            vec![(Duration::from_secs(42), "Line".into())],
+        ));
+        assert_eq!(music.get_lyrics().row_count(), 1);
+        ui.invoke_tick();
+        music.invoke_seek(0.5);
+        music.invoke_seek_lyric(0);
+    });
+    assert!(snapshot.playback.status().upcoming.is_empty());
+    assert_eq!(snapshot.playback.status().position, Duration::ZERO);
+}
+
+#[test]
+fn queue_edits_preserve_seeks_and_repeated_favorite_toggles_on_the_same_play() {
+    use toa_core::{domain::Track, ports::inbound::Command};
+
+    let snapshot = before_render(playing_queue(&["a.wav"]), |ui, controller| {
+        let music = ui.global::<Music>();
+        controller.execute(Command::AppendQueue(vec![Track::from_path("b.wav".into())]));
+        music.invoke_seek(0.25);
+        music.invoke_toggle_favorite();
+        music.invoke_toggle_favorite();
+    });
+    assert_eq!(snapshot.playback.status().position, Duration::from_secs(25));
+    assert!(snapshot.library.favorites.is_empty());
+}
+
+#[test]
+fn system_seeks_and_transport_commands_follow_live_playback() {
+    use super::{Event, Settings, SystemCommand};
+    use toa_core::{domain::TrackId, ports::inbound::Command};
+
+    let snapshot = before_render(
+        playing_queue(&["a.wav", "b.wav", "c.wav"]),
+        |ui, controller| {
+            ui.invoke_tick();
+            ui.global::<Music>().invoke_action(Action::Next, 0);
+            ui.global::<Settings>().set_media_keys(true);
+            controller.handle(Event::System(SystemCommand::Playback(Command::Seek(
+                Duration::from_secs(12),
+            ))));
+        },
+    );
+    let status = snapshot.playback.status();
+    assert_eq!(status.track.unwrap().id, TrackId::from("c.wav"));
+    assert_eq!(status.position, Duration::from_secs(12));
+}
+
 #[test]
 fn a_rescan_queued_after_removing_the_last_folder_finishes_without_a_job() {
     use super::{Event, Scan};

@@ -125,8 +125,21 @@ impl Controller {
                 PlaylistAction::Create => PlaylistEdit::Create(title.to_string(), vec![]),
                 PlaylistAction::Rename => PlaylistEdit::Rename(title.to_string()),
                 PlaylistAction::DeleteList => PlaylistEdit::Delete,
-                PlaylistAction::AddCurrent => PlaylistEdit::AddCurrent,
-                PlaylistAction::AddQueue => PlaylistEdit::AddQueue,
+                PlaylistAction::AddCurrent => {
+                    let Some(id) = c.visible_track() else { return };
+                    PlaylistEdit::Append(vec![id])
+                }
+                PlaylistAction::AddQueue => {
+                    let playback = c.playback.borrow();
+                    let Some(playback) = playback.as_ref() else {
+                        return;
+                    };
+                    let queue = playback.tracks();
+                    if queue.is_empty() {
+                        return;
+                    }
+                    PlaylistEdit::Append(queue.iter().map(|track| track.id.clone()).collect())
+                }
                 PlaylistAction::MoveUp => PlaylistEdit::Move {
                     from,
                     to: from.saturating_sub(1),
@@ -138,16 +151,10 @@ impl Controller {
                 PlaylistAction::Remove => PlaylistEdit::Remove(from),
             };
             // Appending songs and creating lists do not depend on existing rows.
-            match edit {
-                PlaylistEdit::Move { .. }
-                | PlaylistEdit::Remove(_)
-                | PlaylistEdit::Rename(_)
-                | PlaylistEdit::Delete => {
-                    if let Some((name, rows)) = lists.selected() {
-                        c.submit(Job::VisiblePlaylist(name, rows, edit));
-                    }
-                }
-                _ => c.submit(Job::Playlist(lists.selected.clone(), edit)),
+            if matches!(edit, PlaylistEdit::Create(..) | PlaylistEdit::Append(_)) {
+                c.submit(Job::Playlist(lists.selected.clone(), edit));
+            } else if let Some((name, rows)) = lists.selected() {
+                c.submit(Job::VisiblePlaylist(name, rows, edit));
             }
         });
     }

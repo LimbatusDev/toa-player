@@ -2,6 +2,7 @@ use std::{
     path::PathBuf,
     sync::{Arc, mpsc},
     thread,
+    time::Duration,
 };
 
 use toa_core::{
@@ -15,11 +16,12 @@ use super::{DesktopError, Event, Sender, scan::Scan};
 pub(super) enum Job {
     Execute(Command),
     Upcoming(u64, Command),
+    Seek(u64, Duration),
     SelectOutput(Option<String>),
     Tick,
     Playlist(String, PlaylistEdit),
     VisiblePlaylist(String, Arc<Vec<TrackId>>, PlaylistEdit),
-    Favorite,
+    Favorite(TrackId),
     Favorites(Vec<TrackId>, bool),
     Follow(String),
     RemoveFolder(PathBuf),
@@ -79,7 +81,7 @@ pub(super) fn start(
                     job,
                     Job::Playlist(..)
                         | Job::VisiblePlaylist(..)
-                        | Job::Favorite
+                        | Job::Favorite(_)
                         | Job::Favorites(..)
                         | Job::Follow(_)
                 ),
@@ -92,6 +94,12 @@ pub(super) fn start(
                 // Upcoming indices are relative to the selection the user saw.
                 // A newer revision already has an update on its way to the UI.
                 Job::Upcoming(revision, _) if revision != player.status().revision => continue,
+                // Timeline and lyric timestamps belong to one play, even when
+                // the next play repeats the same ID. Queue edits are harmless.
+                Job::Seek(play_id, _) if play_id != player.status().play_id => continue,
+                Job::Seek(_, time) => player
+                    .execute(Command::Seek(time))
+                    .map_err(DesktopError::Playback),
                 Job::Execute(command) | Job::Upcoming(_, command) => {
                     update.change = match &command {
                         Command::Next
@@ -132,7 +140,12 @@ pub(super) fn start(
                     .edit_playlist(&name, edit)
                     .map(|selection| update.select_playlist = selection)
                     .map_err(DesktopError::Playlist),
-                Job::Favorite => player.toggle_favorite().map_err(DesktopError::Storage),
+                Job::Favorite(id) => {
+                    let liked = !player.library().favorites.contains_key(&id);
+                    player
+                        .set_favorites(vec![id], liked)
+                        .map_err(DesktopError::Storage)
+                }
                 Job::Favorites(paths, liked) => player
                     .set_favorites(paths, liked)
                     .map_err(DesktopError::Storage),

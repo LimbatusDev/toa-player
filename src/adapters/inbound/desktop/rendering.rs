@@ -21,7 +21,12 @@ impl Controller {
         let library = snapshot.library.as_ref();
         let status = snapshot.playback.status();
         let queue = snapshot.playback.tracks();
-        let previous = self.revision.get();
+        // Keep the rendered queue shared until the next update. UI callbacks
+        // can still target its tracks after the worker has advanced.
+        let previous = self
+            .playback
+            .replace(Some(snapshot.playback.clone()))
+            .map(|p| p.status().revision);
         let mut change = if previous.is_some_and(|r| r + 1 == status.revision) {
             update.change
         } else {
@@ -70,7 +75,6 @@ impl Controller {
             Repeat::Track => RepeatMode::Track,
         });
         let duration = status.duration.filter(|d| !d.is_zero());
-        self.duration.set(duration);
         let times = (status.position.as_secs(), duration.map(|d| d.as_secs()));
         if self.elapsed.replace(Some(times)) != Some(times) {
             let mut elapsed = format_time(status.position);
@@ -90,7 +94,6 @@ impl Controller {
         if !rebuild && previous == Some(status.revision) {
             return;
         }
-        self.revision.set(Some(status.revision));
         let catalog = self.catalog.borrow();
         music.set_has_track(track.is_some());
         music.set_has_queue(!queue.is_empty());

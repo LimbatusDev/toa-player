@@ -33,6 +33,7 @@ use std::{
 use crate::adapters::{FileActions, ImportedPlaylist};
 use slint::{LogicalSize, VecModel, Weak, winit_030::WinitWindowAccessor};
 use toa_core::{
+    application::PlaybackSnapshot,
     domain::{Equalizer, TrackId},
     ports::{
         inbound::{Command, PlayerControls, PlayerView, ScanRequest},
@@ -86,9 +87,8 @@ struct Controller {
     playlists: RefCell<playlists::Playlists>,
     lyrics: RefCell<lyrics::Lyrics>,
     upcoming: Rc<VecModel<SongRef>>,
-    revision: Cell<Option<u64>>,
+    playback: RefCell<Option<PlaybackSnapshot>>,
     elapsed: Cell<Option<(u64, Option<u64>)>>,
-    duration: Cell<Option<Duration>>,
     tick_pending: Cell<bool>,
     equalizer_save: slint::Timer,
     normal_size: Cell<LogicalSize>,
@@ -114,9 +114,8 @@ impl Controller {
             playlists: RefCell::default(),
             lyrics: RefCell::new(lyrics),
             upcoming,
-            revision: Cell::new(None),
+            playback: RefCell::default(),
             elapsed: Cell::new(None),
-            duration: Cell::new(None),
             tick_pending: Cell::new(false),
             equalizer_save: slint::Timer::default(),
             normal_size: Cell::new(LogicalSize::new(1280., 820.)),
@@ -138,6 +137,10 @@ impl Controller {
 
     fn ui(&self) -> AppWindow {
         self.sender.ui.unwrap()
+    }
+
+    fn visible_track(&self) -> Option<TrackId> {
+        Some(self.playback.borrow().as_ref()?.status().track?.id.clone())
     }
 
     fn show(&self, ui: &AppWindow) -> Result<(), slint::PlatformError> {
