@@ -1,4 +1,8 @@
-use std::{path::Path, time::Duration};
+use std::{
+    path::Path,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
 use rusqlite::{Connection, Error, OptionalExtension, Result, TransactionBehavior, params};
 
@@ -6,10 +10,36 @@ use super::{ServiceId, Song};
 
 pub(super) struct Store {
     db: Connection,
-    pub service: ServiceId,
+    pub link: Link,
     pub account: Option<String>,
     pub cleanup_pending: bool,
-    version: i64,
+}
+
+// The supervisor follows commits made by its own worker only. Never hold
+// this lock across a keyring, HTTP or Discord call.
+#[derive(Clone)]
+pub(super) struct Link {
+    pub service: ServiceId,
+    version: Arc<Mutex<i64>>,
+}
+
+impl Link {
+    fn version(&self) -> i64 {
+        *self.version.lock().unwrap()
+    }
+
+    pub fn disconnect(&self, path: &Path, uses_keyring: bool) -> Result<Store> {
+        let version = self.version.lock().unwrap();
+        let mut next = Store::open(path, self.service)?;
+        if next.link.version() != *version {
+            return Err(Error::QueryReturnedNoRows);
+        }
+        // Invalidate even an unlinked session: authorization may still be in
+        // flight. Only a stored credential or interrupted save needs cleanup.
+        let cleanup = uses_keyring && (next.account.is_some() || next.cleanup_pending);
+        next.update_account(None, cleanup)?;
+        Ok(next)
+    }
 }
 
 // All workers open the same database at startup. Inspect the schema only
@@ -71,10 +101,12 @@ impl Store {
         tx.commit()?;
         Ok(Self {
             db,
-            service,
+            link: Link {
+                service,
+                version: Arc::new(Mutex::new(version)),
+            },
             account,
             cleanup_pending,
-            version,
         })
     }
 
@@ -82,7 +114,7 @@ impl Store {
     pub fn is_current(&self) -> Result<bool> {
         self.db.query_row(
             "SELECT EXISTS(SELECT 1 FROM account_versions WHERE service = ? AND version = ?)",
-            params![self.service, self.version],
+            params![self.link.service, self.link.version()],
             |row| row.get(0),
         )
     }
@@ -98,11 +130,12 @@ impl Store {
     }
 
     fn update_account(&mut self, name: Option<String>, cleanup_pending: bool) -> Result<()> {
-        let key = self.service;
+        let key = self.link.service;
+        let mut version = self.link.version.lock().unwrap();
         let tx = self.db.transaction()?;
         if tx.execute(
             "UPDATE account_versions SET version = version + 1 WHERE service = ? AND version = ?",
-            params![key, self.version],
+            params![key, *version],
         )? != 1
         {
             return Err(Error::QueryReturnedNoRows);
@@ -124,7 +157,7 @@ impl Store {
             tx.execute("DELETE FROM credential_cleanup WHERE service = ?", [key])?;
         }
         tx.commit()?;
-        self.version += 1;
+        *version += 1;
         self.account = name;
         self.cleanup_pending = cleanup_pending;
         Ok(())
@@ -142,9 +175,9 @@ impl Store {
                 song.title,
                 song.album,
                 song.duration.map(|d| d.as_millis() as i64),
-                self.service,
+                self.link.service,
                 self.account,
-                self.version,
+                self.link.version(),
             ],
         )?;
         Ok(())
@@ -156,7 +189,7 @@ impl Store {
                 "SELECT started, artist, title, album, duration_ms
                     FROM pending JOIN account_versions USING(service)
                     WHERE service = ? AND account = ? AND version = ? ORDER BY started LIMIT 1",
-                params![self.service, self.account, self.version],
+                params![self.link.service, self.account, self.link.version()],
                 |row| {
                     Ok((
                         row.get::<_, i64>(0)? as u64,
@@ -178,7 +211,12 @@ impl Store {
         self.db.execute(
             "DELETE FROM pending WHERE service = ?1 AND account = ?2 AND started = ?3
                 AND (SELECT version FROM account_versions WHERE service = ?1) = ?4",
-            params![self.service, self.account, started as i64, self.version],
+            params![
+                self.link.service,
+                self.account,
+                started as i64,
+                self.link.version()
+            ],
         )?;
         Ok(())
     }
@@ -243,6 +281,7 @@ fn a_stale_link_cannot_modify_a_new_queue_even_if_the_name_and_timestamp_repeat(
         stale.enqueue(100, &song).unwrap();
         stale.remove(123).unwrap();
         assert!(stale.begin_credential_change().is_err());
+        assert!(stale.link.disconnect(&path, true).is_err());
         assert_eq!(current.next().unwrap().unwrap().0, 123);
     }
 }

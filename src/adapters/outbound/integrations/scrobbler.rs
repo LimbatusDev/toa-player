@@ -1,19 +1,21 @@
 use std::{
-    sync::{Arc, mpsc},
+    sync::Arc,
     time::{Duration, Instant},
 };
 
 use super::{
-    Action, Message, Play, State,
-    credentials::Credentials,
+    Action, Inbox, Message, Play, State,
     provider::{Error, Provider},
-    receive,
     store::Store,
+    supervisor::Keyring,
 };
+
+#[cfg(test)]
+use super::credentials::Credentials;
 
 struct Scrobbler<P: Provider> {
     store: Store,
-    credentials: Credentials,
+    credentials: Keyring,
     provider: P,
     session: Option<P::Session>,
     current: Option<Arc<Play>>,
@@ -25,10 +27,10 @@ struct Scrobbler<P: Provider> {
 }
 
 impl<P: Provider> Scrobbler<P> {
-    fn new(store: Store, provider: P) -> Self {
+    fn new(store: Store, provider: P, credentials: Keyring) -> Self {
         Self {
             store,
-            credentials: Credentials::default(),
+            credentials,
             provider,
             session: None,
             current: None,
@@ -41,11 +43,12 @@ impl<P: Provider> Scrobbler<P> {
     }
 
     fn restore(&mut self) -> Result<State, State> {
-        self.credentials.finish_cleanup(&mut self.store)?;
+        let mut credentials = self.credentials.lock().unwrap();
+        credentials.finish_cleanup(&mut self.store)?;
         let Some(name) = &self.store.account else {
             return Ok(State::Off);
         };
-        let session = self.credentials.load(&self.store)?;
+        let session = credentials.load(&self.store)?;
         if name != P::account(&session) {
             return Err(State::Locked);
         }
@@ -63,7 +66,7 @@ impl<P: Provider> Scrobbler<P> {
         let session = match action {
             Action::Disconnect => {
                 self.provider.cancel();
-                let result = self.credentials.disconnect(&mut self.store);
+                let result = self.credentials.lock().unwrap().disconnect(&mut self.store);
                 self.pause_sharing();
                 return match result {
                     Ok(()) => Ok(State::Off),
@@ -84,6 +87,8 @@ impl<P: Provider> Scrobbler<P> {
         };
         let name = P::account(&session).to_owned();
         self.credentials
+            .lock()
+            .unwrap()
             .save(&mut self.store, name.clone(), &session)?;
         self.session = Some(session);
         self.joined_at = self.current.as_ref().map(|play| (play.id, play.listened));
@@ -200,12 +205,16 @@ impl<P: Provider> Scrobbler<P> {
     }
 }
 
-pub(super) fn run<P: Provider>(store: Store, rx: mpsc::Receiver<Message>, report: &dyn Fn(State)) {
-    let mut client = Scrobbler::new(store, P::default());
+pub(super) fn run<P: Provider>(store: Store, inbox: Inbox, report: &dyn Fn(State)) {
+    let client = Scrobbler::new(store, P::default(), inbox.keyring.clone());
+    run_loop(client, inbox, report);
+}
+
+fn run_loop<P: Provider>(mut client: Scrobbler<P>, inbox: Inbox, report: &dyn Fn(State)) {
     let mut state = client.restore().unwrap_or_else(|e| e);
     report(state.clone());
     loop {
-        let next = match receive(&rx, client.deadline()) {
+        let next = match inbox.receive(client.deadline()) {
             Some(Message::Shutdown) => {
                 if client.announced.is_some()
                     && let Some(session) = &client.session
@@ -232,12 +241,153 @@ pub(super) fn run<P: Provider>(store: Store, rx: mpsc::Receiver<Message>, report
 }
 
 #[test]
+fn disconnect_is_durable_at_shutdown_with_a_stalled_submission_and_locked_keyring() {
+    use super::{Controls, Registration, Song, http, listenbrainz::ListenBrainz, supervisor};
+    use serde_json::json;
+    use std::{sync::mpsc, thread};
+
+    const SERVICE: Registration = Registration::scrobbler::<ListenBrainz>();
+    let id = SERVICE.descriptor.id;
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("integrations.sqlite3");
+    let mut store = Store::open(&db, id).unwrap();
+    let mut credentials = Credentials::mock();
+    credentials
+        .save(
+            &mut store,
+            "alice".into(),
+            &json!({"name":"alice","token":"abc"}),
+        )
+        .unwrap();
+    store
+        .enqueue(
+            123,
+            &Song {
+                artist: "Mar".into(),
+                title: "Río".into(),
+                album: String::new(),
+                duration: None,
+            },
+        )
+        .unwrap();
+    let keyring = Arc::new(std::sync::Mutex::new(credentials));
+    let (stall, started, release) = supervisor::stalled_request();
+    let api = http::mock(move |request| {
+        assert_eq!(request.uri().path(), "/1/submit-listens");
+        stall();
+        (503, json!({}))
+    });
+    let (app, states) = supervisor::test_service(
+        dir.path(),
+        &SERVICE,
+        keyring.clone(),
+        move |store, inbox, report| {
+            let client = Scrobbler::new(store, ListenBrainz(api.clone()), inbox.keyring.clone());
+            run_loop(client, inbox, report);
+        },
+    );
+    let timeout = Duration::from_secs(3);
+    started.recv_timeout(timeout).unwrap();
+    let locked = keyring.lock().unwrap();
+    let (done, closed) = mpsc::channel();
+    thread::spawn(move || {
+        app.controls.send(id, Action::Disconnect);
+        drop(app);
+        done.send(()).unwrap();
+    });
+    closed.recv_timeout(timeout).unwrap();
+    let reopened = Store::open(&db, id).unwrap();
+    assert!(reopened.account.is_none());
+    assert!(reopened.cleanup_pending);
+    assert_eq!(
+        rusqlite::Connection::open(&db)
+            .unwrap()
+            .query_row("SELECT count(*) FROM pending", [], |row| row
+                .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+    drop(locked);
+    release.send(()).unwrap();
+    assert_eq!(
+        states.into_iter().collect::<Vec<_>>(),
+        [
+            State::Connected("alice".into()),
+            State::Connecting,
+            State::Off,
+        ]
+    );
+    assert!(!Store::open(&db, id).unwrap().cleanup_pending);
+}
+
+#[test]
+fn a_cancelled_authorization_cannot_replace_a_reconnected_session() {
+    use super::{Controls, Registration, http, listenbrainz::ListenBrainz, supervisor};
+    use serde_json::json;
+
+    const SERVICE: Registration = Registration::scrobbler::<ListenBrainz>();
+    let id = SERVICE.descriptor.id;
+    let dir = tempfile::tempdir().unwrap();
+    let keyring = Arc::new(std::sync::Mutex::new(Credentials::mock()));
+    let (stall, started, release) = supervisor::stalled_request();
+    let api = http::mock(move |request| {
+        assert_eq!(request.uri().path(), "/1/validate-token");
+        let name = request.headers()["authorization"].to_str().unwrap();
+        if name == "Token alice" {
+            stall();
+        }
+        (200, json!({"valid":true, "user_name": &name[6..]}))
+    });
+    let (app, states) = supervisor::test_service(
+        dir.path(),
+        &SERVICE,
+        keyring.clone(),
+        move |store, inbox, report| {
+            let client = Scrobbler::new(store, ListenBrainz(api.clone()), inbox.keyring.clone());
+            run_loop(client, inbox, report);
+        },
+    );
+    let timeout = Duration::from_secs(3);
+    let connect = |name: &str| {
+        app.controls.send(
+            id,
+            Action::Connect {
+                key: String::new(),
+                secret: name.into(),
+            },
+        )
+    };
+    connect("alice");
+    started.recv_timeout(timeout).unwrap();
+    app.controls.send(id, Action::Disconnect);
+    connect("bob");
+    for expected in [
+        State::Off,
+        State::Connecting,
+        State::Connecting,
+        State::Off,
+        State::Connecting,
+        State::Connected("bob".into()),
+    ] {
+        assert_eq!(states.recv_timeout(timeout).unwrap(), expected);
+    }
+    release.send(()).unwrap();
+    drop(app);
+    assert!(states.into_iter().next().is_none());
+    let store = Store::open(&dir.path().join("integrations.sqlite3"), id).unwrap();
+    assert_eq!(store.account.as_deref(), Some("bob"));
+    let session: serde_json::Value = keyring.lock().unwrap().load(&store).unwrap();
+    assert_eq!(session["token"], "bob");
+}
+
+#[test]
 fn a_restored_client_cannot_send_another_accounts_listens() {
     use super::{Song, http, listenbrainz::ListenBrainz};
     use serde_json::json;
 
     let dir = tempfile::tempdir().unwrap();
     let db = dir.path().join("queue");
+    let credentials = Arc::new(std::sync::Mutex::new(Credentials::mock()));
     let open = || {
         let store = Store::open(&db, ListenBrainz::DESCRIPTOR.id).unwrap();
         let api = http::mock(|request| {
@@ -245,17 +395,15 @@ fn a_restored_client_cannot_send_another_accounts_listens() {
             let name = request.headers()["authorization"].to_str().unwrap();
             (200, json!({"valid":true, "user_name": &name[6..]}))
         });
-        Scrobbler::new(store, ListenBrainz(api))
+        Scrobbler::new(store, ListenBrainz(api), credentials.clone())
     };
     let connect = |name: &str| Action::Connect {
         key: String::new(),
         secret: name.into(),
     };
     let mut first = open();
-    first.credentials = Credentials::mock();
     first.action(connect("alice")).unwrap();
     let mut second = open();
-    second.credentials = std::mem::replace(&mut first.credentials, Credentials::mock());
     assert_eq!(second.restore(), Ok(State::Connected("alice".into())));
     second.action(Action::Disconnect).unwrap();
     second.action(connect("bob")).unwrap();
@@ -284,8 +432,11 @@ fn a_failed_listen_write_pauses_sharing_until_restart_or_reconnection() {
         assert_eq!(request.uri().path(), "/1/validate-token");
         (200, json!({"valid":true,"user_name":"tester"}))
     });
-    let mut client = Scrobbler::new(store, ListenBrainz(api));
-    client.credentials = Credentials::mock();
+    let mut client = Scrobbler::new(
+        store,
+        ListenBrainz(api),
+        Arc::new(Credentials::mock().into()),
+    );
     client
         .action(Action::Connect {
             key: String::new(),
@@ -382,8 +533,11 @@ fn brainz_retries_only_the_listen_and_never_replays_a_stale_now_playing() {
     });
     let dir = tempfile::tempdir().unwrap();
     let store = Store::open(&dir.path().join("queue"), ListenBrainz::DESCRIPTOR.id).unwrap();
-    let mut client = Scrobbler::new(store, ListenBrainz(api));
-    client.credentials = Credentials::mock();
+    let mut client = Scrobbler::new(
+        store,
+        ListenBrainz(api),
+        Arc::new(Credentials::mock().into()),
+    );
     let play = |heard| {
         Some(Arc::new(Play {
             id: 42,

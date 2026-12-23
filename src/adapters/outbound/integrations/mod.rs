@@ -6,11 +6,12 @@ mod listenbrainz;
 mod provider;
 mod scrobbler;
 mod store;
+mod supervisor;
 
 use std::{
     path::Path,
     sync::{Arc, mpsc},
-    thread,
+    thread::{self, JoinHandle},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
@@ -22,10 +23,12 @@ use toa_core::{
 use crate::integrations::{Action, Controls, Descriptor, ServiceId, State};
 use provider::Provider;
 use store::Store;
+use supervisor::{Inbox, Supervisor};
 
 struct Registration {
     descriptor: Descriptor,
-    run: fn(Store, mpsc::Receiver<Message>, &dyn Fn(State)),
+    uses_keyring: bool,
+    run: fn(Store, Inbox, &dyn Fn(State)),
 }
 
 impl Registration {
@@ -41,6 +44,7 @@ impl Registration {
                 title,
                 ..P::DESCRIPTOR
             },
+            uses_keyring: true,
             run: scrobbler::run::<P>,
         }
     }
@@ -56,17 +60,6 @@ enum Message {
     Action(Action),
     Playback(Option<Arc<Play>>),
     Shutdown,
-}
-
-fn receive(rx: &mpsc::Receiver<Message>, deadline: Option<std::time::Instant>) -> Option<Message> {
-    let Some(deadline) = deadline else {
-        return Some(rx.recv().unwrap_or(Message::Shutdown));
-    };
-    match rx.recv_timeout(deadline.saturating_duration_since(std::time::Instant::now())) {
-        Ok(message) => Some(message),
-        Err(mpsc::RecvTimeoutError::Disconnected) => Some(Message::Shutdown),
-        Err(mpsc::RecvTimeoutError::Timeout) => None,
-    }
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -166,6 +159,7 @@ impl NowPlaying for Publisher {
 
 pub struct Integrations {
     pub controls: Workers,
+    supervisors: Vec<JoinHandle<()>>,
     done: mpsc::Receiver<()>,
 }
 
@@ -173,6 +167,7 @@ impl Integrations {
     pub fn start(data: &Path, update: impl Fn(ServiceId, State) + Send + Clone + 'static) -> Self {
         let (finished, done) = mpsc::channel();
         let mut workers = Vec::with_capacity(REGISTRY.len());
+        let mut supervisors = Vec::with_capacity(REGISTRY.len());
         for (i, registration) in REGISTRY.iter().enumerate() {
             let descriptor = &registration.descriptor;
             assert!(
@@ -182,22 +177,16 @@ impl Integrations {
                         .any(|r| r.descriptor.id == descriptor.id),
                 "Each integration account needs a unique, non-empty ID"
             );
-            let (tx, rx) = mpsc::channel();
-            let db = data.join("integrations.sqlite3");
             let report = update.clone();
-            let exit = finished.clone();
-            thread::spawn(move || {
-                let report = move |state| report(descriptor.id, state);
-                match Store::open(&db, descriptor.id) {
-                    Ok(store) => (registration.run)(store, rx, &report),
-                    Err(_) => report(State::StorageError),
-                }
-                let _ = exit.send(());
-            });
-            workers.push(Worker { descriptor, tx });
+            let (worker, supervisor) = Supervisor::new(data, registration, finished.clone());
+            workers.push(worker);
+            supervisors.push(thread::spawn(move || {
+                supervisor.route(move |state| report(descriptor.id, state), registration.run);
+            }));
         }
         Self {
             controls: Workers(workers.into()),
+            supervisors,
             done,
         }
     }
@@ -216,9 +205,12 @@ impl Drop for Integrations {
         for worker in self.controls.0.iter() {
             let _ = worker.tx.send(Message::Shutdown);
         }
-        // Let Discord clear its presence, without holding shutdown hostage to
-        // a network timeout or a locked OS keyring. Listens are on disk first.
-        while self.done.recv_timeout(Duration::from_millis(300)).is_ok() {}
+        // Drain local disconnect writes before releasing the profile. Only
+        // external I/O (including the keyring) is subject to the grace period.
+        for supervisor in self.supervisors.drain(..) {
+            let _ = supervisor.join();
+        }
+        let _ = self.done.recv_timeout(Duration::from_millis(300));
     }
 }
 

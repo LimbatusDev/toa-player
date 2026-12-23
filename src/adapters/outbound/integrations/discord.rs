@@ -1,5 +1,5 @@
 use std::{
-    sync::{Arc, mpsc},
+    sync::Arc,
     time::{Duration, Instant, UNIX_EPOCH},
 };
 
@@ -8,7 +8,7 @@ use discord_rich_presence::{
     activity::{Activity, ActivityType, Assets, Timestamps},
 };
 
-use super::{Action, Descriptor, Message, Play, Registration, State, receive, store::Store};
+use super::{Action, Descriptor, Inbox, Message, Play, Registration, State, store::Store};
 
 pub(super) const REGISTRATION: Registration = Registration {
     descriptor: Descriptor {
@@ -20,6 +20,7 @@ pub(super) const REGISTRATION: Registration = Registration {
         setup_label: "developer-portal",
         setup_url: "https://discord.com/developers/applications",
     },
+    uses_keyring: false,
     run,
 };
 
@@ -77,13 +78,21 @@ fn close(client: &mut Option<DiscordIpcClient>) {
     }
 }
 
-fn publish(client: &mut Option<DiscordIpcClient>, id: &str, play: Option<&Play>) -> bool {
+fn publish(
+    client: &mut Option<DiscordIpcClient>,
+    id: &str,
+    play: Option<&Play>,
+    inbox: &Inbox,
+) -> bool {
     if client.is_none() {
         let mut connection = DiscordIpcClient::new(id);
         if connection.connect().is_err() {
             return false;
         }
         *client = Some(connection);
+    }
+    if !inbox.is_active() {
+        return false;
     }
     let Some(connection) = client else {
         return false;
@@ -98,14 +107,20 @@ fn publish(client: &mut Option<DiscordIpcClient>, id: &str, play: Option<&Play>)
             .is_ok_and(|(op, response)| op == 1 && response["evt"] != "ERROR")
 }
 
-fn run(store: Store, rx: mpsc::Receiver<Message>, report: &dyn Fn(State)) {
-    run_loop(store, |deadline| receive(&rx, deadline), report);
+fn run(store: Store, inbox: Inbox, report: &dyn Fn(State)) {
+    run_loop(
+        store,
+        |deadline| inbox.receive(deadline),
+        report,
+        |client, id, play| publish(client, id, play, &inbox),
+    );
 }
 
 fn run_loop(
     mut store: Store,
     mut next_message: impl FnMut(Option<Instant>) -> Option<Message>,
     mut report: impl FnMut(State),
+    mut publish: impl FnMut(&mut Option<DiscordIpcClient>, &str, Option<&Play>) -> bool,
 ) {
     let mut client = None;
     let mut current: Option<Arc<Play>> = None;
@@ -201,6 +216,49 @@ fn play(position: u64, listened: u64, paused: bool) -> Play {
 }
 
 #[test]
+fn disconnect_while_discord_is_blocked_survives_shutdown_and_ignores_late_success() {
+    use super::{Controls, supervisor};
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("integrations.sqlite3");
+    let mut store = Store::open(&path, "discord").unwrap();
+    store.set_account(Some("123".into())).unwrap();
+    let (stall, started, release) = supervisor::stalled_request();
+    let (app, states) = supervisor::test_service(
+        dir.path(),
+        &REGISTRATION,
+        Default::default(),
+        move |store, inbox, report| {
+            run_loop(
+                store,
+                |deadline| inbox.receive(deadline),
+                report,
+                |_, id, _| {
+                    assert_eq!(id, "123");
+                    stall();
+                    true
+                },
+            );
+        },
+    );
+    started.recv_timeout(Duration::from_secs(3)).unwrap();
+    app.controls.send("discord", Action::Disconnect);
+    drop(app);
+    let reopened = Store::open(&path, "discord").unwrap();
+    assert!(reopened.account.is_none());
+    assert!(!reopened.cleanup_pending);
+    release.send(()).unwrap();
+    assert_eq!(
+        states.into_iter().collect::<Vec<_>>(),
+        [
+            State::Waiting("waiting-for-app"),
+            State::Connecting,
+            State::Off,
+        ]
+    );
+}
+
+#[test]
 fn a_failed_disconnect_does_not_schedule_another_presence_update() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("integrations.sqlite3");
@@ -233,6 +291,7 @@ fn a_failed_disconnect_does_not_schedule_another_presence_update() {
             messages.next()
         },
         |state| states.push(state),
+        |_, _, _| panic!("must not publish during disconnect"),
     );
     assert!(states.ends_with(&[State::DisconnectFailed, State::Off]));
     assert!(Store::open(&path, "discord").unwrap().account.is_none());

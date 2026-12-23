@@ -15,10 +15,14 @@ impl Credentials {
     }
 
     fn entry(&mut self, store: &Store) -> Result<&Entry, State> {
+        if !store.is_current().map_err(|_| State::StorageError)? {
+            return Err(State::StorageError);
+        }
         match &mut self.0 {
             Some(entry) => Ok(entry),
-            empty => Ok(empty
-                .insert(Entry::new("org.toa.player", store.service).map_err(|_| State::Locked)?)),
+            empty => Ok(empty.insert(
+                Entry::new("org.toa.player", store.link.service).map_err(|_| State::Locked)?,
+            )),
         }
     }
 
@@ -59,9 +63,6 @@ impl Credentials {
 
     pub fn finish_cleanup(&mut self, store: &mut Store) -> Result<(), State> {
         if store.cleanup_pending {
-            if !store.is_current().map_err(|_| State::StorageError)? {
-                return Err(State::StorageError);
-            }
             match self.entry(store)?.delete_credential() {
                 Ok(()) | Err(Error::NoEntry) => (),
                 Err(_) => return Err(State::Locked),
@@ -112,6 +113,31 @@ fn disconnect_retries_deletion_after_a_keyring_failure() {
         credentials.entry(&store).unwrap().get_password(),
         Err(Error::NoEntry)
     ));
+}
+
+#[test]
+fn restart_removes_a_credential_that_finished_saving_after_disconnect() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("queue");
+    let mut store = Store::open(&path, "example").unwrap();
+    let link = store.link.clone();
+    let mut credentials = Credentials::mock();
+    store.begin_credential_change().unwrap();
+    let writing = credentials.entry(&store).unwrap();
+    drop(link.disconnect(&path, true).unwrap());
+    writing.set_password("session").unwrap();
+    assert!(store.set_account(Some("alice".into())).is_err());
+    drop(store);
+
+    let mut restarted = Store::open(&path, "example").unwrap();
+    assert!(restarted.account.is_none());
+    assert!(restarted.cleanup_pending);
+    credentials.finish_cleanup(&mut restarted).unwrap();
+    assert!(matches!(
+        credentials.entry(&restarted).unwrap().get_password(),
+        Err(Error::NoEntry)
+    ));
+    assert!(!Store::open(&path, "example").unwrap().cleanup_pending);
 }
 
 #[test]
