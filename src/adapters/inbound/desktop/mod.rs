@@ -1,3 +1,5 @@
+mod audio_settings;
+mod browse;
 mod catalog;
 mod controls;
 mod integrations;
@@ -7,13 +9,17 @@ mod linux;
 mod lyrics;
 mod navigation;
 mod playlists;
+mod queue;
+mod rendering;
 mod scan;
 mod selection;
 mod settings;
 mod sources;
+mod spectrum;
 #[cfg(test)]
 mod tests;
 mod tray;
+mod window;
 mod worker;
 
 use std::{

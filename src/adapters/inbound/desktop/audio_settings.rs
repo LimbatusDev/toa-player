@@ -1,0 +1,74 @@
+use super::{AppWindow, Controller, Settings, settings, worker::Job};
+use slint::{ComponentHandle, Model};
+use std::{rc::Rc, time::Duration};
+use toa_core::ports::inbound::Command;
+
+impl Controller {
+    pub(super) fn bind_audio(self: &Rc<Self>, ui: &AppWindow) {
+        let playback_settings = ui.global::<Settings>();
+        let c = self.clone();
+        playback_settings.on_normalization_changed(move |enabled| {
+            c.execute(Command::SetNormalization(enabled));
+        });
+        let c = self.clone();
+        playback_settings.on_crossfade_changed(move |seconds| {
+            c.execute(Command::SetCrossfade(Duration::from_secs(
+                seconds.max(0) as u64
+            )));
+        });
+        let c = self.clone();
+        playback_settings.on_audio_output_changed(move |index| {
+            let device = settings::output_at(&c.ui().global::<Settings>(), index);
+            if index == 0 || device.is_some() {
+                c.submit(Job::SelectOutput(index, device));
+            }
+        });
+        let config_dir = dirs::config_dir().map(|dir| dir.join("toa"));
+        let c = self.clone();
+        let dir = config_dir.clone();
+        playback_settings.on_eq_changed(move || {
+            let eq = settings::current_equalizer(&c.ui().global::<Settings>());
+            settings::save_equalizer(dir.as_deref(), &eq);
+            c.execute(Command::SetEqualizer(eq));
+        });
+        let c = self.clone();
+        let dir = config_dir.clone();
+        playback_settings.on_eq_preset_selected(move |index| {
+            let Some(&preset) = settings::EQ_PRESETS.get(index as usize) else {
+                return;
+            };
+            let ui = c.ui();
+            let state = ui.global::<Settings>();
+            state.set_eq_preset(index);
+            let bands = state.get_eq_bands();
+            for (i, &db) in preset.iter().enumerate() {
+                if i < bands.row_count() {
+                    bands.set_row_data(i, db);
+                }
+            }
+            let eq = settings::current_equalizer(&state);
+            settings::save_equalizer(dir.as_deref(), &eq);
+            c.execute(Command::SetEqualizer(eq));
+        });
+        let c = self.clone();
+        playback_settings.on_eq_band_changed(move |band, db| {
+            let ui = c.ui();
+            let state = ui.global::<Settings>();
+            let bands = state.get_eq_bands();
+            let idx = band as usize;
+            let clamped = db.clamp(-12, 12);
+            if idx >= bands.row_count() || bands.row_data(idx) == Some(clamped) {
+                return;
+            }
+            bands.set_row_data(idx, clamped);
+            let mut values = [0_i32; toa_core::domain::EQ_BANDS];
+            for (i, slot) in values.iter_mut().enumerate() {
+                *slot = bands.row_data(i).unwrap_or(0);
+            }
+            state.set_eq_preset(settings::matching_preset(&values));
+            let eq = settings::current_equalizer(&state);
+            settings::save_equalizer(config_dir.as_deref(), &eq);
+            c.execute(Command::SetEqualizer(eq));
+        });
+    }
+}
