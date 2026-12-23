@@ -39,6 +39,7 @@ pub enum Command {
 
 pub enum PlaylistEdit {
     Create(String, Vec<TrackId>),
+    Import(String, Vec<TrackId>),
     Rename(String),
     AddCurrent,
     AddQueue,
@@ -62,7 +63,11 @@ pub trait PlayerControls {
     fn status(&self) -> PlaybackStatus<'_>;
     fn library(&self) -> &Library;
     fn queue(&self) -> &[Track];
-    fn edit_playlist(&mut self, name: &str, edit: PlaylistEdit) -> Result<(), PlaylistError>;
+    fn edit_playlist(
+        &mut self,
+        name: &str,
+        edit: PlaylistEdit,
+    ) -> Result<Option<String>, PlaylistError>;
     fn toggle_favorite(&mut self) -> Result<(), StorageError>;
     fn set_favorites(&mut self, tracks: Vec<TrackId>, liked: bool) -> Result<(), StorageError>;
     fn toggle_following(&mut self, artist: &str) -> Result<(), StorageError>;

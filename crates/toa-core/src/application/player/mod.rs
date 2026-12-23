@@ -1,7 +1,6 @@
 mod scan;
 
 use std::{
-    collections::HashSet,
     path::Path,
     sync::Arc,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -100,10 +99,8 @@ impl<A: AudioOutput, S: MusicStore> Player<A, S> {
         let status = self.playback.status();
         if status.state == PlaybackState::Playing
             && let Some(track) = status.track
-            && self.library.recent.first() != Some(&track.id)
         {
-            self.library.played(&track.id);
-            self.recent_dirty = true;
+            self.recent_dirty |= self.library.played(&track.id);
         }
         for observer in &mut self.now_playing {
             observer.publish(&status);
@@ -171,57 +168,18 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
         self.playback.tracks()
     }
 
-    fn edit_playlist(&mut self, name: &str, edit: PlaylistEdit) -> Result<(), PlaylistError> {
-        let lists = &mut self.library.playlists;
-        let (old, target, paths) = match edit {
-            PlaylistEdit::Create(title, paths) => (None, title, paths),
-            _ => {
-                let Some(paths) = lists.get(name) else {
-                    return Err(PlaylistError::NotFound);
-                };
-                if matches!(edit, PlaylistEdit::Delete) {
-                    self.store.write_playlist(Some(name), None)?;
-                    lists.remove(name);
-                    return Ok(());
-                }
-                let mut paths = paths.as_ref().clone();
-                let mut title = name.to_owned();
-                match edit {
-                    PlaylistEdit::Rename(new) => title = new,
-                    PlaylistEdit::AddCurrent => {
-                        if let Some(track) = self.playback.status().track {
-                            paths.push(track.id.clone());
-                        }
-                    }
-                    PlaylistEdit::AddQueue => {
-                        paths.extend(self.playback.tracks().iter().map(|t| t.id.clone()))
-                    }
-                    PlaylistEdit::Append(songs) => paths.extend(songs),
-                    PlaylistEdit::Move { from, to } if from < paths.len() && to < paths.len() => {
-                        let path = paths.remove(from);
-                        paths.insert(to, path);
-                    }
-                    PlaylistEdit::Remove(i) if i < paths.len() => {
-                        paths.remove(i);
-                    }
-                    _ => return Ok(()),
-                }
-                (Some(name), title, paths)
-            }
-        };
-        let target = target.trim();
-        if target.is_empty() || target.chars().any(char::is_control) {
-            return Err(PlaylistError::InvalidName);
-        }
-        if old != Some(target) && lists.contains_key(target) {
-            return Err(PlaylistError::AlreadyExists);
-        }
-        self.store.write_playlist(old, Some((target, &paths)))?;
-        if let Some(old) = old {
-            lists.remove(old);
-        }
-        lists.insert(target.to_owned(), paths.into());
-        Ok(())
+    fn edit_playlist(
+        &mut self,
+        name: &str,
+        edit: PlaylistEdit,
+    ) -> Result<Option<String>, PlaylistError> {
+        self.library.edit_playlist(
+            &mut self.store,
+            name,
+            edit,
+            self.playback.status().track,
+            self.playback.tracks(),
+        )
     }
 
     fn toggle_favorite(&mut self) -> Result<(), StorageError> {
@@ -232,55 +190,20 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
         self.set_favorites(vec![track.id.clone()], liked)
     }
 
-    fn set_favorites(&mut self, paths: Vec<TrackId>, liked: bool) -> Result<(), StorageError> {
-        let favorited_at = liked.then(unix_seconds);
-        self.store.set_favorites(&paths, favorited_at)?;
-        for path in paths {
-            if liked {
-                self.library.favorites.entry(path).or_insert(favorited_at);
-            } else {
-                self.library.favorites.remove(&path);
-            }
-        }
-        Ok(())
+    fn set_favorites(&mut self, tracks: Vec<TrackId>, liked: bool) -> Result<(), StorageError> {
+        self.library
+            .set_favorites(&mut self.store, tracks, liked.then(unix_seconds))
     }
 
     fn toggle_following(&mut self, artist: &str) -> Result<(), StorageError> {
-        if artist.trim().is_empty() {
-            return Ok(());
-        }
-        let following = !self.library.following.contains(artist);
-        self.store.set_following(artist, following)?;
-        if following {
-            self.library.following.insert(artist.to_owned());
-        } else {
-            self.library.following.remove(artist);
-        }
-        Ok(())
+        self.library.toggle_following(&mut self.store, artist)
     }
 
     fn remove_folder(&mut self, folder: &Path) -> Result<(), StorageError> {
         if !self.library.folders.iter().any(|saved| saved == folder) {
             return Ok(());
         }
-        let remaining: Vec<_> = self
-            .library
-            .folders
-            .iter()
-            .filter(|saved| saved.as_path() != folder)
-            .collect();
-        let removed: HashSet<_> = self
-            .library
-            .tracks
-            .iter()
-            .filter(|track| {
-                track.local_path().is_some_and(|path| {
-                    path.starts_with(folder)
-                        && !remaining.iter().any(|other| path.starts_with(other))
-                })
-            })
-            .map(|track| track.id.clone())
-            .collect();
+        let removed = self.library.exclusive_tracks(folder);
         self.store.remove_folder(folder, &removed)?;
         self.scans.folder_removed(folder);
         self.library

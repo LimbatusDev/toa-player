@@ -1,6 +1,9 @@
+mod playlists;
+mod preferences;
+
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::Arc,
 };
 
@@ -57,10 +60,30 @@ impl Library {
         });
     }
 
-    pub fn played(&mut self, id: &TrackId) {
+    pub(super) fn exclusive_tracks(&self, folder: &Path) -> HashSet<TrackId> {
+        self.tracks
+            .iter()
+            .filter(|track| {
+                track.local_path().is_some_and(|path| {
+                    path.starts_with(folder)
+                        && !self
+                            .folders
+                            .iter()
+                            .any(|other| other != folder && path.starts_with(other))
+                })
+            })
+            .map(|track| track.id.clone())
+            .collect()
+    }
+
+    pub fn played(&mut self, id: &TrackId) -> bool {
+        if self.recent.first() == Some(id) {
+            return false;
+        }
         self.recent.retain(|p| p != id);
         self.recent.insert(0, id.clone());
         self.recent.truncate(100);
+        true
     }
 
     pub fn search(&self, query: &str) -> impl Iterator<Item = &Track> {
