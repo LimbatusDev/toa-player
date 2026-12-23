@@ -852,6 +852,12 @@ fn commands_history_and_session_work_without_a_window() {
         .unwrap();
     player.execute(Command::SetVolume(0.4)).unwrap();
     player.execute(Command::CycleRepeat).unwrap();
+    player.save_session().unwrap();
+    let restored = load();
+    assert_eq!(restored.status().position, Duration::from_secs(9));
+    assert_eq!(restored.status().volume, 0.4);
+    assert_eq!(restored.queue(), player.queue());
+    drop(restored);
     player.shutdown().unwrap();
     drop(player);
 

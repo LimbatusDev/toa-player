@@ -78,6 +78,8 @@ pub trait PlayerControls: PlayerView {
     fn toggle_following(&mut self, artist: &str) -> Result<(), StorageError>;
     fn remove_folder(&mut self, folder: &Path) -> Result<(), StorageError>;
     fn tick(&mut self) -> Result<(), StorageError>;
+    /// Persist edits without polling the device or advancing playback.
+    fn save_session(&mut self) -> Result<(), StorageError>;
     fn shutdown(&mut self) -> Result<(), StorageError>;
 
     fn request_scan(&mut self, request: ScanRequest);

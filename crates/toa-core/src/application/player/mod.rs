@@ -279,6 +279,10 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
         self.save()
     }
 
+    fn save_session(&mut self) -> Result<(), StorageError> {
+        self.save()
+    }
+
     fn request_scan(&mut self, request: ScanRequest) {
         self.scans.request(request);
     }

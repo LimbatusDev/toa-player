@@ -2,12 +2,12 @@ use std::{
     path::PathBuf,
     sync::{Arc, mpsc},
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use toa_core::{
     application::{Library, PlaybackSnapshot, ScanResult},
-    domain::TrackId,
+    domain::{PlaybackState, TrackId},
     ports::inbound::{Command, PlayerControls, PlayerView, PlaylistEdit, ScanError, ScanRequest},
 };
 
@@ -75,7 +75,31 @@ pub(super) fn start(
         let mut library = Arc::new(player.library().clone());
         let mut scan_in_flight = false;
         watch(&library.folders);
-        for job in jobs {
+        let mut save_at: Option<Instant> = None;
+        loop {
+            // Slint stops ticking on pause. Coalesce slider and queue edits, and
+            // retry failed checkpoints even if no more commands arrive.
+            let job = if let Some(deadline) = save_at {
+                match jobs.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+                    Ok(job) => job,
+                    Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                    Err(mpsc::RecvTimeoutError::Timeout) => {
+                        save_at = player.save_session().err().map(|error| {
+                            eprintln!("Could not save session: {error}");
+                            Instant::now() + Duration::from_secs(15)
+                        });
+                        continue;
+                    }
+                }
+            } else if let Ok(job) = jobs.recv() {
+                job
+            } else {
+                break;
+            };
+            let playback_edit = matches!(
+                job,
+                Job::Execute(_) | Job::Seek(..) | Job::Upcoming(..) | Job::Tick | Job::Finish(..)
+            );
             let mut update = Update {
                 preferences: matches!(
                     job,
@@ -173,6 +197,10 @@ pub(super) fn start(
                     break;
                 }
             };
+            if playback_edit {
+                save_at = (player.status().state != PlaybackState::Playing)
+                    .then(|| Instant::now() + Duration::from_millis(300));
+            }
             if dispatch_scan {
                 // Even an empty request must release the UI's scanning indicator.
                 let next = player.take_scan();
