@@ -42,6 +42,7 @@ fn update(settings: &Settings, id: ServiceId, state: State) {
         State::Unavailable => LinkStatus::Unavailable,
         State::Locked => LinkStatus::Locked,
         State::StorageError => LinkStatus::StorageError,
+        State::SharingPaused => LinkStatus::SharingPaused,
         State::DisconnectFailed => LinkStatus::DisconnectFailed,
         State::Revoked => LinkStatus::Revoked,
     };

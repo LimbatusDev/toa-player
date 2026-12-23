@@ -27,6 +27,7 @@ pub enum State {
     Unavailable,
     Locked,
     StorageError,
+    SharingPaused,
     DisconnectFailed,
     Revoked,
 }

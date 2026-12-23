@@ -62,17 +62,9 @@ impl<P: Provider> Scrobbler<P> {
         };
         let session = match action {
             Action::Disconnect => {
-                let session = self.session.take();
                 self.provider.cancel();
-                self.retry = None;
-                self.pending = false;
-                self.queued = None;
                 let result = self.credentials.disconnect(&mut self.store);
-                if self.announced.take().is_some()
-                    && let Some(session) = session
-                {
-                    self.provider.clear(&session);
-                }
+                self.pause_sharing();
                 return match result {
                     Ok(()) => Ok(State::Off),
                     Err(State::StorageError) => Err(State::DisconnectFailed),
@@ -100,7 +92,22 @@ impl<P: Provider> Scrobbler<P> {
         Ok(State::Connected(name))
     }
 
-    fn playback(&mut self, current: Option<Arc<Play>>) -> rusqlite::Result<()> {
+    // Keep the saved account and pending listens intact. Only an explicit
+    // disconnect should erase them, and it must still work after this error.
+    fn pause_sharing(&mut self) -> State {
+        self.retry = None;
+        self.pending = false;
+        self.queued = None;
+        let session = self.session.take();
+        if self.announced.take().is_some()
+            && let Some(session) = session
+        {
+            self.provider.clear(&session);
+        }
+        State::SharingPaused
+    }
+
+    fn playback(&mut self, current: Option<Arc<Play>>) -> Result<(), State> {
         self.current = current;
         let Some(play) = &self.current else {
             return Ok(());
@@ -113,7 +120,9 @@ impl<P: Provider> Scrobbler<P> {
             .filter(|(id, _)| *id == play.id)
             .map_or(Duration::ZERO, |(_, t)| t);
         if P::eligible(play.song.duration, play.listened.saturating_sub(baseline)) {
-            self.store.enqueue(play.started, &play.song)?;
+            if self.store.enqueue(play.started, &play.song).is_err() {
+                return Err(self.pause_sharing());
+            }
             self.queued = Some(play.id);
             self.pending = true;
         }
@@ -149,18 +158,22 @@ impl<P: Provider> Scrobbler<P> {
                 self.announced = id;
             }
             result
-        } else if let Some((started, song)) = self.store.next().map_err(|_| State::StorageError)? {
+        } else {
+            let (started, song) = match self.store.next() {
+                Ok(Some(listen)) => listen,
+                Ok(None) => {
+                    self.pending = false;
+                    self.retry = None;
+                    return Ok(None);
+                }
+                Err(_) => return Err(self.pause_sharing()),
+            };
             let result = self.provider.submit(session, &song, Some(started));
-            if matches!(result, Ok(_) | Err(Error::Rejected)) {
-                self.store
-                    .remove(started)
-                    .map_err(|_| State::StorageError)?;
+            if matches!(result, Ok(_) | Err(Error::Rejected)) && self.store.remove(started).is_err()
+            {
+                return Err(self.pause_sharing());
             }
             result
-        } else {
-            self.pending = false;
-            self.retry = None;
-            return Ok(None);
         };
         match result {
             Ok(()) | Err(Error::Rejected) => {
@@ -198,22 +211,68 @@ pub(super) fn run<P: Provider>(store: Store, rx: mpsc::Receiver<Message>, report
                 state = State::Connecting;
                 client.action(action).map(Some)
             }
-            Some(Message::Playback(play)) => client
-                .playback(play)
-                .map(|_| None)
-                .map_err(|_| State::StorageError),
+            Some(Message::Playback(play)) => client.playback(play).map(|_| None),
             None => client.flush(),
         };
-        if let Some(next) = next.unwrap_or_else(Some) {
-            if next == State::StorageError {
-                client.retry = Some(Instant::now() + Duration::from_secs(60));
-            }
-            if state != next {
-                state = next;
-                report(state.clone());
-            }
+        if let Some(next) = next.unwrap_or_else(Some)
+            && state != next
+        {
+            state = next;
+            report(state.clone());
         }
     }
+}
+
+#[test]
+fn a_failed_listen_write_pauses_sharing_until_restart_or_reconnection() {
+    use super::{Song, http, listenbrainz::ListenBrainz};
+    use serde_json::json;
+    use std::time::UNIX_EPOCH;
+
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("queue");
+    let store = Store::open(&db, ListenBrainz::DESCRIPTOR.id).unwrap();
+    let api = http::mock(|request| {
+        assert_eq!(request.uri().path(), "/1/validate-token");
+        (200, json!({"valid":true,"user_name":"tester"}))
+    });
+    let mut client = Scrobbler::new(store, ListenBrainz(api));
+    client.credentials = Credentials::mock();
+    client
+        .action(Action::Connect {
+            key: String::new(),
+            secret: "test".into(),
+        })
+        .unwrap();
+    rusqlite::Connection::open(&db)
+        .unwrap()
+        .execute_batch(
+            "CREATE TRIGGER disk_full BEFORE INSERT ON pending
+         BEGIN SELECT RAISE(ABORT,'disk full'); END;",
+        )
+        .unwrap();
+    let play = |id| {
+        Some(Arc::new(Play {
+            id,
+            started: 123,
+            observed: UNIX_EPOCH,
+            paused: false,
+            position: Duration::from_secs(30),
+            listened: Duration::from_secs(30),
+            song: Song {
+                title: format!("Song {id}"),
+                artist: "Artist".into(),
+                album: String::new(),
+                duration: Some(Duration::from_secs(60)),
+            },
+        }))
+    };
+    assert_eq!(client.playback(play(1)), Err(State::SharingPaused));
+    client.playback(play(2)).unwrap();
+    assert!(client.deadline().is_none());
+    assert_eq!(client.flush(), Ok(None));
+    assert!(client.store.account.is_some());
+    assert_eq!(client.action(Action::Disconnect), Ok(State::Off));
 }
 
 #[test]
