@@ -174,6 +174,48 @@ fn queued_edits_are_rendered_in_order_even_when_the_ui_misses_intermediate_revis
 }
 
 #[test]
+fn file_drops_submit_one_ordered_batch_and_only_open_after_setup() {
+    let ui = test_window();
+    let dir = tempfile::tempdir().unwrap();
+    let player = Player::load(
+        RodioOutput::default(),
+        LocalFiles(Tags(dir.path().join("covers"))),
+        Database::open(&dir.path().join("music.sqlite3")).unwrap(),
+    )
+    .unwrap();
+    let (events, _rx) = mpsc::channel();
+    let (jobs, work) = mpsc::channel();
+    let controller = Controller::new(
+        &ui,
+        player,
+        Sender {
+            ui: ui.as_weak(),
+            events,
+        },
+        jobs,
+    );
+
+    let nav = ui.global::<Nav>();
+    nav.set_onboarding_step(0);
+    controller.receive_drop(Vec::new());
+    assert_eq!(nav.get_onboarding_step(), 0);
+    assert!(work.try_recv().is_err());
+
+    let paths = vec![dir.path().join("Río #1.flac"), dir.path().join("Álbum")];
+    controller.receive_drop(paths.clone());
+    assert_eq!(nav.get_onboarding_step(), 2);
+    assert!(matches!(work.try_recv(), Ok(Job::Request(ScanRequest::Add(batch))) if batch == paths));
+
+    nav.set_onboarding_step(-1);
+    controller.receive_drop(paths.clone());
+    assert_eq!(nav.get_onboarding_step(), -1);
+    assert!(
+        matches!(work.try_recv(), Ok(Job::Request(ScanRequest::Open(batch))) if batch == paths)
+    );
+    assert!(work.try_recv().is_err());
+}
+
+#[test]
 fn disabling_media_keys_preserves_tray_controls() {
     use super::{Event, Settings, SystemCommand};
     use toa_core::ports::inbound::Command;

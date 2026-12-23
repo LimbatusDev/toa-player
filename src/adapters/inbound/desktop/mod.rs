@@ -1,6 +1,8 @@
 mod catalog;
 mod controls;
 mod language;
+#[cfg(target_os = "linux")]
+mod linux;
 mod lyrics;
 mod navigation;
 mod playlists;
@@ -35,6 +37,8 @@ use worker::{Job, Update};
 slint::include_modules!();
 
 enum Event {
+    #[cfg(target_os = "linux")]
+    PollDrops,
     Scan(Scan),
     Lyrics(
         std::path::PathBuf,
@@ -67,6 +71,8 @@ struct Controller {
     sender: Sender,
     player: Arc<Mutex<dyn PlayerControls + Send>>,
     jobs: mpsc::Sender<Job>,
+    #[cfg(target_os = "linux")]
+    drops: linux::Drops,
     catalog: RefCell<Catalog>,
     playlists: RefCell<playlists::Playlists>,
     lyrics: RefCell<lyrics::Lyrics>,
@@ -92,6 +98,8 @@ impl Controller {
             player: Arc::new(Mutex::new(player)),
             jobs,
             sender,
+            #[cfg(target_os = "linux")]
+            drops: linux::Drops::default(),
             catalog: RefCell::new(Catalog::default()),
             playlists: RefCell::default(),
             lyrics: RefCell::default(),
@@ -114,8 +122,17 @@ impl Controller {
         self.sender.ui.unwrap()
     }
 
+    fn show(&self, ui: &AppWindow) -> Result<(), slint::PlatformError> {
+        ui.show()?;
+        #[cfg(target_os = "linux")]
+        self.drops.attach(ui, self.sender.clone());
+        Ok(())
+    }
+
     fn handle(&self, event: Event) {
         match event {
+            #[cfg(target_os = "linux")]
+            Event::PollDrops => self.drops.poll(self),
             Event::Lyrics(path, lines) => {
                 self.lyrics
                     .borrow_mut()
@@ -150,7 +167,7 @@ impl Controller {
             Event::System(SystemCommand::Raise) => {
                 tray::set_dock_visible(true);
                 let ui = self.ui();
-                let _ = ui.show();
+                let _ = self.show(&ui);
                 ui.window().set_minimized(false);
                 ui.window()
                     .with_winit_window(|window| window.focus_window());
@@ -173,19 +190,8 @@ pub struct Desktop {
 
 impl Desktop {
     pub fn new() -> Result<Self, slint::PlatformError> {
-        // Winit 0.30 delivers Linux file drops through X11, including XWayland.
-        // Leave native Wayland available on desktops without an X server.
         #[cfg(target_os = "linux")]
-        if std::env::var_os("DISPLAY").is_some_and(|display| !display.is_empty()) {
-            use slint::winit_030::winit::{
-                event_loop::EventLoop, platform::x11::EventLoopBuilderExtX11,
-            };
-            let mut builder = EventLoop::with_user_event();
-            builder.with_x11();
-            slint::BackendSelector::new()
-                .with_winit_event_loop_builder(builder)
-                .select()?;
-        }
+        linux::select_backend()?;
         #[cfg(target_os = "macos")]
         {
             use slint::winit_030::winit::platform::macos::WindowAttributesExtMacOS;
@@ -264,7 +270,11 @@ impl Desktop {
         let tray = Rc::new(OnceCell::<tray::Tray>::new());
         let close_tray = Rc::downgrade(&tray);
         let weak = ui.as_weak();
+        #[cfg(target_os = "linux")]
+        let drops = controller.drops.clone();
         ui.window().on_close_requested(move || {
+            #[cfg(target_os = "linux")]
+            drops.detach();
             let Some(ui) = weak.upgrade() else {
                 let _ = slint::quit_event_loop();
                 return slint::CloseRequestResponse::HideWindow;
@@ -282,7 +292,7 @@ impl Desktop {
         });
         let start_hidden = std::env::args_os().any(|arg| arg == "--hidden");
         if !start_hidden {
-            ui.show()?;
+            controller.show(&ui)?;
             tray::set_app_icon();
         }
         // AppKit requires an active main event loop before creating a status item.
@@ -323,6 +333,8 @@ impl Desktop {
         let worker = worker::start(controller.player.clone(), rx, controller.sender.clone());
         controller.bind_sources(&ui, formats, folder);
         let result = slint::run_event_loop_until_quit();
+        #[cfg(target_os = "linux")]
+        controller.drops.detach();
         drop(tray);
         let _ = controller.jobs.send(Job::Shutdown);
         if worker.join().is_err() {
