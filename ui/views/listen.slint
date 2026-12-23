@@ -21,10 +21,12 @@ export component ListenView inherits Rectangle {
                 text: Music.scanning ? @tr("Scanning… {} songs", Music.scan-songs) : @tr("Add a folder or drop music here.");
             }
             PillButton {
-                text: @tr("Add folder…");
+                text: Music.scanning ? @tr("SettingsView" => "Cancel") : @tr("Add folder…");
                 primary: true;
-                enabled: !Music.scanning;
-                clicked => { Music.source(SourceAction.add); }
+                clicked => {
+                    if Music.scanning { Music.cancel-scan(); }
+                    else { Music.source(SourceAction.add); }
+                }
             }
         }
         if Music.library-albums.length > 0: HorizontalLayout {

@@ -27,6 +27,7 @@ pub(super) enum Job {
     RemoveFolder(PathBuf),
     Catalog(SourceId, CatalogChange),
     Request(ScanRequest),
+    CancelScans,
     Finish(ScanResult, bool),
     Shutdown,
 }
@@ -214,6 +215,10 @@ pub(super) fn start(
                 }
                 Job::Request(request) => {
                     player.request_scan(request);
+                    Ok(())
+                }
+                Job::CancelScans => {
+                    player.cancel_scans();
                     Ok(())
                 }
                 Job::Finish(result, automatic) => match player.finish_scan(result) {

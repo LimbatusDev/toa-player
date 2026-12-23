@@ -361,6 +361,10 @@ export component SettingsView inherits ScrollPane {
                         enabled: Music.can-rescan && !Music.scanning;
                         clicked => { Music.source(SourceAction.rescan); }
                     }
+                    if Music.scanning: PillButton {
+                        text: @tr("Cancel");
+                        clicked => { Music.cancel-scan(); }
+                    }
                 }
 
                 if Music.catalogs.length > 0: VerticalLayout {

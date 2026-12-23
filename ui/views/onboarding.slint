@@ -366,6 +366,13 @@ export component OnboardingView inherits Rectangle {
                 text: root.ready ? @tr("Continue") : @tr("Keep going while it searches");
                 next => { Nav.onboarding-step = 3; }
             }
+            if !root.ready: TabButton {
+                text: @tr("SettingsView" => "Cancel");
+                clicked => {
+                    Music.cancel-scan();
+                    Nav.onboarding-step = 1;
+                }
+            }
         }
         VerticalLayout {
             width: root.art-width;

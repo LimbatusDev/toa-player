@@ -38,6 +38,8 @@ impl Controller {
     pub(super) fn bind_catalogs(self: &Rc<Self>, ui: &AppWindow) {
         let music = ui.global::<Music>();
         let c = self.clone();
+        music.on_cancel_scan(move || c.submit(Job::CancelScans));
+        let c = self.clone();
         music.on_enable_catalog(move |id, enabled| {
             c.submit(Job::Catalog(
                 SourceId(id.to_string()),

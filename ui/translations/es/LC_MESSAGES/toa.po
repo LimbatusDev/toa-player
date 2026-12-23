@@ -1117,6 +1117,10 @@ msgid "Sync timeout"
 msgstr "Tiempo límite de sincronización"
 
 msgctxt "SettingsView"
+msgid "Cancel"
+msgstr "Cancelar"
+
+msgctxt "SettingsView"
 msgid "Disabled"
 msgstr "Desactivado"
 

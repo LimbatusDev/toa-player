@@ -214,9 +214,12 @@ export component LibraryView inherits Rectangle {
                 enabled: !Music.scanning;
                 clicked => { Music.source(SourceAction.add); }
             }
-            if Music.can-rescan: LinkButton {
+            if Music.scanning: LinkButton {
+                text: @tr("SettingsView" => "Cancel");
+                clicked => { Music.cancel-scan(); }
+            }
+            if Music.can-rescan && !Music.scanning: LinkButton {
                 text: @tr("Rescan");
-                enabled: !Music.scanning;
                 clicked => { Music.source(SourceAction.rescan); }
             }
         }
