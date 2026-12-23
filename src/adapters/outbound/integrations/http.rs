@@ -44,6 +44,15 @@ pub(super) fn read(
     Ok((status, data))
 }
 
+pub(super) fn classify(status: u16, data: Option<Value>) -> Result<Value> {
+    match status {
+        200..=299 => data.ok_or(Error::Retry),
+        401 | 403 => Err(Error::Invalid),
+        400 | 413 | 422 => Err(Error::Rejected),
+        _ => Err(Error::Retry),
+    }
+}
+
 #[cfg(test)]
 pub(super) fn mock(
     respond: impl Fn(ureq::http::Request<ureq::SendBody>) -> (u16, Value) + Send + Sync + 'static,

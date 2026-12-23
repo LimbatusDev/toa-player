@@ -123,12 +123,7 @@ impl ListenBrainz {
 
 fn read(response: std::result::Result<Response<Body>, ureq::Error>) -> Result<Value> {
     let (status, data) = http::read(response)?;
-    match status {
-        200..=299 => data.ok_or(Error::Retry),
-        401 | 403 => Err(Error::Invalid),
-        400 | 413 | 422 => Err(Error::Rejected),
-        _ => Err(Error::Retry),
-    }
+    http::classify(status, data)
 }
 
 #[test]

@@ -171,12 +171,7 @@ impl LastFm {
                 _ => Error::Retry,
             });
         }
-        match status {
-            200..=299 => data.ok_or(Error::Retry),
-            401 | 403 => Err(Error::Invalid),
-            400 | 413 | 422 => Err(Error::Rejected),
-            _ => Err(Error::Retry),
-        }
+        http::classify(status, data)
     }
 }
 
