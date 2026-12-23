@@ -31,6 +31,7 @@ pub trait AudioOutput {
     fn set_output_device(&mut self, _device: Option<&str>) -> Result<(), PlaybackError> {
         Ok(())
     }
+    fn set_normalization(&mut self, _enabled: bool) {}
     /// Updates the real-time graphic equalizer settings.
     fn set_equalizer(&mut self, _equalizer: Equalizer) {}
     fn seek(&mut self, position: Duration) -> Result<(), PlaybackError>;

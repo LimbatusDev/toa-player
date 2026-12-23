@@ -521,12 +521,15 @@ export component SettingsView inherits ScrollPane {
 
                 SettingRow {
                     title: @tr("Normalize volume");
-                    subtitle: @tr("Keep albums at a similar loudness");
+                    subtitle: @tr("Use ReplayGain track or album tags");
 
                     ToggleSwitch {
                         label: @tr("Normalize volume");
                         checked <=> Settings.normalize-volume;
-                        toggled(_) => { Settings.playback-changed(); }
+                        toggled(enabled) => {
+                            Settings.normalization-changed(enabled);
+                            Settings.playback-changed();
+                        }
                     }
                 }
 

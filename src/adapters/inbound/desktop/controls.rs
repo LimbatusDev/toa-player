@@ -333,6 +333,10 @@ impl Controller {
         });
         let playback_settings = ui.global::<Settings>();
         let c = self.clone();
+        playback_settings.on_normalization_changed(move |enabled| {
+            c.execute(Command::SetNormalization(enabled));
+        });
+        let c = self.clone();
         playback_settings.on_crossfade_changed(move |seconds| {
             c.execute(Command::SetCrossfade(Duration::from_secs(
                 seconds.max(0) as u64

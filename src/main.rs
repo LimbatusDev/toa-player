@@ -25,6 +25,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let output = RodioOutput::with_device(desktop.audio_output());
     let mut player = Player::load(output, source, store)?;
     player.set_crossfade(desktop.crossfade());
+    player.set_normalization(desktop.normalize_volume());
     player.set_equalizer(desktop.equalizer());
     if !desktop.resume_on_start() {
         player.clear_restored_session();

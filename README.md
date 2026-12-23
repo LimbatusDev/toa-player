@@ -59,6 +59,11 @@ With **Crossfade** set to zero, Toa queues the next decoder on the same
 audio stream for gapless playback. Encoded silence in the recording is kept.
 A nonzero crossfade uses overlapping playback instead.
 
+Turn on **Settings → Playback → Normalize volume** to apply ReplayGain.
+Track tags take priority over album tags. The matching peak limits positive
+gain when available. Untagged audio plays at the selected volume. Toa does
+not analyze or rewrite your files.
+
 ### Playlists
 
 Open **Playlists**, type a name and choose **Create**. Add the current song

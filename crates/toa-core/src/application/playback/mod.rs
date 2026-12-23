@@ -118,6 +118,10 @@ impl<A: AudioOutput> Playback<A> {
         Ok(())
     }
 
+    pub(super) fn set_normalization(&mut self, enabled: bool) {
+        self.output.set_normalization(enabled);
+    }
+
     pub(super) fn set_equalizer(&mut self, equalizer: Equalizer) {
         self.output.set_equalizer(equalizer);
     }

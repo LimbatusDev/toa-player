@@ -8,6 +8,7 @@ export global Settings {
     in-out property <int> audio-output-index: 0;
     callback playback-changed();
     callback audio-output-changed(int);
+    callback normalization-changed(bool);
     callback crossfade-changed(int);
 
     // Equalizer

@@ -211,6 +211,10 @@ impl Desktop {
         self.loaded.playback.resume_on_start
     }
 
+    pub fn normalize_volume(&self) -> bool {
+        self.loaded.playback.normalize_volume
+    }
+
     pub fn crossfade(&self) -> Duration {
         Duration::from_secs(self.loaded.playback.crossfade.max(0) as u64)
     }
