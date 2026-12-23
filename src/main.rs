@@ -13,7 +13,7 @@ use adapters::{
     },
 };
 use std::{error::Error, fs};
-use toa_core::application::Player;
+use toa_core::application::{Player, SourceRegistry};
 
 fn main() -> Result<(), Box<dyn Error>> {
     let desktop = desktop::Desktop::new()?;
@@ -22,10 +22,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         .join("toa");
     fs::create_dir_all(&data)?;
     let store = Database::open(&data.join("music.sqlite3"))?;
-    let source = LocalFiles(Tags(data.join("covers")));
+    let sources = SourceRegistry::new(LocalFiles(Tags(data.join("covers"))));
     let output = RodioOutput::with_device(desktop.audio_output());
     desktop.bind_spectrum(output.spectrum());
-    let mut player = Player::load(output, source, store)?;
+    let mut player = Player::load_with_sources(output, sources, store)?;
     player.set_crossfade(desktop.crossfade());
     player.set_normalization(desktop.normalize_volume());
     player.set_equalizer(desktop.equalizer());
@@ -33,7 +33,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         player.clear_restored_session();
     }
     #[cfg(any(target_os = "linux", target_os = "macos"))]
-    player.set_now_playing(adapters::inbound::media::Media::connect(
+    player.add_now_playing(adapters::inbound::media::Media::connect(
         desktop.system_commands(),
     ));
     let integrations = Integrations::start(&data, desktop.integration_updates());

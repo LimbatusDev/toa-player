@@ -1,7 +1,7 @@
 use std::{cell::Cell, path::Path, rc::Rc, time::Duration};
 
 use toa_core::{
-    domain::{PlaybackError, PlaybackState, Repeat},
+    domain::{PlaybackError, PlaybackState, Repeat, TrackId},
     ports::{
         inbound::{Command, PlayerControls, ScanRequest},
         outbound::AudioOutput,
@@ -322,7 +322,7 @@ fn failed_checkpoint_retries_queue_and_history_together() {
         Database::open(&database).unwrap(),
     )
     .unwrap();
-    assert_eq!(restored.library().recent, [file]);
+    assert_eq!(restored.library().recent, [TrackId::Local(file)]);
     assert_eq!(restored.queue(), player.queue());
 }
 
@@ -335,6 +335,7 @@ fn commands_history_and_session_work_without_a_window() {
     for file in &paths {
         fs::write(file, []).unwrap();
     }
+    let paths = paths.map(TrackId::Local);
     let device = Rc::new(Cell::new(PlaybackState::Stopped));
     let load = || {
         Player::load(
@@ -351,14 +352,14 @@ fn commands_history_and_session_work_without_a_window() {
     player.request_scan(ScanRequest::Open(vec![music]));
     let result = player.take_scan().unwrap().run(|_, _, _| {});
     player.finish_scan(result).unwrap();
-    assert_eq!(player.status().track.unwrap().path, paths[0]);
+    assert_eq!(player.status().track.unwrap().id, paths[0]);
     device.set(PlaybackState::Stopped);
     player.execute(Command::Next).unwrap();
     player.tick().unwrap();
-    assert_eq!(player.status().track.unwrap().path, paths[1]);
+    assert_eq!(player.status().track.unwrap().id, paths[1]);
     device.set(PlaybackState::Stopped);
     player.tick().unwrap();
-    assert_eq!(player.status().track.unwrap().path, paths[2]);
+    assert_eq!(player.status().track.unwrap().id, paths[2]);
     player.execute(Command::Pause).unwrap();
     player.execute(Command::Pause).unwrap();
     assert_eq!(device.get(), PlaybackState::Paused);
@@ -377,7 +378,7 @@ fn commands_history_and_session_work_without_a_window() {
     let mut player = load();
     assert_eq!(device.get(), PlaybackState::Stopped);
     assert_eq!(player.status().state, PlaybackState::Stopped);
-    assert_eq!(player.status().track.unwrap().path, paths[2]);
+    assert_eq!(player.status().track.unwrap().id, paths[2]);
     assert_eq!(player.status().volume, 0.4);
     assert_eq!(player.status().repeat, Repeat::Queue);
     assert_eq!(player.library().favorites[&paths[2]], Some(marked));
@@ -458,7 +459,7 @@ fn removing_a_folder_during_rescan_keeps_other_roots_and_allows_reimport() {
     for library in [player.library(), load().library()] {
         assert_eq!(library.folders, std::slice::from_ref(&nested));
         assert_eq!(library.tracks.len(), 1);
-        assert_eq!(library.tracks[0].path, kept);
+        assert_eq!(library.tracks[0].local_path(), Some(kept.as_path()));
     }
 
     player.request_scan(ScanRequest::Add(vec![root]));
@@ -518,7 +519,7 @@ fn playlists_preserve_order_duplicates_and_empty_lists_without_replacing_the_que
     let mut player = load();
     assert_eq!(
         &**player.library().playlists.get("Mar").unwrap(),
-        &[a.path.clone(), a.path.clone(), b.path.clone()]
+        &[a.id.clone(), a.id.clone(), b.id.clone()]
     );
     assert!(player.library().playlists["Empty"].is_empty());
     assert!(!player.library().playlists.contains_key("Río"));
@@ -529,8 +530,126 @@ fn playlists_preserve_order_duplicates_and_empty_lists_without_replacing_the_que
     assert!(player.edit_playlist("Mar", Remove(0)).is_err());
     assert_eq!(player.library().playlists, load().library().playlists);
     assert_eq!(player.library().playlists.len(), 1);
+    assert_eq!(player.library().playlists["Mar"].as_slice(), &[a.id, b.id]);
+}
+
+#[test]
+fn independent_catalogs_reconcile_only_complete_listings_and_resolve_mixed_queues() {
+    use std::{collections::VecDeque, path::PathBuf, sync::Mutex};
+    use toa_core::{
+        application::SourceRegistry,
+        domain::{ProviderError, SourceId, Track},
+        ports::{
+            inbound::ScanError,
+            outbound::{CatalogProvider, CatalogSnapshot, MusicStore, PlaybackResolver},
+        },
+    };
+
+    struct Server(Mutex<VecDeque<CatalogSnapshot>>);
+
+    impl CatalogProvider for Server {
+        fn catalog(&self) -> Result<CatalogSnapshot, ProviderError> {
+            self.0
+                .lock()
+                .unwrap()
+                .pop_front()
+                .ok_or(ProviderError::Unavailable)
+        }
+    }
+    impl PlaybackResolver for Server {
+        fn resolve(&self, id: &TrackId) -> Result<PathBuf, PlaybackError> {
+            Ok(Path::new("cache").join(&id.source().unwrap().0))
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("test.sqlite3");
+    let local = dir.path().join("local.flac");
+    fs::write(&local, []).unwrap();
+    let mut sources = SourceRegistry::new(LocalFiles(Tags(dir.path().join("art"))));
+    let a = SourceId("home".into());
+    let b = SourceId("work".into());
+    let item = |source: &SourceId| {
+        Track::from_id(TrackId::Remote {
+            source: source.clone(),
+            item: "42".into(),
+        })
+    };
+    let full = |tracks| CatalogSnapshot {
+        tracks,
+        complete: true,
+    };
+    let server = |snapshots| Server(Mutex::new(snapshots));
+    sources
+        .register(
+            a.clone(),
+            server(VecDeque::from([
+                full(vec![item(&a), item(&a)]),
+                CatalogSnapshot::default(),
+                full(vec![item(&b)]),
+                full(vec![]),
+            ])),
+        )
+        .unwrap();
+    sources
+        .register(b.clone(), server(VecDeque::from([full(vec![item(&b)])])))
+        .unwrap();
     assert_eq!(
-        player.library().playlists["Mar"].as_slice(),
-        &[a.path, b.path]
+        sources.register(b.clone(), server(VecDeque::new())),
+        Err(ProviderError::DuplicateSource)
     );
+    assert_eq!(
+        sources.resolve(&item(&b).id).unwrap(),
+        Path::new("cache/work")
+    );
+    let mut player = Player::load_with_sources(
+        Output {
+            state: Rc::new(Cell::new(PlaybackState::Stopped)),
+            position: Duration::ZERO,
+        },
+        sources,
+        Database::open(&db).unwrap(),
+    )
+    .unwrap();
+    player.request_scan(ScanRequest::Add(vec![local.clone()]));
+    player.request_scan(ScanRequest::Rescan);
+    while let Some(job) = player.take_scan() {
+        assert!(player.take_scan().is_none());
+        player.finish_scan(job.run(|_, _, _| {})).unwrap();
+    }
+    assert_eq!(player.library().tracks.len(), 3);
+    let tracks = vec![Track::from_path(local), item(&a), item(&b)];
+    player
+        .execute(Command::PlayTracks { tracks, start: 0 })
+        .unwrap();
+    player.execute(Command::Next).unwrap();
+    assert_eq!(player.status().track.unwrap().id, item(&a).id);
+    player.toggle_favorite().unwrap();
+    player.execute(Command::Next).unwrap();
+    assert_eq!(player.status().track.unwrap().id, item(&b).id);
+    player.shutdown().unwrap();
+    let mut sync_a = || {
+        player.request_scan(ScanRequest::Sync(a.clone()));
+        let job = player.take_scan().unwrap();
+        let result = player.finish_scan(job.run(|_, _, _| {}));
+        (result, player.library().tracks.len())
+    };
+    assert!(matches!(sync_a(), (Ok(()), 3)));
+    assert!(matches!(
+        sync_a(),
+        (
+            Err(ScanError::Provider(_, ProviderError::InvalidResponse)),
+            3
+        )
+    ));
+    assert!(matches!(sync_a(), (Ok(()), 2)));
+    assert!(matches!(
+        sync_a(),
+        (Err(ScanError::Provider(_, ProviderError::Unavailable)), 2)
+    ));
+    let (library, session) = Database::open(&db).unwrap().load().unwrap();
+    assert!(library.tracks.iter().any(|t| t.id == item(&b).id));
+    assert!(library.favorites.contains_key(&item(&a).id));
+    assert!(!library.favorites.contains_key(&item(&b).id));
+    assert_eq!(session.tracks[1].id, item(&a).id);
+    assert_eq!(session.tracks[2].id, item(&b).id);
 }

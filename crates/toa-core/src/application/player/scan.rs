@@ -5,13 +5,13 @@ use std::{
 };
 
 use crate::{
-    application::Library,
-    domain::Track,
-    ports::{inbound::ScanRequest, outbound::MusicSource},
+    application::{Library, SourceRegistry},
+    domain::{ProviderError, SourceId, Track, TrackId},
+    ports::inbound::ScanRequest,
 };
 
 pub(super) struct Scans {
-    source: Arc<dyn MusicSource>,
+    sources: Arc<SourceRegistry>,
     pending: VecDeque<ScanRequest>,
     refresh_due: bool,
     active: bool,
@@ -19,9 +19,9 @@ pub(super) struct Scans {
 }
 
 impl Scans {
-    pub fn new(source: impl MusicSource + 'static) -> Self {
+    pub fn new(sources: Arc<SourceRegistry>) -> Self {
         Self {
-            source: Arc::new(source),
+            sources,
             pending: VecDeque::new(),
             refresh_due: false,
             active: false,
@@ -33,7 +33,12 @@ impl Scans {
         if matches!(request, ScanRequest::Refresh) {
             self.refresh_due = true;
         } else {
+            let all = matches!(request, ScanRequest::Rescan);
             self.pending.push_back(request);
+            if all {
+                self.pending
+                    .extend(self.sources.ids().cloned().map(ScanRequest::Sync));
+            }
         }
     }
 
@@ -48,17 +53,20 @@ impl Scans {
         {
             let play = matches!(request, ScanRequest::Open(_));
             let automatic = matches!(request, ScanRequest::Refresh);
-            let paths = match request {
-                ScanRequest::Open(paths) | ScanRequest::Add(paths) => paths,
+            let target = match request {
+                ScanRequest::Open(paths) | ScanRequest::Add(paths) => Target::Local(paths),
+                ScanRequest::Sync(id) => Target::Catalog(id),
                 // A previously queued import may have added a folder.
-                ScanRequest::Rescan | ScanRequest::Refresh => library.folders.clone(),
+                ScanRequest::Rescan | ScanRequest::Refresh => {
+                    Target::Local(library.folders.clone())
+                }
             };
-            if !paths.is_empty() {
+            if !matches!(&target, Target::Local(paths) if paths.is_empty()) {
                 self.active = true;
                 return Some(ScanJob {
-                    source: self.source.clone(),
+                    sources: self.sources.clone(),
                     previous: library.tracks.clone(),
-                    paths,
+                    target,
                     play,
                     automatic,
                 });
@@ -86,12 +94,15 @@ impl Scans {
             result.folders.retain(|folder| !removed.contains(folder));
             // Keep files covered by another root, including one imported in this job.
             let keep = |track: &Track| {
-                !removed.iter().any(|root| track.path.starts_with(root))
+                let Some(path) = track.local_path() else {
+                    return true;
+                };
+                !removed.iter().any(|root| path.starts_with(root))
                     || library
                         .folders
                         .iter()
                         .chain(&result.folders)
-                        .any(|root| track.path.starts_with(root))
+                        .any(|root| path.starts_with(root))
             };
             result.changed.retain(keep);
             result.play.retain(keep);
@@ -100,21 +111,28 @@ impl Scans {
     }
 }
 
+enum Target {
+    Local(Vec<PathBuf>),
+    Catalog(SourceId),
+}
+
 /// Owned work that can run on a worker thread without borrowing the player.
 pub struct ScanJob {
-    source: Arc<dyn MusicSource>,
+    sources: Arc<SourceRegistry>,
     previous: Arc<Vec<Track>>,
-    paths: Vec<PathBuf>,
+    target: Target,
     play: bool,
     automatic: bool,
 }
 
+#[derive(Default)]
 pub struct ScanResult {
     pub(super) changed: Vec<Track>,
-    pub(super) removed: HashSet<PathBuf>,
+    pub(super) removed: HashSet<TrackId>,
     pub(super) folders: Vec<PathBuf>,
     pub(super) play: Vec<Track>,
     pub(super) warning: Option<String>,
+    pub(super) failure: Option<(SourceId, ProviderError)>,
 }
 
 impl ScanJob {
@@ -123,60 +141,122 @@ impl ScanJob {
     }
 
     pub fn run(self, mut progress: impl FnMut(&Track, usize, usize)) -> ScanResult {
-        let discovery = self.source.discover(&self.paths);
-        let total = discovery.files.len();
-        let mut previous: HashMap<_, _> = self.previous.iter().map(|t| (&t.path, t)).collect();
-        let mut changed = Vec::new();
-        let mut play = Vec::new();
-        let added_at = super::unix_seconds();
-        for (index, file) in discovery.files.into_iter().enumerate() {
-            let stamp = self.source.stamp(&file);
-            let old = previous.remove(&file);
-            let cached = old.is_some_and(|track| {
-                stamp.is_some() && stamp == track.stamp && self.source.cover_available(track)
-            });
-            let fresh = if cached {
-                None
-            } else {
-                self.source.read(&file).map(|mut track| {
-                    track.stamp = stamp;
-                    track
+        match self.target {
+            Target::Catalog(id) => {
+                let result = self.sources.catalog(&id).and_then(|provider| {
+                    let snapshot = provider.catalog()?;
+                    sync_catalog(&id, snapshot, &self.previous, &mut progress)
+                });
+                result.unwrap_or_else(|error| ScanResult {
+                    failure: Some((id, error)),
+                    ..Default::default()
                 })
-            };
-            // Keep good tags across temporary read errors. A new, unreadable file
-            // remains playable by name but has no stamp, so the next scan retries.
-            let track = match (fresh, old) {
-                (None, Some(track)) => track,
-                (fresh, old) => {
-                    let mut track = fresh.unwrap_or_else(|| Track::from_path(file));
-                    // A rescan must also preserve an unknown date from an older library.
-                    track.added_at = old.map_or(Some(added_at), |t| t.added_at);
-                    changed.push(track);
-                    changed.last().unwrap()
+            }
+            Target::Local(paths) => {
+                let source = self.sources.local.as_ref();
+                let mut discovery = source.discover(&paths);
+                // Deduplicate before reading tags and writing the transaction:
+                // providers may return the same file through overlapping roots.
+                let mut seen = HashSet::new();
+                discovery.files.retain(|file| seen.insert(file.clone()));
+                let total = discovery.files.len();
+                let mut previous: HashMap<_, _> = self
+                    .previous
+                    .iter()
+                    .filter_map(|t| Some((t.local_path()?, t)))
+                    .collect();
+                let mut changed = Vec::new();
+                let mut play = Vec::new();
+                let added_at = super::unix_seconds();
+                for (index, file) in discovery.files.into_iter().enumerate() {
+                    let stamp = source.stamp(&file);
+                    let old = previous.remove(file.as_path());
+                    let cached = old.is_some_and(|track| {
+                        stamp.is_some() && stamp == track.stamp && source.cover_available(track)
+                    });
+                    let fresh = if cached {
+                        None
+                    } else {
+                        source.read(&file).map(|mut track| {
+                            track.id = TrackId::Local(file.clone());
+                            track.stamp = stamp;
+                            track
+                        })
+                    };
+                    // Keep good tags across temporary read errors. A new, unreadable file
+                    // remains playable by name but has no stamp, so the next scan retries.
+                    let track = match (fresh, old) {
+                        (None, Some(track)) => track,
+                        (fresh, old) => {
+                            let mut track = fresh.unwrap_or_else(|| Track::from_path(file));
+                            // A rescan must also preserve an unknown date from an older library.
+                            track.added_at = old.map_or(Some(added_at), |t| t.added_at);
+                            changed.push(track);
+                            changed.last().unwrap()
+                        }
+                    };
+                    progress(track, index + 1, total);
+                    if self.play {
+                        play.push(track.clone());
+                    }
                 }
-            };
-            progress(track, index + 1, total);
-            if self.play {
-                play.push(track.clone());
+                // Only complete directory walks can establish that a file disappeared.
+                let removed = previous
+                    .into_keys()
+                    .filter(|path| {
+                        discovery
+                            .scanned_folders
+                            .iter()
+                            .any(|folder| path.starts_with(folder))
+                    })
+                    .map(|path| TrackId::Local(path.to_owned()))
+                    .collect();
+                ScanResult {
+                    changed,
+                    removed,
+                    folders: discovery.scanned_folders,
+                    play,
+                    warning: discovery.warning,
+                    failure: None,
+                }
             }
         }
-        // Only complete directory walks can establish that a file disappeared.
-        let removed = previous
-            .into_keys()
-            .filter(|path| {
-                discovery
-                    .scanned_folders
-                    .iter()
-                    .any(|folder| path.starts_with(folder))
-            })
-            .cloned()
-            .collect();
-        ScanResult {
-            changed,
-            removed,
-            folders: discovery.scanned_folders,
-            play,
-            warning: discovery.warning,
+    }
+}
+
+fn sync_catalog(
+    id: &SourceId,
+    snapshot: crate::ports::outbound::CatalogSnapshot,
+    previous: &[Track],
+    progress: &mut impl FnMut(&Track, usize, usize),
+) -> Result<ScanResult, ProviderError> {
+    let mut old: HashMap<_, _> = previous
+        .iter()
+        .filter(|track| track.id.source() == Some(id))
+        .map(|track| (&track.id, track))
+        .collect();
+    let mut result = ScanResult::default();
+    let mut seen = HashSet::new();
+    let now = super::unix_seconds();
+    let total = snapshot.tracks.len();
+    for (index, mut track) in snapshot.tracks.into_iter().enumerate() {
+        // Reject the entire response if a provider crosses its namespace.
+        if !matches!(&track.id, TrackId::Remote { source, item } if source == id && !item.is_empty())
+        {
+            return Err(ProviderError::InvalidResponse);
+        }
+        if !seen.insert(track.id.clone()) {
+            continue;
+        }
+        let prior = old.remove(&track.id);
+        track.added_at = prior.map_or(Some(now), |t| t.added_at);
+        progress(&track, index + 1, total);
+        if prior != Some(&track) {
+            result.changed.push(track);
         }
     }
+    if snapshot.complete {
+        result.removed = old.into_keys().cloned().collect();
+    }
+    Ok(result)
 }
