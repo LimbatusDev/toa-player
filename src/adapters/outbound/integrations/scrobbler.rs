@@ -145,6 +145,14 @@ impl<P: Provider> Scrobbler<P> {
         let Some(session) = &self.session else {
             return Ok(None);
         };
+        match self.store.is_current() {
+            Ok(true) => (),
+            Ok(false) => {
+                self.session = None;
+                return Ok(None);
+            }
+            Err(_) => return Err(self.pause_sharing()),
+        }
         let now = self.playing();
         let id = now.map(|p| p.id);
         let result = if id != self.announced {
@@ -221,6 +229,46 @@ pub(super) fn run<P: Provider>(store: Store, rx: mpsc::Receiver<Message>, report
             report(state.clone());
         }
     }
+}
+
+#[test]
+fn a_restored_client_cannot_send_another_accounts_listens() {
+    use super::{Song, http, listenbrainz::ListenBrainz};
+    use serde_json::json;
+
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("queue");
+    let open = || {
+        let store = Store::open(&db, ListenBrainz::DESCRIPTOR.id).unwrap();
+        let api = http::mock(|request| {
+            assert_eq!(request.uri().path(), "/1/validate-token");
+            let name = request.headers()["authorization"].to_str().unwrap();
+            (200, json!({"valid":true, "user_name": &name[6..]}))
+        });
+        Scrobbler::new(store, ListenBrainz(api))
+    };
+    let connect = |name: &str| Action::Connect {
+        key: String::new(),
+        secret: name.into(),
+    };
+    let mut first = open();
+    first.credentials = Credentials::mock();
+    first.action(connect("alice")).unwrap();
+    let mut second = open();
+    second.credentials = std::mem::replace(&mut first.credentials, Credentials::mock());
+    assert_eq!(second.restore(), Ok(State::Connected("alice".into())));
+    second.action(Action::Disconnect).unwrap();
+    second.action(connect("bob")).unwrap();
+    let song = Song {
+        artist: "Mar".into(),
+        title: "Río".into(),
+        album: String::new(),
+        duration: None,
+    };
+    second.store.enqueue(123, &song).unwrap();
+    first.flush().unwrap();
+    assert!(first.deadline().is_none());
+    assert_eq!(second.store.next().unwrap().unwrap().0, 123);
 }
 
 #[test]

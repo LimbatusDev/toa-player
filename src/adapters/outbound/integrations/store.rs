@@ -1,6 +1,6 @@
 use std::{path::Path, time::Duration};
 
-use rusqlite::{Connection, OptionalExtension, Result, params};
+use rusqlite::{Connection, Error, OptionalExtension, Result, TransactionBehavior, params};
 
 use super::{ServiceId, Song};
 
@@ -9,36 +9,82 @@ pub(super) struct Store {
     pub service: ServiceId,
     pub account: Option<String>,
     pub cleanup_pending: bool,
+    version: i64,
+}
+
+// All workers open the same database at startup. Inspect the schema only
+// after acquiring the write lock so just one of them upgrades the old queue.
+fn migrate(db: &Connection) -> Result<()> {
+    match db.pragma_query_value(None, "user_version", |row| row.get::<_, i32>(0))? {
+        1 => return Ok(()),
+        0 => (),
+        _ => return Err(Error::InvalidQuery),
+    }
+    db.execute_batch(
+        "CREATE TABLE IF NOT EXISTS accounts(service TEXT PRIMARY KEY, name TEXT NOT NULL);
+         CREATE TABLE IF NOT EXISTS credential_cleanup(service TEXT PRIMARY KEY);
+         CREATE TABLE account_versions(service TEXT PRIMARY KEY, version INTEGER NOT NULL);
+         CREATE TABLE owned_pending(
+             service TEXT NOT NULL, account TEXT NOT NULL, started INTEGER NOT NULL,
+             artist TEXT, title TEXT, album TEXT, duration_ms INTEGER,
+             PRIMARY KEY(service, account, started)
+         );",
+    )?;
+    if db.table_exists(None, "pending")? {
+        db.execute_batch(
+            "INSERT INTO owned_pending
+                 SELECT service, name, started, artist, title, album, duration_ms
+                 FROM pending JOIN accounts USING(service)
+                 WHERE NOT EXISTS (SELECT 1 FROM credential_cleanup c WHERE c.service = pending.service);
+             DROP TABLE pending;",
+        )?;
+    }
+    db.execute_batch("ALTER TABLE owned_pending RENAME TO pending; PRAGMA user_version = 1;")
 }
 
 impl Store {
     pub fn open(path: &Path, service: ServiceId) -> Result<Self> {
-        let db = Connection::open(path)?;
-        db.execute_batch("
-            CREATE TABLE IF NOT EXISTS accounts(service TEXT PRIMARY KEY, name TEXT NOT NULL);
-            CREATE TABLE IF NOT EXISTS credential_cleanup(service TEXT PRIMARY KEY);
-            CREATE TABLE IF NOT EXISTS pending(
-                service TEXT, started INTEGER, artist TEXT, title TEXT, album TEXT, duration_ms INTEGER,
-                PRIMARY KEY(service, started)
-            );")?;
-        let account = db
+        let mut db = Connection::open(path)?;
+        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        migrate(&tx)?;
+        tx.execute(
+            "INSERT OR IGNORE INTO account_versions VALUES (?, 0)",
+            [service],
+        )?;
+        let version = tx.query_row(
+            "SELECT version FROM account_versions WHERE service = ?",
+            [service],
+            |row| row.get(0),
+        )?;
+        let account = tx
             .query_row(
                 "SELECT name FROM accounts WHERE service = ?",
                 [service],
                 |row| row.get(0),
             )
             .optional()?;
-        let cleanup_pending = db.query_row(
+        let cleanup_pending = tx.query_row(
             "SELECT EXISTS(SELECT 1 FROM credential_cleanup WHERE service = ?)",
             [service],
             |row| row.get(0),
         )?;
+        tx.commit()?;
         Ok(Self {
             db,
             service,
             account,
             cleanup_pending,
+            version,
         })
+    }
+
+    // A reconnect can reuse both the account name and a listen timestamp.
+    pub fn is_current(&self) -> Result<bool> {
+        self.db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM account_versions WHERE service = ? AND version = ?)",
+            params![self.service, self.version],
+            |row| row.get(0),
+        )
     }
 
     // A crash between the SQLite and keyring writes must leave sharing off
@@ -54,8 +100,18 @@ impl Store {
     fn update_account(&mut self, name: Option<String>, cleanup_pending: bool) -> Result<()> {
         let key = self.service;
         let tx = self.db.transaction()?;
+        if tx.execute(
+            "UPDATE account_versions SET version = version + 1 WHERE service = ? AND version = ?",
+            params![key, self.version],
+        )? != 1
+        {
+            return Err(Error::QueryReturnedNoRows);
+        }
         if name.is_none() || name != self.account {
-            tx.execute("DELETE FROM pending WHERE service = ?", [key])?;
+            tx.execute(
+                "DELETE FROM pending WHERE service = ? AND account = ?",
+                params![key, self.account],
+            )?;
         }
         if let Some(name) = &name {
             tx.execute("INSERT OR REPLACE INTO accounts VALUES (?, ?)", [key, name])?;
@@ -68,6 +124,7 @@ impl Store {
             tx.execute("DELETE FROM credential_cleanup WHERE service = ?", [key])?;
         }
         tx.commit()?;
+        self.version += 1;
         self.account = name;
         self.cleanup_pending = cleanup_pending;
         Ok(())
@@ -75,14 +132,19 @@ impl Store {
 
     pub fn enqueue(&self, started: u64, song: &Song) -> Result<()> {
         self.db.execute(
-            "INSERT OR IGNORE INTO pending VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT OR IGNORE INTO pending
+                SELECT service, name, ?, ?, ?, ?, ?
+                FROM accounts JOIN account_versions USING(service)
+                WHERE service = ? AND name = ? AND version = ?",
             params![
-                self.service,
                 started as i64,
                 song.artist,
                 song.title,
                 song.album,
-                song.duration.map(|d| d.as_millis() as i64)
+                song.duration.map(|d| d.as_millis() as i64),
+                self.service,
+                self.account,
+                self.version,
             ],
         )?;
         Ok(())
@@ -91,9 +153,10 @@ impl Store {
     pub fn next(&self) -> Result<Option<(u64, Song)>> {
         self.db
             .query_row(
-                "SELECT started, artist, title, album, duration_ms FROM pending
-                            WHERE service = ? ORDER BY started LIMIT 1",
-                [self.service],
+                "SELECT started, artist, title, album, duration_ms
+                    FROM pending JOIN account_versions USING(service)
+                    WHERE service = ? AND account = ? AND version = ? ORDER BY started LIMIT 1",
+                params![self.service, self.account, self.version],
                 |row| {
                     Ok((
                         row.get::<_, i64>(0)? as u64,
@@ -113,10 +176,74 @@ impl Store {
 
     pub fn remove(&self, started: u64) -> Result<()> {
         self.db.execute(
-            "DELETE FROM pending WHERE service = ? AND started = ?",
-            params![self.service, started as i64],
+            "DELETE FROM pending WHERE service = ?1 AND account = ?2 AND started = ?3
+                AND (SELECT version FROM account_versions WHERE service = ?1) = ?4",
+            params![self.service, self.account, started as i64, self.version],
         )?;
         Ok(())
+    }
+}
+
+#[test]
+fn upgrade_assigns_only_legacy_listens_with_a_known_owner_and_rolls_back_on_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("queue");
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch(
+        "CREATE TABLE accounts(service TEXT PRIMARY KEY, name TEXT NOT NULL);
+         CREATE TABLE pending(
+             service TEXT, started INTEGER, artist TEXT, title TEXT, album TEXT, duration_ms INTEGER,
+             PRIMARY KEY(service, started)
+         );
+         INSERT INTO accounts VALUES ('lastfm', 'alice'), ('listenbrainz', 'bob');
+         INSERT INTO pending VALUES
+             ('lastfm', 1, 'Mar', 'Río', 'Agua', 30000),
+             ('listenbrainz', NULL, 'Mar', 'Río', '', NULL),
+             ('orphan', 3, 'Mar', 'Río', '', NULL);",
+    )
+    .unwrap();
+    assert!(Store::open(&path, "lastfm").is_err());
+    db.execute("UPDATE pending SET started = 2 WHERE started IS NULL", [])
+        .unwrap();
+    let last = Store::open(&path, "lastfm").unwrap();
+    let (started, song) = last.next().unwrap().unwrap();
+    assert_eq!(started, 1);
+    assert_eq!(song.duration, Some(Duration::from_secs(30)));
+    let brainz = Store::open(&path, "listenbrainz").unwrap();
+    assert_eq!(brainz.next().unwrap().unwrap().0, 2);
+    let owners = db
+        .prepare("SELECT account FROM pending ORDER BY started")
+        .unwrap()
+        .query_map([], |row| row.get::<_, String>(0))
+        .unwrap()
+        .collect::<Result<Vec<_>>>()
+        .unwrap();
+    assert_eq!(owners, ["alice", "bob"]);
+}
+
+#[test]
+fn a_stale_link_cannot_modify_a_new_queue_even_if_the_name_and_timestamp_repeat() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("queue");
+    let mut stale = Store::open(&path, "lastfm").unwrap();
+    stale.set_account(Some("alice".into())).unwrap();
+    let song = Song {
+        title: "Río".into(),
+        artist: "Mar".into(),
+        album: String::new(),
+        duration: None,
+    };
+    stale.enqueue(123, &song).unwrap();
+    let mut current = Store::open(&path, "lastfm").unwrap();
+    for account in ["bob", "alice"] {
+        current.set_account(None).unwrap();
+        current.set_account(Some(account.into())).unwrap();
+        current.enqueue(123, &song).unwrap();
+        assert!(stale.next().unwrap().is_none());
+        stale.enqueue(100, &song).unwrap();
+        stale.remove(123).unwrap();
+        assert!(stale.begin_credential_change().is_err());
+        assert_eq!(current.next().unwrap().unwrap().0, 123);
     }
 }
 

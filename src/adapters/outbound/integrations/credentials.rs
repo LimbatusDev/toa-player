@@ -59,6 +59,9 @@ impl Credentials {
 
     pub fn finish_cleanup(&mut self, store: &mut Store) -> Result<(), State> {
         if store.cleanup_pending {
+            if !store.is_current().map_err(|_| State::StorageError)? {
+                return Err(State::StorageError);
+            }
             match self.entry(store)?.delete_credential() {
                 Ok(()) | Err(Error::NoEntry) => (),
                 Err(_) => return Err(State::Locked),
