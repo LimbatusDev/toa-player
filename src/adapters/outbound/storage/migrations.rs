@@ -1,9 +1,12 @@
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 use toa_core::domain::StorageError;
 
-use super::storage_error;
+use super::{
+    mapping::{StoredPath, encode, local_key},
+    storage_error,
+};
 
-const VERSION: i32 = 2;
+const VERSION: i32 = 3;
 
 fn version(db: &Connection) -> Result<i32, StorageError> {
     db.pragma_query_value(None, "user_version", |row| row.get(0))
@@ -18,9 +21,10 @@ pub(super) fn migrate(db: &mut Connection) -> Result<(), StorageError> {
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(storage_error)?;
     // Another opener could have completed the upgrade while we waited for the lock.
-    match version(&tx)? {
+    let prior = version(&tx)?;
+    match prior {
         0 => upgrade_unversioned(&tx).map_err(storage_error)?,
-        1 => {}
+        1 | 2 => {}
         VERSION => return Ok(()),
         other => {
             return Err(StorageError(format!(
@@ -28,11 +32,14 @@ pub(super) fn migrate(db: &mut Connection) -> Result<(), StorageError> {
             )));
         }
     }
-    tx.execute_batch(
-        "ALTER TABLE tracks ADD COLUMN file_id BLOB;
+    if prior < 2 {
+        tx.execute_batch(
+            "ALTER TABLE tracks ADD COLUMN file_id BLOB;
          ALTER TABLE tracks ADD COLUMN metadata_pending INTEGER NOT NULL DEFAULT 0;",
-    )
-    .map_err(storage_error)?;
+        )
+        .map_err(storage_error)?;
+    }
+    normalize_paths(&tx, prior == 0).map_err(storage_error)?;
     tx.pragma_update(None, "user_version", VERSION)
         .map_err(storage_error)?;
     tx.commit().map_err(storage_error)
@@ -73,13 +80,53 @@ fn upgrade_unversioned(tx: &Transaction<'_>) -> rusqlite::Result<()> {
             tx.execute(&format!("ALTER TABLE {table} ADD COLUMN {name} {ty}"), [])?;
         }
     }
-    // Every pre-v1 identity was local. Preserve native BLOBs in place and
-    // normalize any text paths before reserving TEXT for remote keys.
-    for table in ["tracks", "favorites", "recent", "queue", "playlist_entries"] {
-        tx.execute(
-            &format!("UPDATE {table} SET path = CAST(path AS BLOB) WHERE typeof(path) = 'text'"),
-            [],
-        )?;
+    Ok(())
+}
+
+fn normalize_paths(tx: &Transaction<'_>, legacy: bool) -> rusqlite::Result<()> {
+    // Prefer the newest metadata, oldest favorite and first history occurrence.
+    // Queue and playlist positions must survive even if their keys now coincide.
+    for (table, order, unique) in [
+        ("tracks", "modified_ns DESC, rowid DESC", true),
+        (
+            "favorites",
+            "favorited_at IS NULL, favorited_at, rowid",
+            true,
+        ),
+        ("recent", "rowid", true),
+        ("folders", "rowid", true),
+        ("queue", "rowid", false),
+        ("playlist_entries", "rowid", false),
+    ] {
+        let mut seen = std::collections::HashSet::new();
+        let mut duplicates = Vec::new();
+        let mut changes = Vec::new();
+        {
+            let mut query = tx.prepare(&format!(
+                "SELECT rowid, path, typeof(path)='text' FROM {table}
+                 WHERE ? OR typeof(path)='blob' ORDER BY {order}"
+            ))?;
+            let mut rows = query.query([legacy || table == "folders"])?;
+            while let Some(row) = rows.next()? {
+                let id: i64 = row.get(0)?;
+                let StoredPath(path) = row.get(1)?;
+                let key = local_key(&path);
+                let changed = encode(&path) != key || row.get::<_, bool>(2)?;
+                if unique && !seen.insert(path) {
+                    duplicates.push(id);
+                } else if changed {
+                    changes.push((id, key));
+                }
+            }
+        }
+        let mut delete = tx.prepare(&format!("DELETE FROM {table} WHERE rowid=?"))?;
+        for id in duplicates {
+            delete.execute([id])?;
+        }
+        let mut update = tx.prepare(&format!("UPDATE {table} SET path=? WHERE rowid=?"))?;
+        for (id, key) in changes {
+            update.execute(rusqlite::params![key, id])?;
+        }
     }
     Ok(())
 }

@@ -5,6 +5,43 @@ use toa_core::domain::{Cover, FileStamp, Repeat, SourceId};
 use super::*;
 
 #[test]
+fn equivalent_local_keys_merge_without_collapsing_queue_or_playlist_occurrences() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("music.sqlite3");
+    let db = Database::open(&file).unwrap();
+    db.0.execute_batch(
+        "PRAGMA user_version=2;
+         INSERT INTO tracks(path,title,artist,album,album_artist,genre,modified_ns)
+           VALUES (CAST('Music/song.wav' AS BLOB),'Old','','','','',1),
+                  (CAST('Music/./song.wav' AS BLOB),'New','','','','',2);
+         INSERT INTO queue(path) SELECT path FROM tracks;
+         INSERT INTO recent SELECT path FROM tracks;
+         INSERT INTO playlists VALUES ('Mix');
+         INSERT INTO playlist_entries SELECT 'Mix', rowid-1, path FROM tracks;
+         INSERT INTO favorites VALUES (CAST('Music//song.wav' AS BLOB),123);
+         INSERT INTO folders VALUES ('Music/'), (CAST('Music' AS BLOB));",
+    )
+    .unwrap();
+    drop(db);
+    let mut db = Database::open(&file).unwrap();
+    let (lib, session) = db.load().unwrap();
+    let id = TrackId::from("Music/song.wav");
+    assert_eq!(lib.tracks.len(), 1);
+    assert_eq!(lib.tracks[0].title, "New");
+    assert_eq!(lib.folders, [PathBuf::from("Music")]);
+    assert_eq!(lib.recent, std::slice::from_ref(&id));
+    assert_eq!(*lib.playlists["Mix"], vec![id.clone(); 2]);
+    assert_eq!(session.tracks, vec![lib.tracks[0].clone(); 2]);
+    assert_eq!(lib.favorites[&id], Some(123));
+    db.set_favorites(&[id], None).unwrap();
+    db.set_favorites(&["Music//song.wav".into()], Some(456))
+        .unwrap();
+    db.set_favorites(&["Music/./song.wav".into()], None)
+        .unwrap();
+    assert!(db.load().unwrap().0.favorites.is_empty());
+}
+
+#[test]
 fn upgrading_a_library_keeps_covers_and_the_selected_queue_entry() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("music.sqlite3");

@@ -10,7 +10,7 @@ use toa_core::{
 };
 
 use super::{
-    mapping::{Key, StoredPath, encode, tracks},
+    mapping::{Key, StoredPath, encode, local_key, tracks},
     playlists,
 };
 
@@ -47,7 +47,10 @@ pub(super) fn update(
     renamed: &HashMap<TrackId, TrackId>,
 ) -> Result<()> {
     for folder in folders {
-        tx.execute("INSERT OR IGNORE INTO folders VALUES (?)", [encode(folder)])?;
+        tx.execute(
+            "INSERT OR IGNORE INTO folders VALUES (?)",
+            [local_key(folder)],
+        )?;
     }
     if !renamed.is_empty() {
         // A directory rename may affect thousands of entries. Scan each
@@ -121,7 +124,7 @@ pub(super) fn remove_folder(
 ) -> Result<()> {
     tx.execute(
         "DELETE FROM folders WHERE CAST(path AS BLOB) = ?",
-        [encode(folder)],
+        [local_key(folder)],
     )?;
     remove_tracks(tx, removed)
 }

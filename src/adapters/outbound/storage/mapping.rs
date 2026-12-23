@@ -16,7 +16,7 @@ pub(super) struct Key<T = TrackId>(pub T);
 impl ToSql for Key<&TrackId> {
     fn to_sql(&self, param: Assign<'_>) -> Result<()> {
         match self.0 {
-            TrackId::Local(path) => param.assign_transient_blob(encode(path)),
+            TrackId::Local(path) => param.assign_transient_blob(&local_key(path)),
             TrackId::Remote { source, item } => {
                 if !self.0.is_valid() {
                     return Err(Error::ToSqlConversionFailure(
@@ -49,6 +49,18 @@ impl FromSql for Key {
 
 pub(super) fn encode(path: &Path) -> &[u8] {
     path.as_os_str().as_encoded_bytes()
+}
+
+// Match Path's component-based equality. Never resolve links or collapse `..`:
+// the target can be offline or reached through a symlink.
+pub(super) fn local_key(path: &Path) -> Vec<u8> {
+    let key: PathBuf = path.components().collect();
+    if key == path {
+        key.into_os_string().into_encoded_bytes()
+    } else {
+        // Verbatim Windows paths can change meaning when pushed component by component.
+        encode(path).to_owned()
+    }
 }
 
 pub(super) struct StoredPath(pub PathBuf);
