@@ -96,7 +96,7 @@ export component AppWindow inherits Window {
         triggered => { root.tick(); }
     }
 
-    property <bool> spectrum-active: root.playing && root.volume > 0
+    property <bool> spectrum-active: Settings.supports-spectrum && root.playing && root.volume > 0
         && root.window-shown && !root.minimized && !Music.compact
         && Nav.player-open && Nav.pane == PlayerPane.spectrum
         && !Nav.about-open && Nav.onboarding-step < 0;

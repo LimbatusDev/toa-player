@@ -193,6 +193,7 @@ fn space_controls_playback_on_startup_and_after_closing_a_dialog() {
 fn spectrum_updates_only_during_visible_playback() {
     use super::PlayerPane;
     let ui = test_window();
+    ui.global::<super::Settings>().set_supports_spectrum(true);
     let nav = ui.global::<Nav>();
     nav.set_onboarding_step(-1);
     let last_frame = Rc::new(Cell::new(None));
@@ -455,7 +456,13 @@ fn output_selection_is_saved_only_after_the_worker_confirms_it() {
     let ui = test_window();
     let dir = tempfile::tempdir().unwrap();
     let config = dir.path().join("config");
-    settings::setup(&ui, Some(config.clone()));
+    use toa_core::ports::outbound::AudioOutput;
+    settings::setup(
+        &ui,
+        Some(config.clone()),
+        vec![],
+        RodioOutput::default().capabilities(),
+    );
     let state = ui.global::<Settings>();
     state.set_audio_outputs(model(vec![
         "Default".into(),

@@ -1077,8 +1077,8 @@ msgid "The latest one you installed"
 msgstr "La última que instalaste"
 
 msgctxt "SettingsView"
-msgid "Check for updates"
-msgstr "Buscar actualizaciones"
+msgid "View releases"
+msgstr "Ver versiones"
 
 msgctxt "SettingsView"
 msgid "Welcome"

@@ -24,7 +24,6 @@ mod worker;
 
 use std::{
     cell::{Cell, OnceCell, RefCell},
-    fs,
     rc::Rc,
     sync::{Arc, Mutex, mpsc},
     time::Duration,
@@ -37,7 +36,7 @@ use toa_core::{
     domain::{Equalizer, PlaybackError, PlaylistError, StorageError, TrackId},
     ports::{
         inbound::{Command, PlayerControls, ScanError, ScanRequest},
-        outbound::{Lyrics, LyricsProvider},
+        outbound::{AudioCapabilities, Lyrics, LyricsProvider},
     },
 };
 
@@ -227,7 +226,10 @@ pub struct Desktop {
 }
 
 impl Desktop {
-    pub fn new() -> Result<Self, slint::PlatformError> {
+    pub fn new(
+        devices: Vec<String>,
+        capabilities: AudioCapabilities,
+    ) -> Result<Self, slint::PlatformError> {
         #[cfg(target_os = "linux")]
         linux::select_backend()?;
         #[cfg(target_os = "macos")]
@@ -246,7 +248,7 @@ impl Desktop {
         ui.set_version(env!("CARGO_PKG_VERSION").into());
         let config = dirs::config_dir().map(|dir| dir.join("toa"));
         language::setup(&ui, config.clone());
-        let loaded = settings::setup(&ui, config.clone());
+        let loaded = settings::setup(&ui, config.clone(), devices, capabilities);
         if let Some(config) = config {
             welcome(&ui, config);
         }
@@ -399,38 +401,24 @@ impl Desktop {
     }
 }
 
-fn save_theme(config: &std::path::Path, mode: ThemeMode) {
-    let theme = match mode {
-        ThemeMode::Ink => "ink",
-        ThemeMode::Warm => "warm",
-        ThemeMode::System => "system",
-    };
-    if let Err(e) =
-        fs::create_dir_all(config).and_then(|_| fs::write(config.join("welcome"), theme))
-    {
-        eprintln!("Could not save welcome preferences: {e}");
-    }
-}
-
 fn welcome(ui: &AppWindow, config: std::path::PathBuf) {
-    let file = config.join("welcome");
-    if let Ok(theme) = fs::read_to_string(&file) {
-        ui.global::<Theme>().set_mode(match theme.as_str() {
-            "ink" => ThemeMode::Ink,
-            "warm" => ThemeMode::Warm,
-            _ => ThemeMode::System,
-        });
+    use crate::preferences::{load_theme, save_theme};
+    if let Some(theme) = load_theme(Some(&config)) {
+        ui.global::<Theme>().set_mode(theme.into());
         ui.global::<Nav>().set_onboarding_step(-1);
     }
     let weak = ui.as_weak();
     let welcome_config = config.clone();
     ui.global::<Music>().on_welcome_finished(move || {
-        save_theme(&welcome_config, weak.unwrap().global::<Theme>().get_mode());
+        save_theme(
+            Some(&welcome_config),
+            weak.unwrap().global::<Theme>().get_mode().into(),
+        );
     });
     let weak = ui.as_weak();
     ui.global::<Theme>().on_mode_changed(move |mode| {
         if weak.unwrap().global::<Nav>().get_onboarding_step() < 0 {
-            save_theme(&config, mode);
+            save_theme(Some(&config), mode.into());
         }
     });
 }

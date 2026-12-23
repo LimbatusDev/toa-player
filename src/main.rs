@@ -1,5 +1,6 @@
 mod adapters;
 mod integrations;
+mod preferences;
 #[cfg(test)]
 mod tests;
 
@@ -7,7 +8,7 @@ use adapters::{
     FileActions,
     inbound::{SystemCommand, desktop},
     outbound::{
-        audio::RodioOutput,
+        audio::{RodioOutput, output_devices},
         filesystem::{FORMATS, LocalFiles, lrc, m3u, reveal, watch::LibraryWatcher},
         integrations::Integrations,
         metadata::Tags,
@@ -17,7 +18,7 @@ use adapters::{
 use std::{error::Error, fs, sync::Arc};
 use toa_core::{
     application::{Player, SourceRegistry},
-    ports::outbound::{LyricsChain, MetadataChain},
+    ports::outbound::{AudioOutput, LyricsChain, MetadataChain},
 };
 
 fn file_actions() -> FileActions {
@@ -31,7 +32,7 @@ fn file_actions() -> FileActions {
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let desktop = desktop::Desktop::new()?;
+    let desktop = desktop::Desktop::new(output_devices(), RodioOutput::default().capabilities())?;
     let data = dirs::data_local_dir()
         .ok_or("No local data directory")?
         .join("toa");
@@ -41,7 +42,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     let sources = SourceRegistry::new(LocalFiles(readers));
     let lyrics = LyricsChain::default().local(lrc::Sidecar);
     let output = RodioOutput::with_device(desktop.audio_output());
-    desktop.bind_spectrum(output.spectrum());
+    let spectrum = output.spectrum();
+    desktop.bind_spectrum(move |visible| spectrum.frame(visible));
     let mut player = Player::load_with_sources(output, sources, store)?;
     player.set_crossfade(desktop.crossfade());
     player.set_normalization(desktop.normalize_volume());

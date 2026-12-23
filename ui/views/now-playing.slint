@@ -1,4 +1,5 @@
 import { Theme } from "../theme.slint";
+import { Settings } from "../settings.slint";
 import { ListView } from "std-widgets.slint";
 import { Nav, PlayerPane } from "../navigation.slint";
 import { Album, Music, Action, SongRef } from "../music.slint";
@@ -296,7 +297,7 @@ export component NowPlayingView inherits Rectangle {
         }
     }
 
-    if Nav.pane == PlayerPane.spectrum: Reveal {
+    if Settings.supports-spectrum && Nav.pane == PlayerPane.spectrum: Reveal {
         x: 80px;
         y: 84px;
         width: root.width - 160px;
@@ -351,7 +352,7 @@ export component NowPlayingView inherits Rectangle {
             selected: Nav.pane == PlayerPane.lyrics;
             clicked => { Nav.pane = PlayerPane.lyrics; }
         }
-        TabButton {
+        if Settings.supports-spectrum: TabButton {
             text: @tr("Spectrum");
             selected: Nav.pane == PlayerPane.spectrum;
             clicked => { Nav.pane = PlayerPane.spectrum; }
