@@ -37,7 +37,16 @@ impl Controller {
             Action::Remove => Command::EditUpcoming { from: i, to: None },
             Action::Compact => return self.toggle_compact(),
         };
-        self.execute(command);
+        if matches!(
+            command,
+            Command::PlayUpcoming(_) | Command::EditUpcoming { .. }
+        ) {
+            if let Some(revision) = self.revision.get() {
+                self.submit(Job::Upcoming(revision, command));
+            }
+        } else {
+            self.execute(command);
+        }
     }
 
     pub(super) fn bind(self: &Rc<Self>, ui: &AppWindow) {

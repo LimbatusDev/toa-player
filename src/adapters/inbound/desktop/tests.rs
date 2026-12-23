@@ -323,6 +323,8 @@ fn followed_artists_survive_navigation_back_to_favorites() {
 
 #[test]
 fn queued_edits_are_rendered_in_order_after_the_worker_has_shut_down() {
+    use toa_core::ports::inbound::Command;
+
     let ui = test_window();
     let dir = tempfile::tempdir().unwrap();
     for file in ["a.wav", "b.wav"] {
@@ -360,14 +362,66 @@ fn queued_edits_are_rendered_in_order_after_the_worker_has_shut_down() {
     music.invoke_enqueue(a.clone(), false);
     music.invoke_enqueue(b.clone(), true);
     music.invoke_enqueue(b.clone(), false);
-    music.invoke_action(Action::MoveUp, 1);
-    music.invoke_action(Action::Remove, 2);
+    // These indices refer to the worker's queue, which hasn't rendered yet.
+    controller.execute(Command::EditUpcoming {
+        from: 1,
+        to: Some(0),
+    });
+    controller.execute(Command::EditUpcoming { from: 2, to: None });
     controller.submit(Job::Shutdown);
     handle.join().unwrap();
     for event in rx.try_iter() {
         controller.handle(event);
     }
     assert_eq!(music.get_up_next().iter().collect::<Vec<_>>(), [a, b]);
+}
+
+#[test]
+fn a_stale_remove_cannot_delete_the_next_song() {
+    use toa_core::{domain::Track, ports::inbound::Command};
+
+    let ui = test_window();
+    let dir = tempfile::tempdir().unwrap();
+    let mut player = Player::load(
+        RodioOutput::default(),
+        LocalFiles(cached_tags(dir.path().join("covers"))),
+        Database::open(&dir.path().join("music.sqlite3")).unwrap(),
+    )
+    .unwrap();
+    for name in ["a.wav", "b.wav"] {
+        player
+            .execute(Command::Enqueue {
+                track: Box::new(Track::from_path(name.into())),
+                next: false,
+            })
+            .unwrap();
+    }
+    let (events, rx) = mpsc::channel();
+    let sender = Sender {
+        ui: ui.as_weak(),
+        events,
+    };
+    let (jobs, work) = mpsc::channel();
+    let controller = Controller::new(
+        &ui,
+        &player,
+        sender.clone(),
+        jobs,
+        crate::file_actions(),
+        Default::default(),
+    );
+    let music = ui.global::<Music>();
+    let second = music.get_up_next().row_data(1).unwrap();
+    let handle = worker::start(player, work, sender, |_| {});
+    // Both clicks still refer to A, even after the first edit shifts B up.
+    music.invoke_action(Action::Remove, 0);
+    music.invoke_action(Action::Remove, 0);
+    controller.submit(Job::Shutdown);
+    handle.join().unwrap();
+    for event in rx.try_iter() {
+        controller.handle(event);
+    }
+    assert_eq!(music.get_up_next().iter().collect::<Vec<_>>(), [second]);
 }
 
 #[test]

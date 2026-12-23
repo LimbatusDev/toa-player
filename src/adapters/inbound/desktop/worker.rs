@@ -14,6 +14,7 @@ use super::{DesktopError, Event, Sender, scan::Scan};
 
 pub(super) enum Job {
     Execute(Command),
+    Upcoming(u64, Command),
     SelectOutput(Option<String>),
     Tick,
     Playlist(String, PlaylistEdit),
@@ -82,7 +83,10 @@ pub(super) fn start(
             let dispatch_scan = matches!(job, Job::Finish(..))
                 || (!scan_in_flight && matches!(job, Job::Request(_)));
             let result = match job {
-                Job::Execute(command) => {
+                // Upcoming indices are relative to the selection the user saw.
+                // A newer revision already has an update on its way to the UI.
+                Job::Upcoming(revision, _) if revision != player.status().revision => continue,
+                Job::Execute(command) | Job::Upcoming(_, command) => {
                     update.change = match &command {
                         Command::Next | Command::PlayUpcoming(_) => QueueChange::Advance,
                         Command::Enqueue { next, .. } => QueueChange::Add(*next),
