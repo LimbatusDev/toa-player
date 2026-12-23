@@ -7,18 +7,20 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-use super::{Library, Playback, PlaybackSnapshot, SourceRegistry};
+use super::{CatalogOptions, Library, Playback, PlaybackSnapshot, SourceRegistry};
 use crate::{
     domain::{
-        PlaybackError, PlaybackState, PlaybackStatus, PlaylistError, Repeat, StorageError, Track,
-        TrackId,
+        PlaybackError, PlaybackState, PlaybackStatus, PlaylistError, ProviderError, Repeat,
+        SourceId, StorageError, Track, TrackId,
     },
     ports::{
         inbound::{
             Command, PlaybackControls, PlayerControls, PlayerView, PlaylistEdit, ScanError,
             ScanRequest,
         },
-        outbound::{AudioOutput, MusicSource, MusicStore, NowPlaying},
+        outbound::{
+            AudioOutput, CatalogProvider, MusicSource, MusicStore, NowPlaying, PlaybackResolver,
+        },
     },
 };
 use observers::Observer;
@@ -56,10 +58,16 @@ impl<A: AudioOutput, S: MusicStore> Player<A, S> {
 
     pub fn load_with_sources(
         output: A,
-        sources: SourceRegistry,
+        mut sources: SourceRegistry,
         store: S,
     ) -> Result<Self, StorageError> {
         let (library, session) = store.load()?;
+        for (id, settings) in store.catalog_settings()? {
+            match sources.configure(&id, settings) {
+                Ok(()) | Err(ProviderError::UnknownSource) => {}
+                Err(e) => return Err(StorageError(e.to_string())),
+            }
+        }
         let sources = Arc::new(sources);
         let mut playback = Playback::restore(output, session);
         playback.set_resolver(sources.clone());
@@ -77,6 +85,50 @@ impl<A: AudioOutput, S: MusicStore> Player<A, S> {
 
     pub fn clear_restored_session(&mut self) {
         self.playback.clear_restored_session();
+    }
+
+    /// Explicitly adding an instance also allows reusing a previously removed ID.
+    pub fn register_catalog(
+        &mut self,
+        id: SourceId,
+        provider: impl CatalogProvider + PlaybackResolver + 'static,
+        options: CatalogOptions,
+    ) -> Result<(), ScanError> {
+        let mut next = self.scans.sources.as_ref().clone();
+        next.register(id.clone(), provider)
+            .map_err(|e| ScanError::Provider(id.clone(), e))?;
+        self.apply_catalog(next, &id, Some(options))
+    }
+
+    fn apply_catalog(
+        &mut self,
+        mut next: SourceRegistry,
+        id: &SourceId,
+        options: Option<CatalogOptions>,
+    ) -> Result<(), ScanError> {
+        next.configure(id, options.clone())
+            .map_err(|e| ScanError::Provider(id.clone(), e))?;
+        // Retain user-owned lists and history, just as for a removed folder.
+        let mut removed = std::collections::HashSet::new();
+        if options.is_none() {
+            removed.extend(
+                self.library
+                    .tracks
+                    .iter()
+                    .filter(|t| t.id.source() == Some(id))
+                    .map(|t| t.id.clone()),
+            );
+        }
+        self.store
+            .save_catalog(id, options.as_ref(), &removed)
+            .map_err(ScanError::Storage)?;
+        if !removed.is_empty() {
+            self.library.apply(Vec::new(), removed);
+        }
+        let sources = Arc::new(next);
+        self.playback.set_resolver(sources.clone());
+        self.scans.replace_sources(sources, id);
+        Ok(())
     }
 
     pub fn add_now_playing(&mut self, observer: impl NowPlaying + Send + 'static) {
@@ -141,8 +193,8 @@ impl<A: AudioOutput, S: MusicStore> PlayerView for Player<A, S> {
         &self.library
     }
 
-    fn catalogs(&self) -> Vec<(crate::domain::SourceId, String)> {
-        self.scans.catalogs()
+    fn catalog_settings(&self) -> Vec<(SourceId, CatalogOptions)> {
+        self.scans.sources.settings()
     }
 
     fn queue(&self) -> &[Track] {
@@ -254,6 +306,14 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
             .retain(|saved| saved.as_path() != folder);
         self.library.apply(Vec::new(), removed);
         Ok(())
+    }
+
+    fn configure_catalog(
+        &mut self,
+        id: &SourceId,
+        options: Option<CatalogOptions>,
+    ) -> Result<(), ScanError> {
+        self.apply_catalog(self.scans.sources.as_ref().clone(), id, options)
     }
 
     fn tick(&mut self) -> Result<(), StorageError> {

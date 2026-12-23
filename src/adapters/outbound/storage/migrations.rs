@@ -6,7 +6,7 @@ use super::{
     storage_error,
 };
 
-const VERSION: i32 = 4;
+const VERSION: i32 = 5;
 
 fn version(db: &Connection) -> Result<i32, StorageError> {
     db.pragma_query_value(None, "user_version", |row| row.get(0))
@@ -24,7 +24,7 @@ pub(super) fn migrate(db: &mut Connection) -> Result<(), StorageError> {
     let prior = version(&tx)?;
     match prior {
         0 => upgrade_unversioned(&tx).map_err(storage_error)?,
-        1..=3 => {}
+        1..=4 => {}
         VERSION => return Ok(()),
         other => {
             return Err(StorageError(format!(
@@ -42,8 +42,17 @@ pub(super) fn migrate(db: &mut Connection) -> Result<(), StorageError> {
     if prior < 3 {
         normalize_paths(&tx, prior == 0).map_err(storage_error)?;
     }
-    tx.execute_batch("ALTER TABLE tracks ADD COLUMN metadata_revision INTEGER NOT NULL DEFAULT 0;")
+    if prior < 4 {
+        tx.execute_batch(
+            "ALTER TABLE tracks ADD COLUMN metadata_revision INTEGER NOT NULL DEFAULT 0;",
+        )
         .map_err(storage_error)?;
+    }
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS catalogs(
+        source TEXT PRIMARY KEY, name TEXT, enabled INTEGER, timeout_seconds INTEGER);",
+    )
+    .map_err(storage_error)?;
     tx.pragma_update(None, "user_version", VERSION)
         .map_err(storage_error)?;
     tx.commit().map_err(storage_error)

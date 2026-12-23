@@ -1287,6 +1287,91 @@ fn repeated_discovery_is_unique_in_memory_and_sqlite_but_playlist_occurrences_su
 }
 
 #[test]
+fn catalog_settings_disable_lookup_and_removal_invalidates_pending_results() {
+    use toa_core::{
+        application::{CatalogOptions, SourceRegistry},
+        domain::{ProviderError, SourceId, Track},
+        ports::outbound::{CatalogProvider, CatalogSnapshot, PlaybackResolver},
+    };
+    struct Server;
+    impl CatalogProvider for Server {
+        fn name(&self) -> &str {
+            "Server"
+        }
+        fn catalog(&self, id: &SourceId) -> Result<CatalogSnapshot, ProviderError> {
+            Ok(CatalogSnapshot {
+                tracks: vec![Track::from_id(TrackId::Remote {
+                    source: id.clone(),
+                    item: "1".into(),
+                })],
+                complete: true,
+            })
+        }
+    }
+    impl PlaybackResolver for Server {
+        fn resolve(&self, _: &TrackId) -> Result<std::path::PathBuf, PlaybackError> {
+            Ok("cached".into())
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let id = SourceId("home".into());
+    let load = || {
+        let mut sources = SourceRegistry::new(LocalFiles(cached_tags(dir.path().into())));
+        sources.register(id.clone(), Server).unwrap();
+        Player::load_with_sources(
+            Output::default(),
+            sources,
+            Database::open(&dir.path().join("music.sqlite3")).unwrap(),
+        )
+        .unwrap()
+    };
+    let mut player = load();
+    player.request_scan(ScanRequest::Sync(id.clone()));
+    let result = player.take_scan().unwrap().run(|_, _, _| {});
+    player.finish_scan(result).unwrap();
+    let options = CatalogOptions {
+        name: "Living room".into(),
+        enabled: false,
+        timeout: Duration::from_secs(45),
+    };
+    player
+        .configure_catalog(&id, Some(options.clone()))
+        .unwrap();
+    let mut player = load();
+    assert_eq!(player.catalog_settings(), [(id.clone(), options.clone())]);
+    player.request_scan(ScanRequest::Rescan);
+    assert!(player.take_scan().is_none());
+    let play = Command::PlayTracks {
+        tracks: vec![player.library().tracks[0].clone()],
+        start: 0,
+    };
+    assert!(matches!(
+        player.execute(play),
+        Err(PlaybackError::SourceUnavailable)
+    ));
+    player
+        .configure_catalog(
+            &id,
+            Some(CatalogOptions {
+                enabled: true,
+                ..options.clone()
+            }),
+        )
+        .unwrap();
+    player.request_scan(ScanRequest::Sync(id.clone()));
+    let late = player.take_scan().unwrap().run(|_, _, _| {});
+    player.configure_catalog(&id, None).unwrap();
+    player.finish_scan(late).unwrap();
+    assert!(player.library().tracks.is_empty());
+    assert!(load().catalogs().is_empty());
+    assert!(load().library().tracks.is_empty());
+    player
+        .register_catalog(id.clone(), Server, options.clone())
+        .unwrap();
+    assert_eq!(load().catalog_settings(), [(id.clone(), options)]);
+}
+
+#[test]
 fn independent_catalogs_reconcile_only_complete_listings_and_resolve_mixed_queues() {
     use std::{collections::VecDeque, path::PathBuf, sync::Mutex};
     use toa_core::{

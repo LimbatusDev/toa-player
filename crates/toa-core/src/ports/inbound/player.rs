@@ -4,7 +4,7 @@ use std::{
 };
 
 use crate::{
-    application::{Library, PlaybackSnapshot, ScanJob, ScanResult},
+    application::{CatalogOptions, Library, PlaybackSnapshot, ScanJob, ScanResult},
     domain::{
         Equalizer, PlaybackError, PlaybackStatus, PlaylistError, ProviderError, SourceId,
         StorageError, Track, TrackId,
@@ -61,7 +61,13 @@ pub enum ScanRequest {
 pub trait PlayerView {
     fn status(&self) -> PlaybackStatus<'_>;
     fn library(&self) -> &Library;
-    fn catalogs(&self) -> Vec<(SourceId, String)>;
+    fn catalog_settings(&self) -> Vec<(SourceId, CatalogOptions)>;
+    fn catalogs(&self) -> Vec<(SourceId, String)> {
+        self.catalog_settings()
+            .into_iter()
+            .map(|(id, o)| (id, o.name))
+            .collect()
+    }
     fn queue(&self) -> &[Track];
     fn playback_snapshot(&self) -> PlaybackSnapshot;
 }
@@ -77,6 +83,11 @@ pub trait PlayerControls: PlayerView {
     fn set_favorites(&mut self, tracks: Vec<TrackId>, liked: bool) -> Result<(), StorageError>;
     fn toggle_following(&mut self, artist: &str) -> Result<(), StorageError>;
     fn remove_folder(&mut self, folder: &Path) -> Result<(), StorageError>;
+    fn configure_catalog(
+        &mut self,
+        id: &SourceId,
+        options: Option<CatalogOptions>,
+    ) -> Result<(), ScanError>;
     fn tick(&mut self) -> Result<(), StorageError>;
     /// Persist edits without polling the device or advancing playback.
     fn save_session(&mut self) -> Result<(), StorageError>;

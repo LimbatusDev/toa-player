@@ -9,4 +9,4 @@ pub use library::{Library, LibraryTracks};
 pub use playback::{Playback, PlaybackSnapshot};
 pub use player::{Player, ScanJob, ScanResult};
 pub use session::{Checkpoint, Session};
-pub use sources::SourceRegistry;
+pub use sources::{CatalogOptions, SourceRegistry};

@@ -4,7 +4,7 @@ use std::{
 };
 
 use crate::{
-    application::{Checkpoint, Library, Session},
+    application::{CatalogOptions, Checkpoint, Library, Session},
     domain::{FileStamp, PlaybackError, ProviderError, SourceId, StorageError, Track, TrackId},
 };
 
@@ -109,6 +109,14 @@ impl PlaybackResolver for LocalResolver {
 /// Implementations load a consistent library and playback session together.
 pub trait MusicStore: PlaylistStore + PreferenceStore + SessionStore {
     fn load(&self) -> Result<(Library, Session), StorageError>;
+    /// None marks an explicitly removed instance, including after a restart.
+    fn catalog_settings(&self) -> Result<HashMap<SourceId, Option<CatalogOptions>>, StorageError>;
+    fn save_catalog(
+        &mut self,
+        id: &SourceId,
+        settings: Option<&CatalogOptions>,
+        removed: &HashSet<TrackId>,
+    ) -> Result<(), StorageError>;
     /// Commit the scan and remap every saved reference in one transaction.
     fn update_library(
         &mut self,

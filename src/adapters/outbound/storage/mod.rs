@@ -13,8 +13,8 @@ use std::{
 
 use rusqlite::{Connection, Transaction};
 use toa_core::{
-    application::{Checkpoint, Library, Session},
-    domain::{StorageError, Track, TrackId},
+    application::{CatalogOptions, Checkpoint, Library, Session},
+    domain::{SourceId, StorageError, Track, TrackId},
     ports::outbound::{MusicStore, PlaylistStore, PreferenceStore, SessionStore},
 };
 
@@ -46,6 +46,41 @@ fn storage_error(error: rusqlite::Error) -> StorageError {
 }
 
 impl MusicStore for Database {
+    fn catalog_settings(&self) -> Result<HashMap<SourceId, Option<CatalogOptions>>, StorageError> {
+        let mut query = self
+            .0
+            .prepare("SELECT source, name, enabled, timeout_seconds FROM catalogs")
+            .map_err(storage_error)?;
+        query
+            .query_map([], |row| {
+                let options = match row.get(1)? {
+                    Some(name) => Some(CatalogOptions {
+                        name,
+                        enabled: row.get(2)?,
+                        timeout: std::time::Duration::from_secs(u64::from(row.get::<_, u32>(3)?)),
+                    }),
+                    None => None,
+                };
+                Ok((SourceId(row.get(0)?), options))
+            })
+            .map_err(storage_error)?
+            .collect::<rusqlite::Result<_>>()
+            .map_err(storage_error)
+    }
+
+    fn save_catalog(
+        &mut self,
+        id: &SourceId,
+        settings: Option<&CatalogOptions>,
+        removed: &HashSet<TrackId>,
+    ) -> Result<(), StorageError> {
+        self.write(|tx| {
+            tx.execute("INSERT OR REPLACE INTO catalogs(source,name,enabled,timeout_seconds) VALUES (?,?,?,?)",
+                rusqlite::params![id.0, settings.map(|s| &s.name), settings.map(|s|s.enabled), settings.map(|s|s.timeout.as_secs() as i64)])?;
+            library::remove_tracks(tx, removed)
+        })
+    }
+
     fn load(&self) -> Result<(Library, Session), StorageError> {
         // Resolve queue metadata against the same snapshot as the library.
         let tx = self.0.unchecked_transaction().map_err(storage_error)?;

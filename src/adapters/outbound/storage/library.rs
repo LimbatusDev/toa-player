@@ -130,7 +130,7 @@ pub(super) fn remove_folder(
     remove_tracks(tx, removed)
 }
 
-fn remove_tracks(tx: &Transaction<'_>, removed: &HashSet<TrackId>) -> Result<()> {
+pub(super) fn remove_tracks(tx: &Transaction<'_>, removed: &HashSet<TrackId>) -> Result<()> {
     let mut delete = tx.prepare("DELETE FROM tracks WHERE path = ?")?;
     for id in removed {
         delete.execute([Key(id)])?;

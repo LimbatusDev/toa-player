@@ -11,16 +11,21 @@ use crate::{
 };
 
 pub(super) struct Scans {
-    sources: Arc<SourceRegistry>,
+    pub(super) sources: Arc<SourceRegistry>,
     pending: VecDeque<ScanRequest>,
     refresh_due: bool,
     active_tracks: Option<LibraryTracks>,
+    active_source: Option<SourceId>,
+    invalidated: bool,
     removed_during_scan: HashSet<PathBuf>,
 }
 
 impl Scans {
-    pub fn catalogs(&self) -> Vec<(SourceId, String)> {
-        self.sources.catalogs()
+    pub fn replace_sources(&mut self, sources: Arc<SourceRegistry>, id: &SourceId) {
+        self.sources = sources;
+        self.invalidated |= self.active_source.as_ref() == Some(id);
+        self.pending
+            .retain(|request| !matches!(request, ScanRequest::Sync(queued) if queued == id));
     }
 
     pub fn new(sources: Arc<SourceRegistry>) -> Self {
@@ -29,6 +34,8 @@ impl Scans {
             pending: VecDeque::new(),
             refresh_due: false,
             active_tracks: None,
+            active_source: None,
+            invalidated: false,
             removed_during_scan: HashSet::new(),
         }
     }
@@ -67,6 +74,10 @@ impl Scans {
             };
             if !matches!(&target, Target::Local(paths) if paths.is_empty()) {
                 self.active_tracks = Some(library.tracks.clone());
+                self.active_source = match &target {
+                    Target::Catalog(id) => Some(id.clone()),
+                    Target::Local(_) => None,
+                };
                 return Some(ScanJob {
                     sources: self.sources.clone(),
                     previous: library.tracks.clone(),
@@ -94,6 +105,10 @@ impl Scans {
     pub fn complete(&mut self, mut result: ScanResult, library: &Library) -> ScanResult {
         let previous = self.active_tracks.take();
         let removed = std::mem::take(&mut self.removed_during_scan);
+        self.active_source = None;
+        if std::mem::take(&mut self.invalidated) {
+            return ScanResult::default();
+        }
         result
             .folders
             .retain(|folder| !removed.contains(folder) && !library.folders.contains(folder));
