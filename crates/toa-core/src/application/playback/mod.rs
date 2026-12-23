@@ -21,6 +21,11 @@ struct Preparation {
 pub struct PlaybackSnapshot {
     queue: Arc<Vec<Track>>,
     current: Option<usize>,
+    info: PlaybackInfo,
+}
+
+#[derive(Clone, Copy)]
+struct PlaybackInfo {
     play_id: u64,
     listened: Duration,
     state: PlaybackState,
@@ -38,15 +43,17 @@ impl PlaybackSnapshot {
         Self {
             current: current.filter(|&i| i < queue.len()),
             queue,
-            play_id: status.play_id,
-            listened: status.listened,
-            state: status.state,
-            position: status.position,
-            duration: status.duration,
-            volume: status.volume,
-            shuffle: status.shuffle,
-            repeat: status.repeat,
-            revision: status.revision,
+            info: PlaybackInfo {
+                play_id: status.play_id,
+                listened: status.listened,
+                state: status.state,
+                position: status.position,
+                duration: status.duration,
+                volume: status.volume,
+                shuffle: status.shuffle,
+                repeat: status.repeat,
+                revision: status.revision,
+            },
         }
     }
 
@@ -55,8 +62,14 @@ impl PlaybackSnapshot {
     }
 
     pub fn status(&self) -> PlaybackStatus<'_> {
+        self.info.status(&self.queue, self.current)
+    }
+}
+
+impl PlaybackInfo {
+    fn status<'a>(&self, queue: &'a [Track], current: Option<usize>) -> PlaybackStatus<'a> {
         PlaybackStatus {
-            track: self.current.map(|i| &self.queue[i]),
+            track: current.map(|i| &queue[i]),
             play_id: self.play_id,
             listened: self.listened,
             state: self.state,
@@ -65,7 +78,7 @@ impl PlaybackSnapshot {
             volume: self.volume,
             shuffle: self.shuffle,
             repeat: self.repeat,
-            upcoming: &self.queue[self.current.map_or(0, |i| i + 1)..],
+            upcoming: &queue[current.map_or(0, |i| i + 1)..],
             revision: self.revision,
         }
     }
@@ -77,17 +90,9 @@ pub struct Playback<A> {
     prepared: Option<Preparation>,
     cancelled: Option<Preparation>,
     queue: Queue,
-    state: PlaybackState,
-    position: Duration,
-    play_id: u64,
-    listened: Duration,
-    duration: Option<Duration>,
-    volume: f32,
+    info: PlaybackInfo,
     crossfade: Duration,
     fade_failed: bool,
-    repeat: Repeat,
-    shuffle: bool,
-    revision: u64,
     queue_dirty: bool,
 }
 
@@ -97,19 +102,27 @@ impl<A: AudioOutput> Playback<A> {
     }
 
     pub(super) fn snapshot(&self) -> PlaybackSnapshot {
-        PlaybackSnapshot::new(self.queue.tracks.clone(), self.queue.current, self.status())
+        PlaybackSnapshot {
+            queue: self.queue.tracks.clone(),
+            current: self.queue.current,
+            info: self.info,
+        }
     }
 
     pub(super) fn checkpoint<'a>(&'a self, recent: Option<&'a [TrackId]>) -> Checkpoint<'a> {
         Checkpoint {
             current: self.queue.current,
-            position: self.position,
-            volume: self.volume,
-            shuffle: self.shuffle,
-            repeat: self.repeat,
+            position: self.info.position,
+            volume: self.info.volume,
+            shuffle: self.info.shuffle,
+            repeat: self.info.repeat,
             queue: self.queue_dirty.then_some((
                 &self.queue.tracks,
-                if self.shuffle { &self.queue.order } else { &[] },
+                if self.info.shuffle {
+                    &self.queue.order
+                } else {
+                    &[]
+                },
             )),
             recent,
         }
@@ -144,12 +157,12 @@ impl<A: AudioOutput> Playback<A> {
             if let Some(&updated) = updates.get(renamed.get(id).unwrap_or(id)) {
                 Arc::make_mut(&mut self.queue.tracks)[i].clone_from(updated);
                 if self.queue.current == Some(i) {
-                    self.duration = if self.state == PlaybackState::Stopped {
+                    self.info.duration = if self.info.state == PlaybackState::Stopped {
                         updated.duration
                     } else {
                         self.output.duration().or(updated.duration)
                     };
-                    self.revision += 1;
+                    self.info.revision += 1;
                 }
             }
         }
@@ -178,17 +191,19 @@ impl<A: AudioOutput> Playback<A> {
             prepared: None,
             cancelled: None,
             queue,
-            state: PlaybackState::Stopped,
-            duration,
-            position,
-            play_id: 0,
-            listened: Duration::ZERO,
-            volume: session.volume.clamp(0.0, 1.0),
+            info: PlaybackInfo {
+                state: PlaybackState::Stopped,
+                duration,
+                position,
+                play_id: 0,
+                listened: Duration::ZERO,
+                volume: session.volume.clamp(0.0, 1.0),
+                shuffle: session.shuffle,
+                repeat: session.repeat,
+                revision: 0,
+            },
             crossfade: Duration::ZERO,
             fade_failed: false,
-            shuffle: session.shuffle,
-            repeat: session.repeat,
-            revision: 0,
             queue_dirty: false,
         }
     }
@@ -202,10 +217,10 @@ impl<A: AudioOutput> Playback<A> {
     pub(super) fn clear_restored_session(&mut self) {
         self.queue = Queue::new(Vec::new(), None);
         self.queue_dirty = true;
-        self.position = Duration::ZERO;
-        self.duration = None;
-        self.state = PlaybackState::Stopped;
-        self.revision += 1;
+        self.info.position = Duration::ZERO;
+        self.info.duration = None;
+        self.info.state = PlaybackState::Stopped;
+        self.info.revision += 1;
     }
 
     pub(super) fn set_crossfade(&mut self, duration: Duration) -> Result<(), PlaybackError> {
@@ -254,28 +269,28 @@ impl<A: AudioOutput> Playback<A> {
         self.prepared = None;
         self.cancelled = None;
         self.queue.current = Some(index);
-        self.duration = self.output.duration().or(self.queue.tracks[index].duration);
-        self.play_id += 1;
+        self.info.duration = self.output.duration().or(self.queue.tracks[index].duration);
+        self.info.play_id += 1;
         self.fade_failed = false;
-        self.listened = Duration::ZERO;
-        self.position = position;
-        self.state = PlaybackState::Playing;
-        self.revision += 1;
+        self.info.listened = Duration::ZERO;
+        self.info.position = position;
+        self.info.state = PlaybackState::Playing;
+        self.info.revision += 1;
     }
 
     fn record_progress(&mut self, position: Duration) {
-        self.listened += position.saturating_sub(self.position);
-        self.position = position;
+        self.info.listened += position.saturating_sub(self.info.position);
+        self.info.position = position;
     }
 
     /// Sample a live clock without polling for completion or advancing the queue.
     /// A drained stream can already have reset its position to zero.
     pub(super) fn capture_progress(&mut self) -> Option<PlaybackSnapshot> {
-        if self.state != PlaybackState::Playing {
+        if self.info.state != PlaybackState::Playing {
             return None;
         }
         let position = self.output.position();
-        if position <= self.position {
+        if position <= self.info.position {
             return None;
         }
         self.record_progress(position);
@@ -291,9 +306,9 @@ impl<A: AudioOutput> Playback<A> {
         if let Some(track) = self.queue.tracks.get(index) {
             let path = self.resolver.resolve(&track.id)?;
             if fade.is_zero() || !position.is_zero() {
-                self.output.play(&path, self.volume, position)?;
+                self.output.play(&path, self.info.volume, position)?;
             } else {
-                self.output.crossfade(&path, self.volume, fade)?;
+                self.output.crossfade(&path, self.info.volume, fade)?;
             }
             self.begin_play(index, position);
         }
@@ -305,7 +320,7 @@ impl<A: AudioOutput> Playback<A> {
     fn candidates(&self, automatic: bool) -> impl Iterator<Item = usize> + use<A> {
         let start = self.queue.start();
         let end = self.queue.tracks.len();
-        let (first, wrap) = match self.repeat {
+        let (first, wrap) = match self.info.repeat {
             Repeat::Track if automatic => (start.saturating_sub(1)..start, 0),
             Repeat::Queue => (start..end, start),
             _ => (start..end, 0),
@@ -322,14 +337,15 @@ impl<A: AudioOutput> Playback<A> {
         }
         self.prepare_successor();
         self.queue_dirty = true;
-        self.revision += 1;
+        self.info.revision += 1;
     }
 
     fn fade_duration(&self) -> Duration {
         if self.crossfade.is_zero() || !self.output.capabilities().crossfade {
             return Duration::ZERO;
         }
-        self.crossfade.min(self.duration.unwrap_or_default() / 2)
+        self.crossfade
+            .min(self.info.duration.unwrap_or_default() / 2)
     }
 
     fn cancel_preparation(&mut self) {
@@ -346,8 +362,11 @@ impl<A: AudioOutput> Playback<A> {
 
     fn prepare_successor(&mut self) {
         let fade = self.fade_duration();
-        let remaining = self.duration.map(|d| d.saturating_sub(self.position));
-        let due = self.state == PlaybackState::Playing
+        let remaining = self
+            .info
+            .duration
+            .map(|d| d.saturating_sub(self.info.position));
+        let due = self.info.state == PlaybackState::Playing
             && !self.fade_failed
             && remaining.is_none_or(|d| d <= fade.saturating_add(Duration::from_secs(2)));
         let Some(next) = self.candidates(true).next().filter(|_| due) else {
@@ -413,7 +432,7 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
             self.queue = old;
             return Err(error);
         }
-        if self.shuffle {
+        if self.info.shuffle {
             self.queue.shuffle(true);
         }
         self.queue_dirty = true;
@@ -422,7 +441,7 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
     }
 
     fn toggle(&mut self) -> Result<(), PlaybackError> {
-        match self.state {
+        match self.info.state {
             PlaybackState::Playing => {
                 self.output.set_paused(true);
                 // Pausing suspends the timer, so settle a stream that just finished
@@ -431,15 +450,17 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
                     self.stop();
                 } else {
                     self.record_progress(self.output.position());
-                    self.state = PlaybackState::Paused;
+                    self.info.state = PlaybackState::Paused;
                 }
             }
             PlaybackState::Paused => {
                 self.output.set_paused(false);
-                self.state = PlaybackState::Playing;
+                self.info.state = PlaybackState::Playing;
                 self.prepare_successor();
             }
-            PlaybackState::Stopped => self.start(self.queue.current.unwrap_or(0), self.position)?,
+            PlaybackState::Stopped => {
+                self.start(self.queue.current.unwrap_or(0), self.info.position)?
+            }
         }
         Ok(())
     }
@@ -450,7 +471,7 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
 
     fn previous(&mut self) -> Result<(), PlaybackError> {
         let index = match self.queue.current {
-            Some(0) if self.repeat == Repeat::Queue => self.queue.tracks.len() - 1,
+            Some(0) if self.info.repeat == Repeat::Queue => self.queue.tracks.len() - 1,
             Some(i) => i.saturating_sub(1),
             None => 0,
         };
@@ -461,33 +482,33 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
         if self.queue.current.is_none() {
             return Ok(());
         }
-        let position = position.min(self.duration.unwrap_or(Duration::MAX));
-        if self.state != PlaybackState::Stopped {
+        let position = position.min(self.info.duration.unwrap_or(Duration::MAX));
+        if self.info.state != PlaybackState::Stopped {
             let before = self.output.position();
             self.output.seek(position)?;
             self.cancel_preparation();
-            if self.state == PlaybackState::Playing {
+            if self.info.state == PlaybackState::Playing {
                 self.record_progress(before);
             }
         }
-        self.position = position;
+        self.info.position = position;
         self.prepare_successor();
         Ok(())
     }
 
     fn set_shuffle(&mut self, enabled: bool) {
-        if self.shuffle != enabled {
-            self.shuffle = enabled;
+        if self.info.shuffle != enabled {
+            self.info.shuffle = enabled;
             self.queue.shuffle(enabled);
             self.prepare_successor();
             self.queue_dirty = true;
-            self.revision += 1;
+            self.info.revision += 1;
         }
     }
 
     fn set_repeat(&mut self, repeat: Repeat) {
-        if self.repeat != repeat {
-            self.repeat = repeat;
+        if self.info.repeat != repeat {
+            self.info.repeat = repeat;
             self.prepare_successor();
         }
     }
@@ -496,14 +517,14 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
         self.queue.add(track, next);
         self.prepare_successor();
         self.queue_dirty = true;
-        self.revision += 1;
+        self.info.revision += 1;
     }
 
     fn edit_upcoming(&mut self, from: usize, to: Option<usize>) {
         if self.queue.edit(from, to) {
             self.prepare_successor();
             self.queue_dirty = true;
-            self.revision += 1;
+            self.info.revision += 1;
         }
     }
 
@@ -515,11 +536,11 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
         Session {
             tracks: self.queue.tracks.as_ref().clone(),
             current: self.queue.current,
-            volume: self.volume,
-            position: self.position,
-            repeat: self.repeat,
-            shuffle: self.shuffle,
-            original_order: if self.shuffle {
+            volume: self.info.volume,
+            position: self.info.position,
+            repeat: self.info.repeat,
+            shuffle: self.info.shuffle,
+            original_order: if self.info.shuffle {
                 self.queue.order.clone()
             } else {
                 Vec::new()
@@ -531,13 +552,13 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
         self.output.stop();
         self.prepared = None;
         self.cancelled = None;
-        self.position = Duration::ZERO;
-        self.state = PlaybackState::Stopped;
+        self.info.position = Duration::ZERO;
+        self.info.state = PlaybackState::Stopped;
     }
 
     fn set_volume(&mut self, volume: f32) {
-        self.volume = volume.clamp(0.0, 1.0);
-        self.output.set_volume(self.volume);
+        self.info.volume = volume.clamp(0.0, 1.0);
+        self.output.set_volume(self.info.volume);
     }
 
     fn tick(&mut self) {
@@ -545,26 +566,14 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
     }
 
     fn status(&self) -> PlaybackStatus<'_> {
-        PlaybackStatus {
-            track: self.queue.current.map(|i| &self.queue.tracks[i]),
-            play_id: self.play_id,
-            listened: self.listened,
-            state: self.state,
-            position: self.position,
-            duration: self.duration,
-            volume: self.volume,
-            shuffle: self.shuffle,
-            repeat: self.repeat,
-            upcoming: &self.queue.tracks[self.queue.start()..],
-            revision: self.revision,
-        }
+        self.info.status(&self.queue.tracks, self.queue.current)
     }
 }
 
 impl<A: AudioOutput> Playback<A> {
     /// Return the outgoing play's last progress if this tick starts a crossfade.
     pub(super) fn tick_with_outgoing(&mut self) -> Option<PlaybackSnapshot> {
-        if self.state == PlaybackState::Stopped {
+        if self.info.state == PlaybackState::Stopped {
             return None;
         }
         // Adopt an already playing successor's clock without reopening it.
@@ -589,9 +598,9 @@ impl<A: AudioOutput> Playback<A> {
             };
             self.begin_play(next, Duration::ZERO);
         }
-        self.state = self.output.poll_state();
-        if self.state == PlaybackState::Stopped {
-            self.position = Duration::ZERO;
+        self.info.state = self.output.poll_state();
+        if self.info.state == PlaybackState::Stopped {
+            self.info.position = Duration::ZERO;
             if self.advance(true).is_err() {
                 self.stop();
             }
@@ -599,14 +608,14 @@ impl<A: AudioOutput> Playback<A> {
         }
         self.record_progress(self.output.position());
         let mut outgoing = None;
-        if self.state == PlaybackState::Playing
+        if self.info.state == PlaybackState::Playing
             && !self.fade_failed
-            && let Some(duration) = self.duration.filter(|d| !d.is_zero())
+            && let Some(duration) = self.info.duration.filter(|d| !d.is_zero())
         {
-            let remaining = duration.saturating_sub(self.position);
+            let remaining = duration.saturating_sub(self.info.position);
             let fade = self.fade_duration();
             if !fade.is_zero()
-                && self.position > Duration::from_millis(500)
+                && self.info.position > Duration::from_millis(500)
                 && remaining <= fade
                 && let Some(next) = self.candidates(true).next()
             {
