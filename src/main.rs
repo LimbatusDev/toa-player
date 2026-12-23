@@ -32,7 +32,8 @@ fn file_actions() -> FileActions {
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let desktop = desktop::Desktop::new(output_devices(), RodioOutput::default().capabilities())?;
+    let output = RodioOutput::default();
+    let desktop = desktop::Desktop::new(output_devices(), output.capabilities())?;
     let data = dirs::data_local_dir()
         .ok_or("No local data directory")?
         .join("toa");
@@ -41,7 +42,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let readers = MetadataChain::default().local(Tags(data.join("covers")));
     let sources = SourceRegistry::new(LocalFiles(readers));
     let lyrics = LyricsChain::default().local(lrc::Sidecar);
-    let output = RodioOutput::with_device(desktop.audio_output());
+    let output = output.with_device(desktop.audio_output());
     let spectrum = output.spectrum();
     desktop.bind_spectrum(move |visible| spectrum.frame(visible));
     let mut player = Player::load_with_sources(output, sources, store)?;

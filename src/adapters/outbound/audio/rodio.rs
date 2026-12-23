@@ -140,11 +140,9 @@ impl RodioOutput {
     }
 
     /// Restore a preference without opening an audio device during startup.
-    pub fn with_device(device: Option<&str>) -> Self {
-        Self {
-            device: device.map(str::to_owned),
-            ..Self::default()
-        }
+    pub fn with_device(mut self, device: Option<&str>) -> Self {
+        self.device = device.map(str::to_owned);
+        self
     }
 
     fn attach(&mut self, player: Player, source: impl Source + Send + 'static, fade: Duration) {

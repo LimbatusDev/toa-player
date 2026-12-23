@@ -129,8 +129,6 @@ pub struct Spectrum {
 }
 
 impl Spectrum {
-    pub const BANDS: usize = BANDS;
-
     pub(super) fn new(capture: Arc<Capture>) -> Self {
         let (request, receiver) = mpsc::sync_channel(1);
         let latest = Arc::new(ArrayQueue::new(1));
