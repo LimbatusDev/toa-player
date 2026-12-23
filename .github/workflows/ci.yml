@@ -1,4 +1,4 @@
-name: Linux CI
+name: Desktop CI
 
 on:
   pull_request:
@@ -10,10 +10,30 @@ permissions:
   contents: read
 
 concurrency:
-  group: linux-${{ github.event.pull_request.number || github.ref }}
+  group: desktop-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup show active-toolchain
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+      - run: cargo build --workspace --locked
+
   linux:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
