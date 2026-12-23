@@ -103,8 +103,10 @@ than 30 seconds. If the duration is unknown, Toa waits four minutes.
 Toa stores credentials in the system keyring (Keychain on macOS, Secret
 Service on Linux) and pending listens in `integrations.sqlite3` alongside
 your library. Failed deliveries are retried after temporary outages and on
-restart. **Disconnect** removes the local credentials and pending listens
-for that service. It leaves previously submitted history on the service.
+restart. **Disconnect** stops sharing and clears pending listens for that
+account. If the keyring is locked, unlock it and retry **Disconnect** or
+restart Toa to finish removing the credential. Previously submitted history
+stays on the service.
 
 ### Browse and select songs
 
@@ -182,18 +184,51 @@ dependency-free Rust core to the desktop, media, audio and storage adapters.
 Slint and system media controls send the same commands to `Player`.
 
 ```text
-Slint / media keys → PlayerControls → Player
-                                      ├─ Playback → AudioOutput → Rodio
-                                      ├─ MusicSource → LocalFiles + Tags
-                                      ├─ MusicStore → SQLite
-                                      └─ NowPlaying → system media controls and integrations
+Slint / media keys → worker → PlayerControls → Player
+                                              ├─ Playback → PlaybackResolver + AudioOutput
+                                              ├─ SourceRegistry → local files and catalogs
+                                              ├─ MusicStore → SQLite
+                                              └─ NowPlaying → media controls and integrations
 ```
 
 `Player` queues scans, updates the library and listening history, and saves the
-session. The desktop serializes playback commands and database writes on a
-worker thread. Scanning and search indexing run separately. Only the playback
+session. The worker owns `Player` and sends immutable snapshots to Slint.
+Queue and library tracks are shared across timer updates. Scans, search
+indexing, lyrics and playback observers run separately. Only the playback
 timer requests `tick()` to handle track completion. Reading `status()` leaves
 the queue unchanged.
+
+### Adding a provider
+
+The default build discovers local files and reads embedded tags, embedded
+artwork and local LRC sidecars. Toa wires the compiled providers together
+at startup in [`src/main.rs`](src/main.rs).
+
+- **Music catalog:** implement [`CatalogProvider` and `PlaybackResolver`](crates/toa-core/src/ports/outbound/library.rs).
+  Register each server or account with its own stable `SourceId` through
+  [`SourceRegistry::register`](crates/toa-core/src/application/sources.rs)
+  in `main.rs`. Use `register_parts` for separate catalog and lookup adapters.
+  Settings lists each instance by its display name. Each `TrackId::Remote`
+  combines that instance ID with a stable item key. Keep credentials, stream
+  URLs and temporary cache paths out of both IDs. Mark a snapshot complete
+  only after fetching every page: missing tracks are removed only for that
+  source. The current audio input is a file. Prepare remote media off the
+  playback thread and return its cached path promptly from `resolve`.
+  [The mixed-queue test](src/tests.rs) exercises two servers with overlapping IDs.
+- **Tags, artwork or lyrics:** add a reader to the corresponding
+  [chain](crates/toa-core/src/ports/outbound/enrichment.rs) in registration
+  order. Network lyrics need explicit consent via `allow_network()` and
+  receive only tagged song information after local providers miss.
+- **Scrobbling:** implement the [protocol](src/adapters/outbound/integrations/provider.rs)
+  and add `Registration::scrobbler::<MyService>()` to the
+  [registry](src/adapters/outbound/integrations/mod.rs). Use `Registration::account`
+  with a unique ID and title for a second account. The ID also scopes the
+  keyring and pending listens. Descriptors drive the setup form. Add new
+  localized labels in `ui/settings.slint` and the translation catalog.
+- **Audio:** implement [`AudioOutput`](crates/toa-core/src/ports/outbound/playback.rs)
+  and declare supported features in `AudioCapabilities`. Failed opens must
+  leave the active stream playing. Connect device discovery and optional
+  spectrum frames in `main.rs`.
 
 ### Commands
 
