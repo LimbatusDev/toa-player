@@ -390,19 +390,9 @@ fn sync_catalog(
         .map(|track| (&track.id, track))
         .collect();
     let mut result = ScanResult::default();
-    let mut seen = HashSet::new();
     let now = super::unix_seconds();
-    let mut tracks = snapshot.tracks;
-    // Validate the full response before showing progress or applying any data.
-    if tracks
-        .iter()
-        .any(|track| !track.id.is_valid() || track.id.source() != Some(id))
-    {
-        return Err(ProviderError::InvalidResponse);
-    }
-    tracks.retain(|track| seen.insert(track.id.clone()));
-    let total = tracks.len();
-    for (index, mut track) in tracks.into_iter().enumerate() {
+    let total = snapshot.tracks.len();
+    for (index, mut track) in snapshot.tracks.into_iter().enumerate() {
         if context.should_stop() {
             return Err(ProviderError::Unavailable);
         }

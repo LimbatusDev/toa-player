@@ -1459,7 +1459,7 @@ fn independent_catalogs_reconcile_only_complete_listings_and_resolve_mixed_queue
         },
     };
 
-    struct Server(Mutex<VecDeque<CatalogSnapshot>>);
+    struct Server(Mutex<VecDeque<CatalogSnapshot>>, std::thread::ThreadId);
 
     impl CatalogProvider for Server {
         fn name(&self) -> &str {
@@ -1475,6 +1475,19 @@ fn independent_catalogs_reconcile_only_complete_listings_and_resolve_mixed_queue
         }
     }
     impl PlaybackResolver for Server {
+        fn prepare_catalog(
+            &self,
+            id: &SourceId,
+            tracks: &[Track],
+            context: &toa_core::ports::outbound::ScanContext,
+        ) -> Result<(), ProviderError> {
+            assert_ne!(std::thread::current().id(), self.1);
+            assert!(tracks.len() <= 1);
+            assert!(tracks.iter().all(|track| track.id.source() == Some(id)));
+            assert!(context.remaining().is_some());
+            Ok(())
+        }
+
         fn resolve(&self, id: &TrackId) -> Result<PathBuf, PlaybackError> {
             Ok(Path::new("cache").join(&id.source().unwrap().0))
         }
@@ -1496,7 +1509,7 @@ fn independent_catalogs_reconcile_only_complete_listings_and_resolve_mixed_queue
         tracks,
         complete: true,
     };
-    let server = |snapshots| Server(Mutex::new(snapshots));
+    let server = |snapshots| Server(Mutex::new(snapshots), std::thread::current().id());
     sources
         .register(
             a.clone(),

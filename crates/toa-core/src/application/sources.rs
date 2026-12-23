@@ -1,5 +1,5 @@
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashSet},
     path::PathBuf,
     sync::{Arc, Mutex, TryLockError, mpsc},
     time::Duration,
@@ -34,6 +34,40 @@ struct Source {
     catalog: Arc<dyn CatalogProvider>,
     playback: Arc<dyn PlaybackResolver>,
     syncing: Arc<Mutex<()>>,
+}
+
+impl Source {
+    fn sync(&self, id: &SourceId, context: &ScanContext) -> Result<CatalogSnapshot, ProviderError> {
+        // A timeout may leave a provider inside an OS call. Refuse a second
+        // concurrent sync without blocking either playback or other catalogs.
+        let _guard = match self.syncing.try_lock() {
+            Ok(guard) => guard,
+            Err(TryLockError::WouldBlock) => return Err(ProviderError::Unavailable),
+            Err(TryLockError::Poisoned(e)) => e.into_inner(),
+        };
+        if context.should_stop() {
+            return Err(ProviderError::Unavailable);
+        }
+        let mut snapshot = self.catalog.catalog_with_context(id, context)?;
+        // Never pass another account's records to a playback adapter.
+        if snapshot
+            .tracks
+            .iter()
+            .any(|t| !t.id.is_valid() || t.id.source() != Some(id))
+        {
+            return Err(ProviderError::InvalidResponse);
+        }
+        let mut seen = HashSet::new();
+        snapshot
+            .tracks
+            .retain(|track| seen.insert(track.id.clone()));
+        if context.should_stop() {
+            return Err(ProviderError::Unavailable);
+        }
+        self.playback
+            .prepare_catalog(id, &snapshot.tracks, context)?;
+        Ok(snapshot)
+    }
 }
 
 /// Jobs keep an immutable snapshot. Reconfiguration shares the adapters and
@@ -146,22 +180,10 @@ impl SourceRegistry {
         let id = id.clone();
         let task = context.clone();
         let (tx, rx) = mpsc::channel();
-        // A provider can be stuck inside a blocking OS call. Abandon its reply
-        // at the deadline and allow at most one unfinished call per instance.
         std::thread::Builder::new()
             .name("toa-catalog".into())
             .spawn(move || {
-                let guard = match source.syncing.try_lock() {
-                    Ok(guard) => guard,
-                    Err(TryLockError::WouldBlock) => return,
-                    Err(TryLockError::Poisoned(e)) => e.into_inner(),
-                };
-                if task.should_stop() {
-                    return;
-                }
-                let result = source.catalog.catalog_with_context(&id, &task);
-                drop(guard);
-                let _ = tx.send(result);
+                let _ = tx.send(source.sync(&id, &task));
             })
             .map_err(|_| ProviderError::Unavailable)?;
         while !context.should_stop() {

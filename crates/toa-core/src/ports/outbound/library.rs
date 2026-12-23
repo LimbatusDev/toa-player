@@ -141,6 +141,18 @@ pub trait CatalogProvider: Send + Sync {
 }
 
 pub trait PlaybackResolver: Send + Sync {
+    /// Called on the catalog worker after validation and deduplication. An
+    /// adapter can stage selected media or refresh an index of cached files.
+    /// Publish only complete files and leave existing paths usable on failure.
+    fn prepare_catalog(
+        &self,
+        _source: &SourceId,
+        _tracks: &[Track],
+        _context: &ScanContext,
+    ) -> Result<(), ProviderError> {
+        Ok(())
+    }
+
     /// Fast lookup of already prepared media. Paths may change between plays.
     fn resolve(&self, id: &TrackId) -> Result<PathBuf, PlaybackError>;
 }
