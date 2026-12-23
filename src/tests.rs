@@ -4,7 +4,7 @@ use toa_core::{
     domain::{PlaybackError, PlaybackState, Repeat, TrackId},
     ports::{
         inbound::{Command, PlayerControls, PlayerView, ScanRequest},
-        outbound::AudioOutput,
+        outbound::{AudioCapabilities, AudioOutput},
     },
 };
 
@@ -65,10 +65,7 @@ fn rescan_reuses_saved_tags_and_updates_duplicate_queue_entries() {
     let reads = Arc::new(AtomicUsize::new(0));
     let load = || {
         Player::load(
-            Output {
-                state: Rc::new(Cell::new(PlaybackState::Stopped)),
-                position: Duration::ZERO,
-            },
+            Output::default(),
             LocalFiles(Reader(reads.clone())),
             Database::open(&dir.path().join("music.sqlite3")).unwrap(),
         )
@@ -244,18 +241,38 @@ fn queued_rescan_uses_the_folders_from_the_previous_import() {
 // Exercise the real discovery, metadata and SQLite adapters without an audio device.
 struct Output {
     state: Rc<Cell<PlaybackState>>,
-    position: Duration,
+    position: Rc<Cell<Duration>>,
+}
+
+impl Default for Output {
+    fn default() -> Self {
+        Self {
+            state: Rc::new(Cell::new(PlaybackState::Stopped)),
+            position: Rc::default(),
+        }
+    }
 }
 
 impl AudioOutput for Output {
+    fn capabilities(&self) -> AudioCapabilities {
+        AudioCapabilities {
+            crossfade: true,
+            ..Default::default()
+        }
+    }
+
     fn play(&mut self, _: &Path, _: f32, position: Duration) -> Result<(), PlaybackError> {
         self.state.set(PlaybackState::Playing);
-        self.position = position;
+        self.position.set(position);
         Ok(())
     }
 
+    fn crossfade(&mut self, path: &Path, volume: f32, _: Duration) -> Result<(), PlaybackError> {
+        self.play(path, volume, Duration::ZERO)
+    }
+
     fn seek(&mut self, position: Duration) -> Result<(), PlaybackError> {
-        self.position = position;
+        self.position.set(position);
         Ok(())
     }
 
@@ -278,12 +295,69 @@ impl AudioOutput for Output {
     }
 
     fn position(&self) -> Duration {
-        self.position
+        self.position.get()
     }
 
     fn duration(&self) -> Option<Duration> {
         None
     }
+}
+
+#[test]
+fn crossfade_publishes_the_last_listened_time_before_the_next_play() {
+    use std::sync::mpsc;
+    use toa_core::{
+        domain::{PlaybackStatus, Track},
+        ports::outbound::NowPlaying,
+    };
+
+    struct Listener(mpsc::Sender<(u64, Duration)>);
+    impl NowPlaying for Listener {
+        fn publish(&mut self, status: &PlaybackStatus<'_>) {
+            self.0.send((status.play_id, status.listened)).unwrap();
+        }
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let output = Output::default();
+    let clock = output.position.clone();
+    let mut player = Player::load(
+        output,
+        LocalFiles(cached_tags(dir.path().join("covers"))),
+        Database::open(&dir.path().join("music.sqlite3")).unwrap(),
+    )
+    .unwrap();
+    let seconds = Duration::from_secs;
+    player.execute(Command::SetCrossfade(seconds(6))).unwrap();
+    let song = Track {
+        duration: Some(seconds(180)),
+        ..Track::from_path("a.flac".into())
+    };
+    player
+        .execute(Command::PlayTracks {
+            tracks: vec![song.clone(), song],
+            start: 0,
+        })
+        .unwrap();
+    // The seek does not count. The first play reaches half its duration
+    // on the same tick that starts the second occurrence of the track.
+    player.execute(Command::Seek(seconds(84))).unwrap();
+    clock.set(seconds(173));
+    player.tick().unwrap();
+    let first = player.status().play_id;
+    let (tx, rx) = mpsc::channel();
+    player.add_now_playing(Listener(tx));
+    clock.set(seconds(174));
+    player.tick().unwrap();
+    player.shutdown().unwrap();
+    assert_eq!(
+        rx.into_iter().collect::<Vec<_>>(),
+        [
+            (first, seconds(89)),
+            (first, seconds(90)),
+            (first + 1, seconds(0))
+        ]
+    );
 }
 
 #[test]
@@ -311,10 +385,7 @@ fn a_stalled_observer_does_not_block_controls_or_other_observers() {
 
     let dir = tempfile::tempdir().unwrap();
     let mut player = Player::load(
-        Output {
-            state: Rc::new(Cell::new(PlaybackState::Stopped)),
-            position: Duration::ZERO,
-        },
+        Output::default(),
         LocalFiles(cached_tags(dir.path().join("covers"))),
         Database::open(&dir.path().join("library.sqlite3")).unwrap(),
     )
@@ -369,10 +440,7 @@ fn failed_checkpoint_retries_queue_and_history_together() {
     let dir = tempfile::tempdir().unwrap();
     let database = dir.path().join("music.sqlite3");
     let mut player = Player::load(
-        Output {
-            state: Rc::new(Cell::new(PlaybackState::Stopped)),
-            position: Duration::ZERO,
-        },
+        Output::default(),
         LocalFiles(cached_tags(dir.path().join("covers"))),
         Database::open(&database).unwrap(),
     )
@@ -421,7 +489,7 @@ fn commands_history_and_session_work_without_a_window() {
         Player::load(
             Output {
                 state: device.clone(),
-                position: Duration::ZERO,
+                ..Output::default()
             },
             LocalFiles(cached_tags(dir.path().join("covers"))),
             Database::open(&dir.path().join("music.sqlite3")).unwrap(),
@@ -556,10 +624,7 @@ fn playlists_preserve_order_duplicates_and_empty_lists_without_replacing_the_que
     let file = dir.path().join("music.sqlite3");
     let load = || {
         Player::load(
-            Output {
-                state: Rc::new(Cell::new(PlaybackState::Stopped)),
-                position: Duration::ZERO,
-            },
+            Output::default(),
             LocalFiles(cached_tags(dir.path().join("covers"))),
             Database::open(&file).unwrap(),
         )
@@ -739,15 +804,9 @@ fn independent_catalogs_reconcile_only_complete_listings_and_resolve_mixed_queue
         sources.resolve(&item(&b).id).unwrap(),
         Path::new("cache/work")
     );
-    let mut player = Player::load_with_sources(
-        Output {
-            state: Rc::new(Cell::new(PlaybackState::Stopped)),
-            position: Duration::ZERO,
-        },
-        sources,
-        Database::open(&db).unwrap(),
-    )
-    .unwrap();
+    let mut player =
+        Player::load_with_sources(Output::default(), sources, Database::open(&db).unwrap())
+            .unwrap();
     player.request_scan(ScanRequest::Add(vec![local.clone()]));
     assert_eq!(
         player.catalogs(),

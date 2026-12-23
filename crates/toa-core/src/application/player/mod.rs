@@ -90,8 +90,12 @@ impl<A: AudioOutput, S: MusicStore> Player<A, S> {
         {
             self.recent_dirty |= self.library.played(&track.id);
         }
+        self.publish(&self.playback.snapshot());
+    }
+
+    fn publish(&self, snapshot: &PlaybackSnapshot) {
         for observer in &self.now_playing {
-            observer.send(self.playback.snapshot());
+            observer.send(snapshot.clone());
         }
     }
 
@@ -219,7 +223,9 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
             (status.revision, status.state, status.position.as_secs())
         };
         let before = published(&self.playback);
-        self.playback.tick();
+        if let Some(outgoing) = self.playback.tick_with_outgoing() {
+            self.publish(&outgoing);
+        }
         if before != published(&self.playback) {
             self.playback_updated();
         }

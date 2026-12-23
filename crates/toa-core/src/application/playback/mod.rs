@@ -512,8 +512,31 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
     }
 
     fn tick(&mut self) {
+        self.tick_with_outgoing();
+    }
+
+    fn status(&self) -> PlaybackStatus<'_> {
+        PlaybackStatus {
+            track: self.queue.current.map(|i| &self.queue.tracks[i]),
+            play_id: self.play_id,
+            listened: self.listened,
+            state: self.state,
+            position: self.position,
+            duration: self.duration,
+            volume: self.volume,
+            shuffle: self.shuffle,
+            repeat: self.repeat,
+            upcoming: &self.queue.tracks[self.queue.start()..],
+            revision: self.revision,
+        }
+    }
+}
+
+impl<A: AudioOutput> Playback<A> {
+    /// Return the outgoing play's last progress if this tick starts a crossfade.
+    pub(super) fn tick_with_outgoing(&mut self) -> Option<PlaybackSnapshot> {
         if self.state == PlaybackState::Stopped {
-            return;
+            return None;
         }
         // Adopt an already playing successor's clock without reopening it.
         let next = self.candidates(true).next();
@@ -533,7 +556,7 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
                 if self.advance(true).is_err() {
                     self.stop();
                 }
-                return;
+                return None;
             };
             self.begin_play(next, Duration::ZERO);
         }
@@ -543,9 +566,10 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
             if self.advance(true).is_err() {
                 self.stop();
             }
-            return;
+            return None;
         }
         self.record_progress(self.output.position());
+        let mut outgoing = None;
         if self.state == PlaybackState::Playing
             && !self.fade_failed
             && let Some(duration) = self.duration.filter(|d| !d.is_zero())
@@ -557,28 +581,19 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
                 && remaining <= fade
                 && let Some(next) = self.candidates(true).next()
             {
-                // On failure let this play finish, then retry without a fade
-                // and skip any unavailable tracks at natural end.
-                self.fade_failed = self.start_with_fade(next, Duration::ZERO, fade).is_err();
+                // This sample can cross a listening threshold. A successful
+                // start resets both the play ID and the listening clock.
+                let last = self.snapshot();
+                if self.start_with_fade(next, Duration::ZERO, fade).is_ok() {
+                    outgoing = Some(last);
+                } else {
+                    // Keep playing and retry without a fade at natural end.
+                    self.fade_failed = true;
+                }
             }
         }
         self.prepare_successor();
-    }
-
-    fn status(&self) -> PlaybackStatus<'_> {
-        PlaybackStatus {
-            track: self.queue.current.map(|i| &self.queue.tracks[i]),
-            play_id: self.play_id,
-            listened: self.listened,
-            state: self.state,
-            position: self.position,
-            duration: self.duration,
-            volume: self.volume,
-            shuffle: self.shuffle,
-            repeat: self.repeat,
-            upcoming: &self.queue.tracks[self.queue.start()..],
-            revision: self.revision,
-        }
+        outgoing
     }
 }
 
@@ -689,7 +704,7 @@ mod tests {
             playback.play_tracks(tracks.into(), 0).unwrap();
             for second in 7..=10 {
                 playback.output.position = Duration::from_secs(second);
-                playback.tick();
+                assert!(playback.tick_with_outgoing().is_none());
                 assert_eq!(playback.output.fades, usize::from(supported));
                 assert_eq!(playback.output.playing.as_deref(), Some(Path::new("a")));
                 assert_eq!(playback.status().position, Duration::from_secs(second));
