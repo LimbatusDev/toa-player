@@ -16,6 +16,7 @@ pub struct Playback<A> {
     duration: Option<Duration>,
     volume: f32,
     crossfade: Duration,
+    fade_failed: bool,
     repeat: Repeat,
     shuffle: bool,
     revision: u64,
@@ -94,6 +95,7 @@ impl<A: AudioOutput> Playback<A> {
             listened: Duration::ZERO,
             volume: session.volume.clamp(0.0, 1.0),
             crossfade: Duration::ZERO,
+            fade_failed: false,
             shuffle: session.shuffle,
             repeat: session.repeat,
             revision: 0,
@@ -113,11 +115,15 @@ impl<A: AudioOutput> Playback<A> {
     pub(super) fn set_crossfade(&mut self, duration: Duration) {
         if self.crossfade != duration {
             self.crossfade = duration;
+            self.fade_failed = false;
             self.prepare_successor();
         }
     }
 
     pub(super) fn set_output_device(&mut self, device: Option<&str>) -> Result<(), PlaybackError> {
+        if !self.output.capabilities().device_selection {
+            return Err(PlaybackError::Unsupported("output device selection"));
+        }
         self.output.set_output_device(device)?;
         self.prepare_successor();
         Ok(())
@@ -141,6 +147,7 @@ impl<A: AudioOutput> Playback<A> {
         self.queue.current = Some(index);
         self.duration = self.output.duration().or(self.queue.tracks[index].duration);
         self.play_id += 1;
+        self.fade_failed = false;
         self.listened = Duration::ZERO;
         self.position = position;
         self.state = PlaybackState::Playing;
@@ -194,8 +201,15 @@ impl<A: AudioOutput> Playback<A> {
         self.revision += 1;
     }
 
+    fn fade_duration(&self) -> Duration {
+        if self.crossfade.is_zero() || !self.output.capabilities().crossfade {
+            return Duration::ZERO;
+        }
+        self.crossfade.min(self.duration.unwrap_or_default() / 2)
+    }
+
     fn prepare_successor(&mut self) {
-        if self.state != PlaybackState::Playing {
+        if self.state != PlaybackState::Playing || self.fade_failed {
             self.output.cancel_gapless();
             return;
         }
@@ -205,7 +219,8 @@ impl<A: AudioOutput> Playback<A> {
         };
         let remaining = self.duration.map(|d| d.saturating_sub(self.position));
         let path = &self.queue.tracks[next].path;
-        if self.crossfade.is_zero() {
+        let fade = self.fade_duration();
+        if fade.is_zero() {
             if remaining.is_none_or(|d| d <= Duration::from_secs(2)) {
                 self.output.prepare_gapless(path);
             } else {
@@ -214,30 +229,16 @@ impl<A: AudioOutput> Playback<A> {
             return;
         }
         self.output.cancel_gapless();
-        if let Some(duration) = self.duration
-            && remaining.is_some_and(|d| {
-                d <= self
-                    .crossfade
-                    .min(duration / 2)
-                    .saturating_add(Duration::from_secs(2))
-            })
-        {
+        if remaining.is_some_and(|d| d <= fade.saturating_add(Duration::from_secs(2))) {
             self.output.prepare(path);
         }
     }
 
     fn advance(&mut self, automatic: bool) -> Result<(), PlaybackError> {
-        self.advance_with_fade(automatic, Duration::ZERO)
-    }
-
-    fn advance_with_fade(&mut self, automatic: bool, fade: Duration) -> Result<(), PlaybackError> {
         let mut error = None;
         for index in self.candidates(automatic) {
-            match self.start_with_fade(index, Duration::ZERO, fade) {
-                Ok(()) => {
-                    self.prepare_successor();
-                    return Ok(());
-                }
+            match self.start(index, Duration::ZERO) {
+                Ok(()) => return Ok(()),
                 Err(e) => error = Some(e),
             }
         }
@@ -414,19 +415,19 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
         }
         self.record_progress(self.output.position());
         if self.state == PlaybackState::Playing
+            && !self.fade_failed
             && let Some(duration) = self.duration.filter(|d| !d.is_zero())
         {
             let remaining = duration.saturating_sub(self.position);
-            let fade = self.crossfade.min(duration / 2);
+            let fade = self.fade_duration();
             if !fade.is_zero()
                 && self.position > Duration::from_millis(500)
                 && remaining <= fade
-                && self.candidates(true).next().is_some()
+                && let Some(next) = self.candidates(true).next()
             {
-                if self.advance_with_fade(true, fade).is_err() {
-                    self.stop();
-                }
-                return;
+                // Let this play finish. At natural end, normal advancement can
+                // retry without a fade and skip any unavailable tracks.
+                self.fade_failed = self.start_with_fade(next, Duration::ZERO, fade).is_err();
             }
         }
         self.prepare_successor();
@@ -445,6 +446,102 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
             repeat: self.repeat,
             upcoming: &self.queue.tracks[self.queue.start()..],
             revision: self.revision,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ports::outbound::AudioCapabilities;
+    use std::path::Path;
+
+    #[derive(Default)]
+    struct Output {
+        capabilities: AudioCapabilities,
+        playing: Option<PathBuf>,
+        position: Duration,
+        fades: usize,
+    }
+
+    impl AudioOutput for Output {
+        fn capabilities(&self) -> AudioCapabilities {
+            self.capabilities
+        }
+
+        fn play(&mut self, path: &Path, _: f32, position: Duration) -> Result<(), PlaybackError> {
+            self.playing = Some(path.into());
+            self.position = position;
+            Ok(())
+        }
+
+        fn crossfade(
+            &mut self,
+            path: &Path,
+            volume: f32,
+            _: Duration,
+        ) -> Result<(), PlaybackError> {
+            self.fades += 1;
+            if path == Path::new("b") {
+                return Err(PlaybackError::DecodeAudio("fade failed".into()));
+            }
+            self.play(path, volume, Duration::ZERO)
+        }
+
+        fn seek(&mut self, position: Duration) -> Result<(), PlaybackError> {
+            self.position = position;
+            Ok(())
+        }
+
+        fn set_paused(&mut self, _: bool) {}
+        fn set_volume(&mut self, _: f32) {}
+        fn stop(&mut self) {
+            self.playing = None;
+        }
+
+        fn poll_state(&mut self) -> PlaybackState {
+            if self.playing.is_some() {
+                PlaybackState::Playing
+            } else {
+                PlaybackState::Stopped
+            }
+        }
+
+        fn position(&self) -> Duration {
+            self.position
+        }
+
+        fn duration(&self) -> Option<Duration> {
+            Some(Duration::from_secs(10))
+        }
+    }
+
+    #[test]
+    fn unsupported_and_failed_fades_wait_for_the_natural_end() {
+        for supported in [false, true] {
+            let mut playback = Playback::new(Output::default());
+            playback.output.capabilities.crossfade = supported;
+            playback.set_crossfade(Duration::from_secs(3));
+            let tracks = ["a", "b", "c"].map(|path| Track::from_path(path.into()));
+            playback.play_tracks(tracks.into(), 0).unwrap();
+            for second in 7..=10 {
+                playback.output.position = Duration::from_secs(second);
+                playback.tick();
+                assert_eq!(playback.output.fades, usize::from(supported));
+                assert_eq!(playback.output.playing.as_deref(), Some(Path::new("a")));
+                assert_eq!(playback.status().position, Duration::from_secs(second));
+            }
+            playback.output.stop();
+            playback.tick();
+            assert_eq!(playback.output.playing.as_deref(), Some(Path::new("b")));
+
+            playback.output.position = Duration::from_secs(8);
+            playback.tick();
+            let expected = if supported { "c" } else { "b" };
+            assert_eq!(
+                playback.output.playing.as_deref(),
+                Some(Path::new(expected))
+            );
         }
     }
 }
