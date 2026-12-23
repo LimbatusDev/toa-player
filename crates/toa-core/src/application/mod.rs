@@ -6,7 +6,7 @@ mod session;
 mod sources;
 
 pub use library::Library;
-pub use playback::Playback;
+pub use playback::{Playback, PlaybackSnapshot};
 pub use player::{Player, ScanJob, ScanResult};
 pub use session::{Checkpoint, Session};
 pub use sources::SourceRegistry;

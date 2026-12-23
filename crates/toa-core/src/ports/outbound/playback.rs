@@ -58,5 +58,7 @@ pub trait AudioOutput {
 }
 
 pub trait NowPlaying {
+    /// Called in order on this observer's own thread. Stalled observers can
+    /// miss intermediate snapshots; use play_id and listened for accounting.
     fn publish(&mut self, status: &PlaybackStatus<'_>);
 }

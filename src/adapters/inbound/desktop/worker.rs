@@ -2,12 +2,11 @@ use std::{
     path::PathBuf,
     sync::{Arc, mpsc},
     thread,
-    time::Duration,
 };
 
 use toa_core::{
-    application::{Library, ScanResult},
-    domain::{PlaybackState, Repeat, Track, TrackId},
+    application::{Library, PlaybackSnapshot, ScanResult},
+    domain::TrackId,
     ports::inbound::{Command, PlayerControls, PlayerView, PlaylistEdit, ScanError, ScanRequest},
 };
 
@@ -48,41 +47,15 @@ pub(super) struct Update {
 /// Timer updates share the library and queue without copying their contents.
 pub(super) struct Snapshot {
     pub library: Arc<Library>,
-    pub queue: Arc<Vec<Track>>,
-    pub current: Option<usize>,
-    pub revision: u64,
-    pub state: PlaybackState,
-    pub position: Duration,
-    pub duration: Option<Duration>,
-    pub volume: f32,
-    pub shuffle: bool,
-    pub repeat: Repeat,
+    pub playback: PlaybackSnapshot,
 }
 
 impl Snapshot {
     pub fn capture(player: &impl PlayerView, library: Arc<Library>) -> Self {
-        let status = player.status();
-        let (queue, current) = player.queue_snapshot();
         Self {
             library,
-            queue,
-            current,
-            revision: status.revision,
-            state: status.state,
-            position: status.position,
-            duration: status.duration,
-            volume: status.volume,
-            shuffle: status.shuffle,
-            repeat: status.repeat,
+            playback: player.playback_snapshot(),
         }
-    }
-
-    pub fn track(&self) -> Option<&Track> {
-        self.current.and_then(|i| self.queue.get(i))
-    }
-
-    pub fn upcoming(&self) -> &[Track] {
-        &self.queue[self.current.map_or(0, |i| i + 1)..]
     }
 }
 

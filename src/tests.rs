@@ -285,6 +285,84 @@ impl AudioOutput for Output {
 }
 
 #[test]
+fn a_stalled_observer_does_not_block_controls_or_other_observers() {
+    use std::sync::mpsc;
+    use toa_core::{
+        domain::{PlaybackStatus, Track},
+        ports::outbound::NowPlaying,
+    };
+
+    struct Listener {
+        state: mpsc::Sender<(PlaybackState, usize)>,
+        wait: Option<mpsc::Receiver<()>>,
+    }
+    impl NowPlaying for Listener {
+        fn publish(&mut self, status: &PlaybackStatus<'_>) {
+            self.state
+                .send((status.state, status.upcoming.len()))
+                .unwrap();
+            if let Some(wait) = self.wait.take() {
+                wait.recv_timeout(Duration::from_secs(5)).unwrap();
+            }
+        }
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut player = Player::load(
+        Output {
+            state: Rc::new(Cell::new(PlaybackState::Stopped)),
+            position: Duration::ZERO,
+        },
+        LocalFiles(Tags(dir.path().join("covers"))),
+        Database::open(&dir.path().join("library.sqlite3")).unwrap(),
+    )
+    .unwrap();
+    let (resume, wait) = mpsc::channel();
+    let (slow, blocked) = mpsc::channel();
+    let (fast, updates) = mpsc::channel();
+    let deadline = Duration::from_secs(2);
+    player.add_now_playing(Listener {
+        state: slow,
+        wait: Some(wait),
+    });
+    assert_eq!(
+        blocked.recv_timeout(deadline).unwrap(),
+        (PlaybackState::Stopped, 0)
+    );
+    player.add_now_playing(Listener {
+        state: fast,
+        wait: None,
+    });
+    player
+        .execute(Command::PlayTracks {
+            tracks: vec![Track::from_path("a".into()), Track::from_path("b".into())],
+            start: 0,
+        })
+        .unwrap();
+    player
+        .execute(Command::EditUpcoming { from: 0, to: None })
+        .unwrap();
+    player.execute(Command::Pause).unwrap();
+    let expected = [
+        (PlaybackState::Playing, 1),
+        (PlaybackState::Playing, 0),
+        (PlaybackState::Paused, 0),
+    ];
+    assert_eq!(
+        updates.recv_timeout(deadline).unwrap(),
+        (PlaybackState::Stopped, 0)
+    );
+    for event in expected {
+        assert_eq!(updates.recv_timeout(deadline).unwrap(), event);
+    }
+    resume.send(()).unwrap();
+    for event in expected {
+        assert_eq!(blocked.recv_timeout(deadline).unwrap(), event);
+    }
+    player.shutdown().unwrap();
+}
+
+#[test]
 fn failed_checkpoint_retries_queue_and_history_together() {
     let dir = tempfile::tempdir().unwrap();
     let database = dir.path().join("music.sqlite3");

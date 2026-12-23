@@ -16,6 +16,61 @@ struct Preparation {
     gapless: bool,
 }
 
+/// A view of one playback revision. Only queue edits copy the shared track list.
+#[derive(Clone)]
+pub struct PlaybackSnapshot {
+    queue: Arc<Vec<Track>>,
+    current: Option<usize>,
+    play_id: u64,
+    listened: Duration,
+    state: PlaybackState,
+    position: Duration,
+    duration: Option<Duration>,
+    volume: f32,
+    shuffle: bool,
+    repeat: Repeat,
+    revision: u64,
+}
+
+impl PlaybackSnapshot {
+    /// The queue position identifies the exact occurrence, even for repeated songs.
+    pub fn new(queue: Arc<Vec<Track>>, current: Option<usize>, status: PlaybackStatus<'_>) -> Self {
+        Self {
+            current: current.filter(|&i| i < queue.len()),
+            queue,
+            play_id: status.play_id,
+            listened: status.listened,
+            state: status.state,
+            position: status.position,
+            duration: status.duration,
+            volume: status.volume,
+            shuffle: status.shuffle,
+            repeat: status.repeat,
+            revision: status.revision,
+        }
+    }
+
+    pub fn tracks(&self) -> &[Track] {
+        &self.queue
+    }
+
+    pub fn status(&self) -> PlaybackStatus<'_> {
+        PlaybackStatus {
+            track: self.current.map(|i| &self.queue[i]),
+            play_id: self.play_id,
+            listened: self.listened,
+            state: self.state,
+            position: self.position,
+            duration: self.duration,
+            volume: self.volume,
+            shuffle: self.shuffle,
+            repeat: self.repeat,
+            upcoming: &self.queue[self.current.map_or(0, |i| i + 1)..],
+            revision: self.revision,
+        }
+    }
+}
+
 pub struct Playback<A> {
     output: A,
     resolver: Arc<dyn PlaybackResolver>,
@@ -41,8 +96,8 @@ impl<A: AudioOutput> Playback<A> {
         &self.queue.tracks
     }
 
-    pub(super) fn queue_snapshot(&self) -> (Arc<Vec<Track>>, Option<usize>) {
-        (self.queue.tracks.clone(), self.queue.current)
+    pub(super) fn snapshot(&self) -> PlaybackSnapshot {
+        PlaybackSnapshot::new(self.queue.tracks.clone(), self.queue.current, self.status())
     }
 
     pub(super) fn checkpoint<'a>(&'a self, recent: Option<&'a [TrackId]>) -> Checkpoint<'a> {

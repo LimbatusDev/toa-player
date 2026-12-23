@@ -9,7 +9,7 @@ use std::time::Duration;
 use toa_core::domain::{PlaybackState, Repeat};
 
 impl Controller {
-    pub(super) fn render(&self, status: Snapshot, update: Update) {
+    pub(super) fn render(&self, snapshot: Snapshot, update: Update) {
         if update.tick {
             self.tick_pending.set(false);
         }
@@ -18,20 +18,21 @@ impl Controller {
         }
         let ui = self.ui();
         let music = ui.global::<Music>();
-        let library = status.library.as_ref();
-        let rebuild = !self.catalog.borrow().is_current(library)
+        let library = snapshot.library.as_ref();
+        let status = snapshot.playback.status();
+        let queue = snapshot.playback.tracks();
+        let library_changed = !self.catalog.borrow().is_current(library);
+        let rebuild = library_changed
             || (update.preferences && self.catalog.borrow().missing_playlist_tracks(library))
             || (self.revision.get() != Some(status.revision)
-                && self.catalog.borrow().missing_queue_tracks(&status.queue));
+                && self.catalog.borrow().missing_queue_tracks(queue));
         if rebuild {
-            if !library.tracks.is_empty() {
+            if library_changed && !library.tracks.is_empty() {
                 let tracks = library.tracks.clone();
                 let sender = self.sender.clone();
                 std::thread::spawn(move || sender.send(Event::Indexed(SearchIndex::build(tracks))));
             }
-            self.catalog
-                .borrow_mut()
-                .rebuild(&ui, library, &status.queue);
+            self.catalog.borrow_mut().rebuild(&ui, library, queue);
             self.revision.set(None);
         }
         if update.preferences || rebuild {
@@ -47,7 +48,7 @@ impl Controller {
                 .refresh(&music, library, &self.catalog.borrow());
         }
         music.set_has_folders(!library.folders.is_empty());
-        let track = status.track();
+        let track = status.track;
         self.lyrics
             .borrow_mut()
             .update(&music, &self.sender, track, status.position);
@@ -86,7 +87,7 @@ impl Controller {
         }
         let catalog = self.catalog.borrow();
         music.set_has_track(track.is_some());
-        music.set_has_queue(!status.queue.is_empty());
+        music.set_has_queue(!queue.is_empty());
         if let Some(track) = track {
             let song = catalog.song(track).unwrap_or_default();
             if rebuild || song != music.get_now_playing() || ui.get_track().is_empty() {
@@ -100,7 +101,7 @@ impl Controller {
         } else {
             QueueChange::Reset
         };
-        self.update_queue(&catalog, status.upcoming(), change);
+        self.update_queue(&catalog, status.upcoming, change);
         catalog.recent(&music, library);
     }
 }

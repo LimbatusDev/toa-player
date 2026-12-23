@@ -1,3 +1,4 @@
+mod observers;
 mod scan;
 
 use std::{
@@ -6,7 +7,7 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-use super::{Library, Playback, SourceRegistry};
+use super::{Library, Playback, PlaybackSnapshot, SourceRegistry};
 use crate::{
     domain::{
         Equalizer, PlaybackError, PlaybackState, PlaybackStatus, PlaylistError, Repeat,
@@ -20,6 +21,7 @@ use crate::{
         outbound::{AudioOutput, MusicSource, MusicStore, NowPlaying},
     },
 };
+use observers::Observer;
 use scan::Scans;
 pub use scan::{ScanJob, ScanResult};
 
@@ -37,7 +39,7 @@ pub struct Player<A, S> {
     library: Library,
     scans: Scans,
     store: S,
-    now_playing: Vec<Box<dyn NowPlaying + Send>>,
+    now_playing: Vec<Observer>,
     last_save: Instant,
     recent_dirty: bool,
 }
@@ -91,9 +93,10 @@ impl<A: AudioOutput, S: MusicStore> Player<A, S> {
         self.playback.set_equalizer(equalizer);
     }
 
-    pub fn add_now_playing(&mut self, mut observer: impl NowPlaying + Send + 'static) {
-        observer.publish(&self.playback.status());
-        self.now_playing.push(Box::new(observer));
+    pub fn add_now_playing(&mut self, observer: impl NowPlaying + Send + 'static) {
+        let observer = Observer::start(observer);
+        observer.send(self.playback.snapshot());
+        self.now_playing.push(observer);
     }
 
     fn playback_updated(&mut self) {
@@ -103,8 +106,8 @@ impl<A: AudioOutput, S: MusicStore> Player<A, S> {
         {
             self.recent_dirty |= self.library.played(&track.id);
         }
-        for observer in &mut self.now_playing {
-            observer.publish(&status);
+        for observer in &self.now_playing {
+            observer.send(self.playback.snapshot());
         }
     }
 
@@ -132,8 +135,8 @@ impl<A: AudioOutput, S: MusicStore> PlayerView for Player<A, S> {
         self.playback.tracks()
     }
 
-    fn queue_snapshot(&self) -> (Arc<Vec<Track>>, Option<usize>) {
-        self.playback.queue_snapshot()
+    fn playback_snapshot(&self) -> PlaybackSnapshot {
+        self.playback.snapshot()
     }
 }
 
@@ -239,6 +242,9 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
     }
 
     fn shutdown(&mut self) -> Result<(), StorageError> {
+        for observer in self.now_playing.drain(..) {
+            observer.close();
+        }
         self.save()
     }
 

@@ -1,11 +1,10 @@
 use std::{
     path::{Path, PathBuf},
-    sync::Arc,
     time::Duration,
 };
 
 use crate::{
-    application::{Library, ScanJob, ScanResult},
+    application::{Library, PlaybackSnapshot, ScanJob, ScanResult},
     domain::{
         Equalizer, PlaybackError, PlaybackStatus, PlaylistError, ProviderError, SourceId,
         StorageError, Track, TrackId,
@@ -63,8 +62,7 @@ pub trait PlayerView {
     fn status(&self) -> PlaybackStatus<'_>;
     fn library(&self) -> &Library;
     fn queue(&self) -> &[Track];
-    /// Both fields refer to the same revision, including duplicate occurrences.
-    fn queue_snapshot(&self) -> (Arc<Vec<Track>>, Option<usize>);
+    fn playback_snapshot(&self) -> PlaybackSnapshot;
 }
 
 pub trait PlayerControls: PlayerView {
