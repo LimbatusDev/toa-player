@@ -43,6 +43,12 @@ On Linux, choose **Open With → Toa** in Nautilus or Dolphin. Set Toa as the
 default player for a file type to play it with a double click. You can also run
 `toa -- "first song.flac" second.mp3`. With a session bus, a second launch
 opens the selection in the running player, in the order supplied.
+Toa locks the local profile while running. Without session-bus forwarding,
+a second process using that profile exits before opening the library.
+
+**Cancel** discards the current scan and queued scans. Changes from earlier
+completed scans stay in the library. A local scan checks cancellation between
+directory entries and file reads.
 
 Drag the wave to seek. Use the next and plus buttons on a song to play it
 next or append it to the queue. Click the current song to open **Now playing**
@@ -70,7 +76,8 @@ window reopens. Turning off **Media keys** keeps the tray controls available.
 Click the heart beside the current song to add it to **Favorites**. Use
 **Follow** on an artist's page to find them in **Favorites → Artists**. Toa saves these choices,
 your library, queue and playback position locally. When you reopen the player,
-press **Play** to resume.
+press **Play** to resume. Edits while paused or stopped are saved after
+300 ms of inactivity and again on exit.
 
 On Linux and macOS, Toa keeps favorites, playlist entries, history and the
 queue when it recognizes a renamed file in a watched folder. After upgrading,
@@ -121,12 +128,14 @@ seeking ahead don't add listening time. Last.fm also requires tracks longer
 than 30 seconds. If the duration is unknown, Toa waits four minutes.
 
 Toa stores credentials in the system keyring (Keychain on macOS, Secret
-Service on Linux) and pending listens in `integrations.sqlite3` alongside
+Service on Linux, Credential Manager on Windows) and pending listens in `integrations.sqlite3` alongside
 your library. Failed deliveries are retried after temporary outages and on
 restart. **Disconnect** stops sharing and clears pending listens for that
 account. If the keyring is locked, unlock it and retry **Disconnect** or
 restart Toa to finish removing the credential. Previously submitted history
-stays on the service.
+stays on the service. A request already sent can still finish. When upgrading,
+Toa discards pending listens with no linked account or with a pending credential
+cleanup. Each new queue belongs to one service and account.
 
 ### Browse and select songs
 
@@ -229,16 +238,28 @@ at startup in [`src/main.rs`](src/main.rs).
   Register each server or account with its own stable `SourceId` through
   [`SourceRegistry::register`](crates/toa-core/src/application/sources.rs)
   in `main.rs`. Use `register_parts` for separate catalog and lookup adapters.
-  Settings lists each instance by its display name. Each `TrackId::Remote`
+  `Player::register_catalog` adds an instance at runtime, including a previously
+  removed ID. Supply the corresponding adapter at startup to restore its settings.
+  Settings → Sources lets you disable a catalog, set its sync timeout (default
+  120 seconds) or remove a disabled instance. Disabling preserves cached listings.
+  Removal drops the listing and retains queue, playlist and favorite references.
+  Each `TrackId::Remote`
   combines that instance ID with a stable item key. Keep credentials, stream
   URLs and temporary cache paths out of both IDs. Mark a snapshot complete
   only after fetching every page: missing tracks are removed only for that
-  source. The current audio input is a file. Prepare remote media off the
-  playback thread and return its cached path promptly from `resolve`.
+  source. Implement `catalog_with_context` for paginated or blocking reads.
+  Check `ScanContext::should_stop` between pages and use `remaining()` to
+  bound I/O. A late result is discarded. A blocked call prevents another sync
+  of that instance until it returns. The optional `prepare_catalog` hook runs
+  on the same worker after validation and deduplication. Stage files there
+  and return cached paths promptly from `resolve`.
   [The mixed-queue test](src/tests.rs) exercises two servers with overlapping IDs.
 - **Tags, artwork or lyrics:** add a reader to the corresponding
   [chain](crates/toa-core/src/ports/outbound/enrichment.rs) in registration
-  order. Network lyrics need explicit consent via `allow_network()` and
+  order. Earlier nonempty fields take priority. A tagged title can replace
+  a file-name fallback. Override `revision()` for configurable tag or artwork
+  readers; include the adapter version and non-secret options with `cache_revision`.
+  Network lyrics need explicit consent via `allow_network()` and
   receive only tagged song information after local providers miss.
 - **Scrobbling:** implement the [protocol](src/adapters/outbound/integrations/provider.rs)
   and add `Registration::scrobbler::<MyService>()` to the
@@ -262,6 +283,7 @@ at startup in [`src/main.rs`](src/main.rs).
 | `make lint` | Run Clippy on all targets |
 | `cargo test -p toa-core` | Test playback, queue and library logic |
 | `cargo test -p toa --bin toa` | Test adapters, database upgrades and session restoration |
+| `cargo test -p toa --bin toa large_library_timings -- --ignored --nocapture` | Measure grouping, indexing, search and sorting on 100,000 synthetic tracks |
 
 The playback tests use a simulated audio output, so you can run them without
 an audio device or music files.
