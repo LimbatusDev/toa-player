@@ -11,6 +11,31 @@ use toa_core::{
 use super::{Database, LocalFiles, Player, RodioOutput, Tags, fs};
 
 #[test]
+fn clearing_restored_playback_also_clears_the_persisted_queue() {
+    let dir = tempfile::tempdir().unwrap();
+    let load = || {
+        Player::load(
+            RodioOutput::default(),
+            LocalFiles(Tags(dir.path().join("covers"))),
+            Database::open(&dir.path().join("library.sqlite3")).unwrap(),
+        )
+        .unwrap()
+    };
+    let mut player = load();
+    player
+        .execute(Command::AppendQueue(vec![
+            toa_core::domain::Track::from_path("a.flac".into()),
+        ]))
+        .unwrap();
+    player.shutdown().unwrap();
+    let mut restored = load();
+    assert_eq!(restored.queue().len(), 1);
+    restored.clear_restored_session();
+    restored.shutdown().unwrap();
+    assert!(load().queue().is_empty());
+}
+
+#[test]
 fn rescan_reuses_saved_tags_and_updates_duplicate_queue_entries() {
     use std::sync::{
         Arc,

@@ -103,6 +103,7 @@ impl<A: AudioOutput> Playback<A> {
 
     pub(super) fn clear_restored_session(&mut self) {
         self.queue = Queue::new(Vec::new(), None);
+        self.queue_dirty = true;
         self.position = Duration::ZERO;
         self.duration = None;
         self.state = PlaybackState::Stopped;
