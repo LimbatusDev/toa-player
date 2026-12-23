@@ -11,9 +11,8 @@ impl Credentials {
     fn entry(&mut self, store: &Store) -> Result<&Entry, State> {
         match &mut self.0 {
             Some(entry) => Ok(entry),
-            empty => Ok(empty.insert(
-                Entry::new("org.toa.player", store.service.key()).map_err(|_| State::Locked)?,
-            )),
+            empty => Ok(empty
+                .insert(Entry::new("org.toa.player", store.service).map_err(|_| State::Locked)?)),
         }
     }
 
@@ -66,12 +65,12 @@ impl Credentials {
 
 #[test]
 fn disconnect_retries_deletion_after_a_keyring_failure() {
-    use super::{Service, Song};
+    use super::Song;
     use keyring::mock::MockCredential;
 
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("queue");
-    let mut store = Store::open(&path, Service::ListenBrainz).unwrap();
+    let mut store = Store::open(&path, "example").unwrap();
     let mut credentials = Credentials(Some(Entry::new_with_credential(
         Box::<MockCredential>::default(),
     )));
@@ -110,12 +109,11 @@ fn disconnect_retries_deletion_after_a_keyring_failure() {
 
 #[test]
 fn restart_finishes_an_interrupted_deletion_even_if_the_entry_is_gone() {
-    use super::Service;
     use keyring::mock::MockCredential;
 
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("queue");
-    let open = || Store::open(&path, Service::LastFm).unwrap();
+    let open = || Store::open(&path, "example").unwrap();
     for already_deleted in [false, true] {
         let mut credentials = Credentials(Some(Entry::new_with_credential(
             Box::<MockCredential>::default(),

@@ -19,17 +19,29 @@ use toa_core::{
     ports::outbound::NowPlaying,
 };
 
-use crate::integrations::{Action, Controls, Service, State};
+use crate::integrations::{Action, Controls, Descriptor, ServiceId, State};
+use provider::Provider;
+use store::Store;
 
-impl Service {
-    fn key(self) -> &'static str {
-        match self {
-            Self::LastFm => "lastfm",
-            Self::ListenBrainz => "listenbrainz",
-            Self::Discord => "discord",
+struct Registration {
+    descriptor: Descriptor,
+    run: fn(Store, mpsc::Receiver<Message>, &dyn Fn(State)),
+}
+
+impl Registration {
+    const fn scrobbler<P: Provider>() -> Self {
+        Self {
+            descriptor: P::DESCRIPTOR,
+            run: scrobbler::run::<P>,
         }
     }
 }
+
+const REGISTRY: &[Registration] = &[
+    Registration::scrobbler::<last_fm::LastFm>(),
+    Registration::scrobbler::<listenbrainz::ListenBrainz>(),
+    discord::REGISTRATION,
+];
 
 enum Message {
     Action(Action),
@@ -99,12 +111,23 @@ impl Play {
     }
 }
 
+struct Worker {
+    descriptor: &'static Descriptor,
+    tx: mpsc::Sender<Message>,
+}
+
 #[derive(Clone)]
-pub struct Workers([mpsc::Sender<Message>; 3]);
+pub struct Workers(Arc<[Worker]>);
 
 impl Controls for Workers {
-    fn send(&self, service: Service, action: Action) {
-        let _ = self.0[service as usize].send(Message::Action(action));
+    fn services(&self) -> impl Iterator<Item = &'static Descriptor> {
+        self.0.iter().map(|worker| worker.descriptor)
+    }
+
+    fn send(&self, id: &str, action: Action) {
+        if let Some(worker) = self.0.iter().find(|worker| worker.descriptor.id == id) {
+            let _ = worker.tx.send(Message::Action(action));
+        }
     }
 }
 
@@ -126,8 +149,8 @@ impl NowPlaying for Publisher {
                 .as_secs();
         }
         let play = Play::from_status(status, self.started, now).map(Arc::new);
-        for tx in &self.controls.0 {
-            let _ = tx.send(Message::Playback(play.clone()));
+        for worker in self.controls.0.iter() {
+            let _ = worker.tx.send(Message::Playback(play.clone()));
         }
     }
 }
@@ -138,31 +161,27 @@ pub struct Integrations {
 }
 
 impl Integrations {
-    pub fn start(data: &Path, update: impl Fn(Service, State) + Send + Clone + 'static) -> Self {
+    pub fn start(data: &Path, update: impl Fn(ServiceId, State) + Send + Clone + 'static) -> Self {
         let (finished, done) = mpsc::channel();
-        let senders = [Service::LastFm, Service::ListenBrainz, Service::Discord].map(|service| {
+        let mut workers = Vec::with_capacity(REGISTRY.len());
+        for registration in REGISTRY {
+            let descriptor = &registration.descriptor;
             let (tx, rx) = mpsc::channel();
             let db = data.join("integrations.sqlite3");
             let report = update.clone();
             let exit = finished.clone();
             thread::spawn(move || {
-                let report = move |state| report(service, state);
-                match store::Store::open(&db, service) {
-                    Ok(store) => match service {
-                        Service::LastFm => scrobbler::run::<last_fm::LastFm>(store, rx, report),
-                        Service::ListenBrainz => {
-                            scrobbler::run::<listenbrainz::ListenBrainz>(store, rx, report)
-                        }
-                        Service::Discord => discord::run(store, rx, report),
-                    },
+                let report = move |state| report(descriptor.id, state);
+                match Store::open(&db, descriptor.id) {
+                    Ok(store) => (registration.run)(store, rx, &report),
                     Err(_) => report(State::StorageError),
                 }
                 let _ = exit.send(());
             });
-            tx
-        });
+            workers.push(Worker { descriptor, tx });
+        }
         Self {
-            controls: Workers(senders),
+            controls: Workers(workers.into()),
             done,
         }
     }
@@ -178,12 +197,38 @@ impl Integrations {
 
 impl Drop for Integrations {
     fn drop(&mut self) {
-        for tx in &self.controls.0 {
-            let _ = tx.send(Message::Shutdown);
+        for worker in self.controls.0.iter() {
+            let _ = worker.tx.send(Message::Shutdown);
         }
         // Let Discord clear its presence, without holding shutdown hostage to
         // a network timeout or a locked OS keyring. Listens are on disk first.
         while self.done.recv_timeout(Duration::from_millis(300)).is_ok() {}
+    }
+}
+
+#[test]
+fn each_registered_id_routes_to_its_own_worker_regardless_of_order() {
+    let mut receivers = Vec::new();
+    let workers = Workers(
+        REGISTRY
+            .iter()
+            .rev()
+            .map(|registration| {
+                let (tx, rx) = mpsc::channel();
+                let descriptor = &registration.descriptor;
+                receivers.push((descriptor.id, rx));
+                Worker { descriptor, tx }
+            })
+            .collect(),
+    );
+    workers.send("unknown", Action::Disconnect);
+    for (id, rx) in receivers {
+        assert!(!id.is_empty());
+        workers.send(id, Action::Confirm);
+        assert!(matches!(
+            rx.try_recv(),
+            Ok(Message::Action(Action::Confirm))
+        ));
     }
 }
 

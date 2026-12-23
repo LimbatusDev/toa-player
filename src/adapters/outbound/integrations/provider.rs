@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use serde::{Serialize, de::DeserializeOwned};
 
-use super::Song;
+use super::{Descriptor, Song};
 
 // Protocols classify failures here; the worker owns backoff and queue removal.
 #[derive(Debug, PartialEq, Eq)]
@@ -16,6 +16,7 @@ pub(super) enum Error {
 pub(super) type Result<T> = std::result::Result<T, Error>;
 
 pub(super) trait Provider: Default {
+    const DESCRIPTOR: Descriptor;
     type Session: Serialize + DeserializeOwned;
 
     fn account(session: &Self::Session) -> &str;

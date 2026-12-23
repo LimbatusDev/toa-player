@@ -5,7 +5,7 @@ use serde_json::Value;
 use ureq::Agent;
 
 use super::{
-    Song,
+    Descriptor, Song,
     http::{self, field},
     provider::{Error, Provider, Result, half_or_four_minutes},
 };
@@ -40,6 +40,16 @@ impl Default for LastFm {
 }
 
 impl Provider for LastFm {
+    const DESCRIPTOR: Descriptor = Descriptor {
+        id: "lastfm",
+        title: "Last.fm",
+        description: "scrobble-profile",
+        key_label: Some("api-key"),
+        secret_label: Some("shared-secret"),
+        setup_label: "get-api-key",
+        setup_url: "https://www.last.fm/api/accounts",
+    };
+
     type Session = Session;
 
     fn account(session: &Session) -> &str {

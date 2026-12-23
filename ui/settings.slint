@@ -1,16 +1,40 @@
-export enum Integration { last-fm, listen-brainz, discord }
 export enum LinkStatus { off, connecting, authorize, connected, retrying, waiting, invalid, unavailable, locked, storage-error, revoked }
-export struct LinkInfo { status: LinkStatus, username: string }
+export struct LinkInfo {
+    service: string,
+    title: string,
+    description: string,
+    key-label: string,
+    secret-label: string,
+    setup-label: string,
+    status: LinkStatus,
+    username: string,
+    waiting-message: string,
+}
 
 // User preferences persisted across sessions.
 export global Settings {
-    in property <LinkInfo> last-fm;
-    in property <LinkInfo> listen-brainz;
-    in property <LinkInfo> discord;
-    callback connect(Integration, string, string);
-    callback confirm-last-fm();
-    callback disconnect(Integration);
-    callback service-page(Integration);
+    in property <[LinkInfo]> integrations;
+    callback connect(string, string, string);
+    callback confirm(string);
+    callback disconnect(string);
+    callback service-page(string);
+
+    // Resolve descriptor text in bindings so changing languages also updates
+    // an open setup form. Keep the existing translation contexts.
+    pure public function integration-text(key: string) -> string {
+        return key == "scrobble-profile" ? @tr("Integrations" => "Show what’s playing and scrobble to your profile.")
+            : key == "listen-history" ? @tr("Integrations" => "Share the current song and save listens to your history.")
+            : key == "rich-presence" ? @tr("Integrations" => "Show the song, artist, album and progress on Discord.")
+            : key == "api-key" ? @tr("Credentials" => "Last.fm API key")
+            : key == "shared-secret" ? @tr("Credentials" => "Last.fm shared secret")
+            : key == "user-token" ? @tr("Credentials" => "ListenBrainz user token")
+            : key == "application-id" ? @tr("Credentials" => "Discord application ID")
+            : key == "get-api-key" ? @tr("Credentials" => "Get API key")
+            : key == "get-token" ? @tr("Credentials" => "Get token")
+            : key == "developer-portal" ? @tr("Credentials" => "Open developer portal")
+            : key == "waiting-for-app" ? @tr("ServiceRow" => "Waiting for Discord. Check the desktop app and application ID.")
+            : key;
+    }
 
     // Playback
     in property <bool> supports-crossfade;

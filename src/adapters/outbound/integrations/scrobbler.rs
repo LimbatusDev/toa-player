@@ -175,7 +175,7 @@ impl<P: Provider> Scrobbler<P> {
     }
 }
 
-pub(super) fn run<P: Provider>(store: Store, rx: mpsc::Receiver<Message>, report: impl Fn(State)) {
+pub(super) fn run<P: Provider>(store: Store, rx: mpsc::Receiver<Message>, report: &dyn Fn(State)) {
     let mut client = Scrobbler::new(store, P::default());
     let mut state = client.restore().unwrap_or_else(|e| e);
     report(state.clone());
@@ -230,7 +230,7 @@ fn thresholds_are_based_on_listened_time_and_service_rules() {
 
 #[test]
 fn brainz_retries_only_the_listen_and_never_replays_a_stale_now_playing() {
-    use super::{Service, Song, http, listenbrainz::ListenBrainz};
+    use super::{Song, http, listenbrainz::ListenBrainz};
     use serde_json::{Value, json};
     use std::{
         sync::atomic::{AtomicUsize, Ordering},
@@ -264,7 +264,7 @@ fn brainz_retries_only_the_listen_and_never_replays_a_stale_now_playing() {
         (200, json!({"status": "ok"}))
     });
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open(&dir.path().join("queue"), Service::ListenBrainz).unwrap();
+    let store = Store::open(&dir.path().join("queue"), ListenBrainz::DESCRIPTOR.id).unwrap();
     let mut client = Scrobbler::new(store, ListenBrainz(api));
     let play = |heard| {
         Some(Arc::new(Play {

@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use ureq::{Agent, Body, http::Response};
 
 use super::{
-    Song,
+    Descriptor, Song,
     http::{self, field},
     provider::{Error, Provider, Result, half_or_four_minutes},
 };
@@ -30,6 +30,16 @@ impl Default for ListenBrainz {
 }
 
 impl Provider for ListenBrainz {
+    const DESCRIPTOR: Descriptor = Descriptor {
+        id: "listenbrainz",
+        title: "ListenBrainz",
+        description: "listen-history",
+        key_label: None,
+        secret_label: Some("user-token"),
+        setup_label: "get-token",
+        setup_url: "https://listenbrainz.org/settings/",
+    };
+
     type Session = Session;
 
     fn account(session: &Session) -> &str {

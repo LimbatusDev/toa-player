@@ -8,7 +8,20 @@ use discord_rich_presence::{
     activity::{Activity, ActivityType, Assets, Timestamps},
 };
 
-use super::{Action, Message, Play, State, receive, store::Store};
+use super::{Action, Descriptor, Message, Play, Registration, State, receive, store::Store};
+
+pub(super) const REGISTRATION: Registration = Registration {
+    descriptor: Descriptor {
+        id: "discord",
+        title: "Discord Rich Presence",
+        description: "rich-presence",
+        key_label: Some("application-id"),
+        secret_label: None,
+        setup_label: "developer-portal",
+        setup_url: "https://discord.com/developers/applications",
+    },
+    run,
+};
 
 fn label(text: &str) -> String {
     let mut s = text[..text.floor_char_boundary(128)].to_owned();
@@ -85,7 +98,7 @@ fn publish(client: &mut Option<DiscordIpcClient>, id: &str, play: Option<&Play>)
             .is_ok_and(|(op, response)| op == 1 && response["evt"] != "ERROR")
 }
 
-pub(super) fn run(mut store: Store, rx: mpsc::Receiver<Message>, report: impl Fn(State)) {
+fn run(mut store: Store, rx: mpsc::Receiver<Message>, report: &dyn Fn(State)) {
     let mut client = None;
     let mut current: Option<Arc<Play>> = None;
     let mut deadline = store.account.as_ref().map(|_| Instant::now());
@@ -139,7 +152,7 @@ pub(super) fn run(mut store: Store, rx: mpsc::Receiver<Message>, report: impl Fn
                 } else {
                     client = None;
                     deadline = Some(Instant::now() + Duration::from_secs(5));
-                    State::WaitingForDiscord
+                    State::Waiting("waiting-for-app")
                 };
                 if state != next {
                     state = next;

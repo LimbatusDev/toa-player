@@ -2,17 +2,17 @@ use std::{path::Path, time::Duration};
 
 use rusqlite::{Connection, OptionalExtension, Result, params};
 
-use super::{Service, Song};
+use super::{ServiceId, Song};
 
 pub(super) struct Store {
     db: Connection,
-    pub service: Service,
+    pub service: ServiceId,
     pub account: Option<String>,
     pub cleanup_pending: bool,
 }
 
 impl Store {
-    pub fn open(path: &Path, service: Service) -> Result<Self> {
+    pub fn open(path: &Path, service: ServiceId) -> Result<Self> {
         let db = Connection::open(path)?;
         db.execute_batch("
             CREATE TABLE IF NOT EXISTS accounts(service TEXT PRIMARY KEY, name TEXT NOT NULL);
@@ -24,13 +24,13 @@ impl Store {
         let account = db
             .query_row(
                 "SELECT name FROM accounts WHERE service = ?",
-                [service.key()],
+                [service],
                 |row| row.get(0),
             )
             .optional()?;
         let cleanup_pending = db.query_row(
             "SELECT EXISTS(SELECT 1 FROM credential_cleanup WHERE service = ?)",
-            [service.key()],
+            [service],
             |row| row.get(0),
         )?;
         Ok(Self {
@@ -52,7 +52,7 @@ impl Store {
     }
 
     fn update_account(&mut self, name: Option<String>, cleanup_pending: bool) -> Result<()> {
-        let key = self.service.key();
+        let key = self.service;
         let tx = self.db.transaction()?;
         if name.is_none() || name != self.account {
             tx.execute("DELETE FROM pending WHERE service = ?", [key])?;
@@ -77,7 +77,7 @@ impl Store {
         self.db.execute(
             "INSERT OR IGNORE INTO pending VALUES (?, ?, ?, ?, ?, ?)",
             params![
-                self.service.key(),
+                self.service,
                 started as i64,
                 song.artist,
                 song.title,
@@ -93,7 +93,7 @@ impl Store {
             .query_row(
                 "SELECT started, artist, title, album, duration_ms FROM pending
                             WHERE service = ? ORDER BY started LIMIT 1",
-                [self.service.key()],
+                [self.service],
                 |row| {
                     Ok((
                         row.get::<_, i64>(0)? as u64,
@@ -114,7 +114,7 @@ impl Store {
     pub fn remove(&self, started: u64) -> Result<()> {
         self.db.execute(
             "DELETE FROM pending WHERE service = ? AND started = ?",
-            params![self.service.key(), started as i64],
+            params![self.service, started as i64],
         )?;
         Ok(())
     }
@@ -124,8 +124,8 @@ impl Store {
 fn pending_listens_survive_restarts_and_are_isolated_by_service_and_account() {
     let dir = tempfile::tempdir().unwrap();
     let db = dir.path().join("queue.sqlite3");
-    let mut last = Store::open(&db, Service::LastFm).unwrap();
-    let mut brainz = Store::open(&db, Service::ListenBrainz).unwrap();
+    let mut last = Store::open(&db, "lastfm").unwrap();
+    let mut brainz = Store::open(&db, "listenbrainz").unwrap();
     let song = Song {
         title: "Río".into(),
         artist: "Mar".into(),
@@ -139,7 +139,7 @@ fn pending_listens_survive_restarts_and_are_isolated_by_service_and_account() {
         store.enqueue(123, &song).unwrap();
     }
     drop(last);
-    let mut last = Store::open(&db, Service::LastFm).unwrap();
+    let mut last = Store::open(&db, "lastfm").unwrap();
     assert_eq!(last.next().unwrap().unwrap().0, 123);
     last.remove(123).unwrap();
     assert_eq!(last.next().unwrap().unwrap().0, 456);
