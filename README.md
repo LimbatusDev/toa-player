@@ -62,6 +62,11 @@ local files and folders dragged from the file manager. A drop during setup
 adds music to the library. After setup it opens the selection for playback.
 The original files stay in place.
 
+On Linux, Toa uses software rendering when every detected GPU render node
+is VirtIO. This avoids a Mesa Vulkan crash when closing or hiding the window
+in some virtual machines. An explicit `SLINT_BACKEND` takes precedence.
+To try software rendering manually, run `SLINT_BACKEND=winit-software toa`.
+
 On native Wayland, right-click the mini player and choose **Always on Top**
 if the desktop offers it. This setting belongs to the window and may stay on
 when you return to full view. For automatic pinning in compact mode only,

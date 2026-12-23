@@ -1,7 +1,14 @@
 pub(super) mod launch;
 
 use std::{
-    cell::RefCell, env, ffi::OsString, os::unix::process::CommandExt, process::Command, rc::Rc,
+    cell::RefCell,
+    env,
+    ffi::{OsStr, OsString},
+    fs,
+    os::unix::process::CommandExt,
+    path::Path,
+    process::Command,
+    rc::Rc,
     sync::Arc,
 };
 
@@ -58,6 +65,36 @@ impl Session {
     }
 }
 
+// Mesa's VirtIO Vulkan driver can abort when Slint releases the device on hide.
+// Keep Slint's default on mixed-GPU systems and when detection is inconclusive.
+fn prefer_software(drm: &Path, backend: Option<&OsStr>) -> bool {
+    if backend.is_some_and(|name| !name.is_empty()) {
+        return false;
+    }
+    let Ok(entries) = fs::read_dir(drm) else {
+        return false;
+    };
+    let mut found = false;
+    for entry in entries {
+        let Ok(entry) = entry else { return false };
+        if !entry.file_name().as_encoded_bytes().starts_with(b"renderD") {
+            continue;
+        }
+        let Ok(device) = fs::read_to_string(entry.path().join("device/uevent")) else {
+            return false;
+        };
+        // Some kernels expose the PCI transport instead of the virtio_gpu driver.
+        if !device
+            .lines()
+            .any(|line| matches!(line, "DRIVER=virtio_gpu" | "PCI_ID=1AF4:1050"))
+        {
+            return false;
+        }
+        found = true;
+    }
+    found
+}
+
 pub(super) fn select_backend(use_xwayland: bool) -> Result<Session, PlatformError> {
     // Winit consumes WAYLAND_SOCKET when it opens the inherited connection.
     let session = session(|key| env::var_os(key), use_xwayland);
@@ -71,12 +108,17 @@ pub(super) fn select_backend(use_xwayland: bool) -> Result<Session, PlatformErro
         }
         Session::Headless => return Err("No Wayland or X11 display available".into()),
     }
-    let result = slint::BackendSelector::new()
+    let mut backend = slint::BackendSelector::new()
         .with_winit_event_loop_builder(builder)
-        .with_winit_window_attributes_hook(|attrs| attrs.with_name("toa", "toa"))
-        .select();
+        .with_winit_window_attributes_hook(|attrs| attrs.with_name("toa", "toa"));
+    if prefer_software(
+        Path::new("/sys/class/drm"),
+        env::var_os("SLINT_BACKEND").as_deref(),
+    ) {
+        backend = backend.renderer_name("software".into());
+    }
 
-    if let Err(error) = result {
+    if let Err(error) = backend.select() {
         // Winit permits just one event loop creation attempt per process, even
         // on failure. Retry once in place, before opening the DB or starting workers.
         let mut retry = Command::new(env::current_exe().map_err(|e| e.to_string())?);
@@ -175,7 +217,31 @@ impl Drops {
 
 #[cfg(test)]
 mod tests {
-    use super::{Session::*, session};
+    use super::{Session::*, prefer_software, session};
+    use std::fs;
+
+    #[test]
+    fn prefer_software_when_all_render_nodes_are_virtio_unless_overridden() {
+        let sysfs = tempfile::tempdir().unwrap();
+        let drm = sysfs.path();
+        fs::create_dir(drm.join("card0")).unwrap();
+        assert!(!prefer_software(drm, None));
+
+        let gpu = drm.join("renderD128/device");
+        fs::create_dir_all(&gpu).unwrap();
+        fs::write(gpu.join("uevent"), "DRIVER=virtio-pci\nPCI_ID=1AF4:1050\n").unwrap();
+        assert!(prefer_software(drm, None));
+        assert!(!prefer_software(drm, Some("winit-femtovg-wgpu".as_ref())));
+
+        fs::write(gpu.join("uevent"), "DRIVER=virtio_gpu\n").unwrap();
+        assert!(prefer_software(drm, None));
+
+        let other = drm.join("renderD129/device");
+        fs::create_dir_all(&other).unwrap();
+        assert!(!prefer_software(drm, None));
+        fs::write(other.join("uevent"), "DRIVER=amdgpu\n").unwrap();
+        assert!(!prefer_software(drm, None));
+    }
 
     #[test]
     fn prefer_native_wayland_and_only_retry_when_x11_is_available() {
