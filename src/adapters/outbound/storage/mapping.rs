@@ -16,7 +16,7 @@ pub(super) struct Key<T = TrackId>(pub T);
 impl ToSql for Key<&TrackId> {
     fn to_sql(&self, param: Assign<'_>) -> Result<()> {
         match self.0 {
-            TrackId::Local(path) => param.assign_transient_blob(&local_key(path)),
+            TrackId::Local(path) => param.assign_transient_blob(local_key(path)),
             TrackId::Remote { source, item } => {
                 if !self.0.is_valid() {
                     return Err(Error::ToSqlConversionFailure(
