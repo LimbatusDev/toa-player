@@ -170,7 +170,6 @@ impl Catalog {
         music.set_library_albums(model((0..self.index.library_albums as i32).collect()));
         music.set_library_songs(song_model(self.index.songs()));
         music.set_folders(folder_model(&self.index.folders));
-        music.set_has_folders(!self.index.folders.is_empty());
         self.update_songs(ui);
         self.update_folders(ui);
         self.filter(&music);

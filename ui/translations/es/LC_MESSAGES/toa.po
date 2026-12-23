@@ -1029,14 +1029,6 @@ msgid "Work even when Toa is in the background"
 msgstr "Funcionan aunque Toa esté en segundo plano"
 
 msgctxt "SettingsView"
-msgid "Open Toa on startup"
-msgstr "Abrir Toa al encender la computadora"
-
-msgctxt "SettingsView"
-msgid "Ready whenever you want to listen"
-msgstr "Lista para cuando quieras escuchar"
-
-msgctxt "SettingsView"
 msgid "Keep playing when closing the window"
 msgstr "Seguir sonando al cerrar la ventana"
 
@@ -1051,22 +1043,6 @@ msgstr "Mini player siempre visible"
 msgctxt "SettingsView"
 msgid "Stays above other windows"
 msgstr "Se queda encima de las demás ventanas"
-
-msgctxt "SettingsView"
-msgid "Notify when the song changes"
-msgstr "Avisar cuando cambia la canción"
-
-msgctxt "SettingsView"
-msgid "With a system notification"
-msgstr "Con una notificación del sistema"
-
-msgctxt "SettingsView"
-msgid "Update automatically"
-msgstr "Actualizar automáticamente"
-
-msgctxt "SettingsView"
-msgid "Installs the next time you open Toa"
-msgstr "Se instala la próxima vez que abras Toa"
 
 msgctxt "SettingsView"
 msgid "Version {}"
