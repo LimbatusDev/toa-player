@@ -182,7 +182,7 @@ impl ScanResult {
         }
         let known: HashSet<_> = previous.iter().map(|t| &t.id).collect();
         let old = unique_files(previous.iter());
-        let mut dates = HashMap::new();
+        let mut originals = HashMap::new();
         for (stamp, new) in unique_files(self.changed.iter()) {
             if let Some(new) = new
                 && !known.contains(&new.id)
@@ -193,12 +193,26 @@ impl ScanResult {
             {
                 self.removed.insert(prior.id.clone());
                 self.renamed.insert(prior.id.clone(), new.id.clone());
-                dates.insert(new.id.clone(), prior.added_at);
+                originals.insert(new.id.clone(), *prior);
             }
         }
         for track in self.changed.iter_mut().chain(&mut self.play) {
-            if let Some(date) = dates.get(&track.id) {
-                track.added_at = *date;
+            if let Some(&prior) = originals.get(&track.id) {
+                if track.metadata_pending {
+                    // The stamp identifies the same recording. Keep the last good
+                    // metadata, but never reuse a fallback title from the old path.
+                    *track = Track {
+                        id: track.id.clone(),
+                        title: if prior.title_tagged {
+                            prior.title.clone()
+                        } else {
+                            std::mem::take(&mut track.title)
+                        },
+                        metadata_pending: true,
+                        ..prior.clone()
+                    };
+                }
+                track.added_at = prior.added_at;
             }
         }
     }

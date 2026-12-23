@@ -360,6 +360,54 @@ fn renaming_a_song_preserves_references_across_restarts() {
 
 #[cfg(unix)]
 #[test]
+fn a_failed_read_during_rename_keeps_tags_and_retries() {
+    use toa_core::{domain::Track, ports::outbound::MetadataReader};
+    struct Tags;
+    impl MetadataReader for Tags {
+        fn read(&self, path: &Path) -> Option<Track> {
+            path.ends_with("old.wav").then(|| Track {
+                title_tagged: true,
+                title: "Song".into(),
+                artist: "Artist".into(),
+                ..Track::from_path(path.into())
+            })
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("music.sqlite3");
+    let load = || {
+        Player::load(
+            Output::default(),
+            LocalFiles(Tags),
+            Database::open(&db).unwrap(),
+        )
+        .unwrap()
+    };
+    let old = dir.path().join("old.wav");
+    let new = dir.path().join("new.wav");
+    fs::write(&old, []).unwrap();
+    let mut player = load();
+    for request in [
+        ScanRequest::Open(vec![dir.path().into()]),
+        ScanRequest::Open(vec![new.clone()]),
+    ] {
+        player.request_scan(request);
+        let result = player.take_scan().unwrap().run(|_, _, _| {});
+        player.finish_scan(result).unwrap();
+        if old.exists() {
+            fs::rename(&old, &new).unwrap();
+        }
+    }
+    let saved = load();
+    let t = &saved.library().tracks[0];
+    assert_eq!(t.local_path(), Some(new.as_path()));
+    assert_eq!((t.title.as_str(), t.artist.as_str()), ("Song", "Artist"));
+    assert!(t.metadata_pending);
+    assert_eq!(player.status().track, Some(t));
+}
+
+#[cfg(unix)]
+#[test]
 fn ambiguous_hard_links_do_not_steal_favorites() {
     let dir = tempfile::tempdir().unwrap();
     let old = dir.path().join("old.wav");
