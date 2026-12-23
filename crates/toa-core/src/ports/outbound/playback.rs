@@ -21,11 +21,11 @@ pub trait AudioOutput {
     fn prepare_gapless(&mut self, path: &Path) {
         self.prepare(path);
     }
-    /// Suppress a queued successor after a queue or playback policy change.
+    /// Cancel only a pending successor. A started source must keep its boundary signal.
     fn cancel_gapless(&mut self) {}
-    /// Consume the audio thread's boundary signal once, on the playback timer.
-    fn take_gapless_transition(&mut self) -> bool {
-        false
+    /// Consume the boundary once and identify the file actually playing.
+    fn take_gapless_transition(&mut self) -> Option<&Path> {
+        None
     }
     /// Selects the output device by name, or `None` for the system default.
     fn set_output_device(&mut self, _device: Option<&str>) -> Result<(), PlaybackError> {
