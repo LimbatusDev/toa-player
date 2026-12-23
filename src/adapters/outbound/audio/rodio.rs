@@ -4,7 +4,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc, OnceLock,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicU8, Ordering},
     },
     time::{Duration, SystemTime},
 };
@@ -59,8 +59,25 @@ pub struct RodioOutput {
 struct Queued {
     path: PathBuf,
     duration: Option<Duration>,
-    started: Arc<AtomicBool>,
-    cancelled: Arc<AtomicBool>,
+    state: Arc<AtomicU8>,
+}
+
+// The audio callback and the worker compete for a single transition out of
+// PENDING. Once a sample has started, only the timer can consume its signal.
+const PENDING: u8 = 0;
+const STARTED: u8 = 1;
+const CANCELLED: u8 = 2;
+
+impl Queued {
+    fn cancel_pending(&self) -> bool {
+        self.state
+            .compare_exchange(PENDING, CANCELLED, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
+    }
+
+    fn started(&self) -> bool {
+        self.state.load(Ordering::Acquire) == STARTED
+    }
 }
 
 struct Prepared {
@@ -143,27 +160,36 @@ impl RodioOutput {
         let Some(player) = self.player.as_ref() else {
             return;
         };
-        let started = Arc::new(AtomicBool::new(false));
-        let cancelled = Arc::new(AtomicBool::new(false));
+        let state = Arc::new(AtomicU8::new(PENDING));
         self.queued = Some(Queued {
             path: path.into(),
             duration: source.total_duration(),
-            started: started.clone(),
-            cancelled: cancelled.clone(),
+            state: state.clone(),
         });
         let source = with_fade_out(source, self.fade_out.clone());
         let mut first = true;
         player.append(source.stoppable().periodic_access(
             Duration::from_millis(5),
             move |source| {
-                if cancelled.load(Ordering::Acquire) {
-                    source.stop();
-                } else if first {
-                    started.store(true, Ordering::Release);
+                if first {
                     first = false;
+                    if state
+                        .compare_exchange(PENDING, STARTED, Ordering::AcqRel, Ordering::Acquire)
+                        .is_err()
+                    {
+                        source.stop();
+                    }
                 }
             },
         ));
+    }
+
+    // An explicit stop or a successful replacement retires the entire player,
+    // including any boundary that belonged to its old stream.
+    fn discard_successor(&mut self) {
+        if let Some(queued) = self.queued.take() {
+            queued.cancel_pending();
+        }
     }
 
     fn start(
@@ -203,7 +229,7 @@ impl RodioOutput {
         if paused {
             player.pause();
         }
-        self.cancel_gapless();
+        self.discard_successor();
         self.path = path;
         self.duration = source.total_duration();
         self.offset = position;
@@ -236,6 +262,10 @@ impl AudioOutput for RodioOutput {
             return;
         }
         self.cancel_gapless();
+        if self.queued.is_some() {
+            // A different successor already started. Let the timer reconcile it.
+            return;
+        }
         self.prepare(path);
         if let Some((_, decoder)) = self.prepared.as_mut().and_then(|p| p.decoder.take()) {
             self.prepared = None;
@@ -245,19 +275,17 @@ impl AudioOutput for RodioOutput {
     }
 
     fn cancel_gapless(&mut self) {
-        if let Some(queued) = self.queued.take() {
-            queued.cancelled.store(true, Ordering::Release);
+        if self.queued.as_ref().is_some_and(Queued::cancel_pending) {
+            self.queued = None;
         }
     }
 
-    fn take_gapless_transition(&mut self) -> bool {
-        if let Some(queued) = self.queued.take_if(|q| q.started.load(Ordering::Acquire)) {
-            self.path = queued.path;
-            self.duration = queued.duration;
-            self.offset = Duration::ZERO;
-            return true;
-        }
-        false
+    fn take_gapless_transition(&mut self) -> Option<&Path> {
+        let queued = self.queued.take_if(|q| q.started())?;
+        self.path = queued.path;
+        self.duration = queued.duration;
+        self.offset = Duration::ZERO;
+        Some(&self.path)
     }
 
     fn play(&mut self, path: &Path, volume: f32, position: Duration) -> Result<(), PlaybackError> {
@@ -332,7 +360,7 @@ impl AudioOutput for RodioOutput {
     }
 
     fn stop(&mut self) {
-        self.cancel_gapless();
+        self.discard_successor();
         self.fading = None;
         self.player = None;
         self.output = None;
@@ -351,7 +379,10 @@ impl AudioOutput for RodioOutput {
         }
         match &self.player {
             None => PlaybackState::Stopped,
-            Some(player) if player.empty() => {
+            // A short successor may start and end during one timer tick.
+            Some(player)
+                if player.empty() && !self.queued.as_ref().is_some_and(Queued::started) =>
+            {
                 // Release the device, but allow the next play to consume the prepared decoder.
                 self.fading = None;
                 self.player = None;
@@ -399,15 +430,49 @@ mod tests {
         output.cancel_gapless();
         output.append_successor(Path::new("next"), tone().amplify(0.25));
         assert!(samples.by_ref().take(2000).all(|s| s == 1.0));
-        assert!(!output.take_gapless_transition());
+        assert!(output.take_gapless_transition().is_none());
         assert_eq!(samples.next(), Some(0.25));
-        assert!(output.take_gapless_transition());
+        assert!(output.take_gapless_transition().is_some());
         assert_eq!(output.path, Path::new("next"));
         assert_eq!(output.duration(), Some(Duration::from_secs(2)));
         assert!(output.position() < Duration::from_millis(10));
-        assert!(!output.take_gapless_transition());
+        assert!(output.take_gapless_transition().is_none());
         assert!(samples.by_ref().take(1999).all(|s| s == 0.25));
         assert_eq!(samples.next(), Some(0.0));
+        assert_eq!(output.poll_state(), PlaybackState::Stopped);
+    }
+
+    #[test]
+    fn late_cancellation_preserves_the_started_successor_and_its_boundary() {
+        let (player, mut samples) = Player::new();
+        let mut output = RodioOutput::default();
+        output.attach(player, tone(), Duration::ZERO);
+        output.append_successor(Path::new("next"), tone().amplify(0.25));
+        assert_eq!(samples.nth(1999), Some(1.0));
+
+        // Simulate the audio callback crossing the boundary between the timer's
+        // initial check and its read of the new clock.
+        assert!(output.take_gapless_transition().is_none());
+        assert_eq!(samples.next(), Some(0.25));
+        assert!(output.position() < Duration::from_millis(10));
+        output.cancel_gapless();
+        output.prepare_gapless(Path::new("other"));
+        assert!(samples.by_ref().take(50).all(|s| s == 0.25));
+        assert_eq!(output.take_gapless_transition(), Some(Path::new("next")));
+        assert!(output.take_gapless_transition().is_none());
+        assert!(samples.by_ref().take(1949).all(|s| s == 0.25));
+        assert_eq!(samples.next(), Some(0.0));
+    }
+
+    #[test]
+    fn stop_discards_a_started_but_unconsumed_transition() {
+        let (player, mut samples) = Player::new();
+        let mut output = RodioOutput::default();
+        output.attach(player, tone(), Duration::ZERO);
+        output.append_successor(Path::new("next"), tone().amplify(0.25));
+        assert_eq!(samples.nth(2000), Some(0.25));
+        output.stop();
+        assert!(output.take_gapless_transition().is_none());
         assert_eq!(output.poll_state(), PlaybackState::Stopped);
     }
 
@@ -437,7 +502,7 @@ mod tests {
         output.prepare_gapless(&file);
         assert_eq!(samples.nth(1999), Some(1.0));
         assert_eq!(samples.next(), Some(0.25));
-        assert!(output.take_gapless_transition());
+        assert!(output.take_gapless_transition().is_some());
         assert_eq!(output.duration(), Some(Duration::from_secs(1)));
         assert_eq!(samples.nth(998), Some(0.25));
         assert_eq!(samples.next(), Some(0.0));
