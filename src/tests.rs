@@ -33,12 +33,23 @@ fn importing_a_parent_does_not_prune_an_independently_watched_directory_link() {
         .unwrap()
     };
     let mut player = load();
-    for path in [link, root] {
+    for path in [link.clone(), root] {
         player.request_scan(ScanRequest::Add(vec![path]));
         let result = player.take_scan().unwrap().run(|_, _, _| {});
         player.finish_scan(result).unwrap();
         assert_eq!(load().library().tracks.len(), 1);
     }
+    let running = {
+        player.request_scan(ScanRequest::Refresh);
+        player.take_scan().unwrap()
+    };
+    player.remove_folder(&link).unwrap();
+    assert!(load().library().tracks.is_empty());
+    player.finish_scan(running.run(|_, _, _| {})).unwrap();
+    assert!(load().library().tracks.is_empty());
+    player.request_scan(ScanRequest::Add(vec![link]));
+    let result = player.take_scan().unwrap().run(|_, _, _| {});
+    player.finish_scan(result).unwrap();
     fs::remove_file(song).unwrap();
     player.request_scan(ScanRequest::Refresh);
     let result = player.take_scan().unwrap().run(|_, _, _| {});

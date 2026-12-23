@@ -304,7 +304,7 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
         if !self.library.folders.iter().any(|saved| saved == folder) {
             return Ok(());
         }
-        let removed = self.library.exclusive_tracks(folder);
+        let removed = self.scans.exclusive_tracks(folder, &self.library);
         self.store.remove_folder(folder, &removed)?;
         self.scans.folder_removed(folder);
         self.library

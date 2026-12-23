@@ -108,6 +108,37 @@ impl Scans {
         None
     }
 
+    // Check traversal boundaries once per overlapping pair, never per song.
+    fn keep_after_removal<'a>(
+        &self,
+        folder: &'a Path,
+        roots: impl Iterator<Item = &'a PathBuf>,
+    ) -> impl Fn(&Track) -> bool {
+        let remaining: Vec<_> = roots
+            .filter(|other| {
+                *other != folder
+                    && (other.starts_with(folder)
+                        || (folder.starts_with(other)
+                            && self.sources.local.includes_subfolder(other, folder)))
+            })
+            .collect();
+        move |track| {
+            track.local_path().is_none_or(|path| {
+                !path.starts_with(folder) || remaining.iter().any(|root| path.starts_with(root))
+            })
+        }
+    }
+
+    pub fn exclusive_tracks(&self, folder: &Path, library: &Library) -> HashSet<TrackId> {
+        let keep = self.keep_after_removal(folder, library.folders.iter());
+        library
+            .tracks
+            .iter()
+            .filter(|t| !keep(t))
+            .map(|t| t.id.clone())
+            .collect()
+    }
+
     pub fn folder_removed(&mut self, folder: &Path) {
         if self.active_tracks.is_some() {
             self.removed_during_scan.insert(folder.to_owned());
@@ -131,22 +162,6 @@ impl Scans {
             .folders
             .retain(|folder| !removed.contains(folder) && !library.folders.contains(folder));
         if !removed.is_empty() {
-            // Keep files covered by another root, including one imported in this job.
-            let keep = |track: &Track| {
-                let Some(path) = track.local_path() else {
-                    return true;
-                };
-                !removed.iter().any(|root| path.starts_with(root))
-                    || library
-                        .folders
-                        .iter()
-                        .chain(&result.folders)
-                        .any(|root| path.starts_with(root))
-            };
-            result.changed.retain(keep);
-            result.play.retain(keep);
-            let kept: HashSet<_> = result.changed.iter().map(|t| &t.id).collect();
-            result.renamed.retain(|_, new| kept.contains(new));
             // A newly imported root may cover files that were just dropped
             // with another root. Cached rows were omitted from `changed`.
             if let Some(previous) = previous
@@ -154,6 +169,14 @@ impl Scans {
             {
                 result.restore_cached_tracks(&previous, library);
             }
+            for folder in &removed {
+                let keep =
+                    self.keep_after_removal(folder, library.folders.iter().chain(&result.folders));
+                result.changed.retain(&keep);
+                result.play.retain(keep);
+            }
+            let kept: HashSet<_> = result.changed.iter().map(|t| &t.id).collect();
+            result.renamed.retain(|_, new| kept.contains(new));
         }
         result
     }

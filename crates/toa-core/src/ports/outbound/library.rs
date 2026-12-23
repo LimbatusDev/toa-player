@@ -103,6 +103,10 @@ pub trait MusicSource: Send + Sync {
     fn discover_with_context(&self, paths: &[PathBuf], _context: &ScanContext) -> Discovery {
         self.discover(paths)
     }
+    /// Whether walking `root` also visits the nested root being unregistered.
+    fn includes_subfolder(&self, _root: &Path, _nested: &Path) -> bool {
+        true
+    }
     fn read(&self, file: &Path) -> Option<Track>;
     fn stamp(&self, _file: &Path) -> Option<FileStamp> {
         None

@@ -3,7 +3,7 @@ mod preferences;
 
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::Arc,
 };
 
@@ -129,22 +129,6 @@ impl Library {
 
     pub fn sort(&mut self) {
         Arc::make_mut(&mut self.tracks.0).sort_by(|a, b| track_order(a, b));
-    }
-
-    pub(super) fn exclusive_tracks(&self, folder: &Path) -> HashSet<TrackId> {
-        self.tracks
-            .iter()
-            .filter(|track| {
-                track.local_path().is_some_and(|path| {
-                    path.starts_with(folder)
-                        && !self
-                            .folders
-                            .iter()
-                            .any(|other| other != folder && path.starts_with(other))
-                })
-            })
-            .map(|track| track.id.clone())
-            .collect()
     }
 
     pub fn played(&mut self, id: &TrackId) -> bool {

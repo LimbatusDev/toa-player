@@ -103,6 +103,13 @@ impl<M: MetadataReader> MusicSource for LocalFiles<M> {
         found
     }
 
+    fn includes_subfolder(&self, root: &Path, nested: &Path) -> bool {
+        !nested
+            .ancestors()
+            .take_while(|&p| p != root)
+            .any(Path::is_symlink)
+    }
+
     fn read(&self, file: &Path) -> Option<Track> {
         self.0.read(file)
     }
