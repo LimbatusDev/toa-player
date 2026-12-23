@@ -5,6 +5,22 @@ use toa_core::domain::TrackId;
 
 use super::mapping::Key;
 
+pub(super) fn read_one(db: &Connection, name: &str) -> Result<Option<Vec<TrackId>>> {
+    let mut statement = db.prepare(
+        "SELECT path FROM playlists LEFT JOIN playlist_entries ON name = playlist
+         WHERE name=? ORDER BY ordinal",
+    )?;
+    let mut rows = statement.query([name])?;
+    let mut list = None;
+    while let Some(row) = rows.next()? {
+        let entries = list.get_or_insert_with(Vec::new);
+        if let Some(Key(id)) = row.get::<_, Option<Key>>(0)? {
+            entries.push(id);
+        }
+    }
+    Ok(list)
+}
+
 pub(super) fn read(db: &Connection) -> Result<BTreeMap<String, Arc<Vec<TrackId>>>> {
     let mut playlists = BTreeMap::new();
     let mut statement = db.prepare(

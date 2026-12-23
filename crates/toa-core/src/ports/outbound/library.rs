@@ -109,12 +109,13 @@ pub trait SessionStore {
 
 pub trait PlaylistStore {
     /// Commit one edit atomically. The previous entries let stores skip unchanged
-    /// positions. A missing previous list creates a new one.
+    /// positions. A missing previous list creates a new one. Return the committed
+    /// entries if an append was rebased on a newer version.
     fn write_playlist(
         &mut self,
         previous: Option<(&str, &[TrackId])>,
         replacement: Option<(&str, &[TrackId])>,
-    ) -> Result<(), StorageError>;
+    ) -> Result<Option<Vec<TrackId>>, StorageError>;
 }
 
 pub trait PreferenceStore {

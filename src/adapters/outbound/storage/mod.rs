@@ -18,13 +18,17 @@ use toa_core::{
     ports::outbound::{MusicStore, PlaylistStore, PreferenceStore, SessionStore},
 };
 
-pub struct Database(Connection);
+pub struct Database(Connection, i64);
 
 impl Database {
     pub fn open(path: &Path) -> Result<Self, StorageError> {
         let mut db = Connection::open(path).map_err(storage_error)?;
         migrations::migrate(&mut db)?;
-        Ok(Self(db))
+        // data_version changes only for commits from other connections.
+        let version = db
+            .pragma_query_value(None, "data_version", |row| row.get(0))
+            .map_err(storage_error)?;
+        Ok(Self(db, version))
     }
 
     fn write(
@@ -75,8 +79,38 @@ impl PlaylistStore for Database {
         &mut self,
         previous: Option<(&str, &[TrackId])>,
         replacement: Option<(&str, &[TrackId])>,
-    ) -> Result<(), StorageError> {
-        self.write(|tx| playlists::write(tx, previous, replacement))
+    ) -> Result<Option<Vec<TrackId>>, StorageError> {
+        let tx = self
+            .0
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(storage_error)?;
+        let mut merged = None;
+        if let Some((name, before)) = previous
+            && tx
+                .pragma_query_value(None, "data_version", |row| row.get::<_, i64>(0))
+                .map_err(storage_error)?
+                != self.1
+        {
+            let current = playlists::read_one(&tx, name).map_err(storage_error)?;
+            if current.as_deref() != Some(before) {
+                let (Some(mut current), Some((target, after))) = (current, replacement) else {
+                    return Err(StorageError("Playlist changed in another instance".into()));
+                };
+                if name != target || after.len() <= before.len() || !after.starts_with(before) {
+                    return Err(StorageError("Playlist changed in another instance".into()));
+                }
+                let saved = current.len();
+                current.extend_from_slice(&after[before.len()..]);
+                playlists::write(&tx, Some((name, &current[..saved])), Some((name, &current)))
+                    .map_err(storage_error)?;
+                merged = Some(current);
+            }
+        }
+        if merged.is_none() {
+            playlists::write(&tx, previous, replacement).map_err(storage_error)?;
+        }
+        tx.commit().map_err(storage_error)?;
+        Ok(merged)
     }
 }
 

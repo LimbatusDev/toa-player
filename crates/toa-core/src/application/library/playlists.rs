@@ -68,7 +68,9 @@ impl Library {
             return Err(PlaylistError::AlreadyExists);
         }
         let previous = old.map(|name| (name, lists[name].as_slice()));
-        store.write_playlist(previous, Some((target, &entries)))?;
+        let entries = store
+            .write_playlist(previous, Some((target, &entries)))?
+            .unwrap_or(entries);
         if let Some(old) = old {
             lists.remove(old);
         }

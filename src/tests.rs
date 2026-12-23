@@ -905,6 +905,36 @@ fn removing_a_folder_during_rescan_keeps_other_roots_and_allows_reimport() {
 }
 
 #[test]
+fn independent_appenders_keep_both_entries_and_reject_stale_removals() {
+    use toa_core::ports::inbound::PlaylistEdit::*;
+    let dir = tempfile::tempdir().unwrap();
+    let load = || {
+        Player::load(
+            Output::default(),
+            LocalFiles(cached_tags(dir.path().join("art"))),
+            Database::open(&dir.path().join("music.sqlite3")).unwrap(),
+        )
+        .unwrap()
+    };
+    let mut first = load();
+    first
+        .edit_playlist("", Create("Mix".into(), vec![]))
+        .unwrap();
+    let mut second = load();
+    first
+        .edit_playlist("Mix", Append(vec!["a".into()]))
+        .unwrap();
+    second
+        .edit_playlist("Mix", Append(vec!["b".into()]))
+        .unwrap();
+    let expected = ["a", "b"].map(TrackId::from);
+    assert_eq!(load().library().playlists["Mix"].as_slice(), expected);
+    assert_eq!(second.library().playlists["Mix"].as_slice(), expected);
+    assert!(first.edit_playlist("Mix", Remove(0)).is_err());
+    assert_eq!(load().library().playlists["Mix"].as_slice(), expected);
+}
+
+#[test]
 fn appending_to_a_large_playlist_writes_only_the_new_entry() {
     use toa_core::ports::inbound::PlaylistEdit;
     let dir = tempfile::tempdir().unwrap();
