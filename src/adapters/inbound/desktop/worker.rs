@@ -14,7 +14,7 @@ use super::{DesktopError, Event, Sender, scan::Scan};
 
 pub(super) enum Job {
     Execute(Command),
-    SelectOutput(i32, Option<String>),
+    SelectOutput(Option<String>),
     Tick,
     Playlist(String, PlaylistEdit),
     Favorite,
@@ -91,9 +91,9 @@ pub(super) fn start(
                     };
                     player.execute(command).map_err(DesktopError::Playback)
                 }
-                Job::SelectOutput(index, device) => player
-                    .execute(Command::SetOutputDevice(device))
-                    .map(|()| sender.send(Event::OutputSelected(index)))
+                Job::SelectOutput(device) => player
+                    .execute(Command::SetOutputDevice(device.clone()))
+                    .map(|()| sender.send(Event::OutputSelected(device)))
                     .map_err(DesktopError::Playback),
                 Job::Tick => {
                     update.tick = true;

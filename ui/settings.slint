@@ -47,6 +47,8 @@ export global Settings {
     in-out property <bool> resume-on-start: true;
     in property <[string]> audio-outputs;
     in-out property <int> audio-output-index: 0;
+    in property <bool> audio-output-unavailable;
+    callback refresh-outputs();
     callback playback-changed();
     callback audio-output-changed(int);
     callback normalization-changed(bool);
@@ -70,6 +72,9 @@ export global Settings {
     in-out property <bool> keep-playing-on-close: true;
     in-out property <bool> hide-from-dock: false;
     in-out property <bool> mini-player-on-top: true;
+    in property <bool> native-wayland;
+    in property <bool> xwayland-available;
+    in-out property <bool> use-xwayland;
     callback general-changed();
     callback check-updates();
 }

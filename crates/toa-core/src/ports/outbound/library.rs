@@ -1,5 +1,5 @@
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     path::{Path, PathBuf},
 };
 
@@ -27,6 +27,11 @@ pub trait MusicSource: Send + Sync {
     fn read(&self, file: &Path) -> Option<Track>;
     fn stamp(&self, _file: &Path) -> Option<FileStamp> {
         None
+    }
+    /// A direct file open can beat the folder watcher. Only confirm a missing
+    /// sibling when the directory is accessible and the old name is gone.
+    fn missing_sibling(&self, _old: &Path, _new: &Path) -> bool {
+        false
     }
     fn cover_available(&self, _track: &Track) -> bool {
         true
@@ -67,11 +72,13 @@ impl PlaybackResolver for LocalResolver {
 /// Implementations load a consistent library and playback session together.
 pub trait MusicStore: PlaylistStore + PreferenceStore + SessionStore {
     fn load(&self) -> Result<(Library, Session), StorageError>;
+    /// Commit the scan and remap every saved reference in one transaction.
     fn update_library(
         &mut self,
         folders: &[PathBuf],
         changed: &[Track],
         removed: &HashSet<TrackId>,
+        renamed: &HashMap<TrackId, TrackId>,
     ) -> Result<(), StorageError>;
     fn remove_folder(
         &mut self,

@@ -291,6 +291,7 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
         let ScanResult {
             changed,
             removed,
+            renamed,
             folders,
             play,
             warning,
@@ -301,12 +302,13 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
         }
         if !changed.is_empty() || !removed.is_empty() || !folders.is_empty() {
             self.store
-                .update_library(&folders, &changed, &removed)
+                .update_library(&folders, &changed, &removed, &renamed)
                 .map_err(ScanError::Storage)?;
             for folder in folders {
                 self.library.add_folder(folder);
             }
-            self.playback.refresh_metadata(&changed);
+            self.library.rename_references(&renamed);
+            self.playback.refresh_metadata(&changed, &renamed);
             self.library.apply(changed, removed);
             self.playback_updated();
         }

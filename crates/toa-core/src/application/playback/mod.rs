@@ -1,4 +1,4 @@
-use std::{path::PathBuf, sync::Arc, time::Duration};
+use std::{collections::HashMap, path::PathBuf, sync::Arc, time::Duration};
 
 use super::{Checkpoint, Session, queue::Queue};
 use crate::{
@@ -119,14 +119,29 @@ impl<A: AudioOutput> Playback<A> {
         self.queue_dirty = false;
     }
 
-    pub(super) fn refresh_metadata(&mut self, changed: &[Track]) {
+    pub(super) fn refresh_metadata(
+        &mut self,
+        changed: &[Track],
+        renamed: &HashMap<TrackId, TrackId>,
+    ) {
         if changed.is_empty() || self.queue.tracks.is_empty() {
             return;
         }
-        let updates: std::collections::HashMap<_, _> =
-            changed.iter().map(|track| (&track.id, track)).collect();
+        for (old, new) in renamed {
+            if let (TrackId::Local(old), TrackId::Local(new)) = (old, new) {
+                self.output.rename_file(old, new);
+            }
+        }
+        for prepared in self.prepared.iter_mut().chain(&mut self.cancelled) {
+            if let Some(new) = renamed.get(&prepared.id) {
+                prepared.id.clone_from(new);
+                prepared.path = new.local_path().map(PathBuf::from);
+            }
+        }
+        let updates: HashMap<_, _> = changed.iter().map(|track| (&track.id, track)).collect();
         for i in 0..self.queue.tracks.len() {
-            if let Some(&updated) = updates.get(&self.queue.tracks[i].id) {
+            let id = &self.queue.tracks[i].id;
+            if let Some(&updated) = updates.get(renamed.get(id).unwrap_or(id)) {
                 Arc::make_mut(&mut self.queue.tracks)[i].clone_from(updated);
                 if self.queue.current == Some(i) {
                     self.duration = if self.state == PlaybackState::Stopped {

@@ -8,7 +8,7 @@ use toa_core::ports::inbound::Command;
 #[derive(Debug, PartialEq)]
 pub enum SystemCommand {
     Playback(Command),
-    OpenFile(PathBuf),
+    OpenFiles(Vec<PathBuf>),
     RefreshLibrary,
     Raise,
     Quit,

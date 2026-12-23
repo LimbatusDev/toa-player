@@ -77,6 +77,54 @@ pub(super) fn output_at(settings: &Settings<'_>, index: i32) -> Option<String> {
         .map(|s| s.to_string())
 }
 
+pub(super) fn refresh_outputs(ui: &AppWindow, devices: Vec<String>) {
+    let settings = ui.global::<Settings>();
+    let selected = output_at(&settings, settings.get_audio_output_index());
+    set_outputs(ui, devices, selected.as_deref());
+}
+
+pub(super) fn confirm_output(ui: &AppWindow, selected: Option<String>) {
+    let settings = ui.global::<Settings>();
+    let outputs = settings.get_audio_outputs();
+    let count = outputs.row_count() - usize::from(settings.get_audio_output_unavailable());
+    let devices = outputs
+        .iter()
+        .take(count)
+        .skip(1)
+        .map(|s| s.to_string())
+        .collect();
+    set_outputs(ui, devices, selected.as_deref());
+    settings.invoke_playback_changed();
+}
+
+fn set_outputs(ui: &AppWindow, mut devices: Vec<String>, selected: Option<&str>) {
+    let settings = ui.global::<Settings>();
+    let mut unavailable = false;
+    let index = selected.map_or(0, |name| {
+        if let Some(i) = devices.iter().position(|d| d == name) {
+            i + 1
+        } else {
+            // Keep the confirmed route until a switch succeeds. Never redirect
+            // playback or overwrite the preference on a transient disconnect.
+            unavailable = true;
+            devices.push(name.to_owned());
+            devices.len()
+        }
+    });
+    let labels = std::iter::once(ui.get_system_audio_output())
+        .chain(devices.into_iter().map(SharedString::from))
+        .collect::<Vec<_>>();
+    if !settings
+        .get_audio_outputs()
+        .iter()
+        .eq(labels.iter().cloned())
+    {
+        settings.set_audio_outputs(Rc::new(VecModel::from(labels)).into());
+    }
+    settings.set_audio_output_index(index as i32);
+    settings.set_audio_output_unavailable(unavailable);
+}
+
 pub(super) fn refresh_labels(ui: &AppWindow) {
     let outputs = ui.global::<Settings>().get_audio_outputs();
     if outputs.row_count() > 0 {
@@ -87,13 +135,13 @@ pub(super) fn refresh_labels(ui: &AppWindow) {
 pub(super) fn setup(
     ui: &AppWindow,
     config_dir: Option<PathBuf>,
+    general: GeneralSettings,
     devices: Vec<String>,
     capabilities: AudioCapabilities,
 ) -> LoadedSettings {
     let mut playback = load(config_dir.as_deref());
     let mut equalizer = load_equalizer(config_dir.as_deref());
     let media_keys = preferences::load_media_keys(config_dir.as_deref());
-    let general = preferences::load_general(config_dir.as_deref());
 
     // A backend without a device picker must leave the saved choice intact.
     let inactive_output = if capabilities.device_selection {
@@ -101,19 +149,8 @@ pub(super) fn setup(
     } else {
         playback.audio_output.take()
     };
-    let output_index = playback
-        .audio_output
-        .as_deref()
-        .and_then(|saved| devices.iter().position(|name| name == saved))
-        .map_or(0, |i| (i + 1) as i32);
-    let mut labels = Vec::with_capacity(devices.len() + 1);
-    labels.push(ui.get_system_audio_output());
-    labels.extend(devices.into_iter().map(SharedString::from));
-
-    if output_index == 0 {
-        // A saved device may have been unplugged since the last session.
-        playback.audio_output = None;
-    }
+    playback.audio_output = playback.audio_output.filter(|name| devices.contains(name));
+    set_outputs(ui, devices, playback.audio_output.as_deref());
 
     let mut band_ints = [0_i32; EQ_BANDS];
     for (i, &v) in equalizer.bands.iter().enumerate() {
@@ -129,8 +166,6 @@ pub(super) fn setup(
     settings.set_crossfade(playback.crossfade);
     settings.set_normalize_volume(playback.normalize_volume);
     settings.set_resume_on_start(playback.resume_on_start);
-    settings.set_audio_outputs(Rc::new(VecModel::from(labels)).into());
-    settings.set_audio_output_index(output_index);
     settings.set_eq_enabled(equalizer.enabled);
     settings.set_eq_prevent_clipping(equalizer.prevent_clipping);
     settings.set_eq_preset(matching_preset(&band_ints));
@@ -140,6 +175,7 @@ pub(super) fn setup(
     settings.set_keep_playing_on_close(general.keep_playing_on_close);
     settings.set_hide_from_dock(general.hide_from_dock);
     settings.set_mini_player_on_top(general.mini_player_on_top);
+    settings.set_use_xwayland(general.use_xwayland);
 
     let weak = ui.as_weak();
     let playback_dir = config_dir.clone();
@@ -176,6 +212,7 @@ pub(super) fn setup(
                 keep_playing_on_close: state.get_keep_playing_on_close(),
                 hide_from_dock: state.get_hide_from_dock(),
                 mini_player_on_top: state.get_mini_player_on_top(),
+                use_xwayland: state.get_use_xwayland(),
                 // Preserve legacy options that have no implementation yet.
                 ..general
             },
@@ -220,6 +257,7 @@ fn changing_resume_preserves_unavailable_audio_preferences() {
     let loaded = setup(
         &ui,
         Some(temp.path().to_owned()),
+        GeneralSettings::default(),
         Vec::new(),
         AudioCapabilities::default(),
     );

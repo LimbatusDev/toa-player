@@ -54,6 +54,32 @@ impl Library {
         self.sort();
     }
 
+    pub(super) fn rename_references(&mut self, renamed: &HashMap<TrackId, TrackId>) {
+        if renamed.is_empty() {
+            return;
+        }
+        for (old, new) in renamed {
+            if let Some(date) = self.favorites.remove(old) {
+                self.favorites.insert(new.clone(), date);
+            }
+        }
+        let replace = |id: &mut TrackId| {
+            if let Some(new) = renamed.get(id) {
+                id.clone_from(new);
+            }
+        };
+        for list in self.playlists.values_mut() {
+            if list.iter().any(|id| renamed.contains_key(id)) {
+                Arc::make_mut(list).iter_mut().for_each(replace);
+            }
+        }
+        let mut seen = HashSet::new();
+        self.recent.retain_mut(|id| {
+            replace(id);
+            seen.insert(id.clone())
+        });
+    }
+
     pub fn sort(&mut self) {
         Arc::make_mut(&mut self.tracks).sort_by(|a, b| {
             (a.album_key(), a.number, &a.id).cmp(&(b.album_key(), b.number, &b.id))

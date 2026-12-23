@@ -40,6 +40,7 @@ slint = { version = "1.19", default-features = false, features = [
 keyring = { version = "3.6", features = ["async-secret-service", "async-io", "crypto-rust"] }
 ksni = { version = "0.3.9", default-features = false, features = ["async-io"] }
 guth-wayland-dnd = "0.3.1"
+zbus = "5.19"
 
 [target.'cfg(not(target_os = "linux"))'.dependencies]
 tray-icon = { version = "0.27", default-features = false }

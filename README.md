@@ -39,6 +39,11 @@ music files. **Rescan** runs an immediate check. To play files
 directly, drop them or a folder onto the player, or use **Open file…** or
 **Open folder…** in the sidebar.
 
+On Linux, choose **Open With → Toa** in Nautilus or Dolphin. Set Toa as the
+default player for a file type to play it with a double click. You can also run
+`toa -- "first song.flac" second.mp3`. With a session bus, a second launch
+opens the selection in the running player, in the order supplied.
+
 Drag the wave to seek. Use the next and plus buttons on a song to play it
 next or append it to the queue. Click the current song to open **Now playing**
 and reorder or remove upcoming songs. The diagonal arrow switches between
@@ -51,6 +56,12 @@ local files and folders dragged from the file manager. A drop during setup
 adds music to the library. After setup it opens the selection for playback.
 The original files stay in place.
 
+On native Wayland, right-click the mini player and choose **Always on Top**
+if the desktop offers it. This setting belongs to the window and may stay on
+when you return to full view. For automatic pinning in compact mode only,
+enable **Settings → General → Use XWayland** and restart Toa. This option
+appears when an X display is available in a Wayland session.
+
 On Linux, the tray uses KSNI over D-Bus and needs a desktop that supports
 StatusNotifierItem. Without a tray host, `toa --hidden` opens a visible window
 and closing it quits Toa. If the tray disappears while Toa is hidden, the
@@ -60,6 +71,15 @@ Click the heart beside the current song to add it to **Favorites**. Use
 **Follow** on an artist's page to find them in **Favorites → Artists**. Toa saves these choices,
 your library, queue and playback position locally. When you reopen the player,
 press **Play** to resume.
+
+On Linux and macOS, Toa keeps favorites, playlist entries, history and the
+queue when it recognizes a renamed file in a watched folder. After upgrading,
+let the first scan finish before renaming songs. Toa checks the filesystem
+identity, size and modification time. Copies and ambiguous matches stay separate.
+
+**Settings → Playback → Audio output** checks for new devices when opened and
+every three seconds while visible. If the selected device disappears, you can
+reconnect it or select another output.
 
 With **Crossfade** set to zero, Toa queues the next decoder on the same
 audio stream for gapless playback. Encoded silence in the recording is kept.
@@ -154,6 +174,7 @@ line and a global offset in milliseconds are supported. Lyrics stay local.
 | M | Mute or restore volume |
 | Ctrl+F / ⌘F | Focus search |
 | Ctrl+O / ⌘O | Open files (hold Shift to open folders) |
+| Ctrl+Shift+M / ⌘⇧M | Switch between compact and full views |
 | Tab / Enter | Focus / activate a control |
 | Esc | Close the current view, go back or leave the search field |
 
@@ -262,6 +283,10 @@ into `dist/`. Install the tools for each format you want to build.
 For Linux, build on the oldest distribution you plan to support. The AppImage
 uses the host's glibc, ALSA, Fontconfig and display libraries. `appimagetool`
 downloads its runtime during packaging.
+
+Linux CI builds and installs the DEB on Ubuntu 24.04 and the RPM on Fedora 44.
+It verifies the package version, architecture, executable, shared libraries,
+desktop entry, MIME associations and icon.
 
 The macOS bundle is signed ad hoc for local use. Public distribution requires
 Developer ID signing and notarization.

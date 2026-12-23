@@ -7,7 +7,7 @@ mod session;
 mod tests;
 
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     path::{Path, PathBuf},
 };
 
@@ -56,8 +56,9 @@ impl MusicStore for Database {
         folders: &[PathBuf],
         changed: &[Track],
         removed: &HashSet<TrackId>,
+        renamed: &HashMap<TrackId, TrackId>,
     ) -> Result<(), StorageError> {
-        self.write(|tx| library::update(tx, folders, changed, removed))
+        self.write(|tx| library::update(tx, folders, changed, removed, renamed))
     }
 
     fn remove_folder(

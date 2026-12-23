@@ -10,10 +10,12 @@ pub struct Cover {
     pub thumbnail: Option<PathBuf>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct FileStamp {
     pub bytes: i64,
     pub modified_ns: i64,
+    /// Filesystem identity, independent of the name. Older rows have none.
+    pub file_id: Option<[u8; 16]>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -33,6 +35,8 @@ pub struct Track {
     pub duration: Option<Duration>,
     pub cover: Option<Cover>,
     pub stamp: Option<FileStamp>,
+    /// A failed tag read still has a file identity, but must be retried.
+    pub metadata_pending: bool,
 }
 
 impl Track {

@@ -22,7 +22,9 @@ pub(super) fn translate(event: Key) -> Option<SystemCommand> {
         Key::Quit => return Some(SystemCommand::Quit),
         Key::OpenUri(uri) => {
             let path = url::Url::parse(&uri).ok()?.to_file_path().ok()?;
-            return path.is_file().then_some(SystemCommand::OpenFile(path));
+            return path
+                .is_file()
+                .then_some(SystemCommand::OpenFiles(vec![path]));
         }
         _ => return None,
     };
@@ -53,6 +55,6 @@ fn media_events_preserve_relative_seeks_and_accept_only_local_files() {
     let uri = url::Url::from_file_path(&file).unwrap();
     assert_eq!(
         translate(Key::OpenUri(uri.to_string())),
-        Some(SystemCommand::OpenFile(file))
+        Some(SystemCommand::OpenFiles(vec![file]))
     );
 }

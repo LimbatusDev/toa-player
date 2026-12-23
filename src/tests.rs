@@ -199,6 +199,113 @@ fn watched_folders_refresh_without_replacing_the_queue() {
     assert!(player.status().track.is_none());
 }
 
+#[cfg(unix)]
+#[test]
+fn renaming_a_song_preserves_references_across_restarts() {
+    use toa_core::ports::inbound::PlaylistEdit;
+
+    let dir = tempfile::tempdir().unwrap();
+    let music = dir.path().join("music");
+    fs::create_dir(&music).unwrap();
+    let old = music.join("old.mp3");
+    let new = music.join("Río.mp3");
+    fs::write(&old, []).unwrap();
+    let db = dir.path().join("music.sqlite3");
+    let load = || {
+        Player::load(
+            Output::default(),
+            LocalFiles(cached_tags(dir.path().join("covers"))),
+            Database::open(&db).unwrap(),
+        )
+        .unwrap()
+    };
+    let mut player = load();
+    player.request_scan(ScanRequest::Open(vec![music]));
+    let result = player.take_scan().unwrap().run(|_, _, _| {});
+    player.finish_scan(result).unwrap();
+    player.toggle_favorite().unwrap();
+    let old_id = TrackId::Local(old.clone());
+    let marked = player.library().favorites[&old_id];
+    player
+        .edit_playlist("", PlaylistEdit::Create("Mix".into(), vec![old_id; 2]))
+        .unwrap();
+    player
+        .execute(Command::AppendQueue(player.queue().to_vec()))
+        .unwrap();
+    player.shutdown().unwrap();
+    drop(player);
+
+    fs::rename(old, &new).unwrap();
+    let conn = rusqlite::Connection::open(&db).unwrap();
+    conn.execute_batch(
+        "UPDATE tracks SET added_at = 123;
+         CREATE TRIGGER fail_rename BEFORE UPDATE ON queue
+         BEGIN SELECT RAISE(ABORT, 'disk full'); END;",
+    )
+    .unwrap();
+    let mut player = load();
+    player.request_scan(ScanRequest::Rescan);
+    let result = player.take_scan().unwrap().run(|_, _, _| {});
+    assert!(player.finish_scan(result).is_err());
+    assert_eq!(player.library().favorites, load().library().favorites);
+    assert_eq!(player.library().playlists, load().library().playlists);
+    assert_eq!(player.queue()[0].title, "old");
+    conn.execute_batch("DROP TRIGGER fail_rename").unwrap();
+    player.request_scan(ScanRequest::Refresh);
+    let result = player.take_scan().unwrap().run(|_, _, _| {});
+    player.finish_scan(result).unwrap();
+    let id = TrackId::Local(new.clone());
+    for player in [&player, &load()] {
+        let library = player.library();
+        assert_eq!(library.tracks[0].added_at, Some(123));
+        assert_eq!(library.favorites.get(&id), Some(&marked));
+        assert_eq!(*library.playlists["Mix"], vec![id.clone(); 2]);
+        assert_eq!(library.recent, std::slice::from_ref(&id));
+        assert_eq!(player.queue(), vec![library.tracks[0].clone(); 2]);
+        assert_eq!(player.status().track.unwrap().title, "Río");
+    }
+
+    // A double click can open the new path before the watcher has fired.
+    let latest = new.with_file_name("live.mp3");
+    fs::rename(new, &latest).unwrap();
+    player.request_scan(ScanRequest::Open(vec![latest.clone()]));
+    let result = player.take_scan().unwrap().run(|_, _, _| {});
+    player.finish_scan(result).unwrap();
+    let id = TrackId::Local(latest);
+    assert_eq!(player.library().favorites.get(&id), Some(&marked));
+    assert_eq!(*load().library().playlists["Mix"], vec![id; 2]);
+}
+
+#[cfg(unix)]
+#[test]
+fn ambiguous_hard_links_do_not_steal_favorites() {
+    let dir = tempfile::tempdir().unwrap();
+    let old = dir.path().join("old.wav");
+    fs::write(&old, []).unwrap();
+    let mut player = Player::load(
+        Output::default(),
+        LocalFiles(cached_tags(dir.path().join("covers"))),
+        Database::open(Path::new(":memory:")).unwrap(),
+    )
+    .unwrap();
+    player.request_scan(ScanRequest::Open(vec![dir.path().to_owned()]));
+    let result = player.take_scan().unwrap().run(|_, _, _| {});
+    player.finish_scan(result).unwrap();
+    player.toggle_favorite().unwrap();
+    fs::hard_link(&old, dir.path().join("first.wav")).unwrap();
+    fs::rename(&old, dir.path().join("second.wav")).unwrap();
+    player.request_scan(ScanRequest::Rescan);
+    let result = player.take_scan().unwrap().run(|_, _, _| {});
+    player.finish_scan(result).unwrap();
+    assert_eq!(player.library().tracks.len(), 2);
+    assert!(
+        player
+            .library()
+            .favorites
+            .contains_key(&TrackId::Local(old))
+    );
+}
+
 #[test]
 fn queued_rescan_uses_the_folders_from_the_previous_import() {
     let dir = tempfile::tempdir().unwrap();

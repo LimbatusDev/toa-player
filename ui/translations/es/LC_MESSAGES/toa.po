@@ -1065,12 +1065,28 @@ msgid "To finish, quit the app"
 msgstr "Para terminar, sal de la app"
 
 msgctxt "SettingsView"
+msgid "Reconnect this device or choose another output"
+msgstr "Vuelve a conectar este dispositivo o elige otra salida"
+
+msgctxt "SettingsView"
 msgid "Keep mini player on top"
 msgstr "Mini player siempre visible"
 
 msgctxt "SettingsView"
 msgid "Stays above other windows"
 msgstr "Se queda encima de las demás ventanas"
+
+msgctxt "SettingsView"
+msgid "Right-click the mini player and choose Always on Top if your desktop offers it"
+msgstr "Haz clic derecho en el minirreproductor y elige «Siempre encima» si tu escritorio lo permite"
+
+msgctxt "SettingsView"
+msgid "Use XWayland"
+msgstr "Usar XWayland"
+
+msgctxt "SettingsView"
+msgid "Restart Toa to enable automatic pinning of the mini player"
+msgstr "Reinicia Toa para que el minirreproductor se mantenga encima automáticamente"
 
 msgctxt "SettingsView"
 msgid "Version {}"

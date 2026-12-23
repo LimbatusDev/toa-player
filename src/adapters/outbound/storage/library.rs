@@ -1,5 +1,5 @@
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     path::{Path, PathBuf},
 };
 
@@ -44,21 +44,48 @@ pub(super) fn update(
     folders: &[PathBuf],
     changed: &[Track],
     removed: &HashSet<TrackId>,
+    renamed: &HashMap<TrackId, TrackId>,
 ) -> Result<()> {
     for folder in folders {
         tx.execute("INSERT OR IGNORE INTO folders VALUES (?)", [encode(folder)])?;
     }
+    if !renamed.is_empty() {
+        // A directory rename may affect thousands of entries. Scan each
+        // playlist and queue once, preserving row order and repetitions.
+        tx.execute_batch("CREATE TEMP TABLE renames(old BLOB PRIMARY KEY, new BLOB NOT NULL)")?;
+        {
+            let mut insert = tx.prepare("INSERT INTO renames VALUES (?,?)")?;
+            for (old, new) in renamed {
+                insert.execute(params![Key(old), Key(new)])?;
+            }
+        }
+        for table in ["tracks", "favorites", "playlist_entries", "queue", "recent"] {
+            tx.execute(
+                &format!(
+                    "UPDATE OR REPLACE {table} SET path = renames.new
+                     FROM renames WHERE {table}.path = renames.old"
+                ),
+                [],
+            )?;
+        }
+        tx.execute_batch(
+            "DELETE FROM recent WHERE rowid NOT IN (SELECT min(rowid) FROM recent GROUP BY path);
+             DROP TABLE renames;",
+        )?;
+    }
     remove_tracks(tx, removed)?;
     let mut add = tx.prepare(
         "INSERT INTO tracks (path, title, artist, album, album_artist,
-         genre, year, number, duration, cover, thumbnail, bytes, modified_ns, title_tagged, added_at)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,COALESCE(?,unixepoch()))
+         genre, year, number, duration, cover, thumbnail, bytes, modified_ns, title_tagged, added_at,
+         file_id, metadata_pending)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,COALESCE(?,unixepoch()),?,?)
          ON CONFLICT(path) DO UPDATE SET
          title=excluded.title, artist=excluded.artist, album=excluded.album,
          album_artist=excluded.album_artist, genre=excluded.genre, year=excluded.year,
          number=excluded.number, duration=excluded.duration, cover=excluded.cover,
          thumbnail=excluded.thumbnail, bytes=excluded.bytes, modified_ns=excluded.modified_ns,
-         title_tagged=excluded.title_tagged",
+         title_tagged=excluded.title_tagged, file_id=excluded.file_id,
+         metadata_pending=excluded.metadata_pending",
     )?;
     for t in changed {
         add.execute(params![
@@ -79,7 +106,9 @@ pub(super) fn update(
             t.stamp.map(|s| s.bytes),
             t.stamp.map(|s| s.modified_ns),
             t.title_tagged,
-            t.added_at
+            t.added_at,
+            t.stamp.and_then(|s| s.file_id),
+            t.metadata_pending
         ])?;
     }
     Ok(())

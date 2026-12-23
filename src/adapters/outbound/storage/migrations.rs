@@ -3,7 +3,7 @@ use toa_core::domain::StorageError;
 
 use super::storage_error;
 
-const VERSION: i32 = 1;
+const VERSION: i32 = 2;
 
 fn version(db: &Connection) -> Result<i32, StorageError> {
     db.pragma_query_value(None, "user_version", |row| row.get(0))
@@ -19,18 +19,22 @@ pub(super) fn migrate(db: &mut Connection) -> Result<(), StorageError> {
         .map_err(storage_error)?;
     // Another opener could have completed the upgrade while we waited for the lock.
     match version(&tx)? {
-        0 => {
-            upgrade_unversioned(&tx).map_err(storage_error)?;
-            tx.pragma_update(None, "user_version", VERSION)
-                .map_err(storage_error)?;
-        }
-        VERSION => {}
+        0 => upgrade_unversioned(&tx).map_err(storage_error)?,
+        1 => {}
+        VERSION => return Ok(()),
         other => {
             return Err(StorageError(format!(
                 "Unsupported music database version {other}"
             )));
         }
     }
+    tx.execute_batch(
+        "ALTER TABLE tracks ADD COLUMN file_id BLOB;
+         ALTER TABLE tracks ADD COLUMN metadata_pending INTEGER NOT NULL DEFAULT 0;",
+    )
+    .map_err(storage_error)?;
+    tx.pragma_update(None, "user_version", VERSION)
+        .map_err(storage_error)?;
     tx.commit().map_err(storage_error)
 }
 

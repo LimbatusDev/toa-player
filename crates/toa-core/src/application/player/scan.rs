@@ -6,8 +6,8 @@ use std::{
 
 use crate::{
     application::{Library, SourceRegistry},
-    domain::{ProviderError, SourceId, Track, TrackId},
-    ports::inbound::ScanRequest,
+    domain::{FileStamp, ProviderError, SourceId, Track, TrackId},
+    ports::{inbound::ScanRequest, outbound::MusicSource},
 };
 
 pub(super) struct Scans {
@@ -112,6 +112,8 @@ impl Scans {
             };
             result.changed.retain(keep);
             result.play.retain(keep);
+            let kept: HashSet<_> = result.changed.iter().map(|t| &t.id).collect();
+            result.renamed.retain(|_, new| kept.contains(new));
             // A newly imported root may cover files that were just dropped
             // with another root. Cached rows were omitted from `changed`.
             if let Some(previous) = previous
@@ -142,6 +144,7 @@ pub struct ScanJob {
 pub struct ScanResult {
     pub(super) changed: Vec<Track>,
     pub(super) removed: HashSet<TrackId>,
+    pub(super) renamed: HashMap<TrackId, TrackId>,
     pub(super) folders: Vec<PathBuf>,
     pub(super) play: Vec<Track>,
     pub(super) warning: Option<String>,
@@ -149,6 +152,50 @@ pub struct ScanResult {
 }
 
 impl ScanResult {
+    // Match one disappearance to one addition. Reused inodes must also
+    // match size and modification time. Never guess from tags or timestamps.
+    fn match_renames(&mut self, previous: &[Track], paths: &[PathBuf], source: &dyn MusicSource) {
+        if previous.is_empty() || self.changed.is_empty() {
+            return;
+        }
+        fn unique_files(tracks: &[Track]) -> HashMap<FileStamp, Option<&Track>> {
+            let mut files = HashMap::new();
+            for track in tracks {
+                if let Some(stamp) = track.stamp
+                    && stamp.file_id.is_some()
+                    && track.local_path().is_some()
+                {
+                    files
+                        .entry(stamp)
+                        .and_modify(|t| *t = None)
+                        .or_insert(Some(track));
+                }
+            }
+            files
+        }
+        let known: HashSet<_> = previous.iter().map(|t| &t.id).collect();
+        let old = unique_files(previous);
+        let mut dates = HashMap::new();
+        for (stamp, new) in unique_files(&self.changed) {
+            if let Some(new) = new
+                && !known.contains(&new.id)
+                && let Some(Some(prior)) = old.get(&stamp)
+                && let (Some(from), Some(to)) = (prior.local_path(), new.local_path())
+                && (self.removed.contains(&prior.id)
+                    || (paths.iter().any(|p| p == to) && source.missing_sibling(from, to)))
+            {
+                self.removed.insert(prior.id.clone());
+                self.renamed.insert(prior.id.clone(), new.id.clone());
+                dates.insert(new.id.clone(), prior.added_at);
+            }
+        }
+        for track in self.changed.iter_mut().chain(&mut self.play) {
+            if let Some(date) = dates.get(&track.id) {
+                track.added_at = *date;
+            }
+        }
+    }
+
     fn restore_cached_tracks(&mut self, previous: &[Track], library: &Library) {
         let known: HashSet<_> = library
             .tracks
@@ -205,7 +252,10 @@ impl ScanJob {
                     let stamp = source.stamp(&file);
                     let old = previous.remove(file.as_path());
                     let cached = old.is_some_and(|track| {
-                        stamp.is_some() && stamp == track.stamp && source.cover_available(track)
+                        !track.metadata_pending
+                            && stamp.is_some()
+                            && stamp == track.stamp
+                            && source.cover_available(track)
                     });
                     let fresh = if cached {
                         None
@@ -217,11 +267,15 @@ impl ScanJob {
                         })
                     };
                     // Keep good tags across temporary read errors. A new, unreadable file
-                    // remains playable by name but has no stamp, so the next scan retries.
+                    // remains playable by name while the next scan retries.
                     let track = match (fresh, old) {
                         (None, Some(track)) => track,
                         (fresh, old) => {
-                            let mut track = fresh.unwrap_or_else(|| Track::from_path(file));
+                            let mut track = fresh.unwrap_or_else(|| Track {
+                                stamp,
+                                metadata_pending: true,
+                                ..Track::from_path(file)
+                            });
                             // A rescan must also preserve an unknown date from an older library.
                             track.added_at = old.map_or(Some(added_at), |t| t.added_at);
                             changed.push(track);
@@ -244,14 +298,16 @@ impl ScanJob {
                     })
                     .map(|path| TrackId::Local(path.to_owned()))
                     .collect();
-                ScanResult {
+                let mut result = ScanResult {
                     changed,
                     removed,
                     folders: discovery.scanned_folders,
                     play,
                     warning: discovery.warning,
-                    failure: None,
-                }
+                    ..Default::default()
+                };
+                result.match_renames(&self.previous, &paths, source);
+                result
             }
         }
     }

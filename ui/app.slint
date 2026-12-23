@@ -23,7 +23,8 @@ import { SongMenu } from "views/song-menu.slint";
 import { FadeIn, Reveal } from "components/motion.slint";
 
 export component AppWindow inherits Window {
-    title: "Toa";
+    title: Music.compact ? "Toa — Mini player" : "Toa";
+    always-on-top: Music.compact && Settings.mini-player-on-top && !Settings.native-wayland;
     icon: @image-url("../assets/branding/toa-icon.svg");
     preferred-width: 1280px;
     preferred-height: 820px;
@@ -103,6 +104,19 @@ export component AppWindow inherits Window {
         interval: root.near-end ? 40ms : 250ms;
         running: root.playing;
         triggered => { root.tick(); }
+    }
+
+    property <bool> output-picker-visible: Settings.supports-device-selection
+        && root.window-shown && !root.minimized && !Music.compact
+        && Nav.screen == Screen.settings && Nav.settings-tab == SettingsTab.playback
+        && !Nav.player-open && !Nav.about-open && Nav.onboarding-step < 0;
+    changed output-picker-visible => {
+        if root.output-picker-visible { Settings.refresh-outputs(); }
+    }
+    Timer {
+        interval: 3s;
+        running: root.output-picker-visible;
+        triggered => { Settings.refresh-outputs(); }
     }
 
     property <bool> spectrum-active: Settings.supports-spectrum && root.playing && root.volume > 0

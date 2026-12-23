@@ -56,7 +56,8 @@ enum Event {
     Imported(ImportedPlaylist),
     System(SystemCommand),
     TrayPlayback(Command),
-    OutputSelected(i32),
+    Outputs(Vec<String>),
+    OutputSelected(Option<String>),
     Updated(Snapshot, Update),
     Indexed(SearchIndex),
     Error(DesktopError),
@@ -162,20 +163,20 @@ impl Controller {
                 .borrow_mut()
                 .indexed(&self.ui().global::<Music>(), index),
             Event::Error(error) => show_error(error.message(&self.ui())),
-            Event::OutputSelected(index) => {
-                let ui = self.ui();
-                let settings = ui.global::<Settings>();
-                settings.set_audio_output_index(index);
-                settings.invoke_playback_changed();
-            }
+            Event::Outputs(devices) => settings::refresh_outputs(&self.ui(), devices),
+            Event::OutputSelected(device) => settings::confirm_output(&self.ui(), device),
             Event::TrayPlayback(command) => self.execute(command),
             Event::System(SystemCommand::Playback(command)) => {
                 if self.ui().global::<Settings>().get_media_keys() {
                     self.execute(command);
                 }
             }
-            Event::System(SystemCommand::OpenFile(path)) => {
-                self.scan(ScanRequest::Open(vec![path]))
+            Event::System(SystemCommand::OpenFiles(paths)) => {
+                if !paths.is_empty() {
+                    // Expose the transport even on a first launch from the file manager.
+                    self.ui().global::<Nav>().set_onboarding_step(-1);
+                    self.scan(ScanRequest::Open(paths));
+                }
             }
             Event::System(SystemCommand::RefreshLibrary) => {
                 self.submit(Job::Request(ScanRequest::Refresh));
@@ -202,15 +203,20 @@ pub struct Desktop {
     sender: Sender,
     events: mpsc::Receiver<Event>,
     loaded: settings::LoadedSettings,
+    start_hidden: bool,
+    #[cfg(target_os = "linux")]
+    _instance: Option<zbus::blocking::Connection>,
 }
 
 impl Desktop {
     pub fn new(
-        devices: Vec<String>,
+        devices: fn() -> Option<Vec<String>>,
         capabilities: AudioCapabilities,
-    ) -> Result<Self, slint::PlatformError> {
+    ) -> Result<Option<Self>, slint::PlatformError> {
+        let config = dirs::config_dir().map(|dir| dir.join("toa"));
+        let general = crate::preferences::load_general(config.as_deref());
         #[cfg(target_os = "linux")]
-        linux::select_backend()?;
+        let session = linux::select_backend(general.use_xwayland)?;
         #[cfg(target_os = "macos")]
         {
             use slint::winit_030::winit::platform::macos::WindowAttributesExtMacOS;
@@ -224,24 +230,50 @@ impl Desktop {
                 .select()?;
         }
         let ui = AppWindow::new()?;
+        #[cfg(target_os = "linux")]
+        session.configure(&ui);
         ui.set_version(env!("CARGO_PKG_VERSION").into());
-        let config = dirs::config_dir().map(|dir| dir.join("toa"));
-        language::setup(&ui, config.clone());
-        let loaded = settings::setup(&ui, config.clone(), devices, capabilities);
-        if let Some(config) = config {
-            welcome(&ui, config);
-        }
         let (tx, events) = mpsc::channel();
         let sender = Sender {
             ui: ui.as_weak(),
             events: tx,
         };
-        Ok(Self {
+        #[cfg(target_os = "linux")]
+        let (start_hidden, instance) = {
+            use linux::launch::{Instance, arguments, register};
+            let (hidden, files) = arguments(std::env::args_os().skip(1));
+            let Instance::Primary(connection) =
+                register(sender.clone(), &files, hidden).map_err(|e| e.to_string())?
+            else {
+                return Ok(None);
+            };
+            if !files.is_empty() {
+                sender.send(Event::System(SystemCommand::OpenFiles(files)));
+            }
+            (hidden, connection)
+        };
+        #[cfg(not(target_os = "linux"))]
+        let start_hidden = std::env::args_os().skip(1).any(|arg| arg == "--hidden");
+        language::setup(&ui, config.clone());
+        let outputs = if capabilities.device_selection {
+            audio_settings::bind_discovery(&ui, sender.clone(), devices);
+            devices().unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        let loaded = settings::setup(&ui, config.clone(), general, outputs, capabilities);
+        if let Some(config) = config {
+            welcome(&ui, config);
+        }
+        Ok(Some(Self {
             ui,
             sender,
             events,
             loaded,
-        })
+            start_hidden,
+            #[cfg(target_os = "linux")]
+            _instance: instance,
+        }))
     }
 
     pub fn resume_on_start(&self) -> bool {
@@ -278,7 +310,11 @@ impl Desktop {
         lyrics: Arc<dyn LyricsProvider>,
     ) -> Result<(), slint::PlatformError> {
         let Self {
-            ui, sender, events, ..
+            ui,
+            sender,
+            events,
+            start_hidden,
+            ..
         } = self;
         let folder = player.library().folders.first().cloned();
         let (jobs, rx) = mpsc::channel();
@@ -320,7 +356,6 @@ impl Desktop {
             }
             slint::CloseRequestResponse::HideWindow
         });
-        let start_hidden = std::env::args_os().any(|arg| arg == "--hidden");
         if !start_hidden {
             controller.show(&ui)?;
             tray::set_app_icon();
@@ -362,6 +397,7 @@ impl Desktop {
         });
         let worker = worker::start(player, rx, controller.sender.clone(), watch);
         controller.bind_sources(&ui, formats, folder);
+        ui.invoke_pump();
         let result = slint::run_event_loop_until_quit();
         #[cfg(target_os = "linux")]
         controller.drops.detach();

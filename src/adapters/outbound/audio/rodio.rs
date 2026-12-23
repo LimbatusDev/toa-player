@@ -27,10 +27,8 @@ use super::replaygain;
 use super::spectrum::{Capture, Mix, Spectrum};
 
 /// Returns the names of all available audio output devices on the host.
-pub fn output_devices() -> Vec<String> {
-    let Ok(devices) = cpal::default_host().output_devices() else {
-        return Vec::new();
-    };
+pub fn output_devices() -> Option<Vec<String>> {
+    let devices = cpal::default_host().output_devices().ok()?;
     let mut names = Vec::new();
     for device in devices {
         if let Ok(desc) = device.description() {
@@ -40,7 +38,7 @@ pub fn output_devices() -> Vec<String> {
             }
         }
     }
-    names
+    Some(names)
 }
 
 #[derive(Default)]
@@ -314,6 +312,17 @@ impl AudioOutput for RodioOutput {
         self.duration = queued.duration;
         self.offset = Duration::ZERO;
         Some(&self.path)
+    }
+
+    fn rename_file(&mut self, old: &Path, new: &Path) {
+        for path in std::iter::once(&mut self.path)
+            .chain(self.prepared.iter_mut().map(|p| &mut p.path))
+            .chain(self.queued.iter_mut().map(|q| &mut q.path))
+        {
+            if path == old {
+                *path = new.to_owned();
+            }
+        }
     }
 
     fn play(&mut self, path: &Path, volume: f32, position: Duration) -> Result<(), PlaybackError> {

@@ -465,7 +465,9 @@ export component SettingsView inherits ScrollPane {
 
                 if Settings.supports-device-selection: SettingRow {
                     title: @tr("Audio output");
-                    subtitle: @tr("Where the music plays");
+                    subtitle: Settings.audio-output-unavailable
+                        ? @tr("Reconnect this device or choose another output")
+                        : @tr("Where the music plays");
 
                     Dropdown {
                         label: @tr("Audio output");
@@ -699,12 +701,28 @@ export component SettingsView inherits ScrollPane {
 
                 SettingRow {
                     title: @tr("Keep mini player on top");
-                    subtitle: @tr("Stays above other windows");
+                    subtitle: Settings.native-wayland
+                        ? @tr("Right-click the mini player and choose Always on Top if your desktop offers it")
+                        : @tr("Stays above other windows");
 
-                    ToggleSwitch {
+                    if !Settings.native-wayland: ToggleSwitch {
                         label: @tr("Keep mini player on top");
                         checked <=> Settings.mini-player-on-top;
                         toggled(_) => { Settings.general-changed(); }
+                    }
+                }
+
+                if Settings.xwayland-available: SettingRow {
+                    title: @tr("Use XWayland");
+                    subtitle: @tr("Restart Toa to enable automatic pinning of the mini player");
+
+                    ToggleSwitch {
+                        label: @tr("Use XWayland");
+                        checked <=> Settings.use-xwayland;
+                        toggled(enabled) => {
+                            if enabled { Settings.mini-player-on-top = true; }
+                            Settings.general-changed();
+                        }
                     }
                 }
 

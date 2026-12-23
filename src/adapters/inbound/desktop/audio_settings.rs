@@ -1,7 +1,23 @@
-use super::{AppWindow, Controller, Settings, settings, worker::Job};
+use super::{AppWindow, Controller, Event, Sender, Settings, settings, worker::Job};
 use slint::{ComponentHandle, Model};
 use std::{rc::Rc, time::Duration};
 use toa_core::ports::inbound::Command;
+
+pub(super) fn bind_discovery(ui: &AppWindow, sender: Sender, devices: fn() -> Option<Vec<String>>) {
+    // Some hosts probe each device. Coalesce refreshes off both the event loop
+    // and the playback worker, and keep the last list if enumeration fails.
+    let (requests, pending) = std::sync::mpsc::sync_channel(1);
+    ui.global::<Settings>().on_refresh_outputs(move || {
+        let _ = requests.try_send(());
+    });
+    std::thread::spawn(move || {
+        for () in pending {
+            if let Some(outputs) = devices() {
+                sender.send(Event::Outputs(outputs));
+            }
+        }
+    });
+}
 
 impl Controller {
     pub(super) fn bind_audio(self: &Rc<Self>, ui: &AppWindow) {
@@ -20,7 +36,7 @@ impl Controller {
         playback_settings.on_audio_output_changed(move |index| {
             let device = settings::output_at(&c.ui().global::<Settings>(), index);
             if index == 0 || device.is_some() {
-                c.submit(Job::SelectOutput(index, device));
+                c.submit(Job::SelectOutput(device));
             }
         });
         let config_dir = dirs::config_dir().map(|dir| dir.join("toa"));

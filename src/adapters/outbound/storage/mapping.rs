@@ -108,7 +108,8 @@ fn windows_units(mut bytes: &[u8]) -> FromSqlResult<Vec<u16>> {
 pub(super) fn tracks(db: &Connection) -> Result<Vec<Track>> {
     db.prepare(
         "SELECT path, title, artist, album, album_artist, genre, year, number,
-                duration, cover, thumbnail, bytes, modified_ns, title_tagged, added_at FROM tracks",
+                duration, cover, thumbnail, bytes, modified_ns, title_tagged, added_at,
+                file_id, metadata_pending FROM tracks",
     )?
     .query_map([], track)?
     .collect()
@@ -117,6 +118,7 @@ pub(super) fn tracks(db: &Connection) -> Result<Vec<Track>> {
 fn track(row: &Row<'_>) -> Result<Track> {
     let thumbnail = row.get::<_, Option<StoredPath>>(10)?.map(|path| path.0);
     let tagged: Option<bool> = row.get(13)?;
+    let file_id = row.get(15)?;
     Ok(Track {
         id: row.get::<_, Key>(0)?.0,
         added_at: row.get(14)?,
@@ -139,7 +141,12 @@ fn track(row: &Row<'_>) -> Result<Track> {
             .get::<_, Option<i64>>(11)?
             .zip(row.get(12)?)
             .filter(|_| tagged.is_some())
-            .map(|(bytes, modified_ns)| FileStamp { bytes, modified_ns }),
+            .map(|(bytes, modified_ns)| FileStamp {
+                bytes,
+                modified_ns,
+                file_id,
+            }),
+        metadata_pending: row.get(16)?,
     })
 }
 

@@ -8,7 +8,7 @@ use slint::{
 use toa_core::{application::ScanJob, domain::SourceId, ports::inbound::ScanRequest};
 
 use super::{
-    AppWindow, CatalogInfo, Controller, Event, Music, Nav, SourceAction,
+    AppWindow, CatalogInfo, Controller, Event, Music, Nav, Settings, SourceAction,
     catalog::{artwork, model},
     scan::{self, Scan},
     worker::Job,
@@ -173,7 +173,26 @@ impl Controller {
 
         let c = self.clone();
         let dropped = Rc::new(RefCell::new(Vec::new()));
-        ui.window().on_winit_window_event(move |_, event| {
+        let wayland = ui.global::<Settings>().get_native_wayland();
+        let mut cursor = winit::dpi::PhysicalPosition::default();
+        ui.window().on_winit_window_event(move |window, event| {
+            // Wayland lets the compositor offer "Always on Top" using the
+            // serial of the user's pointer press. Clients cannot set it.
+            if wayland {
+                use winit::event::{ElementState, MouseButton, WindowEvent};
+                match event {
+                    WindowEvent::CursorMoved { position, .. } => cursor = *position,
+                    WindowEvent::MouseInput {
+                        button: MouseButton::Right,
+                        state: ElementState::Pressed,
+                        ..
+                    } if c.ui().global::<Music>().get_compact() => {
+                        window.with_winit_window(|w| w.show_window_menu(cursor));
+                        return EventResult::PreventDefault;
+                    }
+                    _ => {}
+                }
+            }
             if let winit::event::WindowEvent::DroppedFile(path) = event {
                 dropped.borrow_mut().push(path.clone());
                 if dropped.borrow().len() == 1 {

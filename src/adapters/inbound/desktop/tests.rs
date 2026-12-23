@@ -63,7 +63,12 @@ fn song_rows_select_ranges_and_apply_actions_in_visible_order_without_playing() 
         ..Track::from_path(format!("/Music/Paisajes/{title}.wav").into())
     });
     store
-        .update_library(&["/Music".into()], &tracks, &Default::default())
+        .update_library(
+            &["/Music".into()],
+            &tracks,
+            &Default::default(),
+            &Default::default(),
+        )
         .unwrap();
     store.write_playlist(None, Some(("Mix", &[]))).unwrap();
     let player = Player::load(
@@ -375,7 +380,12 @@ fn a_rescan_queued_after_removing_the_last_folder_finishes_without_a_job() {
     let root = dir.path().to_owned();
     let mut store = Database::open(std::path::Path::new(":memory:")).unwrap();
     store
-        .update_library(std::slice::from_ref(&root), &[], &Default::default())
+        .update_library(
+            std::slice::from_ref(&root),
+            &[],
+            &Default::default(),
+            &Default::default(),
+        )
         .unwrap();
     let player = Player::load(
         RodioOutput::default(),
@@ -542,6 +552,33 @@ fn disabling_media_keys_preserves_tray_controls() {
 }
 
 #[test]
+fn output_discovery_runs_only_while_the_picker_is_visible() {
+    use super::{Settings, SettingsTab};
+    let ui = test_window();
+    let calls = Rc::new(Cell::new(0));
+    let count = calls.clone();
+    let settings = ui.global::<Settings>();
+    settings.on_refresh_outputs(move || count.set(count.get() + 1));
+    settings.set_supports_device_selection(true);
+    let nav = ui.global::<Nav>();
+    nav.set_onboarding_step(-1);
+    ui.show().unwrap();
+    ui.set_window_shown(true);
+    nav.invoke_go(Screen::Settings);
+    nav.set_settings_tab(SettingsTab::Playback);
+    slint::platform::update_timers_and_animations();
+    assert_eq!(calls.get(), 1);
+    mock_elapsed_time(Duration::from_secs(3));
+    slint::platform::update_timers_and_animations();
+    assert_eq!(calls.get(), 2);
+    nav.invoke_go(Screen::Library);
+    slint::platform::update_timers_and_animations();
+    mock_elapsed_time(Duration::from_secs(3));
+    slint::platform::update_timers_and_animations();
+    assert_eq!(calls.get(), 2);
+}
+
+#[test]
 fn output_selection_is_saved_only_after_the_worker_confirms_it() {
     use super::DesktopError;
     use super::{Event, Settings, catalog::model, settings};
@@ -553,6 +590,7 @@ fn output_selection_is_saved_only_after_the_worker_confirms_it() {
     settings::setup(
         &ui,
         Some(config.clone()),
+        Default::default(),
         vec![],
         RodioOutput::default().capabilities(),
     );
@@ -596,12 +634,26 @@ fn output_selection_is_saved_only_after_the_worker_confirms_it() {
     assert!(failed);
     assert_eq!(state.get_audio_output_index(), 0);
     assert!(!config.join("playback").exists());
-    state.set_audio_outputs(model(vec!["Default".into(), "Speakers".into()]));
-    controller.handle(Event::OutputSelected(1));
+    // A USB device can arrive while an earlier switch is in flight.
+    controller.handle(Event::Outputs(vec!["USB".into(), "Speakers".into()]));
+    controller.handle(Event::OutputSelected(Some("Speakers".into())));
+    assert_eq!(state.get_audio_output_index(), 2);
+    controller.handle(Event::Outputs(vec!["Speakers".into()]));
     assert_eq!(state.get_audio_output_index(), 1);
+    controller.handle(Event::Outputs(vec!["USB".into()]));
+    assert!(state.get_audio_output_unavailable());
+    state.invoke_playback_changed();
     assert_eq!(
         settings::load(Some(&config)).audio_output.as_deref(),
         Some("Speakers")
+    );
+    controller.handle(Event::Outputs(vec!["Speakers".into(), "USB".into()]));
+    assert!(!state.get_audio_output_unavailable());
+    assert_eq!(state.get_audio_output_index(), 1);
+    assert_eq!(state.get_audio_outputs().row_count(), 3);
+    assert_eq!(
+        state.get_audio_outputs().row_data(0).unwrap(),
+        ui.get_system_audio_output()
     );
 }
 

@@ -37,7 +37,9 @@ fn file_actions() -> FileActions {
 fn main() -> Result<(), Box<dyn Error>> {
     let output = RodioOutput::default();
     let capabilities = output.capabilities();
-    let desktop = desktop::Desktop::new(output_devices(), capabilities)?;
+    let Some(desktop) = desktop::Desktop::new(output_devices, capabilities)? else {
+        return Ok(());
+    };
     let data = dirs::data_local_dir()
         .ok_or("No local data directory")?
         .join("toa");

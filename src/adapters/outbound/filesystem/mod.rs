@@ -93,10 +93,26 @@ impl<M: MetadataReader> MusicSource for LocalFiles<M> {
     fn stamp(&self, file: &Path) -> Option<FileStamp> {
         let metadata = file.metadata().ok()?;
         let modified = metadata.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
+        #[cfg(unix)]
+        let file_id = {
+            use std::os::unix::fs::MetadataExt;
+            let id = (u128::from(metadata.dev()) << 64) | u128::from(metadata.ino());
+            (metadata.ino() != 0).then_some(id.to_be_bytes())
+        };
+        #[cfg(not(unix))]
+        let file_id = None;
         Some(FileStamp {
             bytes: metadata.len().try_into().ok()?,
             modified_ns: modified.as_nanos().try_into().ok()?,
+            file_id,
         })
+    }
+
+    fn missing_sibling(&self, old: &Path, new: &Path) -> bool {
+        old.parent() == new.parent()
+            && old
+                .symlink_metadata()
+                .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
     }
 
     fn cover_available(&self, track: &Track) -> bool {

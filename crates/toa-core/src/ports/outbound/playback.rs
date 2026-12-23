@@ -41,6 +41,8 @@ pub trait AudioOutput {
     fn take_gapless_transition(&mut self) -> Option<&Path> {
         None
     }
+    /// Retarget future reopens (seek, device changes) without touching the live stream.
+    fn rename_file(&mut self, _old: &Path, _new: &Path) {}
     /// Selects the output device by name, or `None` for the system default.
     fn set_output_device(&mut self, _device: Option<&str>) -> Result<(), PlaybackError> {
         Err(PlaybackError::Unsupported("output device selection"))

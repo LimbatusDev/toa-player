@@ -48,7 +48,7 @@ fn upgrading_a_library_keeps_covers_and_the_selected_queue_entry() {
     assert_eq!(cover.thumbnail, None);
     cover.thumbnail = Some("other/small.png".into());
     database
-        .update_library(&[], &library.tracks, &HashSet::new())
+        .update_library(&[], &library.tracks, &HashSet::new(), &HashMap::new())
         .unwrap();
     drop(database);
     let (saved, restored) = Database::open(&file).unwrap().load().unwrap();
@@ -108,6 +108,7 @@ fn reopen_preserves_metadata_and_the_order_of_duplicate_queue_entries() {
         stamp: Some(FileStamp {
             bytes: 1_000_000,
             modified_ns: 123_000_000,
+            file_id: Some([42; 16]),
         }),
         duration: Some(Duration::from_millis(190_500)),
         ..Track::from_path("songs/5.flac".into())
@@ -127,8 +128,13 @@ fn reopen_preserves_metadata_and_the_order_of_duplicate_queue_entries() {
         shuffle: true,
         original_order: vec![2, 0, 1],
     };
-    db.update_library(&library.folders, &library.tracks, &HashSet::new())
-        .unwrap();
+    db.update_library(
+        &library.folders,
+        &library.tracks,
+        &HashSet::new(),
+        &HashMap::new(),
+    )
+    .unwrap();
     let checkpoint = |position| Checkpoint {
         current: session.current,
         position,
@@ -286,7 +292,8 @@ fn source_scoped_keys_survive_restarts_and_selective_removal_across_all_lists() 
     queue.push(Track::from_id(remote("音楽", "unindexed/\"\0")));
     let playlist: Vec<_> = queue.iter().map(|t| t.id.clone()).collect();
     let mut db = Database::open(&file).unwrap();
-    db.update_library(&[], &tracks, &HashSet::new()).unwrap();
+    db.update_library(&[], &tracks, &HashSet::new(), &HashMap::new())
+        .unwrap();
     db.write_playlist(None, Some(("Mix", &playlist))).unwrap();
     db.set_favorites(&ids, Some(123)).unwrap();
     db.save_session(Checkpoint {
@@ -313,7 +320,7 @@ fn source_scoped_keys_survive_restarts_and_selective_removal_across_all_lists() 
         assert_eq!(library.favorites[id], Some(123));
     }
 
-    db.update_library(&[], &[], &HashSet::from([ids[1].clone()]))
+    db.update_library(&[], &[], &HashSet::from([ids[1].clone()]), &HashMap::new())
         .unwrap();
     db.set_favorites(&ids[1..2], None).unwrap();
     drop(db);

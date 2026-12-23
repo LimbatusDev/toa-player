@@ -1,8 +1,5 @@
-use super::{AppWindow, Controller, Music, Selection, Settings, tray};
-use slint::{
-    ComponentHandle, LogicalSize,
-    winit_030::{WinitWindowAccessor, winit::window::WindowLevel},
-};
+use super::{AppWindow, Controller, Music, Selection, tray};
+use slint::{ComponentHandle, LogicalSize, winit_030::WinitWindowAccessor};
 use std::time::Duration;
 
 impl Controller {
@@ -24,14 +21,6 @@ impl Controller {
             self.normal_size.get()
         };
         music.set_compact(compact);
-        let on_top = compact && ui.global::<Settings>().get_mini_player_on_top();
-        ui.window().with_winit_window(|window| {
-            window.set_window_level(if on_top {
-                WindowLevel::AlwaysOnTop
-            } else {
-                WindowLevel::Normal
-            });
-        });
         let weak = ui.as_weak();
         slint::Timer::single_shot(Duration::ZERO, move || {
             if let Some(ui) = weak.upgrade() {
