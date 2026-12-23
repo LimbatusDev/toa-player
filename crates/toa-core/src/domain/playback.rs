@@ -4,6 +4,7 @@ use super::Track;
 
 #[derive(Debug)]
 pub enum PlaybackError {
+    Unsupported(&'static str),
     OpenFile(String),
     DecodeAudio(String),
     OpenOutput(String),

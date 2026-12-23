@@ -1,3 +1,4 @@
+use super::{SourceId, TrackId};
 use std::{
     path::{Path, PathBuf},
     time::Duration,
@@ -17,8 +18,8 @@ pub struct FileStamp {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Track {
-    pub path: PathBuf,
-    /// Unix seconds when this path joined the library. Unknown for older entries.
+    pub id: TrackId,
+    /// Unix seconds when this track joined the library. Unknown for older entries.
     pub added_at: Option<i64>,
     pub title: String,
     /// Only tagged titles may be shared outside the device.
@@ -35,6 +36,21 @@ pub struct Track {
 }
 
 impl Track {
+    pub fn local_path(&self) -> Option<&Path> {
+        self.id.local_path()
+    }
+
+    pub fn from_id(id: TrackId) -> Self {
+        match id {
+            TrackId::Local(path) => Self::from_path(path),
+            TrackId::Remote { ref item, .. } => Self {
+                title: item.clone(),
+                id,
+                ..Self::default()
+            },
+        }
+    }
+
     pub fn from_path(path: PathBuf) -> Self {
         let title = path
             .file_stem()
@@ -42,32 +58,32 @@ impl Track {
             .to_string_lossy()
             .into_owned();
         Self {
-            path,
+            id: TrackId::Local(path),
             title,
             ..Self::default()
         }
     }
 
-    pub fn album_key(&self) -> (&str, &str, Option<&Path>) {
+    pub fn album_key(&self) -> (&str, &str, Option<&Path>, Option<&SourceId>) {
         let artist = if self.album_artist.is_empty() {
             &self.artist
         } else {
             &self.album_artist
         };
         let folder = if self.album.is_empty() {
-            self.path.parent()
+            self.local_path().and_then(Path::parent)
         } else {
             None
         };
-        (artist, &self.album, folder)
+        (artist, &self.album, folder, self.id.source())
     }
 
     pub fn album_title(&self) -> &str {
         if !self.album.is_empty() {
             return &self.album;
         }
-        self.path
-            .parent()
+        self.local_path()
+            .and_then(Path::parent)
             .and_then(Path::file_name)
             .and_then(|s| s.to_str())
             .unwrap_or(&self.title)
