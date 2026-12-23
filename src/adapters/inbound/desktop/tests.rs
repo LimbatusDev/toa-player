@@ -424,6 +424,85 @@ fn a_stale_remove_cannot_delete_the_next_song() {
     assert_eq!(music.get_up_next().iter().collect::<Vec<_>>(), [second]);
 }
 
+// Hold back all worker updates until the last action has used the initial UI.
+fn before_render(
+    player: impl PlayerControls + Send + 'static,
+    actions: impl FnOnce(&AppWindow, &Controller),
+) -> worker::Snapshot {
+    let ui = test_window();
+    let (events, rx) = mpsc::channel();
+    let sender = Sender {
+        ui: ui.as_weak(),
+        events,
+    };
+    let (jobs, work) = mpsc::channel();
+    let controller = Controller::new(
+        &ui,
+        &player,
+        sender.clone(),
+        jobs,
+        crate::file_actions(),
+        Default::default(),
+    );
+    let handle = worker::start(player, work, sender, |_| {});
+    actions(&ui, &controller);
+    controller.submit(Job::Shutdown);
+    handle.join().unwrap();
+    let mut last = None;
+    for event in rx.try_iter() {
+        match event {
+            super::Event::Updated(snapshot, _) => last = Some(snapshot),
+            super::Event::Error(error) => panic!("{}", error.message(&ui)),
+            _ => {}
+        }
+    }
+    last.unwrap()
+}
+
+#[test]
+fn playlist_edits_require_the_visible_rows_of_only_the_target_playlist() {
+    use super::PlaylistAction;
+    use toa_core::{domain::TrackId, ports::inbound::PlaylistEdit};
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut player = Player::load(
+        RodioOutput::default(),
+        LocalFiles(cached_tags(dir.path().join("covers"))),
+        Database::open(&dir.path().join("music.sqlite3")).unwrap(),
+    )
+    .unwrap();
+    let [a, b, c] = ["a.wav", "b.wav", "c.wav"].map(TrackId::from);
+    let mix = vec![a.clone(), b.clone(), c.clone()];
+    let repeats = vec![a, b.clone(), b.clone(), c.clone()];
+    for (name, rows) in [("Mix", mix), ("Repeats", repeats)] {
+        player
+            .edit_playlist("", PlaylistEdit::Create(name.into(), rows))
+            .unwrap();
+    }
+
+    let snapshot = before_render(player, |ui, _| {
+        let music = ui.global::<Music>();
+        let edit = |action, row| music.invoke_edit_playlist(action, "".into(), row);
+        edit(PlaylistAction::Remove, 0);
+        edit(PlaylistAction::Remove, 1); // B is still visible at row 1, not C.
+        music.invoke_edit_playlist(PlaylistAction::Rename, "Old mix".into(), 0);
+        music.invoke_select_playlist(1);
+        edit(PlaylistAction::Remove, 0);
+        // Row 1 still has the same ID but now refers to the second copy.
+        edit(PlaylistAction::MoveDown, 1);
+        edit(PlaylistAction::Remove, 1);
+        edit(PlaylistAction::DeleteList, 0);
+    });
+    assert_eq!(
+        snapshot.library.playlists["Mix"].as_slice(),
+        [b.clone(), c.clone()]
+    );
+    assert_eq!(
+        snapshot.library.playlists["Repeats"].as_slice(),
+        [b.clone(), b, c]
+    );
+}
+
 #[test]
 fn a_rescan_queued_after_removing_the_last_folder_finishes_without_a_job() {
     use super::{Event, Scan};

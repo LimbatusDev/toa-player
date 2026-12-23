@@ -18,6 +18,7 @@ pub(super) enum Job {
     SelectOutput(Option<String>),
     Tick,
     Playlist(String, PlaylistEdit),
+    VisiblePlaylist(String, Arc<Vec<TrackId>>, PlaylistEdit),
     Favorite,
     Favorites(Vec<TrackId>, bool),
     Follow(String),
@@ -76,7 +77,11 @@ pub(super) fn start(
             let mut update = Update {
                 preferences: matches!(
                     job,
-                    Job::Playlist(..) | Job::Favorite | Job::Favorites(..) | Job::Follow(_)
+                    Job::Playlist(..)
+                        | Job::VisiblePlaylist(..)
+                        | Job::Favorite
+                        | Job::Favorites(..)
+                        | Job::Follow(_)
                 ),
                 ..Update::default()
             };
@@ -112,7 +117,18 @@ pub(super) fn start(
                     }
                     Ok(())
                 }
-                Job::Playlist(name, edit) => player
+                // Every committed edit replaces this list's Arc, even if two
+                // occurrences have the same ID. Other playlists stay valid.
+                Job::VisiblePlaylist(name, rows, _)
+                    if !player
+                        .library()
+                        .playlists
+                        .get(&name)
+                        .is_some_and(|current| Arc::ptr_eq(current, &rows)) =>
+                {
+                    continue;
+                }
+                Job::Playlist(name, edit) | Job::VisiblePlaylist(name, _, edit) => player
                     .edit_playlist(&name, edit)
                     .map(|selection| update.select_playlist = selection)
                     .map_err(DesktopError::Playlist),

@@ -18,6 +18,13 @@ pub(super) struct Playlists {
 }
 
 impl Playlists {
+    fn selected(&self) -> Option<(String, Arc<Vec<TrackId>>)> {
+        self.lists
+            .iter()
+            .find(|(name, _)| *name == self.selected)
+            .cloned()
+    }
+
     pub fn refresh(&mut self, music: &Music, library: &Library, catalog: &Catalog) {
         self.lists = library
             .playlists
@@ -77,15 +84,7 @@ impl Controller {
         });
         let c = self.clone();
         music.on_export_playlist(move || {
-            let selected = {
-                let lists = c.playlists.borrow();
-                lists
-                    .lists
-                    .iter()
-                    .find(|(name, _)| *name == lists.selected)
-                    .cloned()
-            };
-            let Some((name, paths)) = selected else {
+            let Some((name, paths)) = c.playlists.borrow().selected() else {
                 return;
             };
             let filename = name.replace(['/', '\\'], "_");
@@ -138,7 +137,18 @@ impl Controller {
                 },
                 PlaylistAction::Remove => PlaylistEdit::Remove(from),
             };
-            c.submit(Job::Playlist(lists.selected.clone(), edit));
+            // Appending songs and creating lists do not depend on existing rows.
+            match edit {
+                PlaylistEdit::Move { .. }
+                | PlaylistEdit::Remove(_)
+                | PlaylistEdit::Rename(_)
+                | PlaylistEdit::Delete => {
+                    if let Some((name, rows)) = lists.selected() {
+                        c.submit(Job::VisiblePlaylist(name, rows, edit));
+                    }
+                }
+                _ => c.submit(Job::Playlist(lists.selected.clone(), edit)),
+            }
         });
     }
 }
