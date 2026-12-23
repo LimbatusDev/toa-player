@@ -285,3 +285,47 @@ fn commands_history_and_session_work_without_a_window() {
     player.tick().unwrap();
     assert_eq!(player.status().position, Duration::from_secs(9));
 }
+
+#[test]
+fn removing_a_folder_during_rescan_keeps_other_roots_and_allows_reimport() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("music");
+    let nested = root.join("keep");
+    fs::create_dir_all(&nested).unwrap();
+    fs::write(root.join("old.wav"), []).unwrap();
+    let database = dir.path().join("music.sqlite3");
+    let load = || {
+        Player::load(
+            RodioOutput::default(),
+            LocalFiles(Tags(dir.path().join("art"))),
+            Database::open(&database).unwrap(),
+        )
+        .unwrap()
+    };
+    let mut player = load();
+    player.request_scan(ScanRequest::Add(vec![root.clone(), nested.clone()]));
+    let initial = player.take_scan().unwrap().run(|_, _, _| {});
+    player.finish_scan(initial).unwrap();
+
+    fs::write(root.join("new.wav"), []).unwrap();
+    let kept = nested.join("song.wav");
+    fs::write(&kept, []).unwrap();
+    player.request_scan(ScanRequest::Rescan);
+    let stale = player.take_scan().unwrap().run(|_, _, _| {});
+    player.request_scan(ScanRequest::Add(vec![root.clone()]));
+    player.remove_folder(&root).unwrap();
+    player.finish_scan(stale).unwrap();
+    assert!(player.take_scan().is_none());
+
+    for library in [player.library(), load().library()] {
+        assert_eq!(library.folders, std::slice::from_ref(&nested));
+        assert_eq!(library.tracks.len(), 1);
+        assert_eq!(library.tracks[0].path, kept);
+    }
+
+    player.request_scan(ScanRequest::Add(vec![root]));
+    let reimport = player.take_scan().unwrap().run(|_, _, _| {});
+    player.finish_scan(reimport).unwrap();
+    assert_eq!(player.library().folders.len(), 2);
+    assert_eq!(player.library().tracks.len(), 3);
+}

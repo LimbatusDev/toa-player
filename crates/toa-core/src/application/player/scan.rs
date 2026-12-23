@@ -1,6 +1,6 @@
 use std::{
     collections::{HashMap, HashSet, VecDeque},
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::Arc,
 };
 
@@ -14,6 +14,7 @@ pub(super) struct Scans {
     source: Arc<dyn MusicSource>,
     pending: VecDeque<ScanRequest>,
     active: bool,
+    removed_during_scan: HashSet<PathBuf>,
 }
 
 impl Scans {
@@ -22,6 +23,7 @@ impl Scans {
             source: Arc::new(source),
             pending: VecDeque::new(),
             active: false,
+            removed_during_scan: HashSet::new(),
         }
     }
 
@@ -53,8 +55,36 @@ impl Scans {
         None
     }
 
-    pub fn complete(&mut self) {
+    pub fn folder_removed(&mut self, folder: &Path) {
+        if self.active {
+            self.removed_during_scan.insert(folder.to_owned());
+        }
+        // A later, explicit import can still add this folder again.
+        for request in &mut self.pending {
+            if let ScanRequest::Add(paths) | ScanRequest::Open(paths) = request {
+                paths.retain(|path| path != folder);
+            }
+        }
+    }
+
+    pub fn complete(&mut self, mut result: ScanResult, library: &Library) -> ScanResult {
         self.active = false;
+        let removed = std::mem::take(&mut self.removed_during_scan);
+        if !removed.is_empty() {
+            result.folders.retain(|folder| !removed.contains(folder));
+            // Keep files covered by another root, including one imported in this job.
+            let keep = |track: &Track| {
+                !removed.iter().any(|root| track.path.starts_with(root))
+                    || library
+                        .folders
+                        .iter()
+                        .chain(&result.folders)
+                        .any(|root| track.path.starts_with(root))
+            };
+            result.changed.retain(keep);
+            result.play.retain(keep);
+        }
+        result
     }
 }
 

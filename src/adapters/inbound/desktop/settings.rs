@@ -11,11 +11,11 @@ use super::{AppWindow, Settings};
 use crate::adapters::outbound::audio;
 
 pub const EQ_PRESETS: [[i32; EQ_BANDS]; 6] = [
-    [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],     // Flat
-    [7, 8, 6, 3, 0, -1, -1, 0, 1, 1],   // Bass
-    [-2, -1, 0, 2, 4, 4, 3, 1, 0, -1],  // Vocals
-    [3, 2, 1, 1, 2, 2, 3, 3, 2, 1],     // Acoustic
-    [5, 4, 1, 0, -2, 2, 1, 2, 4, 5],    // Electronic
+    [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],      // Flat
+    [7, 8, 6, 3, 0, -1, -1, 0, 1, 1],    // Bass
+    [-2, -1, 0, 2, 4, 4, 3, 1, 0, -1],   // Vocals
+    [3, 2, 1, 1, 2, 2, 3, 3, 2, 1],      // Acoustic
+    [5, 4, 1, 0, -2, 2, 1, 2, 4, 5],     // Electronic
     [-4, -3, -1, 1, 2, 2, 1, 0, -2, -3], // Late night
 ];
 
@@ -154,8 +154,7 @@ pub(super) fn current_equalizer(settings: &Settings<'_>) -> Equalizer {
     }
 }
 
-pub(super) fn selected_output(settings: &Settings<'_>) -> Option<String> {
-    let index = settings.get_audio_output_index();
+pub(super) fn output_at(settings: &Settings<'_>, index: i32) -> Option<String> {
     if index <= 0 {
         return None;
     }
@@ -185,9 +184,12 @@ fn load_media_keys(config_dir: Option<&Path>) -> bool {
 }
 
 fn save_media_keys(config_dir: &Path, enabled: bool) {
-    if let Err(error) = fs::create_dir_all(config_dir)
-        .and_then(|_| fs::write(config_dir.join("shortcuts"), format!("media_keys={enabled}\n")))
-    {
+    if let Err(error) = fs::create_dir_all(config_dir).and_then(|_| {
+        fs::write(
+            config_dir.join("shortcuts"),
+            format!("media_keys={enabled}\n"),
+        )
+    }) {
         eprintln!("Could not save shortcut preferences: {error}");
     }
 }
@@ -216,8 +218,7 @@ impl Default for GeneralSettings {
 
 fn load_general(config_dir: Option<&Path>) -> GeneralSettings {
     let mut general = GeneralSettings::default();
-    let Some(text) = config_dir.and_then(|dir| fs::read_to_string(dir.join("general")).ok())
-    else {
+    let Some(text) = config_dir.and_then(|dir| fs::read_to_string(dir.join("general")).ok()) else {
         return general;
     };
     for line in text.lines() {
@@ -255,7 +256,7 @@ fn save_general(config_dir: &Path, general: &GeneralSettings) {
 }
 
 pub(super) fn setup(ui: &AppWindow, config_dir: Option<PathBuf>) -> LoadedSettings {
-    let playback = load(config_dir.as_deref());
+    let mut playback = load(config_dir.as_deref());
     let equalizer = load_equalizer(config_dir.as_deref());
     let media_keys = load_media_keys(config_dir.as_deref());
     let general = load_general(config_dir.as_deref());
@@ -269,6 +270,11 @@ pub(super) fn setup(ui: &AppWindow, config_dir: Option<PathBuf>) -> LoadedSettin
         .as_deref()
         .and_then(|saved| devices.iter().position(|name| name == saved))
         .map_or(0, |i| (i + 1) as i32);
+
+    if output_index == 0 {
+        // A saved device may have been unplugged since the last session.
+        playback.audio_output = None;
+    }
 
     let mut band_ints = [0_i32; EQ_BANDS];
     for (i, &v) in equalizer.bands.iter().enumerate() {
@@ -308,7 +314,7 @@ pub(super) fn setup(ui: &AppWindow, config_dir: Option<PathBuf>) -> LoadedSettin
                 crossfade: state.get_crossfade(),
                 normalize_volume: state.get_normalize_volume(),
                 resume_on_start: state.get_resume_on_start(),
-                audio_output: selected_output(&state),
+                audio_output: output_at(&state, state.get_audio_output_index()),
             },
         );
     });

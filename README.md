@@ -45,6 +45,11 @@ compact and full views. On Linux, Toa exposes playback controls over MPRIS.
 File drops on Linux use X11 or XWayland. On Wayland-only desktops, use the
 file and folder pickers.
 
+On Linux, the tray uses KSNI over D-Bus and needs a desktop that supports
+StatusNotifierItem. Without a tray host, `toa --hidden` opens a visible window
+and closing it quits Toa. If the tray disappears while Toa is hidden, the
+window reopens. Turning off **Media keys** keeps the tray controls available.
+
 Click the heart beside the current song to add it to **Favorites**. Use
 **Follow** on an artist's page to find them in **Favorites → Artists**. Toa saves these choices,
 your library, queue and playback position locally. When you reopen the player,

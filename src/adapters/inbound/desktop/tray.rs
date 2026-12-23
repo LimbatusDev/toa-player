@@ -1,6 +1,13 @@
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+pub(super) use linux::Tray;
+
+#[cfg(not(target_os = "linux"))]
 use std::sync::{Arc, Mutex};
 
 use toa_core::ports::inbound::Command;
+#[cfg(not(target_os = "linux"))]
 use tray_icon::{
     Icon, TrayIcon, TrayIconBuilder,
     menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem},
@@ -205,12 +212,29 @@ pub(super) fn position_traffic_lights(window_width: f32, compact: bool) {
 #[cfg(not(target_os = "macos"))]
 pub(super) fn position_traffic_lights(_window_width: f32, _compact: bool) {}
 
+pub(super) fn menu_event(id: &str) -> Option<Event> {
+    Some(match id {
+        ID_OPEN => Event::System(SystemCommand::Raise),
+        ID_TOGGLE => Event::TrayPlayback(Command::Toggle),
+        ID_PREVIOUS => Event::TrayPlayback(Command::Previous),
+        ID_NEXT => Event::TrayPlayback(Command::Next),
+        ID_QUIT => Event::System(SystemCommand::Quit),
+        _ => return None,
+    })
+}
+
+#[cfg(not(target_os = "linux"))]
 pub(super) struct Tray {
     _icon: TrayIcon,
 }
 
+#[cfg(not(target_os = "linux"))]
 impl Tray {
-    pub(super) fn new(sender: Sender) -> Option<Self> {
+    pub(super) fn available(&self) -> bool {
+        true
+    }
+
+    pub(super) async fn new(sender: Sender) -> Option<Self> {
         let icon = load_tray_icon().ok()?;
         let menu = Menu::with_items(&[
             &MenuItem::with_id(ID_OPEN, "Toa", true, None),
@@ -225,18 +249,10 @@ impl Tray {
 
         let sender = Mutex::new(sender);
         MenuEvent::set_event_handler(Some(Arc::new(move |event: MenuEvent| {
-            let command = match event.id().as_ref() {
-                ID_OPEN => Some(SystemCommand::Raise),
-                ID_TOGGLE => Some(SystemCommand::Playback(Command::Toggle)),
-                ID_PREVIOUS => Some(SystemCommand::Playback(Command::Previous)),
-                ID_NEXT => Some(SystemCommand::Playback(Command::Next)),
-                ID_QUIT => Some(SystemCommand::Quit),
-                _ => None,
-            };
-            if let Some(cmd) = command
+            if let Some(action) = menu_event(event.id().as_ref())
                 && let Ok(sender) = sender.lock()
             {
-                sender.send(Event::System(cmd));
+                sender.send(action);
             }
         })));
 
@@ -258,6 +274,7 @@ impl Tray {
     }
 }
 
+#[cfg(not(target_os = "linux"))]
 fn load_tray_icon() -> Result<Icon, String> {
     let image = image::load_from_memory_with_format(TRAY_ICON_PNG, image::ImageFormat::Png)
         .map_err(|e| e.to_string())?

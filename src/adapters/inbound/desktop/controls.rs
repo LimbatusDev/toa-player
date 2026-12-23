@@ -177,7 +177,11 @@ impl Controller {
         let size = if compact {
             self.normal_size
                 .set(ui.window().size().to_logical(ui.window().scale_factor()));
-            let height = if cfg!(target_os = "macos") { 156. } else { 128. };
+            let height = if cfg!(target_os = "macos") {
+                156.
+            } else {
+                128.
+            };
             LogicalSize::new(480., height)
         } else {
             self.normal_size.get()
@@ -322,13 +326,15 @@ impl Controller {
         let c = self.clone();
         playback_settings.on_crossfade_changed(move |seconds| {
             c.execute(Command::SetCrossfade(Duration::from_secs(
-                seconds.max(0) as u64,
+                seconds.max(0) as u64
             )));
         });
         let c = self.clone();
-        playback_settings.on_audio_output_changed(move |_| {
-            let device = settings::selected_output(&c.ui().global::<Settings>());
-            c.execute(Command::SetOutputDevice(device));
+        playback_settings.on_audio_output_changed(move |index| {
+            let device = settings::output_at(&c.ui().global::<Settings>(), index);
+            if index == 0 || device.is_some() {
+                c.submit(Job::SelectOutput(index, device));
+            }
         });
         let config_dir = dirs::config_dir().map(|dir| dir.join("toa"));
         let c = self.clone();

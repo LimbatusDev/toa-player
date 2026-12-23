@@ -22,12 +22,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     let store = Database::open(&data.join("music.sqlite3"))?;
     let source = LocalFiles(Tags(data.join("covers")));
     let desktop = desktop::Desktop::new()?;
-    let mut player = Player::load(RodioOutput::default(), source, store)?;
+    let output = RodioOutput::with_device(desktop.audio_output());
+    let mut player = Player::load(output, source, store)?;
     player.set_crossfade(desktop.crossfade());
     player.set_equalizer(desktop.equalizer());
-    if let Some(device) = desktop.audio_output() {
-        player.set_output_device(Some(device));
-    }
     if !desktop.resume_on_start() {
         player.clear_restored_session();
     }

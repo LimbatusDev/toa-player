@@ -51,8 +51,8 @@ impl<A: AudioOutput, S: MusicStore> Player<A, S> {
         self.playback.set_crossfade(duration);
     }
 
-    pub fn set_output_device(&mut self, device: Option<&str>) {
-        let _ = self.playback.set_output_device(device);
+    pub fn set_output_device(&mut self, device: Option<&str>) -> Result<(), PlaybackError> {
+        self.playback.set_output_device(device)
     }
 
     pub fn set_equalizer(&mut self, equalizer: Equalizer) {
@@ -107,7 +107,7 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
             Command::SetVolume(volume) if volume.is_finite() => playback.set_volume(volume),
             Command::SetVolume(_) => return Ok(()),
             Command::SetCrossfade(duration) => playback.set_crossfade(duration),
-            Command::SetOutputDevice(device) => playback.set_output_device(device.as_deref())?,
+            Command::SetOutputDevice(device) => self.set_output_device(device.as_deref())?,
             Command::SetEqualizer(equalizer) => playback.set_equalizer(equalizer),
             Command::SetShuffle(enabled) => playback.set_shuffle(enabled),
             Command::ToggleShuffle => playback.set_shuffle(!playback.status().shuffle),
@@ -186,7 +186,10 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
             .map(|track| track.path.clone())
             .collect();
         self.store.remove_folder(folder, &removed)?;
-        self.library.folders.retain(|saved| saved.as_path() != folder);
+        self.scans.folder_removed(folder);
+        self.library
+            .folders
+            .retain(|saved| saved.as_path() != folder);
         self.library.apply(Vec::new(), removed);
         Ok(())
     }
@@ -222,14 +225,13 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
     }
 
     fn finish_scan(&mut self, result: ScanResult) -> Result<(), ScanError> {
-        self.scans.complete();
         let ScanResult {
             changed,
             removed,
             mut folders,
             play,
             warning,
-        } = result;
+        } = self.scans.complete(result, &self.library);
         folders.retain(|folder| !self.library.folders.contains(folder));
         if !changed.is_empty() || !removed.is_empty() || !folders.is_empty() {
             self.store

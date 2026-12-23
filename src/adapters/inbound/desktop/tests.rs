@@ -172,3 +172,94 @@ fn queued_edits_are_rendered_in_order_even_when_the_ui_misses_intermediate_revis
     }
     assert_eq!(music.get_up_next().iter().collect::<Vec<_>>(), [a, b]);
 }
+
+#[test]
+fn disabling_media_keys_preserves_tray_controls() {
+    use super::{Event, Settings, SystemCommand};
+    use toa_core::ports::inbound::Command;
+
+    let ui = test_window();
+    let dir = tempfile::tempdir().unwrap();
+    let player = Player::load(
+        RodioOutput::default(),
+        LocalFiles(Tags(dir.path().join("covers"))),
+        Database::open(&dir.path().join("music.sqlite3")).unwrap(),
+    )
+    .unwrap();
+    let (events, _rx) = mpsc::channel();
+    let (jobs, work) = mpsc::channel();
+    let controller = Controller::new(
+        &ui,
+        player,
+        Sender {
+            ui: ui.as_weak(),
+            events,
+        },
+        jobs,
+    );
+    ui.global::<Settings>().set_media_keys(false);
+    controller.handle(Event::System(SystemCommand::Playback(Command::Toggle)));
+    assert!(work.try_recv().is_err());
+    for (id, expected) in [
+        ("toa.toggle", Command::Toggle),
+        ("toa.previous", Command::Previous),
+        ("toa.next", Command::Next),
+    ] {
+        controller.handle(super::tray::menu_event(id).unwrap());
+        assert!(matches!(work.try_recv(), Ok(Job::Execute(cmd)) if cmd == expected));
+    }
+    ui.global::<Settings>().set_media_keys(true);
+    controller.handle(Event::System(SystemCommand::Playback(Command::Toggle)));
+    assert!(matches!(work.try_recv(), Ok(Job::Execute(Command::Toggle))));
+}
+
+#[test]
+fn output_selection_is_saved_only_after_the_worker_confirms_it() {
+    use super::{Event, Settings, catalog::model, settings};
+    use toa_core::ports::inbound::ScanError;
+
+    let ui = test_window();
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("config");
+    settings::setup(&ui, Some(config.clone()));
+    let state = ui.global::<Settings>();
+    state.set_audio_outputs(model(vec![
+        "Default".into(),
+        "Missing Toa test device".into(),
+    ]));
+    let player = Player::load(
+        RodioOutput::default(),
+        LocalFiles(Tags(dir.path().join("covers"))),
+        Database::open(&dir.path().join("music.sqlite3")).unwrap(),
+    )
+    .unwrap();
+    let (events, rx) = mpsc::channel();
+    let (jobs, work) = mpsc::channel();
+    let sender = Sender {
+        ui: ui.as_weak(),
+        events,
+    };
+    let controller = Controller::new(&ui, player, sender.clone(), jobs);
+    let handle = worker::start(controller.player.clone(), work, sender);
+    state.invoke_audio_output_changed(1);
+    controller.submit(Job::Shutdown);
+    handle.join().unwrap();
+    let mut failed = false;
+    for event in rx.try_iter() {
+        match event {
+            Event::Error(ScanError::Playback(_)) => failed = true,
+            Event::OutputSelected(_) => panic!("failed selection was acknowledged"),
+            event => controller.handle(event),
+        }
+    }
+    assert!(failed);
+    assert_eq!(state.get_audio_output_index(), 0);
+    assert!(!config.join("playback").exists());
+    state.set_audio_outputs(model(vec!["Default".into(), "Speakers".into()]));
+    controller.handle(Event::OutputSelected(1));
+    assert_eq!(state.get_audio_output_index(), 1);
+    assert_eq!(
+        settings::load(Some(&config)).audio_output.as_deref(),
+        Some("Speakers")
+    );
+}
