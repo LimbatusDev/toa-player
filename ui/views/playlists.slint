@@ -15,6 +15,19 @@ export component PlaylistsView inherits Rectangle {
                 text: @tr("Sidebar" => "Playlists");
                 horizontal-stretch: 1;
             }
+            LinkButton {
+                text: @tr("Import M3U…");
+                clicked => { root.confirming = false; Music.import-playlist(); }
+            }
+            Rectangle { width: 20px; }
+            if root.has-list: LinkButton {
+                text: @tr("Export M3U…");
+                clicked => { Music.export-playlist(); }
+            }
+        }
+        if Music.skipped-entries > 0: SectionTitle {
+            text: @tr("Last import skipped {} unavailable or unsupported entries.", Music.skipped-entries);
+            wrap: word-wrap;
         }
         HorizontalLayout {
             spacing: 12px;

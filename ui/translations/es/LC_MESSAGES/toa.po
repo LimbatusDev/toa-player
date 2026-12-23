@@ -907,3 +907,15 @@ msgstr "Crea una lista para guardar canciones aquí."
 msgctxt "PlaylistsView"
 msgid "Add the current song or the entire queue."
 msgstr "Añade la canción actual o la cola completa."
+
+msgctxt "PlaylistsView"
+msgid "Import M3U…"
+msgstr "Importar M3U…"
+
+msgctxt "PlaylistsView"
+msgid "Export M3U…"
+msgstr "Exportar M3U…"
+
+msgctxt "PlaylistsView"
+msgid "Last import skipped {} unavailable or unsupported entries."
+msgstr "La última importación omitió {} entradas no disponibles o incompatibles."

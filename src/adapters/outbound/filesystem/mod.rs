@@ -1,3 +1,5 @@
+pub mod m3u;
+
 use std::{
     collections::HashSet,
     path::{Path, PathBuf},
@@ -29,7 +31,10 @@ impl<M: MetadataReader> MusicSource for LocalFiles<M> {
                         continue;
                     }
                 };
-                if !entry.file_type().is_file() {
+                // Keep the path chosen by the user for linked audio. WalkDir
+                // still does not recurse through directory links inside a root.
+                let kind = entry.file_type();
+                if !(kind.is_file() || kind.is_symlink() && entry.path().is_file()) {
                     continue;
                 }
                 let path = entry.into_path();

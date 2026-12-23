@@ -3,7 +3,9 @@ use std::{path::PathBuf, rc::Rc, sync::Arc};
 use slint::{ComponentHandle, SharedString};
 use toa_core::{application::Library, ports::inbound::PlaylistEdit};
 
-use super::{AppWindow, Catalog, Controller, Job, Music, PlaylistAction, catalog::model};
+use super::{AppWindow, Catalog, Controller, Event, Job, Music, PlaylistAction, catalog::model};
+use crate::adapters::outbound::filesystem::m3u;
+use toa_core::ports::inbound::{ScanError, ScanRequest};
 
 #[derive(Default)]
 pub(super) struct Playlists {
@@ -61,6 +63,42 @@ impl Controller {
     pub(super) fn bind_playlists(self: &Rc<Self>, ui: &AppWindow) {
         let music = ui.global::<Music>();
         let c = self.clone();
+        music.on_import_playlist(move || {
+            if let Some(file) = playlist_dialog().pick_file() {
+                let sender = c.sender.clone();
+                std::thread::spawn(move || match m3u::read(&file) {
+                    Ok(list) => sender.send(Event::Imported(list)),
+                    Err(e) => sender.send(Event::Error(ScanError::Discovery(e.to_string()))),
+                });
+            }
+        });
+        let c = self.clone();
+        music.on_export_playlist(move || {
+            let selected = {
+                let lists = c.playlists.borrow();
+                lists
+                    .lists
+                    .iter()
+                    .find(|(name, _)| *name == lists.selected)
+                    .cloned()
+            };
+            let Some((name, paths)) = selected else {
+                return;
+            };
+            let filename = name.replace(['/', '\\'], "_");
+            if let Some(file) = playlist_dialog()
+                .set_file_name(format!("{filename}.m3u8"))
+                .save_file()
+            {
+                let sender = c.sender.clone();
+                std::thread::spawn(move || {
+                    if let Err(e) = m3u::write(&file, &paths) {
+                        sender.send(Event::Error(ScanError::Storage(e.to_string())));
+                    }
+                });
+            }
+        });
+        let c = self.clone();
         music.on_select_playlist(move |i| {
             c.playlists.borrow_mut().select(
                 i as usize,
@@ -90,5 +128,36 @@ impl Controller {
             };
             c.submit(Job::Playlist(lists.selected.clone(), edit));
         });
+    }
+}
+
+fn playlist_dialog() -> rfd::FileDialog {
+    rfd::FileDialog::new().add_filter("M3U", &["m3u8", "m3u"])
+}
+
+impl Controller {
+    pub(super) fn imported(&self, list: m3u::Import) {
+        let m3u::Import {
+            name,
+            paths,
+            skipped,
+        } = list;
+        let lists = self.playlists.borrow();
+        let mut title = name.clone();
+        let mut number = 2;
+        while lists.lists.iter().any(|(existing, _)| existing == &title) {
+            title = format!("{name} ({number})");
+            number += 1;
+        }
+        self.ui()
+            .global::<Music>()
+            .set_skipped_entries(skipped as i32);
+        if !paths.is_empty() {
+            self.scan(ScanRequest::Add(paths.clone()));
+        }
+        self.submit(Job::Playlist(
+            String::new(),
+            PlaylistEdit::Create(title, paths),
+        ));
     }
 }

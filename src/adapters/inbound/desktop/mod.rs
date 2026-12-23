@@ -35,6 +35,7 @@ slint::include_modules!();
 
 enum Event {
     Scan(Scan),
+    Imported(crate::adapters::outbound::filesystem::m3u::Import),
     System(SystemCommand),
     TrayPlayback(Command),
     OutputSelected(i32),
@@ -108,6 +109,7 @@ impl Controller {
 
     fn handle(&self, event: Event) {
         match event {
+            Event::Imported(list) => self.imported(list),
             Event::Scan(scan) => self.scanned(scan),
             Event::Updated(update) => self.render(update),
             Event::Indexed(index) => self

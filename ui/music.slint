@@ -13,6 +13,9 @@ export global Music {
     in property <[string]> playlists;
     in property <int> playlist-index;
     in property <[SongRef]> playlist-songs;
+    callback import-playlist();
+    callback export-playlist();
+    in property <int> skipped-entries;
     callback select-playlist(int);
     callback edit-playlist(PlaylistAction, string, int);
     in property <[SongRef]> favorites;
