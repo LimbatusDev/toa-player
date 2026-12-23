@@ -714,9 +714,9 @@ fn a_catalog_can_be_synced_by_id_with_no_local_folders() {
         Database::open(&dir.path().join("music.sqlite3")).unwrap(),
     )
     .unwrap();
-    let (events, _rx) = mpsc::channel();
+    let (events, rx) = mpsc::channel();
     let (jobs, work) = mpsc::channel();
-    let _controller = Controller::new(
+    let controller = Controller::new(
         &ui,
         &player,
         Sender {
@@ -731,10 +731,22 @@ fn a_catalog_can_be_synced_by_id_with_no_local_folders() {
     assert!(music.get_can_rescan());
     let catalog = music.get_catalogs().row_data(0).unwrap();
     assert_eq!(catalog.name, "Home");
-    music.invoke_sync_catalog(catalog.source);
+    music.invoke_sync_catalog(catalog.source.clone());
     assert!(
         matches!(work.try_recv(), Ok(Job::Request(ScanRequest::Sync(selected))) if selected == id)
     );
+    let handle = worker::start(player, work, controller.sender.clone(), |_| {});
+    music.invoke_catalog_timeout(catalog.source.clone(), 30);
+    music.invoke_enable_catalog(catalog.source, false);
+    controller.submit(Job::Shutdown);
+    handle.join().unwrap();
+    for event in rx.try_iter() {
+        controller.handle(event);
+    }
+    assert!(!music.get_can_rescan());
+    let catalog = music.get_catalogs().row_data(0).unwrap();
+    assert!(!catalog.active);
+    assert_eq!(catalog.timeout, 30);
 }
 
 #[test]

@@ -102,7 +102,8 @@ export global Music {
     in property <int> scan-albums;
     in property <[image]> scan-covers;
     in property <[CatalogInfo]> catalogs;
-    out property <bool> can-rescan: folders.length > 0 || catalogs.length > 0;
+    in property <bool> has-active-catalog;
+    out property <bool> can-rescan: folders.length > 0 || has-active-catalog;
     callback sync-catalog(string);
     callback cancel-scan();
     callback enable-catalog(string, bool);
