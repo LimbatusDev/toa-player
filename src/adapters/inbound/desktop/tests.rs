@@ -44,7 +44,10 @@ fn press(ui: &AppWindow, key: impl Into<SharedString>) {
 fn song_rows_select_ranges_and_apply_actions_in_visible_order_without_playing() {
     use super::{Browse, LibraryTab, Selection};
     use slint::platform::PointerEventButton::{Left, Right};
-    use toa_core::{domain::Track, ports::outbound::MusicStore};
+    use toa_core::{
+        domain::Track,
+        ports::outbound::{MusicStore, PlaylistStore},
+    };
 
     let ui = test_window();
     let dir = tempfile::tempdir().unwrap();

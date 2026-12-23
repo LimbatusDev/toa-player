@@ -1,14 +1,14 @@
 use super::Library;
 use crate::{
     domain::{PlaylistError, Track},
-    ports::{inbound::PlaylistEdit, outbound::MusicStore},
+    ports::{inbound::PlaylistEdit, outbound::PlaylistStore},
 };
 
 impl Library {
     /// Return a name to select only after committing a create or rename.
     pub(crate) fn edit_playlist(
         &mut self,
-        store: &mut impl MusicStore,
+        store: &mut impl PlaylistStore,
         name: &str,
         edit: PlaylistEdit,
         current: Option<&Track>,

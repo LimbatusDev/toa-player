@@ -473,7 +473,7 @@ fn commands_history_and_session_work_without_a_window() {
 
 #[test]
 fn bulk_favorites_keep_their_dates_until_unmarked() {
-    use toa_core::ports::outbound::MusicStore;
+    use toa_core::ports::outbound::{MusicStore, PreferenceStore};
 
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("music.sqlite3");

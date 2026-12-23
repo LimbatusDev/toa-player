@@ -15,7 +15,7 @@ use rusqlite::{Connection, Transaction};
 use toa_core::{
     application::{Checkpoint, Library, Session},
     domain::{StorageError, Track, TrackId},
-    ports::outbound::MusicStore,
+    ports::outbound::{MusicStore, PlaylistStore, PreferenceStore, SessionStore},
 };
 
 pub struct Database(Connection);
@@ -67,7 +67,9 @@ impl MusicStore for Database {
     ) -> Result<(), StorageError> {
         self.write(|tx| library::remove_folder(tx, folder, removed))
     }
+}
 
+impl PlaylistStore for Database {
     fn write_playlist(
         &mut self,
         previous: Option<&str>,
@@ -75,7 +77,9 @@ impl MusicStore for Database {
     ) -> Result<(), StorageError> {
         self.write(|tx| playlists::write(tx, previous, replacement))
     }
+}
 
+impl PreferenceStore for Database {
     fn set_favorites(
         &mut self,
         tracks: &[TrackId],
@@ -87,7 +91,9 @@ impl MusicStore for Database {
     fn set_following(&mut self, artist: &str, following: bool) -> Result<(), StorageError> {
         library::set_following(&self.0, artist, following).map_err(storage_error)
     }
+}
 
+impl SessionStore for Database {
     fn save_session(&mut self, checkpoint: Checkpoint<'_>) -> Result<(), StorageError> {
         self.write(|tx| session::write(tx, checkpoint))
     }

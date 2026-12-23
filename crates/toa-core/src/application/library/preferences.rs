@@ -1,13 +1,13 @@
 use super::Library;
 use crate::{
     domain::{StorageError, TrackId},
-    ports::outbound::MusicStore,
+    ports::outbound::PreferenceStore,
 };
 
 impl Library {
     pub(crate) fn set_favorites(
         &mut self,
-        store: &mut impl MusicStore,
+        store: &mut impl PreferenceStore,
         tracks: Vec<TrackId>,
         marked_at: Option<i64>,
     ) -> Result<(), StorageError> {
@@ -24,7 +24,7 @@ impl Library {
 
     pub(crate) fn toggle_following(
         &mut self,
-        store: &mut impl MusicStore,
+        store: &mut impl PreferenceStore,
         artist: &str,
     ) -> Result<(), StorageError> {
         if artist.trim().is_empty() {

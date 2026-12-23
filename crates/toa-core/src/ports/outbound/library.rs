@@ -64,7 +64,8 @@ impl PlaybackResolver for LocalResolver {
     }
 }
 
-pub trait MusicStore {
+/// Implementations load a consistent library and playback session together.
+pub trait MusicStore: PlaylistStore + PreferenceStore + SessionStore {
     fn load(&self) -> Result<(Library, Session), StorageError>;
     fn update_library(
         &mut self,
@@ -77,13 +78,23 @@ pub trait MusicStore {
         folder: &Path,
         removed: &HashSet<TrackId>,
     ) -> Result<(), StorageError>;
+}
+
+pub trait SessionStore {
+    /// Session, recent tracks and queue changes commit or roll back together.
     fn save_session(&mut self, checkpoint: Checkpoint<'_>) -> Result<(), StorageError>;
+}
+
+pub trait PlaylistStore {
     /// Replace a single list atomically. A missing previous name creates a new list.
     fn write_playlist(
         &mut self,
         previous: Option<&str>,
         replacement: Option<(&str, &[TrackId])>,
     ) -> Result<(), StorageError>;
+}
+
+pub trait PreferenceStore {
     /// Mark new favorites at the given Unix time, or remove favorites with `None`.
     fn set_favorites(
         &mut self,
