@@ -95,10 +95,11 @@ pub trait SessionStore {
 }
 
 pub trait PlaylistStore {
-    /// Replace a single list atomically. A missing previous name creates a new list.
+    /// Commit one edit atomically. The previous entries let stores skip unchanged
+    /// positions. A missing previous list creates a new one.
     fn write_playlist(
         &mut self,
-        previous: Option<&str>,
+        previous: Option<(&str, &[TrackId])>,
         replacement: Option<(&str, &[TrackId])>,
     ) -> Result<(), StorageError>;
 }

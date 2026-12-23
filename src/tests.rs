@@ -905,6 +905,48 @@ fn removing_a_folder_during_rescan_keeps_other_roots_and_allows_reimport() {
 }
 
 #[test]
+fn appending_to_a_large_playlist_writes_only_the_new_entry() {
+    use toa_core::ports::inbound::PlaylistEdit;
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("music.sqlite3");
+    let mut player = Player::load(
+        Output::default(),
+        LocalFiles(cached_tags(dir.path().join("covers"))),
+        Database::open(&db).unwrap(),
+    )
+    .unwrap();
+    let tracks = (0..10_000)
+        .map(|i| TrackId::Local(format!("{i}.flac").into()))
+        .collect();
+    player
+        .edit_playlist("", PlaylistEdit::Create("Mix".into(), tracks))
+        .unwrap();
+    let inspect = rusqlite::Connection::open(&db).unwrap();
+    inspect
+        .execute_batch(
+            "CREATE TABLE counts(deletes INTEGER, inserts INTEGER, updates INTEGER);
+         INSERT INTO counts VALUES (0,0,0);
+         CREATE TRIGGER observe_remove AFTER DELETE ON playlist_entries
+         BEGIN UPDATE counts SET deletes=deletes+1; END;
+         CREATE TRIGGER observe_insert AFTER INSERT ON playlist_entries
+         BEGIN UPDATE counts SET inserts=inserts+1; END;
+         CREATE TRIGGER observe_update AFTER UPDATE ON playlist_entries
+         BEGIN UPDATE counts SET updates=updates+1; END;",
+        )
+        .unwrap();
+    player
+        .edit_playlist("Mix", PlaylistEdit::Append(vec!["0.flac".into()]))
+        .unwrap();
+    let counts: (i64, i64, i64) = inspect
+        .query_row("SELECT * FROM counts", [], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+        })
+        .unwrap();
+    assert_eq!(counts, (0, 1, 0));
+    assert_eq!(player.library().playlists["Mix"].len(), 10_001);
+}
+
+#[test]
 fn playlists_preserve_order_duplicates_and_empty_lists_without_replacing_the_queue() {
     use toa_core::{domain::Track, ports::inbound::PlaylistEdit::*};
     let dir = tempfile::tempdir().unwrap();

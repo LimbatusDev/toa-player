@@ -35,7 +35,7 @@ impl Library {
             _ => {
                 let entries = lists.get(name).ok_or(PlaylistError::NotFound)?;
                 if matches!(edit, PlaylistEdit::Delete) {
-                    store.write_playlist(Some(name), None)?;
+                    store.write_playlist(Some((name, entries)), None)?;
                     lists.remove(name);
                     return Ok(None);
                 }
@@ -67,7 +67,8 @@ impl Library {
         if old != Some(target) && lists.contains_key(target) {
             return Err(PlaylistError::AlreadyExists);
         }
-        store.write_playlist(old, Some((target, &entries)))?;
+        let previous = old.map(|name| (name, lists[name].as_slice()));
+        store.write_playlist(previous, Some((target, &entries)))?;
         if let Some(old) = old {
             lists.remove(old);
         }

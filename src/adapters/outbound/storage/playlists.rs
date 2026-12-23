@@ -24,19 +24,43 @@ pub(super) fn read(db: &Connection) -> Result<BTreeMap<String, Arc<Vec<TrackId>>
 
 pub(super) fn write(
     tx: &Transaction<'_>,
-    previous: Option<&str>,
+    previous: Option<(&str, &[TrackId])>,
     replacement: Option<(&str, &[TrackId])>,
 ) -> Result<()> {
-    if let Some(old) = previous {
-        tx.execute("DELETE FROM playlist_entries WHERE playlist = ?", [old])?;
-        tx.execute("DELETE FROM playlists WHERE name = ?", [old])?;
-    }
-    if let Some((name, tracks)) = replacement {
+    let Some((name, tracks)) = replacement else {
+        if let Some((old, _)) = previous {
+            tx.execute("DELETE FROM playlist_entries WHERE playlist = ?", [old])?;
+            tx.execute("DELETE FROM playlists WHERE name = ?", [old])?;
+        }
+        return Ok(());
+    };
+    let before = if let Some((old, before)) = previous {
+        if old != name {
+            tx.execute("UPDATE playlists SET name = ? WHERE name = ?", [name, old])?;
+            tx.execute(
+                "UPDATE playlist_entries SET playlist = ? WHERE playlist = ?",
+                [name, old],
+            )?;
+        }
+        if tracks.len() < before.len() {
+            tx.execute(
+                "DELETE FROM playlist_entries WHERE playlist = ? AND ordinal >= ?",
+                params![name, tracks.len() as i64],
+            )?;
+        }
+        before
+    } else {
         tx.execute("INSERT INTO playlists(name) VALUES (?)", [name])?;
-        let mut insert =
-            tx.prepare("INSERT INTO playlist_entries(playlist, ordinal, path) VALUES (?,?,?)")?;
-        for (i, id) in tracks.iter().enumerate() {
-            insert.execute(params![name, i as i64, Key(id)])?;
+        &[]
+    };
+    // Compare by position, since the same song can occur more than once.
+    let mut upsert = tx.prepare(
+        "INSERT INTO playlist_entries(playlist, ordinal, path) VALUES (?,?,?)
+         ON CONFLICT(playlist, ordinal) DO UPDATE SET path = excluded.path",
+    )?;
+    for (i, id) in tracks.iter().enumerate() {
+        if before.get(i) != Some(id) {
+            upsert.execute(params![name, i as i64, Key(id)])?;
         }
     }
     Ok(())

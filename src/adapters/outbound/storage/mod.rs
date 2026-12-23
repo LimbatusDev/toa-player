@@ -73,7 +73,7 @@ impl MusicStore for Database {
 impl PlaylistStore for Database {
     fn write_playlist(
         &mut self,
-        previous: Option<&str>,
+        previous: Option<(&str, &[TrackId])>,
         replacement: Option<(&str, &[TrackId])>,
     ) -> Result<(), StorageError> {
         self.write(|tx| playlists::write(tx, previous, replacement))
