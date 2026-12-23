@@ -175,11 +175,13 @@ impl Controller {
             Event::Outputs(devices) => settings::refresh_outputs(&self.ui(), devices),
             Event::OutputSelected(device) => settings::confirm_output(&self.ui(), device),
             Event::TrayPlayback(command) => self.execute(command),
+            #[cfg(any(target_os = "linux", target_os = "macos", test))]
             Event::System(SystemCommand::Playback(command)) => {
                 if self.ui().global::<Settings>().get_media_keys() {
                     self.execute(command);
                 }
             }
+            #[cfg(any(target_os = "linux", target_os = "macos"))]
             Event::System(SystemCommand::OpenFiles(paths)) => {
                 if !paths.is_empty() {
                     // Expose the transport even on a first launch from the file manager.
