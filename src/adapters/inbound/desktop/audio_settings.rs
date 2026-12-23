@@ -41,14 +41,12 @@ impl Controller {
         });
         let config_dir = dirs::config_dir().map(|dir| dir.join("toa"));
         let c = self.clone();
-        let dir = config_dir.clone();
         playback_settings.on_eq_changed(move || {
             let eq = settings::current_equalizer(&c.ui().global::<Settings>());
-            settings::save_equalizer(dir.as_deref(), &eq);
+            settings::save_equalizer(config_dir.as_deref(), &eq);
             c.execute(Command::SetEqualizer(eq));
         });
         let c = self.clone();
-        let dir = config_dir.clone();
         playback_settings.on_eq_preset_selected(move |index| {
             let Some(&preset) = settings::EQ_PRESETS.get(index as usize) else {
                 return;
@@ -62,9 +60,7 @@ impl Controller {
                     bands.set_row_data(i, db);
                 }
             }
-            let eq = settings::current_equalizer(&state);
-            settings::save_equalizer(dir.as_deref(), &eq);
-            c.execute(Command::SetEqualizer(eq));
+            state.invoke_eq_changed();
         });
         let c = self.clone();
         playback_settings.on_eq_band_changed(move |band, db| {
@@ -82,9 +78,7 @@ impl Controller {
                 *slot = bands.row_data(i).unwrap_or(0);
             }
             state.set_eq_preset(settings::matching_preset(&values));
-            let eq = settings::current_equalizer(&state);
-            settings::save_equalizer(config_dir.as_deref(), &eq);
-            c.execute(Command::SetEqualizer(eq));
+            state.invoke_eq_changed();
         });
     }
 }
