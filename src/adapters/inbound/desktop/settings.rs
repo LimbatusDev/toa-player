@@ -6,7 +6,7 @@ use toa_core::{
     ports::outbound::AudioCapabilities,
 };
 
-use super::{AppWindow, Settings, ThemeMode};
+use super::{AppWindow, Settings, ThemeMode, show_error};
 use crate::preferences::{self, GeneralSettings, Theme};
 pub use crate::preferences::{
     PlaybackSettings, load_equalizer, load_playback as load, save_equalizer,
@@ -137,12 +137,9 @@ pub(super) fn setup(
     settings.set_eq_bands(Rc::new(VecModel::from(band_ints.to_vec())).into());
     settings.set_is_macos(cfg!(target_os = "macos"));
     settings.set_media_keys(media_keys);
-    settings.set_open_on_startup(general.open_on_startup);
     settings.set_keep_playing_on_close(general.keep_playing_on_close);
     settings.set_hide_from_dock(general.hide_from_dock);
     settings.set_mini_player_on_top(general.mini_player_on_top);
-    settings.set_notify_track_change(general.notify_track_change);
-    settings.set_auto_update(general.auto_update);
 
     let weak = ui.as_weak();
     let playback_dir = config_dir.clone();
@@ -176,19 +173,20 @@ pub(super) fn setup(
         preferences::save_general(
             config_dir.as_deref(),
             &GeneralSettings {
-                open_on_startup: state.get_open_on_startup(),
                 keep_playing_on_close: state.get_keep_playing_on_close(),
                 hide_from_dock: state.get_hide_from_dock(),
                 mini_player_on_top: state.get_mini_player_on_top(),
-                notify_track_change: state.get_notify_track_change(),
-                auto_update: state.get_auto_update(),
+                // Preserve legacy options that have no implementation yet.
+                ..general
             },
         );
     });
-    let weak = ui.as_weak();
-    settings.on_check_updates(move || {
-        weak.unwrap().global::<super::Music>().invoke_github();
+    settings.on_check_updates(|| {
+        if let Err(error) = webbrowser::open("https://github.com/LimbatusDev/toa-player/releases") {
+            show_error(error.to_string());
+        }
     });
+
     // Keep the stored values in Settings, but only activate supported effects.
     if !capabilities.crossfade {
         playback.crossfade = 0;

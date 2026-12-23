@@ -658,17 +658,6 @@ export component SettingsView inherits ScrollPane {
                 alignment: start;
 
                 SettingRow {
-                    title: @tr("Open Toa on startup");
-                    subtitle: @tr("Ready whenever you want to listen");
-
-                    ToggleSwitch {
-                        label: @tr("Open Toa on startup");
-                        checked <=> Settings.open-on-startup;
-                        toggled(_) => { Settings.general-changed(); }
-                    }
-                }
-
-                SettingRow {
                     title: @tr("Keep playing when closing the window");
                     subtitle: @tr("To finish, quit the app");
 
@@ -702,33 +691,10 @@ export component SettingsView inherits ScrollPane {
                 }
 
                 SettingRow {
-                    title: @tr("Notify when the song changes");
-                    subtitle: @tr("With a system notification");
-
-                    ToggleSwitch {
-                        label: @tr("Notify when the song changes");
-                        checked <=> Settings.notify-track-change;
-                        toggled(_) => { Settings.general-changed(); }
-                    }
-                }
-
-                SettingRow {
-                    title: @tr("Update automatically");
-                    subtitle: @tr("Installs the next time you open Toa");
-
-                    ToggleSwitch {
-                        label: @tr("Update automatically");
-                        checked <=> Settings.auto-update;
-                        toggled(_) => { Settings.general-changed(); }
-                    }
-                }
-
-                SettingRow {
                     title: @tr("Version {}", root.version);
-                    subtitle: @tr("The latest one you installed");
 
                     PillButton {
-                        text: @tr("Check for updates");
+                        text: @tr("View releases");
                         height: 38px;
                         clicked => { Settings.check-updates(); }
                     }
