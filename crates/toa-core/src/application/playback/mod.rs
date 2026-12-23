@@ -360,9 +360,16 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
             return;
         }
         // Rodio is already playing the next file. Adopt its clock without reopening it.
-        if self.output.take_gapless_transition()
-            && let Some(next) = self.candidates(true).next()
-        {
+        let next = self.candidates(true).next();
+        if let Some(started) = self.output.take_gapless_transition() {
+            // An edit may have changed the intended successor after audio started.
+            // In that case apply the edit instead of labelling old audio as a new song.
+            let Some(next) = next.filter(|&i| self.queue.tracks[i].path == started) else {
+                if self.advance(true).is_err() {
+                    self.stop();
+                }
+                return;
+            };
             self.queue.current = Some(next);
             self.duration = self.output.duration().or(self.queue.tracks[next].duration);
             self.revision += 1;

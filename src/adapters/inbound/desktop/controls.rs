@@ -30,6 +30,9 @@ impl Controller {
         if update.preferences {
             self.preferences_pending.set(true);
         }
+        if let Some(name) = update.select_playlist {
+            self.playlists.borrow_mut().confirmed_selection = Some(name);
+        }
         // A busy player always posts another update after completing its job.
         let Ok(player) = self.player.try_lock() else {
             return;
@@ -96,6 +99,7 @@ impl Controller {
         }
         let catalog = self.catalog.borrow();
         music.set_has_track(status.track.is_some());
+        music.set_has_queue(!player.queue().is_empty());
         if let Some(track) = status.track {
             let song = catalog.song(track).unwrap_or_default();
             if rebuild || song != music.get_now_playing() || ui.get_track().is_empty() {

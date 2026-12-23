@@ -13,6 +13,33 @@ pub struct Import {
     pub skipped: usize,
 }
 
+// Windows canonical paths may carry a verbatim prefix. Only strip it from
+// drive-absolute paths. UNC paths, device namespaces and URLs stay unsupported.
+fn local_path(raw: &str) -> Option<&str> {
+    if let Some(drive_path) = raw.strip_prefix(r"\\?\") {
+        return matches!(drive_path.as_bytes(), [letter, b':', b'\\', ..] if letter.is_ascii_alphabetic())
+            .then_some(drive_path);
+    }
+    (!raw.starts_with(r"\\") && !raw.starts_with("//") && !raw.contains("://")).then_some(raw)
+}
+
+// Match library discovery by retaining symlink names. Collapse ordinary ".."
+// components only where the parent can be determined without following a link.
+fn resolve(base: &Path, entry: &str) -> PathBuf {
+    let mut path = PathBuf::new();
+    for part in base.join(entry).components() {
+        if part == std::path::Component::ParentDir
+            && path.file_name().is_some()
+            && path.symlink_metadata().is_ok_and(|m| m.is_dir())
+        {
+            path.pop();
+        } else {
+            path.push(part);
+        }
+    }
+    path
+}
+
 pub fn read(file: &Path) -> io::Result<Import> {
     const LIMIT: u64 = 8 * 1024 * 1024;
     let mut text = String::new();
@@ -30,20 +57,21 @@ pub fn read(file: &Path) -> io::Result<Import> {
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
-        let path = base.join(line);
-        if line.contains("://")
-            || line.starts_with("//")
-            || line.starts_with(r"\\")
-            || !path
-                .extension()
-                .and_then(|ext| ext.to_str())
-                .is_some_and(|ext| FORMATS.iter().any(|f| f.eq_ignore_ascii_case(ext)))
+        let Some(entry) = local_path(line) else {
+            skipped += 1;
+            continue;
+        };
+        let path = resolve(base, entry);
+        if !path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| FORMATS.iter().any(|f| f.eq_ignore_ascii_case(ext)))
             || !path.is_file()
         {
             skipped += 1;
             continue;
         }
-        paths.push(path.canonicalize()?);
+        paths.push(path);
     }
     if paths.is_empty() && skipped != 0 {
         return Err(io::Error::other(
@@ -62,6 +90,13 @@ pub fn read(file: &Path) -> io::Result<Import> {
     })
 }
 
+fn export_path(path: &Path) -> io::Result<&Path> {
+    path.to_str()
+        .and_then(local_path)
+        .map(Path::new)
+        .ok_or_else(|| io::Error::other("Expected a local UTF-8 playlist path"))
+}
+
 pub fn write(file: &Path, paths: &[PathBuf]) -> io::Result<()> {
     if !file
         .extension()
@@ -70,11 +105,15 @@ pub fn write(file: &Path, paths: &[PathBuf]) -> io::Result<()> {
     {
         return Err(io::Error::other("Save with the .m3u or .m3u8 extension"));
     }
-    let base = file.parent().unwrap_or(Path::new("."));
+    let destination = std::path::absolute(file)?;
+    let base = export_path(&destination)?
+        .parent()
+        .unwrap_or(Path::new("."));
     let mut text = String::from("#EXTM3U\n");
     for path in paths {
         let absolute = std::path::absolute(path)?;
-        let relative = absolute.strip_prefix(base).unwrap_or(&absolute);
+        let absolute = export_path(&absolute)?;
+        let relative = absolute.strip_prefix(base).unwrap_or(absolute);
         let Some(line) = relative
             .to_str()
             .filter(|s| !s.contains(['\n', '\r']) && !s.ends_with(char::is_whitespace))
@@ -106,7 +145,67 @@ mod tests {
         let list = read(&file).unwrap();
         assert_eq!(list.name, "Mix");
         assert_eq!(list.skipped, 3);
-        assert_eq!(list.paths, vec![track.canonicalize().unwrap(); 2]);
+        assert_eq!(list.paths, vec![track; 2]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn imported_tracks_keep_the_same_symlink_paths_as_discovery() {
+        use crate::adapters::outbound::{filesystem::LocalFiles, metadata::Tags};
+        use std::os::unix::fs::symlink;
+        use toa_core::ports::outbound::MusicSource;
+
+        let dir = tempfile::tempdir().unwrap();
+        let real = dir.path().join("real");
+        let link = dir.path().join("music");
+        fs::create_dir(&real).unwrap();
+        fs::write(real.join("a.flac"), []).unwrap();
+        symlink(&real, &link).unwrap();
+        let alias = dir.path().join("b.flac");
+        symlink(real.join("a.flac"), &alias).unwrap();
+        let source = LocalFiles(Tags(dir.path().join("covers")));
+        let found = source.discover(&[link, alias]);
+        let lists = dir.path().join("lists");
+        fs::create_dir(&lists).unwrap();
+        let file = lists.join("Mix.m3u8");
+        fs::write(&file, "../music/a.flac\n../b.flac\n").unwrap();
+        assert_eq!(found.files.len(), 2);
+        assert_eq!(read(&file).unwrap().paths, found.files);
+        write(&file, &found.files).unwrap();
+        assert_eq!(read(&file).unwrap().paths, found.files);
+    }
+
+    #[test]
+    fn exports_local_verbatim_drives_without_accepting_network_or_device_paths() {
+        let song = Path::new(r"\\?\C:\Music\Río.mp3");
+        let ordinary = r"C:\Music\Río.mp3";
+        assert_eq!(export_path(song).unwrap(), Path::new(ordinary));
+        assert_eq!(local_path(ordinary), Some(ordinary));
+        for name in [
+            r"\\server\share\a.wav",
+            r"\\?\UNC\server\share\a.wav",
+            r"\\.\PhysicalDrive0",
+            r"\\?\C:relative.wav",
+            "//server/share/a.wav",
+            "https://example.org/a.wav",
+        ] {
+            assert_eq!(local_path(name), None);
+            assert!(export_path(Path::new(name)).is_err());
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn verbatim_paths_round_trip_outside_the_playlist_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let track = dir.path().join("song.wav");
+        fs::write(&track, []).unwrap();
+        let lists = dir.path().join("lists");
+        fs::create_dir(&lists).unwrap();
+        let file = lists.join("Mix.m3u");
+        write(&file, &[track.canonicalize().unwrap()]).unwrap();
+        assert!(!fs::read_to_string(&file).unwrap().contains(r"\\?\"));
+        assert_eq!(read(&file).unwrap().paths, [track]);
     }
 
     #[test]
@@ -118,7 +217,7 @@ mod tests {
             .map(|s| {
                 let p = dir.path().join(s);
                 fs::write(&p, []).unwrap();
-                p.canonicalize().unwrap()
+                p
             })
             .collect();
         write(&file, &paths).unwrap();
