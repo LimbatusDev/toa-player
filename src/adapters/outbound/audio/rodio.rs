@@ -19,7 +19,7 @@ use rodio::{
 };
 use toa_core::{
     domain::{Equalizer, PlaybackError, PlaybackState},
-    ports::outbound::AudioOutput,
+    ports::outbound::{AudioCapabilities, AudioOutput},
 };
 
 use super::equalizer::{EqualizerHandle, EqualizerSource};
@@ -259,6 +259,17 @@ impl RodioOutput {
 }
 
 impl AudioOutput for RodioOutput {
+    fn capabilities(&self) -> AudioCapabilities {
+        AudioCapabilities {
+            crossfade: true,
+            gapless: true,
+            equalizer: true,
+            normalization: true,
+            device_selection: true,
+            spectrum: true,
+        }
+    }
+
     fn prepare(&mut self, path: &Path) {
         if self.prepared.as_ref().is_some_and(|p| p.path == path) {
             return;
@@ -441,6 +452,21 @@ mod tests {
             1000.try_into().unwrap(),
             vec![1.0; 2000],
         )
+    }
+
+    #[test]
+    fn capabilities_are_available_before_opening_a_device() {
+        assert_eq!(
+            RodioOutput::default().capabilities(),
+            AudioCapabilities {
+                crossfade: true,
+                gapless: true,
+                equalizer: true,
+                normalization: true,
+                device_selection: true,
+                spectrum: true,
+            }
+        );
     }
 
     #[test]

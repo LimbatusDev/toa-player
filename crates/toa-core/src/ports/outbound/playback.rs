@@ -2,18 +2,32 @@ use std::{path::Path, time::Duration};
 
 use crate::domain::{Equalizer, PlaybackError, PlaybackState, PlaybackStatus};
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct AudioCapabilities {
+    pub crossfade: bool,
+    pub gapless: bool,
+    pub equalizer: bool,
+    pub normalization: bool,
+    pub device_selection: bool,
+    pub spectrum: bool,
+}
+
 pub trait AudioOutput {
+    fn capabilities(&self) -> AudioCapabilities {
+        AudioCapabilities::default()
+    }
+
     /// A successful play replaces the previous stream, including any pending end signal.
     /// If opening the new track fails, keep the previous one playing.
     fn play(&mut self, path: &Path, volume: f32, position: Duration) -> Result<(), PlaybackError>;
-    /// Crossfades from the active stream into `path` over `fade`.
+    /// As with `play`, failure must leave the active stream playing.
     fn crossfade(
         &mut self,
-        path: &Path,
-        volume: f32,
+        _path: &Path,
+        _volume: f32,
         _fade: Duration,
     ) -> Result<(), PlaybackError> {
-        self.play(path, volume, Duration::ZERO)
+        Err(PlaybackError::Unsupported("crossfade"))
     }
     /// Best effort only; the active device and current stream must be left untouched.
     fn prepare(&mut self, _path: &Path) {}
@@ -29,7 +43,7 @@ pub trait AudioOutput {
     }
     /// Selects the output device by name, or `None` for the system default.
     fn set_output_device(&mut self, _device: Option<&str>) -> Result<(), PlaybackError> {
-        Ok(())
+        Err(PlaybackError::Unsupported("output device selection"))
     }
     fn set_normalization(&mut self, _enabled: bool) {}
     /// Updates the real-time graphic equalizer settings.

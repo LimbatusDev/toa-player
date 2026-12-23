@@ -8,7 +8,10 @@ use std::{
 use toa_core::{
     application::{Playback, Session},
     domain::{PlaybackError, PlaybackState, Repeat, Track},
-    ports::{inbound::PlaybackControls, outbound::AudioOutput},
+    ports::{
+        inbound::PlaybackControls,
+        outbound::{AudioCapabilities, AudioOutput},
+    },
 };
 
 const TRACK: &str = "music/Río.flac";
@@ -87,6 +90,33 @@ impl AudioOutput for TestOutput {
     fn duration(&self) -> Option<Duration> {
         None
     }
+}
+
+#[test]
+fn simple_outputs_reject_unsupported_device_changes_and_crossfades() {
+    let mut output = TestOutput::default();
+    assert_eq!(
+        output.capabilities(),
+        AudioCapabilities {
+            crossfade: false,
+            gapless: false,
+            equalizer: false,
+            normalization: false,
+            device_selection: false,
+            spectrum: false,
+        }
+    );
+    for device in [Some("speakers"), None] {
+        assert!(matches!(
+            output.set_output_device(device),
+            Err(PlaybackError::Unsupported(_))
+        ));
+    }
+    assert!(matches!(
+        output.crossfade(Path::new(TRACK), 1.0, Duration::from_secs(2)),
+        Err(PlaybackError::Unsupported(_))
+    ));
+    assert_eq!(output.state, PlaybackState::Stopped);
 }
 
 #[test]
