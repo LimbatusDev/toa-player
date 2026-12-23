@@ -60,7 +60,7 @@ impl PlaybackResolver for LocalResolver {
     fn resolve(&self, id: &TrackId) -> Result<PathBuf, PlaybackError> {
         id.local_path()
             .map(Path::to_owned)
-            .ok_or(PlaybackError::Unsupported("Unavailable music source"))
+            .ok_or(PlaybackError::SourceUnavailable)
     }
 }
 

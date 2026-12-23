@@ -90,7 +90,7 @@ impl PlaybackResolver for SourceRegistry {
         };
         self.sources
             .get(source)
-            .ok_or(PlaybackError::Unsupported("Unavailable music source"))?
+            .ok_or(PlaybackError::SourceUnavailable)?
             .playback
             .resolve(id)
     }

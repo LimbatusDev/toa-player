@@ -62,6 +62,11 @@ export component AppWindow inherits Window {
     out property <string> invalid-playlist-name: @tr("Enter a playlist name.");
     out property <string> duplicate-playlist-name: @tr("A playlist with this name already exists.");
     out property <string> missing-playlist: @tr("Playlist no longer exists.");
+    out property <string> source-unavailable: @tr("This music source is unavailable.");
+    out property <string> duplicate-source: @tr("This music source is already registered.");
+    out property <string> source-unauthorized: @tr("Sign in to access this music source.");
+    out property <string> source-rate-limited: @tr("Too many requests. Try again later.");
+    out property <string> invalid-catalog: @tr("The source returned an invalid catalog.");
     out property <string> system-audio-output: @tr("SettingsView" => "System default");
     callback open-file();
     callback toggle-playback();
@@ -88,6 +93,10 @@ export component AppWindow inherits Window {
 
     pure public function output-error(reason: string) -> string {
         return @tr("Could not open an audio output: {}", reason);
+    }
+
+    pure public function unsupported-feature(feature: string) -> string {
+        return @tr("Unsupported playback feature: {}", feature);
     }
 
     Timer {

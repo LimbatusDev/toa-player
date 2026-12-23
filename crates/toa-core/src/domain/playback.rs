@@ -5,6 +5,7 @@ use super::Track;
 #[derive(Debug)]
 pub enum PlaybackError {
     Unsupported(&'static str),
+    SourceUnavailable,
     OpenFile(String),
     DecodeAudio(String),
     OpenOutput(String),
@@ -15,6 +16,7 @@ impl fmt::Display for PlaybackError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Unsupported(feature) => write!(f, "Unsupported playback feature: {feature}"),
+            Self::SourceUnavailable => f.write_str("Music source unavailable"),
             Self::OpenFile(reason) => write!(f, "Could not open file: {reason}"),
             Self::DecodeAudio(reason) => write!(f, "Could not decode audio: {reason}"),
             Self::OpenOutput(reason) => write!(f, "Could not open audio output: {reason}"),

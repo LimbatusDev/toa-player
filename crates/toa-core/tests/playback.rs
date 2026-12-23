@@ -164,7 +164,7 @@ fn the_local_resolver_preserves_playback_when_a_remote_source_is_unavailable() {
     playback.seek(Duration::from_secs(7)).unwrap();
     assert!(matches!(
         playback.play_tracks(vec![remote], 0),
-        Err(PlaybackError::Unsupported(_))
+        Err(PlaybackError::SourceUnavailable)
     ));
     assert_eq!(playback.session().tracks, queue);
     assert_eq!(playback.status().position, Duration::from_secs(7));

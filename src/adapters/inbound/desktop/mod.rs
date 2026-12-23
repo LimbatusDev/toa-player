@@ -2,6 +2,7 @@ mod audio_settings;
 mod browse;
 mod catalog;
 mod controls;
+mod errors;
 mod integrations;
 mod language;
 #[cfg(target_os = "linux")]
@@ -30,18 +31,18 @@ use std::{
 };
 
 use crate::adapters::{FileActions, ImportedPlaylist};
-use rfd::{MessageDialog, MessageLevel};
 use slint::{LogicalSize, VecModel, Weak, winit_030::WinitWindowAccessor};
 use toa_core::{
-    domain::{Equalizer, PlaybackError, PlaylistError, StorageError, TrackId},
+    domain::{Equalizer, TrackId},
     ports::{
-        inbound::{Command, PlayerControls, PlayerView, ScanError, ScanRequest},
+        inbound::{Command, PlayerControls, PlayerView, ScanRequest},
         outbound::{AudioCapabilities, Lyrics, LyricsProvider},
     },
 };
 
 use super::SystemCommand;
 use catalog::{Catalog, SearchIndex};
+use errors::{DesktopError, show_error};
 use scan::Scan;
 use worker::{Job, Snapshot, Update};
 
@@ -59,31 +60,6 @@ enum Event {
     Updated(Snapshot, Update),
     Indexed(SearchIndex),
     Error(DesktopError),
-}
-
-enum DesktopError {
-    Playback(PlaybackError),
-    Playlist(PlaylistError),
-    File(std::io::Error),
-    Storage(StorageError),
-    Scan(ScanError),
-}
-
-impl DesktopError {
-    fn message(self, ui: &AppWindow) -> String {
-        match self {
-            Self::Playback(e) | Self::Scan(ScanError::Playback(e)) => describe(ui, e),
-            Self::Playlist(PlaylistError::InvalidName) => ui.get_invalid_playlist_name().into(),
-            Self::Playlist(PlaylistError::AlreadyExists) => ui.get_duplicate_playlist_name().into(),
-            Self::Playlist(PlaylistError::NotFound) => ui.get_missing_playlist().into(),
-            Self::Storage(e)
-            | Self::Playlist(PlaylistError::Storage(e))
-            | Self::Scan(ScanError::Storage(e)) => e.to_string(),
-            Self::File(e) => e.to_string(),
-            Self::Scan(ScanError::Discovery(message)) => message,
-            Self::Scan(ScanError::Provider(id, e)) => format!("{}: {e}", id.0),
-        }
-    }
 }
 
 #[derive(Clone)]
@@ -424,23 +400,4 @@ fn welcome(ui: &AppWindow, config: std::path::PathBuf) {
 fn format_time(duration: Duration) -> String {
     let seconds = duration.as_secs();
     format!("{}:{:02}", seconds / 60, seconds % 60)
-}
-
-fn describe(ui: &AppWindow, error: PlaybackError) -> String {
-    match error {
-        PlaybackError::Unsupported(feature) => ui.invoke_output_error(feature.into()),
-        PlaybackError::OpenFile(reason) => ui.invoke_file_open_error(reason.into()),
-        PlaybackError::DecodeAudio(reason) => ui.invoke_decode_error(reason.into()),
-        PlaybackError::OpenOutput(reason) => ui.invoke_output_error(reason.into()),
-        PlaybackError::Seek(reason) => ui.invoke_seek_error(reason.into()),
-    }
-    .to_string()
-}
-
-fn show_error(message: String) {
-    MessageDialog::new()
-        .set_level(MessageLevel::Error)
-        .set_title("Toa")
-        .set_description(message)
-        .show();
 }

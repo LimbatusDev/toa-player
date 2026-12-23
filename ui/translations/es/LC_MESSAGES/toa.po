@@ -31,6 +31,30 @@ msgid "Playlist no longer exists."
 msgstr "La lista de reproducción ya no existe."
 
 msgctxt "AppWindow"
+msgid "This music source is unavailable."
+msgstr "Esta fuente de música no está disponible."
+
+msgctxt "AppWindow"
+msgid "This music source is already registered."
+msgstr "Esta fuente de música ya está registrada."
+
+msgctxt "AppWindow"
+msgid "Sign in to access this music source."
+msgstr "Inicia sesión para acceder a esta fuente de música."
+
+msgctxt "AppWindow"
+msgid "Too many requests. Try again later."
+msgstr "Demasiadas solicitudes. Vuelve a intentarlo más tarde."
+
+msgctxt "AppWindow"
+msgid "The source returned an invalid catalog."
+msgstr "La fuente devolvió un catálogo no válido."
+
+msgctxt "AppWindow"
+msgid "Unsupported playback feature: {}"
+msgstr "Función de reproducción no compatible: {}"
+
+msgctxt "AppWindow"
 msgid "Could not seek: {}"
 msgstr "No se pudo cambiar la posición: {}"
 
