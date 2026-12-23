@@ -43,6 +43,7 @@ export component SongMenu inherits FocusScope {
     property <Album> album: Music.albums[Selection.songs[0].album];
     property <TrackInfo> track: album.tracks[Selection.songs[0].track];
     property <bool> single: Selection.songs.length == 1;
+    property <bool> local-file: single && track.path != "";
 
     init => { root.focus(); }
     key-pressed(event) => {
@@ -65,7 +66,7 @@ export component SongMenu inherits FocusScope {
     Rectangle {
         width: root.properties ? 540px : root.playlists ? 328px : 286px;
         height: root.properties ? 400px : root.playlists ? 136px + min(6, Music.playlists.length) * 38px
-            : root.single ? 296px : 216px;
+            : root.local-file ? 296px : 216px;
         x: root.properties ? (parent.width - self.width) / 2 : clamp(Selection.menu-x, 10px, parent.width - self.width - 10px);
         y: root.properties ? (parent.height - self.height) / 2 : clamp(Selection.menu-y, 32px, parent.height - self.height - 10px);
         border-radius: 14px;
@@ -111,11 +112,11 @@ export component SongMenu inherits FocusScope {
                 label: Selection.all-liked ? @tr("Remove from favorites") : @tr("Add to favorites");
                 clicked => { Selection.favorite(!Selection.all-liked); Selection.menu-open = false; }
             }
-            if root.single: MenuItem {
+            if root.local-file: MenuItem {
                 label: @tr("Properties");
                 clicked => { root.properties = true; }
             }
-            if root.single: MenuItem {
+            if root.local-file: MenuItem {
                 label: @tr("Show in folder");
                 clicked => { Selection.reveal(); Selection.menu-open = false; }
             }

@@ -334,6 +334,37 @@ fn library_renders_only_visible_artwork_and_filters_normalized_fields() {
 }
 
 #[test]
+fn remote_album_keeps_its_selection_without_exposing_file_paths() {
+    use toa_core::domain::SourceId;
+
+    let ui = test_window();
+    let path = "Music/track.wav";
+    let local = Track::from_path(path.into());
+    let remote = Track::from_id(TrackId::Remote {
+        source: SourceId("radio".into()),
+        item: path.into(),
+    });
+    let mut library = Library {
+        tracks: vec![remote.clone(), local.clone()].into(),
+        ..Library::default()
+    };
+    let mut catalog = Catalog::default();
+    catalog.rebuild(&ui, &library, &[]);
+    let nav = ui.global::<Nav>();
+    nav.set_album(catalog.album_index(&remote.id).unwrap());
+    library.tracks = vec![local, remote].into();
+    catalog.rebuild(&ui, &library, &[]);
+
+    assert_eq!(nav.get_album(), 1);
+    let albums = ui.global::<Music>().get_albums();
+    let row = |album| albums.row_data(album).unwrap().tracks.row_data(0).unwrap();
+    assert_eq!(row(0).path, path);
+    assert_eq!(row(0).file_name, "track.wav");
+    assert!(row(1).path.is_empty());
+    assert!(row(1).file_name.is_empty());
+}
+
+#[test]
 fn now_playing_renders_with_a_populated_queue() {
     let ui = test_window();
     let library = Library {

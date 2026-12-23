@@ -1,7 +1,9 @@
 // View models populated by the desktop adapter. Indices belong to the current catalog.
 export struct TrackInfo {
     title: string, artist: string, duration: string, genre: string, year: string,
-    file-name: string, path: string, number: string,
+    number: string,
+    // Both are empty for tracks without a local file.
+    file-name: string, path: string,
 }
 export struct Album { title: string, artist: string, genre: string, year: string, tracks: [TrackInfo] }
 export struct SongRef { album: int, track: int }
