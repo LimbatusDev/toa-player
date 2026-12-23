@@ -1,7 +1,0 @@
-// Only features that still have no backing service belong here.
-export struct LyricLine { text: string, new-stanza: bool }
-
-export global Mock {
-    out property <[LyricLine]> lyrics: [];
-    out property <int> current-lyric: -1;
-}
