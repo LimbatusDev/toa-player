@@ -5,6 +5,6 @@ mod playback;
 pub use enrichment::*;
 pub use library::{
     CatalogProvider, CatalogSnapshot, Discovery, LocalResolver, MetadataReader, MusicSource,
-    MusicStore, PlaybackResolver, PlaylistStore, PreferenceStore, SessionStore,
+    MusicStore, PlaybackResolver, PlaylistStore, PreferenceStore, ScanContext, SessionStore,
 };
 pub use playback::{AudioCapabilities, AudioOutput, NowPlaying};

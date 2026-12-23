@@ -340,6 +340,7 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
     }
 
     fn shutdown(&mut self) -> Result<(), StorageError> {
+        self.cancel_scans();
         if self.playback.sync_progress() {
             self.playback_updated();
         } else {
@@ -357,6 +358,10 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
 
     fn request_scan(&mut self, request: ScanRequest) {
         self.scans.request(request);
+    }
+
+    fn cancel_scans(&mut self) {
+        self.scans.cancel();
     }
 
     fn take_scan(&mut self) -> Option<ScanJob> {

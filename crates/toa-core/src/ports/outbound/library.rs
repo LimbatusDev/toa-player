@@ -1,12 +1,51 @@
 use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::{Duration, Instant},
 };
 
 use crate::{
     application::{CatalogOptions, Checkpoint, Library, Session},
     domain::{FileStamp, PlaybackError, ProviderError, SourceId, StorageError, Track, TrackId},
 };
+
+/// Shared with the running provider. Bound each blocking operation by the
+/// remaining budget and check cancellation between pages or file reads.
+#[derive(Clone, Default)]
+pub struct ScanContext {
+    cancelled: Arc<AtomicBool>,
+    deadline: Option<Instant>,
+}
+
+impl ScanContext {
+    pub(crate) fn with_timeout(timeout: Duration) -> Self {
+        Self {
+            deadline: Some(Instant::now() + timeout),
+            ..Self::default()
+        }
+    }
+
+    pub(crate) fn cancel(&self) {
+        self.cancelled.store(true, Ordering::Release);
+    }
+
+    pub(crate) fn cancelled(&self) -> bool {
+        self.cancelled.load(Ordering::Acquire)
+    }
+
+    pub fn remaining(&self) -> Option<Duration> {
+        self.deadline
+            .map(|d| d.saturating_duration_since(Instant::now()))
+    }
+
+    pub fn should_stop(&self) -> bool {
+        self.cancelled() || self.remaining() == Some(Duration::ZERO)
+    }
+}
 
 pub trait MetadataReader: Send + Sync {
     /// Include implementation version and non-secret options when configurable.
@@ -61,6 +100,9 @@ pub trait MusicSource: Send + Sync {
         super::cache_revision(std::any::type_name::<Self>())
     }
     fn discover(&self, paths: &[PathBuf]) -> Discovery;
+    fn discover_with_context(&self, paths: &[PathBuf], _context: &ScanContext) -> Discovery {
+        self.discover(paths)
+    }
     fn read(&self, file: &Path) -> Option<Track>;
     fn stamp(&self, _file: &Path) -> Option<FileStamp> {
         None
@@ -89,6 +131,13 @@ pub trait CatalogProvider: Send + Sync {
     /// Runs on the scan thread. Download/cache playable media here or on a
     /// provider-owned worker; never access the network on the player's thread.
     fn catalog(&self, source: &SourceId) -> Result<CatalogSnapshot, ProviderError>;
+    fn catalog_with_context(
+        &self,
+        source: &SourceId,
+        _context: &ScanContext,
+    ) -> Result<CatalogSnapshot, ProviderError> {
+        self.catalog(source)
+    }
 }
 
 pub trait PlaybackResolver: Send + Sync {

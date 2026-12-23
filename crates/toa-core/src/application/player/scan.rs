@@ -7,7 +7,10 @@ use std::{
 use crate::{
     application::{Library, LibraryTracks, SourceRegistry},
     domain::{FileStamp, ProviderError, SourceId, Track, TrackId},
-    ports::{inbound::ScanRequest, outbound::MusicSource},
+    ports::{
+        inbound::ScanRequest,
+        outbound::{MusicSource, ScanContext},
+    },
 };
 
 pub(super) struct Scans {
@@ -16,14 +19,16 @@ pub(super) struct Scans {
     refresh_due: bool,
     active_tracks: Option<LibraryTracks>,
     active_source: Option<SourceId>,
-    invalidated: bool,
+    context: ScanContext,
     removed_during_scan: HashSet<PathBuf>,
 }
 
 impl Scans {
     pub fn replace_sources(&mut self, sources: Arc<SourceRegistry>, id: &SourceId) {
         self.sources = sources;
-        self.invalidated |= self.active_source.as_ref() == Some(id);
+        if self.active_source.as_ref() == Some(id) {
+            self.context.cancel();
+        }
         self.pending
             .retain(|request| !matches!(request, ScanRequest::Sync(queued) if queued == id));
     }
@@ -35,9 +40,15 @@ impl Scans {
             refresh_due: false,
             active_tracks: None,
             active_source: None,
-            invalidated: false,
+            context: ScanContext::default(),
             removed_during_scan: HashSet::new(),
         }
+    }
+
+    pub fn cancel(&mut self) {
+        self.context.cancel();
+        self.pending.clear();
+        self.refresh_due = false;
     }
 
     pub fn request(&mut self, request: ScanRequest) {
@@ -78,7 +89,14 @@ impl Scans {
                     Target::Catalog(id) => Some(id.clone()),
                     Target::Local(_) => None,
                 };
+                self.context = self
+                    .active_source
+                    .as_ref()
+                    .and_then(|id| self.sources.timeout(id))
+                    .map(ScanContext::with_timeout)
+                    .unwrap_or_default();
                 return Some(ScanJob {
+                    context: self.context.clone(),
                     sources: self.sources.clone(),
                     previous: library.tracks.clone(),
                     target,
@@ -106,7 +124,7 @@ impl Scans {
         let previous = self.active_tracks.take();
         let removed = std::mem::take(&mut self.removed_during_scan);
         self.active_source = None;
-        if std::mem::take(&mut self.invalidated) {
+        if self.context.cancelled() {
             return ScanResult::default();
         }
         result
@@ -148,6 +166,7 @@ enum Target {
 
 /// Owned work that can run on a worker thread without borrowing the player.
 pub struct ScanJob {
+    context: ScanContext,
     sources: Arc<SourceRegistry>,
     previous: LibraryTracks,
     target: Target,
@@ -257,11 +276,13 @@ impl ScanJob {
     }
 
     pub fn run(self, mut progress: impl FnMut(&Track, usize, usize)) -> ScanResult {
+        if self.context.cancelled() {
+            return ScanResult::default();
+        }
         match self.target {
             Target::Catalog(id) => {
-                let result = self.sources.catalog(&id).and_then(|provider| {
-                    let snapshot = provider.catalog(&id)?;
-                    sync_catalog(&id, snapshot, &self.previous, &mut progress)
+                let result = self.sources.fetch(&id, &self.context).and_then(|snapshot| {
+                    sync_catalog(&id, snapshot, &self.previous, &self.context, &mut progress)
                 });
                 result.unwrap_or_else(|error| ScanResult {
                     failure: Some((id, error)),
@@ -271,7 +292,10 @@ impl ScanJob {
             Target::Local(paths) => {
                 let source = self.sources.local.as_ref();
                 let revision = source.metadata_revision();
-                let discovery = source.discover(&paths);
+                let discovery = source.discover_with_context(&paths, &self.context);
+                if self.context.should_stop() {
+                    return ScanResult::default();
+                }
                 let files = discovery.unique_files();
                 let total = files.len();
                 let mut previous: HashMap<_, _> = self
@@ -283,6 +307,9 @@ impl ScanJob {
                 let mut play = Vec::new();
                 let added_at = super::unix_seconds();
                 for (index, file) in files.into_iter().enumerate() {
+                    if self.context.should_stop() {
+                        return ScanResult::default();
+                    }
                     let stamp = source.stamp(file);
                     let old = previous.remove(file);
                     let cached = old.is_some_and(|track| {
@@ -354,6 +381,7 @@ fn sync_catalog(
     id: &SourceId,
     snapshot: crate::ports::outbound::CatalogSnapshot,
     previous: &LibraryTracks,
+    context: &ScanContext,
     progress: &mut impl FnMut(&Track, usize, usize),
 ) -> Result<ScanResult, ProviderError> {
     let mut old: HashMap<_, _> = previous
@@ -375,6 +403,9 @@ fn sync_catalog(
     tracks.retain(|track| seen.insert(track.id.clone()));
     let total = tracks.len();
     for (index, mut track) in tracks.into_iter().enumerate() {
+        if context.should_stop() {
+            return Err(ProviderError::Unavailable);
+        }
         let prior = old.remove(&track.id);
         track.added_at = prior.map_or(Some(now), |t| t.added_at);
         progress(&track, index + 1, total);

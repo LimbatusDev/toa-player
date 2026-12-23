@@ -9,7 +9,7 @@ use std::{
 
 use toa_core::{
     domain::{FileStamp, Track},
-    ports::outbound::{Discovery, MetadataReader, MusicSource},
+    ports::outbound::{Discovery, MetadataReader, MusicSource, ScanContext},
 };
 use walkdir::WalkDir;
 
@@ -58,10 +58,17 @@ impl<M: MetadataReader> MusicSource for LocalFiles<M> {
     }
 
     fn discover(&self, paths: &[PathBuf]) -> Discovery {
+        self.discover_with_context(paths, &ScanContext::default())
+    }
+
+    fn discover_with_context(&self, paths: &[PathBuf], context: &ScanContext) -> Discovery {
         let mut found = Discovery::default();
         for path in paths {
             let mut complete = true;
             for entry in WalkDir::new(path).sort_by_file_name() {
+                if context.should_stop() {
+                    return Discovery::default();
+                }
                 let entry = match entry {
                     Ok(entry) => entry,
                     Err(error) => {

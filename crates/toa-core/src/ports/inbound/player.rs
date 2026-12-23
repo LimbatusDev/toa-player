@@ -94,6 +94,7 @@ pub trait PlayerControls: PlayerView {
     fn shutdown(&mut self) -> Result<(), StorageError>;
 
     fn request_scan(&mut self, request: ScanRequest);
+    fn cancel_scans(&mut self);
     fn take_scan(&mut self) -> Option<ScanJob>;
     fn finish_scan(&mut self, result: ScanResult) -> Result<(), ScanError>;
 }

@@ -1287,6 +1287,82 @@ fn repeated_discovery_is_unique_in_memory_and_sqlite_but_playlist_occurrences_su
 }
 
 #[test]
+fn stalled_catalog_times_out_without_holding_up_local_imports_or_accepting_late_results() {
+    use std::sync::{Arc, Mutex};
+    use toa_core::{
+        application::{CatalogOptions, SourceRegistry},
+        domain::{ProviderError, SourceId},
+        ports::{
+            inbound::ScanError,
+            outbound::{CatalogProvider, CatalogSnapshot, LocalResolver},
+        },
+    };
+    struct Stalled(Mutex<mpsc::Receiver<()>>);
+    impl CatalogProvider for Stalled {
+        fn name(&self) -> &str {
+            "Slow"
+        }
+        fn catalog(&self, _: &SourceId) -> Result<CatalogSnapshot, ProviderError> {
+            self.0
+                .lock()
+                .unwrap()
+                .recv_timeout(Duration::from_secs(5))
+                .map_err(|_| ProviderError::InvalidResponse)?;
+            Ok(CatalogSnapshot::default())
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let id = SourceId("slow".into());
+    let (release, wait) = mpsc::channel();
+    let mut registry = SourceRegistry::new(LocalFiles(cached_tags(dir.path().into())));
+    registry
+        .register_parts(
+            id.clone(),
+            Arc::new(Stalled(Mutex::new(wait))),
+            Arc::new(LocalResolver),
+        )
+        .unwrap();
+    let mut player = Player::load_with_sources(
+        Output::default(),
+        registry,
+        Database::open(&dir.path().join("music.sqlite3")).unwrap(),
+    )
+    .unwrap();
+    player
+        .configure_catalog(
+            &id,
+            Some(CatalogOptions {
+                name: "Slow".into(),
+                enabled: true,
+                timeout: Duration::from_secs(1),
+            }),
+        )
+        .unwrap();
+    player.request_scan(ScanRequest::Sync(id));
+    fs::write(dir.path().join("song.wav"), []).unwrap();
+    let add = || ScanRequest::Add(vec![dir.path().into()]);
+    player.request_scan(add());
+    let result = player.take_scan().unwrap().run(|_, _, _| {});
+    assert!(matches!(
+        player.finish_scan(result),
+        Err(ScanError::Provider(_, ProviderError::Unavailable))
+    ));
+    let result = player.take_scan().unwrap().run(|_, _, _| {});
+    player.finish_scan(result).unwrap();
+    release.send(()).unwrap();
+    assert_eq!(player.library().tracks.len(), 1);
+    fs::remove_file(dir.path().join("song.wav")).unwrap();
+    player.request_scan(ScanRequest::Rescan);
+    let job = player.take_scan().unwrap();
+    player.cancel_scans();
+    player
+        .finish_scan(job.run(|_, _, _| panic!("cancelled")))
+        .unwrap();
+    assert!(player.take_scan().is_none());
+    assert_eq!(player.library().tracks.len(), 1);
+}
+
+#[test]
 fn catalog_settings_disable_lookup_and_removal_invalidates_pending_results() {
     use toa_core::{
         application::{CatalogOptions, SourceRegistry},

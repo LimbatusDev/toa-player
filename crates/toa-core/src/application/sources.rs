@@ -1,8 +1,15 @@
-use std::{collections::BTreeMap, path::PathBuf, sync::Arc, time::Duration};
+use std::{
+    collections::BTreeMap,
+    path::PathBuf,
+    sync::{Arc, Mutex, TryLockError, mpsc},
+    time::Duration,
+};
 
 use crate::{
     domain::{PlaybackError, ProviderError, SourceId, TrackId},
-    ports::outbound::{CatalogProvider, LocalResolver, MusicSource, PlaybackResolver},
+    ports::outbound::{
+        CatalogProvider, CatalogSnapshot, LocalResolver, MusicSource, PlaybackResolver, ScanContext,
+    },
 };
 
 /// User-visible, non-secret options. Provider credentials belong in the keyring.
@@ -26,6 +33,7 @@ struct Source {
     options: CatalogOptions,
     catalog: Arc<dyn CatalogProvider>,
     playback: Arc<dyn PlaybackResolver>,
+    syncing: Arc<Mutex<()>>,
 }
 
 /// Jobs keep an immutable snapshot. Reconfiguration shares the adapters and
@@ -81,6 +89,7 @@ impl SourceRegistry {
                 },
                 catalog,
                 playback,
+                syncing: Arc::default(),
             },
         );
         Ok(())
@@ -119,12 +128,51 @@ impl SourceRegistry {
         Ok(())
     }
 
-    pub(super) fn catalog(&self, id: &SourceId) -> Result<&dyn CatalogProvider, ProviderError> {
-        self.sources
+    pub(super) fn timeout(&self, id: &SourceId) -> Option<Duration> {
+        self.sources.get(id).map(|s| s.options.timeout)
+    }
+
+    pub(super) fn fetch(
+        &self,
+        id: &SourceId,
+        context: &ScanContext,
+    ) -> Result<CatalogSnapshot, ProviderError> {
+        let source = self
+            .sources
             .get(id)
-            .filter(|source| source.options.enabled)
-            .map(|source| source.catalog.as_ref())
-            .ok_or(ProviderError::UnknownSource)
+            .filter(|s| s.options.enabled)
+            .ok_or(ProviderError::UnknownSource)?
+            .clone();
+        let id = id.clone();
+        let task = context.clone();
+        let (tx, rx) = mpsc::channel();
+        // A provider can be stuck inside a blocking OS call. Abandon its reply
+        // at the deadline and allow at most one unfinished call per instance.
+        std::thread::Builder::new()
+            .name("toa-catalog".into())
+            .spawn(move || {
+                let guard = match source.syncing.try_lock() {
+                    Ok(guard) => guard,
+                    Err(TryLockError::WouldBlock) => return,
+                    Err(TryLockError::Poisoned(e)) => e.into_inner(),
+                };
+                if task.should_stop() {
+                    return;
+                }
+                let result = source.catalog.catalog_with_context(&id, &task);
+                drop(guard);
+                let _ = tx.send(result);
+            })
+            .map_err(|_| ProviderError::Unavailable)?;
+        while !context.should_stop() {
+            let wait = Duration::from_millis(50);
+            match rx.recv_timeout(context.remaining().unwrap_or(wait).min(wait)) {
+                Ok(result) if !context.should_stop() => return result,
+                Err(mpsc::RecvTimeoutError::Timeout) => continue,
+                _ => break,
+            }
+        }
+        Err(ProviderError::Unavailable)
     }
 }
 
