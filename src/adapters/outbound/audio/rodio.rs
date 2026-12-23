@@ -2,12 +2,8 @@ use std::{
     fs::File,
     io::BufReader,
     path::{Path, PathBuf},
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
-    thread,
-    time::{Duration, Instant, SystemTime},
+    sync::{Arc, OnceLock},
+    time::{Duration, SystemTime},
 };
 
 use rodio::{
@@ -45,7 +41,8 @@ pub fn output_devices() -> Vec<String> {
 pub struct RodioOutput {
     output: Option<MixerDeviceSink>,
     player: Option<Player>,
-    fading_cancel: Option<Arc<AtomicBool>>,
+    fading: Option<Player>,
+    fade_out: Arc<OnceLock<Duration>>,
     equalizer: Arc<EqualizerHandle>,
     device: Option<String>,
     path: PathBuf,
@@ -66,16 +63,14 @@ fn decode(path: &Path) -> Result<Decoder<BufReader<File>>, PlaybackError> {
 }
 
 fn open_sink(device_name: Option<&str>) -> Result<MixerDeviceSink, PlaybackError> {
-    let mut sink = if let Some(name) = device_name
-        && let Ok(devices) = cpal::default_host().output_devices()
-        && let Some(device) = devices.into_iter().find(|d| {
-            d.description()
-                .ok()
-                .is_some_and(|desc| desc.name().trim() == name)
-        }) {
-        DeviceSinkBuilder::from_device(device)
-            .and_then(|builder| builder.open_sink_or_fallback())
-            .or_else(|_| DeviceSinkBuilder::open_default_sink())
+    let mut sink = if let Some(name) = device_name {
+        // A named switch must not silently route music to another device.
+        let device = cpal::default_host()
+            .output_devices()
+            .map_err(|e| PlaybackError::OpenOutput(e.to_string()))?
+            .find(|d| d.description().is_ok_and(|desc| desc.name().trim() == name))
+            .ok_or_else(|| PlaybackError::OpenOutput(format!("{name} is unavailable")))?;
+        DeviceSinkBuilder::from_device(device).and_then(|builder| builder.open_sink_or_fallback())
     } else {
         DeviceSinkBuilder::open_default_sink()
     }
@@ -84,35 +79,51 @@ fn open_sink(device_name: Option<&str>) -> Result<MixerDeviceSink, PlaybackError
     Ok(sink)
 }
 
-fn fade_out_player(player: Player, duration: Duration) -> Arc<AtomicBool> {
-    let cancel = Arc::new(AtomicBool::new(false));
-    let flag = cancel.clone();
-    thread::spawn(move || {
-        let initial = player.volume();
-        let started = Instant::now();
-        let step = Duration::from_millis(20);
-        loop {
-            if flag.load(Ordering::Relaxed) || player.empty() {
-                break;
+// Apply the fade to the source, leaving both players' master volumes under
+// the user's control. No background writer can undo a mute during a fade.
+fn with_fade_out(source: impl Source, signal: Arc<OnceLock<Duration>>) -> impl Source {
+    const STEP: Duration = Duration::from_millis(5);
+    let mut elapsed = Duration::ZERO;
+    source
+        .amplify(1.0)
+        .stoppable()
+        .periodic_access(STEP, move |source| {
+            if let Some(duration) = signal.get() {
+                if elapsed >= *duration {
+                    source.stop();
+                } else {
+                    source
+                        .inner_mut()
+                        .set_factor(1.0 - elapsed.div_duration_f32(*duration));
+                    elapsed += STEP;
+                }
             }
-            let elapsed = started.elapsed();
-            if elapsed >= duration {
-                player.set_volume(0.0);
-                break;
-            }
-            let remaining = 1.0 - (elapsed.as_secs_f32() / duration.as_secs_f32());
-            player.set_volume(initial * remaining.clamp(0.0, 1.0));
-            thread::sleep(step);
-        }
-    });
-    cancel
+        })
 }
 
 impl RodioOutput {
-    fn cancel_fade_out(&mut self) {
-        if let Some(flag) = self.fading_cancel.take() {
-            flag.store(true, Ordering::Relaxed);
+    /// Restore a preference without opening an audio device during startup.
+    pub fn with_device(device: Option<&str>) -> Self {
+        Self {
+            device: device.map(str::to_owned),
+            ..Self::default()
         }
+    }
+
+    fn attach(&mut self, player: Player, source: impl Source + Send + 'static, fade: Duration) {
+        self.fading = None;
+        if !fade.is_zero() {
+            let _ = self.fade_out.set(fade);
+            self.fading = self.player.take();
+        }
+        self.fade_out = Arc::default();
+        let source = with_fade_out(source, self.fade_out.clone());
+        if fade.is_zero() {
+            player.append(source);
+        } else {
+            player.append(source.fade_in(fade));
+        }
+        self.player = Some(player);
     }
 
     fn start(
@@ -157,18 +168,7 @@ impl RodioOutput {
         self.offset = position;
 
         let source = EqualizerSource::new(source, self.equalizer.clone());
-        self.cancel_fade_out();
-        let previous = self.player.replace(player);
-        if !fade.is_zero() {
-            if let Some(old) = previous {
-                self.fading_cancel = Some(fade_out_player(old, fade));
-            }
-            if let Some(current) = &self.player {
-                current.append(source.fade_in(fade));
-            }
-        } else if let Some(current) = &self.player {
-            current.append(source);
-        }
+        self.attach(player, source, fade);
         Ok(())
     }
 }
@@ -194,12 +194,7 @@ impl AudioOutput for RodioOutput {
         self.start(path.to_owned(), volume, position, false, Duration::ZERO)
     }
 
-    fn crossfade(
-        &mut self,
-        path: &Path,
-        volume: f32,
-        fade: Duration,
-    ) -> Result<(), PlaybackError> {
+    fn crossfade(&mut self, path: &Path, volume: f32, fade: Duration) -> Result<(), PlaybackError> {
         self.start(path.to_owned(), volume, Duration::ZERO, false, fade)
     }
 
@@ -208,18 +203,29 @@ impl AudioOutput for RodioOutput {
         if self.device == next {
             return Ok(());
         }
-        self.device = next;
-        self.cancel_fade_out();
-        if let Some(player) = &self.player {
-            let position = self.offset + player.get_pos();
-            let volume = player.volume();
-            let paused = player.is_paused();
-            self.player = None;
-            self.output = None;
-            self.start(self.path.clone(), volume, position, paused, Duration::ZERO)?;
-        } else {
-            self.output = None;
-        }
+        let Some(player) = &self.player else {
+            // Validate an explicit selection while idle, then release the device.
+            if device.is_some() {
+                drop(open_sink(device)?);
+            }
+            self.device = next;
+            return Ok(());
+        };
+        // Decode, seek and open a new stream before releasing either active player.
+        let mut replacement = Self {
+            device: next,
+            equalizer: self.equalizer.clone(),
+            ..Self::default()
+        };
+        replacement.start(
+            self.path.clone(),
+            player.volume(),
+            self.position(),
+            player.is_paused(),
+            Duration::ZERO,
+        )?;
+        replacement.prepared = self.prepared.take();
+        *self = replacement;
         Ok(())
     }
 
@@ -244,7 +250,7 @@ impl AudioOutput for RodioOutput {
 
     fn set_paused(&mut self, paused: bool) {
         if paused {
-            self.cancel_fade_out();
+            self.fading = None;
         }
         if let Some(player) = &self.player {
             if paused {
@@ -256,24 +262,27 @@ impl AudioOutput for RodioOutput {
     }
 
     fn stop(&mut self) {
-        self.cancel_fade_out();
+        self.fading = None;
         self.player = None;
         self.output = None;
         self.prepared = None;
     }
 
     fn set_volume(&mut self, volume: f32) {
-        if let Some(player) = &self.player {
+        for player in self.player.iter().chain(&self.fading) {
             player.set_volume(volume);
         }
     }
 
     fn poll_state(&mut self) -> PlaybackState {
+        if self.fading.as_ref().is_some_and(Player::empty) {
+            self.fading = None;
+        }
         match &self.player {
             None => PlaybackState::Stopped,
             Some(player) if player.empty() => {
                 // Release the device, but allow the next play to consume the prepared decoder.
-                self.cancel_fade_out();
+                self.fading = None;
                 self.player = None;
                 self.output = None;
                 PlaybackState::Stopped
@@ -291,5 +300,74 @@ impl AudioOutput for RodioOutput {
 
     fn duration(&self) -> Option<Duration> {
         self.duration
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rodio::buffer::SamplesBuffer;
+
+    fn tone() -> SamplesBuffer {
+        SamplesBuffer::new(
+            1.try_into().unwrap(),
+            1000.try_into().unwrap(),
+            vec![1.0; 2000],
+        )
+    }
+
+    #[test]
+    fn both_streams_follow_mute_and_restore_during_a_crossfade() {
+        let mut output = RodioOutput::default();
+        let (first, mut outgoing) = Player::new();
+        output.attach(first, tone(), Duration::ZERO);
+        let (second, mut incoming) = Player::new();
+        output.attach(second, tone(), Duration::from_secs(1));
+        let mut mix = outgoing.by_ref().zip(incoming.by_ref());
+        let (a, b) = mix.nth(199).unwrap();
+        assert!(a > 0.7 && b > 0.1);
+        output.set_volume(0.0);
+        assert!(
+            mix.by_ref()
+                .skip(10)
+                .take(200)
+                .all(|(a, b)| a == 0.0 && b == 0.0)
+        );
+        output.set_volume(0.5);
+        let (a, b) = mix.nth(50).unwrap();
+        assert!(a > 0.0 && b > 0.0 && (a + b - 0.5).abs() < 0.01);
+        let (a, b) = mix.nth(600).unwrap();
+        assert_eq!((a, b), (0.0, 0.5));
+        assert_eq!(output.poll_state(), PlaybackState::Playing);
+        assert!(output.fading.is_none());
+    }
+
+    #[test]
+    fn failed_device_change_keeps_the_current_player_and_pending_fade() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut output = RodioOutput {
+            device: Some("original".into()),
+            path: dir.path().join("removed.wav"),
+            offset: Duration::from_secs(7),
+            ..RodioOutput::default()
+        };
+        let (first, _outgoing) = Player::new();
+        output.attach(first, tone(), Duration::ZERO);
+        let (second, _incoming) = Player::new();
+        output.attach(second, tone(), Duration::from_secs(1));
+        output.set_volume(0.4);
+        assert!(matches!(
+            output.set_output_device(Some("other")),
+            Err(PlaybackError::OpenFile(_))
+        ));
+        assert_eq!(output.device.as_deref(), Some("original"));
+        assert_eq!(output.poll_state(), PlaybackState::Playing);
+        assert_eq!(output.position(), Duration::from_secs(7));
+        assert_eq!(output.player.as_ref().unwrap().volume(), 0.4);
+        assert!(output.fading.is_some());
+        output.set_paused(true);
+        assert!(output.fading.is_none());
+        assert!(output.set_output_device(None).is_err());
+        assert_eq!(output.poll_state(), PlaybackState::Paused);
     }
 }

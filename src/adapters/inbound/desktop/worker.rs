@@ -13,6 +13,7 @@ use super::{Event, Sender, scan::Scan};
 
 pub(super) enum Job {
     Execute(Command),
+    SelectOutput(i32, Option<String>),
     Tick,
     Favorite,
     Follow(String),
@@ -62,6 +63,10 @@ pub(super) fn start(
                     };
                     player.execute(command).map_err(ScanError::Playback)
                 }
+                Job::SelectOutput(index, device) => player
+                    .execute(Command::SetOutputDevice(device))
+                    .map(|()| sender.send(Event::OutputSelected(index)))
+                    .map_err(ScanError::Playback),
                 Job::Tick => {
                     update.tick = true;
                     update.change = QueueChange::Advance;

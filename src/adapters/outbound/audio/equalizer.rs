@@ -41,11 +41,7 @@ impl EqualizerHandle {
 
     fn snapshot(&self) -> (u64, Equalizer) {
         let version = self.generation.load(Ordering::Acquire);
-        let settings = self
-            .settings
-            .lock()
-            .map(|guard| *guard)
-            .unwrap_or_default();
+        let settings = self.settings.lock().map(|guard| *guard).unwrap_or_default();
         (version, settings)
     }
 }

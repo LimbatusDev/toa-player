@@ -11,7 +11,7 @@ mod tray;
 mod worker;
 
 use std::{
-    cell::{Cell, RefCell},
+    cell::{Cell, OnceCell, RefCell},
     fs,
     rc::Rc,
     sync::{Arc, Mutex, mpsc},
@@ -22,7 +22,7 @@ use rfd::{MessageDialog, MessageLevel};
 use slint::{LogicalSize, VecModel, Weak, winit_030::WinitWindowAccessor};
 use toa_core::{
     domain::{Equalizer, PlaybackError},
-    ports::inbound::{PlayerControls, ScanError, ScanRequest},
+    ports::inbound::{Command, PlayerControls, ScanError, ScanRequest},
 };
 
 use super::SystemCommand;
@@ -35,6 +35,8 @@ slint::include_modules!();
 enum Event {
     Scan(Scan),
     System(SystemCommand),
+    TrayPlayback(Command),
+    OutputSelected(i32),
     Updated(Update),
     Indexed(SearchIndex),
     Error(ScanError),
@@ -112,6 +114,13 @@ impl Controller {
                 ScanError::Playback(error) => describe(&self.ui(), error),
                 ScanError::Storage(message) | ScanError::Discovery(message) => message,
             }),
+            Event::OutputSelected(index) => {
+                let ui = self.ui();
+                let settings = ui.global::<Settings>();
+                settings.set_audio_output_index(index);
+                settings.invoke_playback_changed();
+            }
+            Event::TrayPlayback(command) => self.execute(command),
             Event::System(SystemCommand::Playback(command)) => {
                 if self.ui().global::<Settings>().get_media_keys() {
                     self.execute(command);
@@ -219,10 +228,7 @@ impl Desktop {
         formats: &'static [&'static str],
     ) -> Result<(), slint::PlatformError> {
         let Self {
-            ui,
-            sender,
-            events,
-            ..
+            ui, sender, events, ..
         } = self;
         let folder = player.library().folders.first().cloned();
         let (jobs, rx) = mpsc::channel();
@@ -233,8 +239,8 @@ impl Desktop {
                 c.handle(event);
             }
         });
-        let tray = tray::Tray::new(controller.sender.clone());
-        let has_tray = tray.is_some();
+        let tray = Rc::new(OnceCell::<tray::Tray>::new());
+        let close_tray = Rc::downgrade(&tray);
         let weak = ui.as_weak();
         ui.window().on_close_requested(move || {
             let Some(ui) = weak.upgrade() else {
@@ -242,20 +248,41 @@ impl Desktop {
                 return slint::CloseRequestResponse::HideWindow;
             };
             let settings = ui.global::<Settings>();
-            if !has_tray || !settings.get_keep_playing_on_close() {
+            let available = close_tray
+                .upgrade()
+                .is_some_and(|tray| tray.get().is_some_and(tray::Tray::available));
+            if !settings.get_keep_playing_on_close() || !available {
                 let _ = slint::quit_event_loop();
             } else if settings.get_hide_from_dock() {
                 tray::set_dock_visible(false);
             }
             slint::CloseRequestResponse::HideWindow
         });
-        let start_hidden = has_tray && std::env::args().any(|arg| arg == "--hidden");
+        let start_hidden = std::env::args_os().any(|arg| arg == "--hidden");
         if !start_hidden {
             ui.show()?;
             tray::set_app_icon();
-        } else if ui.global::<Settings>().get_hide_from_dock() {
-            tray::set_dock_visible(false);
         }
+        // AppKit requires an active main event loop before creating a status item.
+        // A hidden launch must still be reachable when there is no tray host.
+        let init_tray = tray.clone();
+        let tray_sender = controller.sender.clone();
+        slint::spawn_local(async move {
+            if let Some(icon) = tray::Tray::new(tray_sender.clone()).await {
+                let _ = init_tray.set(icon);
+            }
+            let Some(ui) = tray_sender.ui.upgrade() else {
+                return;
+            };
+            if start_hidden && !ui.window().is_visible() {
+                if !init_tray.get().is_some_and(tray::Tray::available) {
+                    tray_sender.send(Event::System(SystemCommand::Raise));
+                } else if ui.global::<Settings>().get_hide_from_dock() {
+                    tray::set_dock_visible(false);
+                }
+            }
+        })
+        .map_err(|e| e.to_string())?;
         let reopen_sender = controller.sender.clone();
         let weak_chrome = ui.as_weak();
         slint::Timer::single_shot(Duration::from_millis(50), move || {
@@ -263,7 +290,10 @@ impl Desktop {
                 tray::set_app_icon();
                 if let Some(ui) = weak_chrome.upgrade() {
                     let logical = ui.window().size().to_logical(ui.window().scale_factor());
-                    tray::position_traffic_lights(logical.width, ui.global::<Music>().get_compact());
+                    tray::position_traffic_lights(
+                        logical.width,
+                        ui.global::<Music>().get_compact(),
+                    );
                 }
             }
             tray::install_dock_reopen_handler(reopen_sender.clone());
@@ -287,7 +317,8 @@ fn save_theme(config: &std::path::Path, mode: ThemeMode) {
         ThemeMode::Warm => "warm",
         ThemeMode::System => "system",
     };
-    if let Err(e) = fs::create_dir_all(config).and_then(|_| fs::write(config.join("welcome"), theme))
+    if let Err(e) =
+        fs::create_dir_all(config).and_then(|_| fs::write(config.join("welcome"), theme))
     {
         eprintln!("Could not save welcome preferences: {e}");
     }
