@@ -43,7 +43,35 @@ impl MetadataChain {
 
 impl MetadataReader for MetadataChain {
     fn read(&self, path: &Path) -> Option<Track> {
-        self.readers.iter().find_map(|reader| reader.read(path))
+        self.readers
+            .iter()
+            .filter_map(|reader| reader.read(path))
+            .reduce(|mut track, extra| {
+                // A file-stem fallback is never a tagged title. Only an explicit
+                // title can replace it and become eligible for external sharing.
+                if (!track.title_tagged || track.title.trim().is_empty())
+                    && extra.title_tagged
+                    && !extra.title.trim().is_empty()
+                {
+                    track.title = extra.title;
+                    track.title_tagged = true;
+                }
+                for (field, value) in [
+                    (&mut track.artist, extra.artist),
+                    (&mut track.album, extra.album),
+                    (&mut track.album_artist, extra.album_artist),
+                    (&mut track.genre, extra.genre),
+                ] {
+                    if field.trim().is_empty() {
+                        *field = value;
+                    }
+                }
+                track.year = track.year.or(extra.year);
+                track.number = track.number.or(extra.number);
+                track.duration = track.duration.or(extra.duration);
+                track.cover = track.cover.or(extra.cover);
+                track
+            })
     }
 }
 
@@ -159,16 +187,31 @@ mod tests {
     }
 
     #[test]
-    fn metadata_preserves_misses_and_returns_the_first_success() {
+    fn metadata_preserves_misses_and_prefers_the_first_value_for_each_field() {
+        struct Extra;
+        impl MetadataReader for Extra {
+            fn read(&self, _: &Path) -> Option<Track> {
+                Some(Track {
+                    title: "Title".into(),
+                    title_tagged: true,
+                    year: Some(2026),
+                    ..Track::default()
+                })
+            }
+        }
         let path = Path::new("song.flac");
         let chain = MetadataChain::default().local(Reader(None));
         assert_eq!(chain.read(path), None);
         let chain = chain
             .local(Reader(Some("First")))
-            .local(Reader(Some("Second")));
+            .local(Reader(Some("Second")))
+            .local(Extra);
         let track = chain.read(path).unwrap();
         assert_eq!(track.local_path(), Some(path));
         assert_eq!(track.artist, "First");
+        assert_eq!(track.year, Some(2026));
+        assert_eq!(track.title, "Title");
+        assert!(track.title_tagged);
     }
 
     struct Provider(Result<Option<Lyrics>, LyricsError>);
