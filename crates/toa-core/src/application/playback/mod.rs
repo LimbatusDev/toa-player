@@ -1,13 +1,26 @@
-use std::{path::PathBuf, time::Duration};
+use std::{path::PathBuf, sync::Arc, time::Duration};
 
 use super::{Checkpoint, Session, queue::Queue};
 use crate::{
-    domain::{Equalizer, PlaybackError, PlaybackState, PlaybackStatus, Repeat, Track},
-    ports::{inbound::PlaybackControls, outbound::AudioOutput},
+    domain::{Equalizer, PlaybackError, PlaybackState, PlaybackStatus, Repeat, Track, TrackId},
+    ports::{
+        inbound::PlaybackControls,
+        outbound::{AudioOutput, LocalResolver, PlaybackResolver},
+    },
 };
+
+struct Preparation {
+    id: TrackId,
+    // Remember failed lookups too. A real play will try the resolver again.
+    path: Option<PathBuf>,
+    gapless: bool,
+}
 
 pub struct Playback<A> {
     output: A,
+    resolver: Arc<dyn PlaybackResolver>,
+    prepared: Option<Preparation>,
+    cancelled: Option<Preparation>,
     queue: Queue,
     state: PlaybackState,
     position: Duration,
@@ -28,7 +41,7 @@ impl<A: AudioOutput> Playback<A> {
         &self.queue.tracks
     }
 
-    pub(super) fn checkpoint<'a>(&'a self, recent: Option<&'a [PathBuf]>) -> Checkpoint<'a> {
+    pub(super) fn checkpoint<'a>(&'a self, recent: Option<&'a [TrackId]>) -> Checkpoint<'a> {
         Checkpoint {
             current: self.queue.current,
             position: self.position,
@@ -52,9 +65,9 @@ impl<A: AudioOutput> Playback<A> {
             return;
         }
         let updates: std::collections::HashMap<_, _> =
-            changed.iter().map(|track| (&track.path, track)).collect();
+            changed.iter().map(|track| (&track.id, track)).collect();
         for (i, track) in self.queue.tracks.iter_mut().enumerate() {
-            if let Some(&updated) = updates.get(&track.path) {
+            if let Some(&updated) = updates.get(&track.id) {
                 track.clone_from(updated);
                 if self.queue.current == Some(i) {
                     self.duration = if self.state == PlaybackState::Stopped {
@@ -87,6 +100,9 @@ impl<A: AudioOutput> Playback<A> {
         };
         Self {
             output,
+            resolver: Arc::new(LocalResolver),
+            prepared: None,
+            cancelled: None,
             queue,
             state: PlaybackState::Stopped,
             duration,
@@ -101,6 +117,12 @@ impl<A: AudioOutput> Playback<A> {
             revision: 0,
             queue_dirty: false,
         }
+    }
+
+    pub(super) fn set_resolver(&mut self, resolver: Arc<dyn PlaybackResolver>) {
+        self.resolver = resolver;
+        self.cancel_preparation();
+        self.prepare_successor();
     }
 
     pub(super) fn clear_restored_session(&mut self) {
@@ -125,6 +147,7 @@ impl<A: AudioOutput> Playback<A> {
             return Err(PlaybackError::Unsupported("output device selection"));
         }
         self.output.set_output_device(device)?;
+        self.cancel_preparation();
         self.prepare_successor();
         Ok(())
     }
@@ -144,6 +167,8 @@ impl<A: AudioOutput> Playback<A> {
     }
 
     fn begin_play(&mut self, index: usize, position: Duration) {
+        self.prepared = None;
+        self.cancelled = None;
         self.queue.current = Some(index);
         self.duration = self.output.duration().or(self.queue.tracks[index].duration);
         self.play_id += 1;
@@ -166,10 +191,11 @@ impl<A: AudioOutput> Playback<A> {
         fade: Duration,
     ) -> Result<(), PlaybackError> {
         if let Some(track) = self.queue.tracks.get(index) {
+            let path = self.resolver.resolve(&track.id)?;
             if fade.is_zero() || !position.is_zero() {
-                self.output.play(&track.path, self.volume, position)?;
+                self.output.play(&path, self.volume, position)?;
             } else {
-                self.output.crossfade(&track.path, self.volume, fade)?;
+                self.output.crossfade(&path, self.volume, fade)?;
             }
             self.begin_play(index, position);
         }
@@ -208,30 +234,55 @@ impl<A: AudioOutput> Playback<A> {
         self.crossfade.min(self.duration.unwrap_or_default() / 2)
     }
 
-    fn prepare_successor(&mut self) {
-        if self.state != PlaybackState::Playing || self.fade_failed {
+    fn cancel_preparation(&mut self) {
+        if let Some(prepared) = self.prepared.take()
+            && prepared.gapless
+            && prepared.path.is_some()
+        {
             self.output.cancel_gapless();
-            return;
+            // The audio thread may have started just before cancellation. Keep
+            // its ID until the timer checks the boundary, even for path aliases.
+            self.cancelled = Some(prepared);
         }
-        let Some(next) = self.candidates(true).next() else {
-            self.output.cancel_gapless();
+    }
+
+    fn prepare_successor(&mut self) {
+        let fade = self.fade_duration();
+        let remaining = self.duration.map(|d| d.saturating_sub(self.position));
+        let due = self.state == PlaybackState::Playing
+            && !self.fade_failed
+            && remaining.is_none_or(|d| d <= fade.saturating_add(Duration::from_secs(2)));
+        let Some(next) = self.candidates(true).next().filter(|_| due) else {
+            self.cancel_preparation();
             return;
         };
-        let remaining = self.duration.map(|d| d.saturating_sub(self.position));
-        let path = &self.queue.tracks[next].path;
-        let fade = self.fade_duration();
-        if fade.is_zero() {
-            if remaining.is_none_or(|d| d <= Duration::from_secs(2)) {
-                self.output.prepare_gapless(path);
-            } else {
-                self.output.cancel_gapless();
-            }
+        let gapless = fade.is_zero();
+        if self
+            .prepared
+            .as_ref()
+            .is_some_and(|p| p.id == self.queue.tracks[next].id && p.gapless == gapless)
+        {
             return;
         }
-        self.output.cancel_gapless();
-        if remaining.is_some_and(|d| d <= fade.saturating_add(Duration::from_secs(2))) {
-            self.output.prepare(path);
+        self.cancel_preparation();
+        // Wait for the timer to reconcile any source that beat cancellation.
+        if self.cancelled.is_some() {
+            return;
         }
+        let id = &self.queue.tracks[next].id;
+        let path = self.resolver.resolve(id).ok();
+        if let Some(path) = &path {
+            if gapless {
+                self.output.prepare_gapless(path);
+            } else {
+                self.output.prepare(path);
+            }
+        }
+        self.prepared = Some(Preparation {
+            id: id.clone(),
+            path,
+            gapless,
+        });
     }
 
     fn advance(&mut self, automatic: bool) -> Result<(), PlaybackError> {
@@ -316,6 +367,7 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
         if self.state != PlaybackState::Stopped {
             let before = self.output.position();
             self.output.seek(position)?;
+            self.cancel_preparation();
             if self.state == PlaybackState::Playing {
                 self.record_progress(before);
             }
@@ -379,6 +431,8 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
 
     fn stop(&mut self) {
         self.output.stop();
+        self.prepared = None;
+        self.cancelled = None;
         self.position = Duration::ZERO;
         self.state = PlaybackState::Stopped;
     }
@@ -392,12 +446,19 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
         if self.state == PlaybackState::Stopped {
             return;
         }
-        // Rodio is already playing the next file. Adopt its clock without reopening it.
+        // Adopt an already playing successor's clock without reopening it.
         let next = self.candidates(true).next();
+        let cancelled = self.cancelled.take();
         if let Some(started) = self.output.take_gapless_transition() {
             // An edit may have changed the intended successor after audio started.
             // In that case apply the edit instead of labelling old audio as a new song.
-            let Some(next) = next.filter(|&i| self.queue.tracks[i].path == started) else {
+            let prepared = cancelled
+                .as_ref()
+                .or(self.prepared.as_ref())
+                .filter(|p| p.gapless && p.path.as_deref() == Some(started));
+            let Some(next) =
+                next.filter(|&i| prepared.is_some_and(|p| p.id == self.queue.tracks[i].id))
+            else {
                 if self.advance(true).is_err() {
                     self.stop();
                 }
@@ -425,8 +486,8 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
                 && remaining <= fade
                 && let Some(next) = self.candidates(true).next()
             {
-                // Let this play finish. At natural end, normal advancement can
-                // retry without a fade and skip any unavailable tracks.
+                // On failure let this play finish, then retry without a fade
+                // and skip any unavailable tracks at natural end.
                 self.fade_failed = self.start_with_fade(next, Duration::ZERO, fade).is_err();
             }
         }
@@ -453,8 +514,11 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ports::outbound::AudioCapabilities;
-    use std::path::Path;
+    use crate::{domain::SourceId, ports::outbound::AudioCapabilities};
+    use std::{
+        path::Path,
+        sync::atomic::{AtomicUsize, Ordering},
+    };
 
     #[derive(Default)]
     struct Output {
@@ -462,6 +526,8 @@ mod tests {
         playing: Option<PathBuf>,
         position: Duration,
         fades: usize,
+        queued: Option<PathBuf>,
+        started: bool,
     }
 
     impl AudioOutput for Output {
@@ -471,8 +537,31 @@ mod tests {
 
         fn play(&mut self, path: &Path, _: f32, position: Duration) -> Result<(), PlaybackError> {
             self.playing = Some(path.into());
+            self.queued = None;
+            self.started = false;
             self.position = position;
             Ok(())
+        }
+
+        fn prepare_gapless(&mut self, path: &Path) {
+            if !self.started {
+                self.queued = Some(path.to_owned());
+            }
+        }
+
+        fn cancel_gapless(&mut self) {
+            if !self.started {
+                self.queued = None;
+            }
+        }
+
+        fn take_gapless_transition(&mut self) -> Option<&Path> {
+            if !std::mem::take(&mut self.started) {
+                return None;
+            }
+            self.playing = self.queued.take();
+            self.position = Duration::from_millis(35);
+            self.playing.as_deref()
         }
 
         fn crossfade(
@@ -543,5 +632,92 @@ mod tests {
                 Some(Path::new(expected))
             );
         }
+    }
+
+    struct Cache {
+        path: Option<&'static str>,
+        lookups: AtomicUsize,
+    }
+
+    impl PlaybackResolver for Cache {
+        fn resolve(&self, id: &TrackId) -> Result<PathBuf, PlaybackError> {
+            if let Some(path) = id.local_path() {
+                return Ok(path.into());
+            }
+            self.lookups.fetch_add(1, Ordering::Relaxed);
+            self.path
+                .map(PathBuf::from)
+                .ok_or(PlaybackError::Unsupported("not cached"))
+        }
+    }
+
+    fn remote(source: &str) -> Track {
+        Track::from_id(TrackId::Remote {
+            source: SourceId(source.into()),
+            item: "42".into(),
+        })
+    }
+
+    fn prepare_remote(path: Option<&'static str>) -> (Playback<Output>, Arc<Cache>) {
+        let cache = Arc::new(Cache {
+            path,
+            lookups: AtomicUsize::new(0),
+        });
+        let mut playback = Playback::new(Output::default());
+        playback.set_resolver(cache.clone());
+        playback
+            .play_tracks(
+                vec![
+                    Track::from_path("a".into()),
+                    remote("first"),
+                    remote("second"),
+                ],
+                0,
+            )
+            .unwrap();
+        for _ in 0..3 {
+            playback.output.position = Duration::from_secs(9);
+            playback.tick();
+        }
+        assert_eq!(cache.lookups.load(Ordering::Relaxed), 1);
+        (playback, cache)
+    }
+
+    #[test]
+    fn a_late_edit_cannot_relabel_gapless_audio_when_cache_paths_alias() {
+        let (mut playback, cache) = prepare_remote(Some("shared"));
+        playback.output.started = true;
+        playback.edit_upcoming(0, None);
+        playback.tick();
+        assert_eq!(playback.status().track, Some(&remote("second")));
+        assert_eq!(playback.status().position, Duration::ZERO);
+        assert_eq!(cache.lookups.load(Ordering::Relaxed), 2);
+    }
+
+    #[test]
+    fn a_started_successor_keeps_its_identity_when_the_resolver_changes() {
+        let (mut playback, _) = prepare_remote(Some("old"));
+        playback.output.started = true;
+        playback.set_resolver(Arc::new(Cache {
+            path: Some("new"),
+            lookups: AtomicUsize::new(0),
+        }));
+        playback.tick();
+        assert_eq!(playback.status().track, Some(&remote("first")));
+        assert_eq!(playback.status().position, Duration::from_millis(35));
+        assert_eq!(playback.output.playing.as_deref(), Some(Path::new("old")));
+        playback.stop();
+        playback.toggle().unwrap();
+        assert_eq!(playback.output.playing.as_deref(), Some(Path::new("new")));
+        assert_eq!(playback.status().track, Some(&remote("first")));
+    }
+
+    #[test]
+    fn missing_prepared_media_is_retried_only_when_playing() {
+        let (mut playback, cache) = prepare_remote(None);
+        assert!(playback.output.queued.is_none());
+        assert!(playback.next().is_err());
+        assert_eq!(cache.lookups.load(Ordering::Relaxed), 3);
+        assert_eq!(playback.output.playing.as_deref(), Some(Path::new("a")));
     }
 }

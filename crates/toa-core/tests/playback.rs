@@ -7,7 +7,7 @@ use std::{
 
 use toa_core::{
     application::{Playback, Session},
-    domain::{PlaybackError, PlaybackState, Repeat, Track},
+    domain::{PlaybackError, PlaybackState, Repeat, SourceId, Track, TrackId},
     ports::{
         inbound::PlaybackControls,
         outbound::{AudioCapabilities, AudioOutput},
@@ -134,6 +134,31 @@ fn failed_open_keeps_the_current_track() {
 }
 
 #[test]
+fn the_local_resolver_preserves_playback_when_a_remote_source_is_unavailable() {
+    let output = TestOutput::default();
+    let ended = output.ended.clone();
+    let mut playback = Playback::new(output);
+    let remote = Track::from_id(TrackId::Remote {
+        source: SourceId("server".into()),
+        item: "42".into(),
+    });
+    let queue = vec![track("a"), remote.clone(), track("b")];
+    playback.play_tracks(queue.clone(), 0).unwrap();
+    playback.seek(Duration::from_secs(7)).unwrap();
+    assert!(matches!(
+        playback.play_tracks(vec![remote], 0),
+        Err(PlaybackError::Unsupported(_))
+    ));
+    assert_eq!(playback.session().tracks, queue);
+    assert_eq!(playback.status().position, Duration::from_secs(7));
+    assert_eq!(playback.status().state, PlaybackState::Playing);
+
+    ended.set(true);
+    playback.tick();
+    assert_eq!(playback.status().track, Some(&track("b")));
+}
+
+#[test]
 fn toggle_resumes_a_paused_track_and_reopens_a_stopped_track() {
     let mut playback = Playback::new(TestOutput::default());
     playback.open(TRACK.into()).unwrap();
@@ -148,7 +173,7 @@ fn toggle_resumes_a_paused_track_and_reopens_a_stopped_track() {
     playback.toggle().unwrap();
     let status = playback.status();
     assert_eq!(status.state, PlaybackState::Playing);
-    assert_eq!(status.track.unwrap().path, Path::new(TRACK));
+    assert_eq!(status.track.unwrap().local_path(), Some(Path::new(TRACK)));
     assert_eq!(status.volume, 0.5);
 }
 
@@ -323,7 +348,7 @@ fn shuffle_only_changes_upcoming_and_can_be_undone() {
     player.set_shuffle(true);
     assert_eq!(player.session().tracks[..2], tracks[..2]);
     let mut shuffled = player.status().upcoming.to_vec();
-    shuffled.sort_by(|a, b| a.path.cmp(&b.path));
+    shuffled.sort_by(|a, b| a.id.cmp(&b.id));
     assert_eq!(shuffled, ["c", "c", "d", "e"].map(track));
     let mut player = Playback::restore(TestOutput::default(), player.session());
     player.set_shuffle(false);
