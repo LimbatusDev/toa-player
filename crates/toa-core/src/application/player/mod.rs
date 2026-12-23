@@ -14,7 +14,8 @@ use crate::{
     },
     ports::{
         inbound::{
-            Command, PlaybackControls, PlayerControls, PlaylistEdit, ScanError, ScanRequest,
+            Command, PlaybackControls, PlayerControls, PlayerView, PlaylistEdit, ScanError,
+            ScanRequest,
         },
         outbound::{AudioOutput, MusicSource, MusicStore, NowPlaying},
     },
@@ -118,6 +119,24 @@ impl<A: AudioOutput, S: MusicStore> Player<A, S> {
     }
 }
 
+impl<A: AudioOutput, S: MusicStore> PlayerView for Player<A, S> {
+    fn status(&self) -> PlaybackStatus<'_> {
+        self.playback.status()
+    }
+
+    fn library(&self) -> &Library {
+        &self.library
+    }
+
+    fn queue(&self) -> &[Track] {
+        self.playback.tracks()
+    }
+
+    fn queue_snapshot(&self) -> (Arc<Vec<Track>>, Option<usize>) {
+        self.playback.queue_snapshot()
+    }
+}
+
 impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
     fn execute(&mut self, command: Command) -> Result<(), PlaybackError> {
         let playback = &mut self.playback;
@@ -154,18 +173,6 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
         }
         self.playback_updated();
         Ok(())
-    }
-
-    fn status(&self) -> PlaybackStatus<'_> {
-        self.playback.status()
-    }
-
-    fn library(&self) -> &Library {
-        &self.library
-    }
-
-    fn queue(&self) -> &[Track] {
-        self.playback.tracks()
     }
 
     fn edit_playlist(

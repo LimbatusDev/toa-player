@@ -3,7 +3,7 @@ use std::{cell::Cell, path::Path, rc::Rc, time::Duration};
 use toa_core::{
     domain::{PlaybackError, PlaybackState, Repeat, TrackId},
     ports::{
-        inbound::{Command, PlayerControls, ScanRequest},
+        inbound::{Command, PlayerControls, PlayerView, ScanRequest},
         outbound::AudioOutput,
     },
 };

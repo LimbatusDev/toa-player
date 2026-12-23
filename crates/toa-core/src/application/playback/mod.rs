@@ -41,6 +41,10 @@ impl<A: AudioOutput> Playback<A> {
         &self.queue.tracks
     }
 
+    pub(super) fn queue_snapshot(&self) -> (Arc<Vec<Track>>, Option<usize>) {
+        (self.queue.tracks.clone(), self.queue.current)
+    }
+
     pub(super) fn checkpoint<'a>(&'a self, recent: Option<&'a [TrackId]>) -> Checkpoint<'a> {
         Checkpoint {
             current: self.queue.current,
@@ -66,14 +70,14 @@ impl<A: AudioOutput> Playback<A> {
         }
         let updates: std::collections::HashMap<_, _> =
             changed.iter().map(|track| (&track.id, track)).collect();
-        for (i, track) in self.queue.tracks.iter_mut().enumerate() {
-            if let Some(&updated) = updates.get(&track.id) {
-                track.clone_from(updated);
+        for i in 0..self.queue.tracks.len() {
+            if let Some(&updated) = updates.get(&self.queue.tracks[i].id) {
+                Arc::make_mut(&mut self.queue.tracks)[i].clone_from(updated);
                 if self.queue.current == Some(i) {
                     self.duration = if self.state == PlaybackState::Stopped {
-                        track.duration
+                        updated.duration
                     } else {
-                        self.output.duration().or(track.duration)
+                        self.output.duration().or(updated.duration)
                     };
                     self.revision += 1;
                 }
@@ -415,7 +419,7 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
 
     fn session(&self) -> Session {
         Session {
-            tracks: self.queue.tracks.clone(),
+            tracks: self.queue.tracks.as_ref().clone(),
             current: self.queue.current,
             volume: self.volume,
             position: self.position,

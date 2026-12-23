@@ -1,5 +1,6 @@
 use std::{
     path::{Path, PathBuf},
+    sync::Arc,
     time::Duration,
 };
 
@@ -58,11 +59,16 @@ pub enum ScanRequest {
     Refresh,
 }
 
-pub trait PlayerControls {
-    fn execute(&mut self, command: Command) -> Result<(), PlaybackError>;
+pub trait PlayerView {
     fn status(&self) -> PlaybackStatus<'_>;
     fn library(&self) -> &Library;
     fn queue(&self) -> &[Track];
+    /// Both fields refer to the same revision, including duplicate occurrences.
+    fn queue_snapshot(&self) -> (Arc<Vec<Track>>, Option<usize>);
+}
+
+pub trait PlayerControls: PlayerView {
+    fn execute(&mut self, command: Command) -> Result<(), PlaybackError>;
     fn edit_playlist(
         &mut self,
         name: &str,

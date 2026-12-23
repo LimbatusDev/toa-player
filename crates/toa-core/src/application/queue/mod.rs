@@ -1,10 +1,11 @@
 use std::hash::{BuildHasher, RandomState};
+use std::sync::Arc;
 
 use crate::domain::Track;
 
 #[derive(Default)]
 pub(super) struct Queue {
-    pub tracks: Vec<Track>,
+    pub tracks: Arc<Vec<Track>>,
     pub current: Option<usize>,
     // Original positions travel with the shuffled entries, including duplicates.
     pub order: Vec<usize>,
@@ -15,7 +16,7 @@ impl Queue {
         let current = current.filter(|i| *i < tracks.len());
         Self {
             order: (0..tracks.len()).collect(),
-            tracks,
+            tracks: Arc::new(tracks),
             current,
         }
     }
@@ -30,10 +31,11 @@ impl Queue {
             self.order = (0..self.tracks.len()).collect();
         }
         let random = RandomState::new();
+        let tracks = Arc::make_mut(&mut self.tracks);
         let mut rows: Vec<_> = self
             .order
             .drain(start..)
-            .zip(self.tracks.drain(start..))
+            .zip(tracks.drain(start..))
             .collect();
         if enabled {
             rows.sort_by_cached_key(|(i, _)| random.hash_one(i));
@@ -42,7 +44,7 @@ impl Queue {
         }
         for (index, track) in rows {
             self.order.push(index);
-            self.tracks.push(track);
+            tracks.push(track);
         }
     }
 
@@ -59,7 +61,7 @@ impl Queue {
             }
         }
         self.order.insert(at, rank);
-        self.tracks.insert(at, track);
+        Arc::make_mut(&mut self.tracks).insert(at, track);
     }
 
     // Edits are relative to Up next, so they can never restart or remove the playing item.
@@ -69,9 +71,10 @@ impl Queue {
         if from >= len || to.is_some_and(|i| i >= len || i == from) {
             return false;
         }
-        let track = self.tracks.remove(start + from);
+        let tracks = Arc::make_mut(&mut self.tracks);
+        let track = tracks.remove(start + from);
         if let Some(to) = to {
-            self.tracks.insert(start + to, track);
+            tracks.insert(start + to, track);
             // An explicit reorder defines the user's new preferred order.
             self.order = (0..self.tracks.len()).collect();
         } else {
