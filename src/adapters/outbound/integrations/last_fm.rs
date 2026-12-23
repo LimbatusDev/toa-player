@@ -217,6 +217,15 @@ fn signs_utf8_before_form_encoding_and_recognizes_api_errors() {
 fn approval_can_be_retried_until_confirmed_or_cancelled() {
     use serde_json::json;
 
+    let pending = || {
+        (
+            Application {
+                key: "demo".into(),
+                secret: "secret".into(),
+            },
+            "abc".into(),
+        )
+    };
     let mut api = LastFm {
         http: http::mock(|req| {
             assert!(
@@ -227,16 +236,13 @@ fn approval_can_be_retried_until_confirmed_or_cancelled() {
             );
             (200, json!({"error":14}))
         }),
-        authorization: Some((
-            Application {
-                key: "demo".into(),
-                secret: "secret".into(),
-            },
-            "abc".into(),
-        )),
+        authorization: Some(pending()),
     };
     assert!(matches!(api.confirm(), Err(Error::AwaitingApproval)));
     api.http = http::mock(|_| (200, json!({"session":{"name":"listener","key":"session"}})));
     assert_eq!(api.confirm().unwrap().name, "listener");
+    assert!(matches!(api.confirm(), Err(Error::Invalid)));
+    api.authorization = Some(pending());
+    api.cancel();
     assert!(matches!(api.confirm(), Err(Error::Invalid)));
 }

@@ -247,6 +247,12 @@ fn brainz_retries_only_the_listen_and_never_replays_a_stale_now_playing() {
             assert_eq!(request.uri().path(), "/1/validate-token");
             return (200, json!({"valid":true, "user_name":"listener"}));
         }
+        if step == 4 {
+            assert_eq!(request.uri().path(), "/1/playing-now/delete");
+            let body: Value = serde_json::from_reader(request.into_body().into_reader()).unwrap();
+            assert_eq!(body, json!({"client": "Toa"}));
+            return (200, json!({"status":"ok"}));
+        }
         assert_eq!(request.uri().path(), "/1/submit-listens");
         let body: Value = serde_json::from_reader(request.into_body().into_reader()).unwrap();
         let item = &body["payload"][0];
@@ -266,6 +272,7 @@ fn brainz_retries_only_the_listen_and_never_replays_a_stale_now_playing() {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::open(&dir.path().join("queue"), ListenBrainz::DESCRIPTOR.id).unwrap();
     let mut client = Scrobbler::new(store, ListenBrainz(api));
+    client.credentials = Credentials::mock();
     let play = |heard| {
         Some(Arc::new(Play {
             id: 42,
@@ -282,22 +289,31 @@ fn brainz_retries_only_the_listen_and_never_replays_a_stale_now_playing() {
             },
         }))
     };
-    client.playback(play(90)).unwrap();
+    assert_eq!(client.restore(), Ok(State::Off));
+    client.playback(play(60)).unwrap();
     assert!(client.deadline().is_none());
     assert!(client.store.next().unwrap().is_none());
-    client.session = client
-        .provider
-        .connect(String::new(), "example-token".into())
-        .unwrap();
-    client.playback(play(89)).unwrap();
+    assert_eq!(
+        client.action(Action::Connect {
+            key: String::new(),
+            secret: "example-token".into(),
+        }),
+        Ok(State::Connected("listener".into()))
+    );
+    // Only the 89 seconds since opting in count toward the threshold.
+    client.playback(play(149)).unwrap();
     client.flush().unwrap();
     assert!(client.store.next().unwrap().is_none());
-    client.playback(play(90)).unwrap();
+    client.playback(play(150)).unwrap();
     assert_eq!(client.flush(), Err(State::Retrying));
     assert!(client.store.next().unwrap().is_some());
     client.flush().unwrap();
-    client.playback(play(100)).unwrap();
+    client.playback(play(160)).unwrap();
     assert!(client.flush().unwrap().is_none());
     assert!(client.store.next().unwrap().is_none());
-    assert_eq!(requests.load(Ordering::Relaxed), 4);
+    assert_eq!(client.action(Action::Disconnect), Ok(State::Off));
+    client.playback(play(170)).unwrap();
+    assert!(client.deadline().is_none());
+    assert!(client.store.next().unwrap().is_none());
+    assert_eq!(requests.load(Ordering::Relaxed), 5);
 }

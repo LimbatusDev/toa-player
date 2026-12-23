@@ -8,6 +8,12 @@ use super::{State, store::Store};
 pub(super) struct Credentials(Option<Entry>);
 
 impl Credentials {
+    #[cfg(test)]
+    pub fn mock() -> Self {
+        let credential = Box::<keyring::mock::MockCredential>::default();
+        Self(Some(Entry::new_with_credential(credential)))
+    }
+
     fn entry(&mut self, store: &Store) -> Result<&Entry, State> {
         match &mut self.0 {
             Some(entry) => Ok(entry),
@@ -71,9 +77,7 @@ fn disconnect_retries_deletion_after_a_keyring_failure() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("queue");
     let mut store = Store::open(&path, "example").unwrap();
-    let mut credentials = Credentials(Some(Entry::new_with_credential(
-        Box::<MockCredential>::default(),
-    )));
+    let mut credentials = Credentials::mock();
     credentials
         .save(&mut store, "listener".into(), &"session")
         .unwrap();
@@ -109,15 +113,11 @@ fn disconnect_retries_deletion_after_a_keyring_failure() {
 
 #[test]
 fn restart_finishes_an_interrupted_deletion_even_if_the_entry_is_gone() {
-    use keyring::mock::MockCredential;
-
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("queue");
     let open = || Store::open(&path, "example").unwrap();
     for already_deleted in [false, true] {
-        let mut credentials = Credentials(Some(Entry::new_with_credential(
-            Box::<MockCredential>::default(),
-        )));
+        let mut credentials = Credentials::mock();
         let mut store = open();
         credentials
             .save(&mut store, "listener".into(), &"session")
