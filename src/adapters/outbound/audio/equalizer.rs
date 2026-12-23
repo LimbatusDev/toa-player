@@ -144,10 +144,10 @@ impl<S: Source> EqualizerSource<S> {
         let mut max_boost = 0.0_f32;
         for (i, &freq) in FREQUENCIES.iter().enumerate() {
             let db = self.settings.bands[i].clamp(-12.0, 12.0);
-            if db > max_boost {
-                max_boost = db;
-            }
             self.coeffs[i] = BiquadCoeffs::peaking(freq, self.sample_rate, db);
+            if self.coeffs[i].active {
+                max_boost = max_boost.max(db);
+            }
         }
         self.preamp = if self.settings.prevent_clipping && max_boost > 0.0 {
             10.0_f32.powf(-max_boost / 20.0)
@@ -223,4 +223,23 @@ impl<S: Source> Source for EqualizerSource<S> {
         self.channel_index = 0;
         self.inner.try_seek(pos)
     }
+}
+
+#[test]
+fn clipping_protection_ignores_bands_above_the_sample_rate_limit() {
+    let handle = Arc::new(EqualizerHandle::default());
+    let mut eq = Equalizer {
+        enabled: true,
+        prevent_clipping: true,
+        ..Default::default()
+    };
+    eq.bands[9] = 12.0; // 16 kHz cannot be reproduced at 22.05 kHz.
+    handle.update(eq);
+    let buffer = rodio::buffer::SamplesBuffer::new(
+        1.try_into().unwrap(),
+        22_050.try_into().unwrap(),
+        vec![0.5; 32],
+    );
+    let mut source = EqualizerSource::new(buffer, handle);
+    assert_eq!(source.next(), Some(0.5));
 }
