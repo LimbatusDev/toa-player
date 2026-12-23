@@ -20,6 +20,10 @@ pub fn cached_tags(path: std::path::PathBuf) -> Tags<EmbeddedArtwork> {
 }
 
 impl<A: ArtworkProvider> MetadataReader for Tags<A> {
+    fn revision(&self) -> i64 {
+        toa_core::ports::outbound::cache_revision(("lofty-v1", self.0.revision()))
+    }
+
     fn read(&self, path: &Path) -> Option<Track> {
         let file = lofty::read_from_path(path).ok()?;
         let mut track = Track::from_path(path.into());

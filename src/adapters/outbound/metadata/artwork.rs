@@ -12,6 +12,10 @@ use toa_core::{
 pub struct EmbeddedArtwork(pub PathBuf);
 
 impl ArtworkProvider for EmbeddedArtwork {
+    fn revision(&self) -> i64 {
+        toa_core::ports::outbound::cache_revision(("embedded-v1", &self.0))
+    }
+
     fn cover(&self, _: &Track, embedded: Option<&[u8]>) -> Option<Cover> {
         let data = embedded?;
         let mut hash = DefaultHasher::new();

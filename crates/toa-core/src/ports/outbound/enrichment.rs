@@ -1,11 +1,28 @@
-use std::{collections::VecDeque, io, path::Path, sync::Mutex, time::Duration};
+use std::{
+    collections::VecDeque,
+    hash::{DefaultHasher, Hash, Hasher},
+    io,
+    path::Path,
+    sync::Mutex,
+    time::Duration,
+};
 
 use super::MetadataReader;
 use crate::domain::{Cover, Track};
 
+/// Cache discriminator only. A change in the hash algorithm causes a safe reread.
+pub fn cache_revision(value: impl Hash) -> i64 {
+    let mut hash = DefaultHasher::new();
+    value.hash(&mut hash);
+    hash.finish() as i64
+}
+
 /// Local artwork lookups run on the scan thread. The tag reader lends the
 /// embedded picture to avoid opening the media a second time.
 pub trait ArtworkProvider: Send + Sync {
+    fn revision(&self) -> i64 {
+        cache_revision(std::any::type_name::<Self>())
+    }
     fn cover(&self, track: &Track, embedded: Option<&[u8]>) -> Option<Cover>;
 }
 
@@ -20,6 +37,9 @@ impl ArtworkChain {
 }
 
 impl ArtworkProvider for ArtworkChain {
+    fn revision(&self) -> i64 {
+        cache_revision(self.0.iter().map(|p| p.revision()).collect::<Vec<_>>())
+    }
     fn cover(&self, track: &Track, embedded: Option<&[u8]>) -> Option<Cover> {
         self.0
             .iter()
@@ -42,6 +62,15 @@ impl MetadataChain {
 }
 
 impl MetadataReader for MetadataChain {
+    fn revision(&self) -> i64 {
+        cache_revision(
+            self.readers
+                .iter()
+                .map(|r| r.revision())
+                .collect::<Vec<_>>(),
+        )
+    }
+
     fn read(&self, path: &Path) -> Option<Track> {
         self.readers
             .iter()

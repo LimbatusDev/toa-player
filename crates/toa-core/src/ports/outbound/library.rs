@@ -9,6 +9,10 @@ use crate::{
 };
 
 pub trait MetadataReader: Send + Sync {
+    /// Include implementation version and non-secret options when configurable.
+    fn revision(&self) -> i64 {
+        super::cache_revision(std::any::type_name::<Self>())
+    }
     /// Failed reads should be retried, even if the file's timestamp hasn't changed.
     fn read(&self, path: &Path) -> Option<Track>;
 }
@@ -53,6 +57,9 @@ impl Discovery {
 
 /// File discovery is intentionally local. Server catalogs implement `CatalogProvider`.
 pub trait MusicSource: Send + Sync {
+    fn metadata_revision(&self) -> i64 {
+        super::cache_revision(std::any::type_name::<Self>())
+    }
     fn discover(&self, paths: &[PathBuf]) -> Discovery;
     fn read(&self, file: &Path) -> Option<Track>;
     fn stamp(&self, _file: &Path) -> Option<FileStamp> {

@@ -10,7 +10,8 @@ fn equivalent_local_keys_merge_without_collapsing_queue_or_playlist_occurrences(
     let file = dir.path().join("music.sqlite3");
     let db = Database::open(&file).unwrap();
     db.0.execute_batch(
-        "PRAGMA user_version=2;
+        "ALTER TABLE tracks DROP COLUMN metadata_revision;
+         PRAGMA user_version=2;
          INSERT INTO tracks(path,title,artist,album,album_artist,genre,modified_ns)
            VALUES (CAST('Music/song.wav' AS BLOB),'Old','','','','',1),
                   (CAST('Music/./song.wav' AS BLOB),'New','','','','',2);

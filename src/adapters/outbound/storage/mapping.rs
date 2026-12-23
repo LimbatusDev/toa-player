@@ -121,7 +121,7 @@ pub(super) fn tracks(db: &Connection) -> Result<Vec<Track>> {
     db.prepare(
         "SELECT path, title, artist, album, album_artist, genre, year, number,
                 duration, cover, thumbnail, bytes, modified_ns, title_tagged, added_at,
-                file_id, metadata_pending FROM tracks",
+                file_id, metadata_pending, metadata_revision FROM tracks",
     )?
     .query_map([], track)?
     .collect()
@@ -159,6 +159,7 @@ fn track(row: &Row<'_>) -> Result<Track> {
                 file_id,
             }),
         metadata_pending: row.get(16)?,
+        metadata_revision: row.get(17)?,
     })
 }
 

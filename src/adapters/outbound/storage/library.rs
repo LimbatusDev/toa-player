@@ -80,15 +80,15 @@ pub(super) fn update(
     let mut add = tx.prepare(
         "INSERT INTO tracks (path, title, artist, album, album_artist,
          genre, year, number, duration, cover, thumbnail, bytes, modified_ns, title_tagged, added_at,
-         file_id, metadata_pending)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,COALESCE(?,unixepoch()),?,?)
+          file_id, metadata_pending, metadata_revision)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,COALESCE(?,unixepoch()),?,?,?)
          ON CONFLICT(path) DO UPDATE SET
          title=excluded.title, artist=excluded.artist, album=excluded.album,
          album_artist=excluded.album_artist, genre=excluded.genre, year=excluded.year,
          number=excluded.number, duration=excluded.duration, cover=excluded.cover,
          thumbnail=excluded.thumbnail, bytes=excluded.bytes, modified_ns=excluded.modified_ns,
          title_tagged=excluded.title_tagged, file_id=excluded.file_id,
-         metadata_pending=excluded.metadata_pending",
+          metadata_pending=excluded.metadata_pending, metadata_revision=excluded.metadata_revision",
     )?;
     for t in changed {
         add.execute(params![
@@ -111,7 +111,8 @@ pub(super) fn update(
             t.title_tagged,
             t.added_at,
             t.stamp.and_then(|s| s.file_id),
-            t.metadata_pending
+            t.metadata_pending,
+            t.metadata_revision
         ])?;
     }
     Ok(())

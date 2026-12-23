@@ -35,6 +35,8 @@ pub struct Track {
     pub duration: Option<Duration>,
     pub cover: Option<Cover>,
     pub stamp: Option<FileStamp>,
+    /// Fingerprint of the readers and options that produced the cached fields.
+    pub metadata_revision: i64,
     /// A failed tag read still has a file identity, but must be retried.
     pub metadata_pending: bool,
 }

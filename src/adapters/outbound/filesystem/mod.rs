@@ -53,6 +53,10 @@ pub fn reveal(file: &Path) -> std::io::Result<()> {
 pub struct LocalFiles<M>(pub M);
 
 impl<M: MetadataReader> MusicSource for LocalFiles<M> {
+    fn metadata_revision(&self) -> i64 {
+        self.0.revision()
+    }
+
     fn discover(&self, paths: &[PathBuf]) -> Discovery {
         let mut found = Discovery::default();
         for path in paths {

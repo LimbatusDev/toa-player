@@ -328,6 +328,7 @@ fn renaming_a_song_preserves_references_across_restarts() {
     conn.execute_batch(
         "ALTER TABLE tracks DROP COLUMN file_id;
          ALTER TABLE tracks DROP COLUMN metadata_pending;
+         ALTER TABLE tracks DROP COLUMN metadata_revision;
          UPDATE tracks SET bytes = NULL, modified_ns = NULL;
          PRAGMA user_version = 1;",
     )
@@ -997,6 +998,45 @@ fn removing_a_folder_during_rescan_keeps_other_roots_and_allows_reimport() {
     player.finish_scan(reimport).unwrap();
     assert_eq!(player.library().folders.len(), 2);
     assert_eq!(player.library().tracks.len(), 3);
+}
+
+#[test]
+fn metadata_cache_tracks_reader_order_and_configuration_across_restarts() {
+    use toa_core::{
+        domain::Track,
+        ports::outbound::{MetadataChain, MetadataReader, cache_revision},
+    };
+    struct Tags(&'static str);
+    impl MetadataReader for Tags {
+        fn revision(&self) -> i64 {
+            cache_revision(self.0)
+        }
+        fn read(&self, path: &Path) -> Option<Track> {
+            Some(Track {
+                title: self.0.into(),
+                title_tagged: true,
+                ..Track::from_path(path.into())
+            })
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("song.wav"), []).unwrap();
+    for (a, b, request) in [
+        ("old", "new", ScanRequest::Add(vec![dir.path().into()])),
+        ("new", "old", ScanRequest::Rescan),
+        ("updated", "old", ScanRequest::Refresh),
+    ] {
+        let mut player = Player::load(
+            Output::default(),
+            LocalFiles(MetadataChain::default().local(Tags(a)).local(Tags(b))),
+            Database::open(&dir.path().join("music.sqlite3")).unwrap(),
+        )
+        .unwrap();
+        player.request_scan(request);
+        let result = player.take_scan().unwrap().run(|_, _, _| {});
+        player.finish_scan(result).unwrap();
+        assert_eq!(player.library().tracks[0].title, a);
+    }
 }
 
 #[test]

@@ -255,6 +255,7 @@ impl ScanJob {
             }
             Target::Local(paths) => {
                 let source = self.sources.local.as_ref();
+                let revision = source.metadata_revision();
                 let discovery = source.discover(&paths);
                 let files = discovery.unique_files();
                 let total = files.len();
@@ -271,6 +272,7 @@ impl ScanJob {
                     let old = previous.remove(file);
                     let cached = old.is_some_and(|track| {
                         !track.metadata_pending
+                            && revision == track.metadata_revision
                             && stamp.is_some()
                             && stamp == track.stamp
                             && source.cover_available(track)
@@ -281,6 +283,7 @@ impl ScanJob {
                         source.read(file).map(|mut track| {
                             track.id = TrackId::Local(file.to_owned());
                             track.stamp = stamp;
+                            track.metadata_revision = revision;
                             track
                         })
                     };
