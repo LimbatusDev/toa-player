@@ -48,6 +48,7 @@ export component AppWindow inherits Window {
     in property <string> version;
     in property <string> track;
     in property <bool> playing;
+    in property <bool> window-shown;
     in property <bool> near-end;
     property <float> restore-volume: 0.75;
     in property <bool> can-stop;
@@ -91,11 +92,14 @@ export component AppWindow inherits Window {
         triggered => { root.tick(); }
     }
 
-    property <bool> spectrum-visible: root.playing && Nav.player-open && Nav.pane == PlayerPane.spectrum && !Music.compact && !Nav.about-open && Nav.onboarding-step < 0;
-    changed spectrum-visible => { root.spectrum-frame(root.spectrum-visible); }
+    property <bool> spectrum-active: root.playing && root.volume > 0
+        && root.window-shown && !root.minimized && !Music.compact
+        && Nav.player-open && Nav.pane == PlayerPane.spectrum
+        && !Nav.about-open && Nav.onboarding-step < 0;
+    changed spectrum-active => { root.spectrum-frame(root.spectrum-active); }
     Timer {
         interval: 33ms;
-        running: root.spectrum-visible;
+        running: root.spectrum-active;
         triggered => { root.spectrum-frame(true); }
     }
 

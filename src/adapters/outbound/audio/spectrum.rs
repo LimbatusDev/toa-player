@@ -1,4 +1,5 @@
 use std::{
+    collections::VecDeque,
     f32::consts::TAU,
     sync::{
         Arc,
@@ -13,8 +14,10 @@ use crossbeam_queue::ArrayQueue;
 use rodio::{ChannelCount, SampleRate, Source, mixer::MixerSource};
 use rustfft::{Fft, FftPlanner, num_complex::Complex32};
 
-const SIZE: usize = 4096;
+// Keep over two 33 ms updates even at 192 kHz. A stalled UI loses old frames.
+const CAPACITY: usize = 16384;
 const BANDS: usize = 64;
+const BASS_BANDS: usize = 18; // 20 to ~140 Hz
 type Levels = [f32; BANDS];
 
 struct Frame {
@@ -34,7 +37,7 @@ impl Default for Capture {
         Self {
             enabled: AtomicBool::new(false),
             epoch: AtomicU64::new(0),
-            frames: ArrayQueue::new(SIZE),
+            frames: ArrayQueue::new(CAPACITY),
         }
     }
 }
@@ -49,6 +52,7 @@ pub(super) struct Mix {
     source: MixerSource,
     capture: Arc<Capture>,
     channel: u16,
+    epoch: Option<u64>,
     frame: Complex32,
 }
 
@@ -58,6 +62,7 @@ impl Mix {
             source,
             capture,
             channel: 0,
+            epoch: None,
             frame: Complex32::default(),
         }
     }
@@ -84,7 +89,16 @@ impl Iterator for Mix {
     fn next(&mut self) -> Option<f32> {
         // Keep the submixer attached between players. The sink owns its lifetime.
         let sample = self.source.next().unwrap_or(0.);
-        if self.capture.enabled.load(Ordering::Relaxed) {
+        // Decide once for the whole interleaved frame, even if the pane opens
+        // or a seek completes between the left and right samples.
+        if self.channel == 0 {
+            self.epoch = self
+                .capture
+                .enabled
+                .load(Ordering::Relaxed)
+                .then(|| self.capture.epoch.load(Ordering::Relaxed));
+        }
+        if self.epoch.is_some() {
             if self.channel.is_multiple_of(2) {
                 self.frame.re += sample;
             } else {
@@ -94,10 +108,10 @@ impl Iterator for Mix {
         self.channel += 1;
         if self.channel == self.channels().get() {
             self.channel = 0;
-            if self.capture.enabled.load(Ordering::Relaxed) {
+            if let Some(epoch) = self.epoch {
                 // Never wait for analysis or allocate in the audio callback.
                 self.capture.frames.force_push(Frame {
-                    epoch: self.capture.epoch.load(Ordering::Relaxed),
+                    epoch,
                     rate: self.sample_rate().get(),
                     stereo: self.frame,
                 });
@@ -123,11 +137,12 @@ impl Spectrum {
         let output = latest.clone();
         let input = capture.clone();
         thread::spawn(move || {
-            let mut analyzer = None;
+            let mut analyzer = Analyzer::new();
             for epoch in receiver {
-                if input.enabled.load(Ordering::Relaxed) {
-                    let fft = analyzer.get_or_insert_with(Analyzer::new);
-                    output.force_push((epoch, fft.analyze(&input, epoch)));
+                if input.enabled.load(Ordering::Relaxed)
+                    && input.epoch.load(Ordering::Relaxed) == epoch
+                {
+                    output.force_push((epoch, analyzer.analyze(&input, epoch)));
                 }
             }
         });
@@ -156,43 +171,100 @@ impl Spectrum {
     }
 }
 
-struct Analyzer {
+struct Transform {
     fft: Arc<dyn Fft<f32>>,
     scratch: Vec<Complex32>,
-    samples: Vec<Complex32>,
     window: Vec<f32>,
     bins: Vec<Complex32>,
+    edges: [usize; BANDS + 1],
+}
+
+impl Transform {
+    fn new(rate: u32, len: usize, fft_len: usize) -> Self {
+        let fft = FftPlanner::new().plan_fft_forward(fft_len);
+        Self {
+            scratch: vec![Complex32::default(); fft.get_inplace_scratch_len()],
+            fft,
+            window: (0..len)
+                .map(|i| 0.5 - 0.5 * (TAU * i as f32 / len as f32).cos())
+                .collect(),
+            bins: vec![Complex32::default(); fft_len],
+            edges: std::array::from_fn(|i| {
+                let hz = 20. * 1000_f32.powf(i as f32 / BANDS as f32);
+                ((hz * fft_len as f32 / rate as f32).ceil() as usize).min(fft_len / 2)
+            }),
+        }
+    }
+
+    fn process(&mut self, samples: &VecDeque<Complex32>) {
+        // Taper both ends of the available signal, including the first few
+        // updates after a seek. A hard edge would light up unrelated bands.
+        let len = self.window.len().min(samples.len());
+        let recent = samples.range(samples.len() - len..);
+        for (i, (bin, sample)) in self.bins[..len].iter_mut().zip(recent).enumerate() {
+            let index = if len == self.window.len() {
+                i
+            } else {
+                (i as u64 * self.window.len() as u64 / len as u64) as usize
+            };
+            *bin = *sample * self.window[index];
+        }
+        self.bins[len..].fill(Complex32::default());
+        self.fft
+            .process_with_scratch(&mut self.bins, &mut self.scratch);
+    }
+
+    fn level(&self, band: usize) -> f32 {
+        // L + iR packs both channels into one transform. Sum mirrored bins'
+        // power so even opposite-phase stereo signals remain visible.
+        let power = (self.edges[band]..self.edges[band + 1])
+            .map(|k| self.bins[k].norm_sqr() + self.bins[self.bins.len() - k].norm_sqr())
+            .fold(0., f32::max);
+        let db = 10. * (power * 4. / (self.window.len() as f32).powi(2)).log10();
+        (1. + db / 72.).clamp(0., 1.)
+    }
+}
+
+struct Analyzer {
+    transforms: Option<[Transform; 2]>,
+    samples: VecDeque<Complex32>,
     levels: Levels,
-    cursor: usize,
     rate: u32,
     epoch: u64,
 }
 
 impl Analyzer {
     fn new() -> Self {
-        let fft = FftPlanner::new().plan_fft_forward(SIZE);
         Self {
-            scratch: vec![Complex32::default(); fft.get_inplace_scratch_len()],
-            fft,
-            samples: vec![Complex32::default(); SIZE],
-            window: (0..SIZE)
-                .map(|i| 0.5 - 0.5 * (TAU * i as f32 / SIZE as f32).cos())
-                .collect(),
-            bins: vec![Complex32::default(); SIZE],
+            transforms: None,
+            samples: VecDeque::new(),
             levels: [0.; BANDS],
-            cursor: 0,
             rate: 0,
             epoch: 0,
         }
     }
 
+    fn configure(&mut self, rate: u32) {
+        // At 48 kHz, 4096 samples keep transients responsive, but their
+        // 11.7 Hz spacing merges the narrow bass bands. Use three times the
+        // history for bass and zero-pad to sample its peaks every ~2 Hz.
+        let len = rate.div_ceil(12).next_power_of_two().clamp(512, 32768) as usize;
+        self.transforms = Some([
+            Transform::new(rate, 3 * len, 6 * len),
+            Transform::new(rate, len, len),
+        ]);
+        self.samples = VecDeque::with_capacity(3 * len);
+        self.levels.fill(0.);
+        self.rate = rate;
+    }
+
     fn analyze(&mut self, input: &Capture, epoch: u64) -> Levels {
         if self.epoch != epoch {
             self.epoch = epoch;
-            self.samples.fill(Complex32::default());
             self.levels.fill(0.);
-            self.rate = 0;
+            self.samples.clear();
         }
+        let mut updated = false;
         for _ in 0..input.frames.len() {
             let Some(frame) = input.frames.pop() else {
                 break;
@@ -200,33 +272,31 @@ impl Analyzer {
             if frame.epoch != epoch {
                 continue;
             }
-            self.rate = frame.rate;
-            self.samples[self.cursor] = frame.stereo;
-            self.cursor = (self.cursor + 1) % SIZE;
+            if self.rate != frame.rate {
+                self.configure(frame.rate);
+            }
+            if self.samples.len() == self.samples.capacity() {
+                self.samples.pop_front();
+            }
+            self.samples.push_back(frame.stereo);
+            updated = true;
         }
-        if self.rate == 0 {
+        if !updated {
             return self.levels;
         }
-        for (i, bin) in self.bins.iter_mut().enumerate() {
-            *bin = self.samples[(self.cursor + i) % SIZE] * self.window[i];
-        }
-        self.fft
-            .process_with_scratch(&mut self.bins, &mut self.scratch);
-        let edge = |i: usize| {
-            let hz = 20. * 1000_f32.powf(i as f32 / BANDS as f32);
-            ((hz * SIZE as f32 / self.rate as f32).round() as usize).max(1)
-        };
+        let [bass, upper] = self.transforms.as_mut().unwrap();
+        bass.process(&self.samples);
+        upper.process(&self.samples);
         for (i, level) in self.levels.iter_mut().enumerate() {
-            // L + iR packs both channels into one transform. Sum mirrored bins'
-            // power so even opposite-phase stereo signals remain visible.
-            let low = edge(i);
-            let high = edge(i + 1).max(low + 1).min(SIZE / 2);
-            let power = (low..high)
-                .map(|k| self.bins[k].norm_sqr() + self.bins[SIZE - k].norm_sqr())
-                .fold(0., f32::max);
-            let db = 10. * (power * 4. / (SIZE * SIZE) as f32).log10();
-            let target = (1. + db / 72.).clamp(0., 1.);
+            let target = if i < BASS_BANDS {
+                bass.level(i)
+            } else {
+                upper.level(i)
+            };
             *level += (target - *level) * if target > *level { 0.85 } else { 0.2 };
+            if *level < 0.001 {
+                *level = 0.;
+            }
         }
         self.levels
     }
@@ -235,10 +305,65 @@ impl Analyzer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rodio::{buffer::SamplesBuffer, mixer::mixer};
+    use rodio::{buffer::SamplesBuffer, mixer::mixer, source::SineWave};
+
+    #[test]
+    fn adjacent_bass_tones_peak_in_distinct_bands_at_common_device_rates() {
+        let capture = Capture::default();
+        let mut analyzer = Analyzer::new();
+        for rate in [44100, 48000, 96000] {
+            for (band, hz) in [21., 23.5, 26., 29.].into_iter().enumerate() {
+                capture.reset();
+                let epoch = capture.epoch.load(Ordering::Relaxed);
+                let mut levels = [0.; BANDS];
+                for block in 0..10 {
+                    let count = rate / 30;
+                    for i in block * count..(block + 1) * count {
+                        let value = (TAU * hz * i as f32 / rate as f32).sin();
+                        capture.frames.force_push(Frame {
+                            rate,
+                            epoch,
+                            stereo: Complex32::new(value, -value),
+                        });
+                    }
+                    levels = analyzer.analyze(&capture, epoch);
+                }
+                assert!(levels[band] > 0.9);
+                for (other, level) in levels.iter().enumerate() {
+                    if other != band {
+                        assert!(levels[band] > *level, "{hz} Hz at {rate} Hz: {levels:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn crossfade_shows_both_sources_and_a_new_track_discards_queued_audio() {
+        let capture = Arc::new(Capture::default());
+        let (input, mixed) = mixer(2.try_into().unwrap(), 48000.try_into().unwrap());
+        let mut tap = Mix::new(mixed, capture.clone());
+        let mut analyzer = Analyzer::new();
+        let fade = Duration::from_millis(500);
+        input.add(SineWave::new(60.).fade_out(fade).take_duration(fade));
+        input.add(SineWave::new(1000.).fade_in(fade).take_duration(fade));
+        capture.enabled.store(true, Ordering::Relaxed);
+        tap.nth(2 * 12000 - 1);
+        let levels = analyzer.analyze(&capture, 0);
+        assert!(levels[10] > 0.7 && levels[36] > 0.7);
+
+        // A hard switch while the worker still has half the fade to consume.
+        tap.nth(2 * 12000 - 1);
+        capture.reset();
+        input.add(SineWave::new(4200.));
+        tap.nth(2 * 4096 - 1);
+        let levels = analyzer.analyze(&capture, 1);
+        assert!(levels[49] > 0.75 && levels[10] == 0. && levels[36] == 0.);
+    }
 
     #[test]
     fn tap_preserves_mix_and_detects_opposite_phase_tone_at_device_rate() {
+        const SIZE: usize = 4096;
         let capture = Arc::new(Capture::default());
         let channels = 2.try_into().unwrap();
         let rate = 48000.try_into().unwrap();

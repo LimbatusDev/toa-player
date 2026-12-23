@@ -126,6 +126,7 @@ impl Controller {
 
     fn show(&self, ui: &AppWindow) -> Result<(), slint::PlatformError> {
         ui.show()?;
+        ui.set_window_shown(true);
         #[cfg(target_os = "linux")]
         self.drops.attach(ui, self.sender.clone());
         Ok(())
@@ -285,6 +286,7 @@ impl Desktop {
                 let _ = slint::quit_event_loop();
                 return slint::CloseRequestResponse::HideWindow;
             };
+            ui.set_window_shown(false);
             let settings = ui.global::<Settings>();
             let available = close_tray
                 .upgrade()

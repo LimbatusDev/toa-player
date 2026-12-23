@@ -188,23 +188,44 @@ fn spectrum_updates_only_during_visible_playback() {
     let ui = test_window();
     let nav = ui.global::<Nav>();
     nav.set_onboarding_step(-1);
-    let active = Rc::new(Cell::new(false));
-    let flag = active.clone();
-    ui.on_spectrum_frame(move |value| flag.set(value));
+    let last_frame = Rc::new(Cell::new(None));
+    let frame = last_frame.clone();
+    ui.on_spectrum_frame(move |value| frame.set(Some(value)));
+    let check = |active| {
+        slint::platform::update_timers_and_animations();
+        assert_eq!(last_frame.take(), Some(active));
+        mock_elapsed_time(Duration::from_millis(40));
+        slint::platform::update_timers_and_animations();
+        assert_eq!(last_frame.take(), active.then_some(true));
+    };
     ui.set_playing(true);
+    ui.set_volume(0.75);
     ui.show().unwrap();
+    ui.set_window_shown(true);
     nav.invoke_toggle_pane(PlayerPane::Spectrum);
-    slint::platform::update_timers_and_animations();
-    assert!(active.get());
+    check(true);
     ui.set_playing(false);
-    slint::platform::update_timers_and_animations();
-    assert!(!active.get());
+    check(false);
     ui.set_playing(true);
-    slint::platform::update_timers_and_animations();
-    assert!(active.get());
+    check(true);
+    ui.set_volume(0.);
+    check(false);
+    ui.set_volume(0.5);
+    check(true);
+    ui.window().set_minimized(true);
+    check(false);
+    ui.window().set_minimized(false);
+    check(true);
+    ui.set_window_shown(false);
+    check(false);
+    ui.set_window_shown(true);
+    check(true);
+    nav.invoke_toggle_pane(PlayerPane::Queue);
+    check(false);
+    nav.invoke_toggle_pane(PlayerPane::Spectrum);
+    check(true);
     ui.global::<Music>().set_compact(true);
-    slint::platform::update_timers_and_animations();
-    assert!(!active.get());
+    check(false);
 }
 
 #[test]

@@ -100,13 +100,12 @@ impl Desktop {
     pub fn bind_spectrum(&self, spectrum: Spectrum) {
         let bands = Rc::new(slint::VecModel::from(vec![0.; Spectrum::BANDS]));
         self.ui.global::<Music>().set_spectrum(bands.clone().into());
-        let weak = self.ui.as_weak();
         self.ui.on_spectrum_frame(move |active| {
-            let ui = weak.unwrap();
-            let visible = active && ui.window().is_visible() && !ui.window().is_minimized();
-            if let Some(levels) = spectrum.frame(visible) {
+            if let Some(levels) = spectrum.frame(active) {
                 for (i, level) in levels.into_iter().enumerate() {
-                    bands.set_row_data(i, level);
+                    if bands.row_data(i) != Some(level) {
+                        bands.set_row_data(i, level);
+                    }
                 }
             }
         });

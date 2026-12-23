@@ -73,7 +73,9 @@ gain when available. Untagged audio plays at the selected volume.
 
 Open **Now playing → Spectrum** to see 64 frequency bands from 20 Hz to
 20 kHz. Toa analyzes its own output locally, including EQ, ReplayGain,
-crossfade and volume. It stops analyzing when you pause or hide the view.
+crossfade and volume. Below 140 Hz, it uses a longer sample window to
+distinguish nearby bass tones. Analysis stops when you pause, mute Toa,
+minimize the window or leave the spectrum view.
 
 ### Optional integrations
 
