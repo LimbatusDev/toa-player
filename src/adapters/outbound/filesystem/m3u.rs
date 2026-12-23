@@ -140,7 +140,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn imported_tracks_keep_the_same_symlink_paths_as_discovery() {
-        use crate::adapters::outbound::{filesystem::LocalFiles, metadata::Tags};
+        use crate::adapters::outbound::{filesystem::LocalFiles, metadata::cached_tags};
         use std::os::unix::fs::symlink;
         use toa_core::ports::outbound::MusicSource;
 
@@ -152,7 +152,7 @@ mod tests {
         symlink(&real, &link).unwrap();
         let alias = dir.path().join("b.flac");
         symlink(real.join("a.flac"), &alias).unwrap();
-        let source = LocalFiles(Tags(dir.path().join("covers")));
+        let source = LocalFiles(cached_tags(dir.path().join("covers")));
         let found = source.discover(&[link, alias]);
         let lists = dir.path().join("lists");
         fs::create_dir(&lists).unwrap();

@@ -11,7 +11,7 @@ use adapters::{
         audio::{RodioOutput, output_devices},
         filesystem::{FORMATS, LocalFiles, lrc, m3u, reveal, watch::LibraryWatcher},
         integrations::Integrations,
-        metadata::Tags,
+        metadata::{EmbeddedArtwork, Tags},
         storage::Database,
     },
 };
@@ -20,7 +20,7 @@ use toa_core::{
     application::{Player, SourceRegistry},
     ports::{
         inbound::{Command, PlayerControls},
-        outbound::{AudioOutput, LyricsChain, MetadataChain},
+        outbound::{ArtworkChain, AudioOutput, LyricsChain, MetadataChain},
     },
 };
 
@@ -43,7 +43,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         .join("toa");
     fs::create_dir_all(&data)?;
     let store = Database::open(&data.join("music.sqlite3"))?;
-    let readers = MetadataChain::default().local(Tags(data.join("covers")));
+    let artwork = ArtworkChain::default().local(EmbeddedArtwork(data.join("covers")));
+    let readers = MetadataChain::default().local(Tags(artwork));
     let sources = SourceRegistry::new(LocalFiles(readers));
     let lyrics = LyricsChain::default().local(lrc::Sidecar);
     let output = output.with_device(desktop.audio_output());

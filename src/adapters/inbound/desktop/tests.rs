@@ -8,7 +8,7 @@ use slint::{
 use toa_core::ports::inbound::{PlayerControls, PlayerView, ScanRequest};
 
 use super::{Action, AppWindow, Controller, Job, Music, Nav, Screen, Sender, worker};
-use crate::{Database, LocalFiles, Player, RodioOutput, Tags};
+use crate::{Database, LocalFiles, Player, RodioOutput, adapters::outbound::metadata::cached_tags};
 
 pub(super) fn test_window() -> AppWindow {
     slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
@@ -68,7 +68,7 @@ fn song_rows_select_ranges_and_apply_actions_in_visible_order_without_playing() 
     store.write_playlist(None, Some(("Mix", &[]))).unwrap();
     let player = Player::load(
         RodioOutput::default(),
-        LocalFiles(Tags(dir.path().into())),
+        LocalFiles(cached_tags(dir.path().into())),
         store,
     )
     .unwrap();
@@ -276,7 +276,7 @@ fn followed_artists_survive_navigation_back_to_favorites() {
     let dir = tempfile::tempdir().unwrap();
     let mut player = Player::load(
         RodioOutput::default(),
-        LocalFiles(Tags(dir.path().join("covers"))),
+        LocalFiles(cached_tags(dir.path().join("covers"))),
         Database::open(&dir.path().join("music.sqlite3")).unwrap(),
     )
     .unwrap();
@@ -325,7 +325,7 @@ fn queued_edits_are_rendered_in_order_after_the_worker_has_shut_down() {
     }
     let mut player = Player::load(
         RodioOutput::default(),
-        LocalFiles(Tags(dir.path().join("covers"))),
+        LocalFiles(cached_tags(dir.path().join("covers"))),
         Database::open(&dir.path().join("music.sqlite3")).unwrap(),
     )
     .unwrap();
@@ -387,7 +387,7 @@ fn a_catalog_can_be_synced_by_id_with_no_local_folders() {
     let ui = test_window();
     let dir = tempfile::tempdir().unwrap();
     let id = SourceId("server-1".into());
-    let mut sources = SourceRegistry::new(LocalFiles(Tags(dir.path().join("covers"))));
+    let mut sources = SourceRegistry::new(LocalFiles(cached_tags(dir.path().join("covers"))));
     sources
         .register_parts(id.clone(), Arc::new(Catalog), Arc::new(LocalResolver))
         .unwrap();
@@ -426,7 +426,7 @@ fn file_drops_submit_one_ordered_batch_and_only_open_after_setup() {
     let dir = tempfile::tempdir().unwrap();
     let player = Player::load(
         RodioOutput::default(),
-        LocalFiles(Tags(dir.path().join("covers"))),
+        LocalFiles(cached_tags(dir.path().join("covers"))),
         Database::open(&dir.path().join("music.sqlite3")).unwrap(),
     )
     .unwrap();
@@ -473,7 +473,7 @@ fn disabling_media_keys_preserves_tray_controls() {
     let dir = tempfile::tempdir().unwrap();
     let player = Player::load(
         RodioOutput::default(),
-        LocalFiles(Tags(dir.path().join("covers"))),
+        LocalFiles(cached_tags(dir.path().join("covers"))),
         Database::open(&dir.path().join("music.sqlite3")).unwrap(),
     )
     .unwrap();
@@ -528,7 +528,7 @@ fn output_selection_is_saved_only_after_the_worker_confirms_it() {
     ]));
     let player = Player::load(
         RodioOutput::default(),
-        LocalFiles(Tags(dir.path().join("covers"))),
+        LocalFiles(cached_tags(dir.path().join("covers"))),
         Database::open(&dir.path().join("music.sqlite3")).unwrap(),
     )
     .unwrap();
@@ -577,7 +577,7 @@ fn playlist_rows_keep_their_indices_when_files_leave_the_library() {
     let dir = tempfile::tempdir().unwrap();
     let mut player = Player::load(
         RodioOutput::default(),
-        LocalFiles(Tags(dir.path().join("covers"))),
+        LocalFiles(cached_tags(dir.path().join("covers"))),
         Database::open(&dir.path().join("music.sqlite3")).unwrap(),
     )
     .unwrap();
@@ -642,7 +642,7 @@ fn playlist_selection_follows_only_committed_creates_and_renames() {
     let dir = tempfile::tempdir().unwrap();
     let mut player = Player::load(
         RodioOutput::default(),
-        LocalFiles(Tags(dir.path().join("covers"))),
+        LocalFiles(cached_tags(dir.path().join("covers"))),
         Database::open(&dir.path().join("music.sqlite3")).unwrap(),
     )
     .unwrap();
@@ -710,7 +710,7 @@ fn a_queue_can_be_saved_before_starting_playback() {
     let dir = tempfile::tempdir().unwrap();
     let mut player = Player::load(
         RodioOutput::default(),
-        LocalFiles(Tags(dir.path().join("covers"))),
+        LocalFiles(cached_tags(dir.path().join("covers"))),
         Database::open(&dir.path().join("music.sqlite3")).unwrap(),
     )
     .unwrap();
@@ -748,7 +748,7 @@ fn a_queue_can_be_saved_before_starting_playback() {
     handle.join().unwrap();
     let player = Player::load(
         RodioOutput::default(),
-        LocalFiles(Tags(dir.path().join("covers"))),
+        LocalFiles(cached_tags(dir.path().join("covers"))),
         Database::open(&dir.path().join("music.sqlite3")).unwrap(),
     )
     .unwrap();

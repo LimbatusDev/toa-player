@@ -108,13 +108,13 @@ impl<M: MetadataReader> MusicSource for LocalFiles<M> {
 
 #[test]
 fn an_offline_folder_does_not_block_scanning_other_folders() {
-    use super::metadata::Tags;
+    use super::metadata::cached_tags;
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     let file = root.join("Track.AAC");
     std::fs::write(&file, []).unwrap();
     std::fs::write(root.join("notes.txt"), []).unwrap();
-    let files = LocalFiles(Tags(root.join("art")));
+    let files = LocalFiles(cached_tags(root.join("art")));
     let scan = files.discover(&[root.join("offline"), root.into(), file.clone()]);
     assert!(scan.warning.is_some());
     assert_eq!(scan.scanned_folders, [root]);

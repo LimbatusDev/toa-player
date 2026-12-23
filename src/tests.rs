@@ -8,7 +8,9 @@ use toa_core::{
     },
 };
 
-use super::{Database, LocalFiles, Player, RodioOutput, Tags, fs};
+use super::{
+    Database, LocalFiles, Player, RodioOutput, adapters::outbound::metadata::cached_tags, fs,
+};
 
 #[test]
 fn clearing_restored_playback_also_clears_the_persisted_queue() {
@@ -16,7 +18,7 @@ fn clearing_restored_playback_also_clears_the_persisted_queue() {
     let load = || {
         Player::load(
             RodioOutput::default(),
-            LocalFiles(Tags(dir.path().join("covers"))),
+            LocalFiles(cached_tags(dir.path().join("covers"))),
             Database::open(&dir.path().join("library.sqlite3")).unwrap(),
         )
         .unwrap()
@@ -209,7 +211,7 @@ fn queued_rescan_uses_the_folders_from_the_previous_import() {
     let database = dir.path().join("music.sqlite3");
     let mut player = Player::load(
         RodioOutput::default(),
-        LocalFiles(Tags(dir.path().join("covers"))),
+        LocalFiles(cached_tags(dir.path().join("covers"))),
         Database::open(&database).unwrap(),
     )
     .unwrap();
@@ -230,7 +232,7 @@ fn queued_rescan_uses_the_folders_from_the_previous_import() {
 
     let restored = Player::load(
         RodioOutput::default(),
-        LocalFiles(Tags(dir.path().join("covers"))),
+        LocalFiles(cached_tags(dir.path().join("covers"))),
         Database::open(&database).unwrap(),
     )
     .unwrap();
@@ -313,7 +315,7 @@ fn a_stalled_observer_does_not_block_controls_or_other_observers() {
             state: Rc::new(Cell::new(PlaybackState::Stopped)),
             position: Duration::ZERO,
         },
-        LocalFiles(Tags(dir.path().join("covers"))),
+        LocalFiles(cached_tags(dir.path().join("covers"))),
         Database::open(&dir.path().join("library.sqlite3")).unwrap(),
     )
     .unwrap();
@@ -371,7 +373,7 @@ fn failed_checkpoint_retries_queue_and_history_together() {
             state: Rc::new(Cell::new(PlaybackState::Stopped)),
             position: Duration::ZERO,
         },
-        LocalFiles(Tags(dir.path().join("covers"))),
+        LocalFiles(cached_tags(dir.path().join("covers"))),
         Database::open(&database).unwrap(),
     )
     .unwrap();
@@ -396,7 +398,7 @@ fn failed_checkpoint_retries_queue_and_history_together() {
     player.shutdown().unwrap();
     let restored = Player::load(
         RodioOutput::default(),
-        LocalFiles(Tags(dir.path().join("covers"))),
+        LocalFiles(cached_tags(dir.path().join("covers"))),
         Database::open(&database).unwrap(),
     )
     .unwrap();
@@ -421,7 +423,7 @@ fn commands_history_and_session_work_without_a_window() {
                 state: device.clone(),
                 position: Duration::ZERO,
             },
-            LocalFiles(Tags(dir.path().join("covers"))),
+            LocalFiles(cached_tags(dir.path().join("covers"))),
             Database::open(&dir.path().join("music.sqlite3")).unwrap(),
         )
         .unwrap()
@@ -482,7 +484,7 @@ fn bulk_favorites_keep_their_dates_until_unmarked() {
     store.set_favorites(&paths[..1], Some(123)).unwrap();
     let mut player = Player::load(
         RodioOutput::default(),
-        LocalFiles(Tags(dir.path().into())),
+        LocalFiles(cached_tags(dir.path().into())),
         store,
     )
     .unwrap();
@@ -514,7 +516,7 @@ fn removing_a_folder_during_rescan_keeps_other_roots_and_allows_reimport() {
     let load = || {
         Player::load(
             RodioOutput::default(),
-            LocalFiles(Tags(dir.path().join("art"))),
+            LocalFiles(cached_tags(dir.path().join("art"))),
             Database::open(&database).unwrap(),
         )
         .unwrap()
@@ -558,7 +560,7 @@ fn playlists_preserve_order_duplicates_and_empty_lists_without_replacing_the_que
                 state: Rc::new(Cell::new(PlaybackState::Stopped)),
                 position: Duration::ZERO,
             },
-            LocalFiles(Tags(dir.path().join("covers"))),
+            LocalFiles(cached_tags(dir.path().join("covers"))),
             Database::open(&file).unwrap(),
         )
         .unwrap()
@@ -647,7 +649,7 @@ fn independent_catalogs_reconcile_only_complete_listings_and_resolve_mixed_queue
     let db = dir.path().join("test.sqlite3");
     let local = dir.path().join("local.flac");
     fs::write(&local, []).unwrap();
-    let mut sources = SourceRegistry::new(LocalFiles(Tags(dir.path().join("art"))));
+    let mut sources = SourceRegistry::new(LocalFiles(cached_tags(dir.path().join("art"))));
     let a = SourceId("home".into());
     let b = SourceId("work".into());
     let item = |source: &SourceId| {

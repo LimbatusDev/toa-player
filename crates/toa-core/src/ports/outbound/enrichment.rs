@@ -1,7 +1,31 @@
 use std::{io, path::Path, time::Duration};
 
 use super::MetadataReader;
-use crate::domain::Track;
+use crate::domain::{Cover, Track};
+
+/// Local artwork lookups run on the scan thread. The tag reader lends the
+/// embedded picture to avoid opening the media a second time.
+pub trait ArtworkProvider: Send + Sync {
+    fn cover(&self, track: &Track, embedded: Option<&[u8]>) -> Option<Cover>;
+}
+
+#[derive(Default)]
+pub struct ArtworkChain(Vec<Box<dyn ArtworkProvider>>);
+
+impl ArtworkChain {
+    pub fn local(mut self, provider: impl ArtworkProvider + 'static) -> Self {
+        self.0.push(Box::new(provider));
+        self
+    }
+}
+
+impl ArtworkProvider for ArtworkChain {
+    fn cover(&self, track: &Track, embedded: Option<&[u8]>) -> Option<Cover> {
+        self.0
+            .iter()
+            .find_map(|provider| provider.cover(track, embedded))
+    }
+}
 
 /// File readers run locally, in registration order. A complete miss must stay
 /// `None` so the scanner preserves old tags and retries the file on the next scan.
