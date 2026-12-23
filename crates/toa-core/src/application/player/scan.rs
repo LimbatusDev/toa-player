@@ -266,15 +266,15 @@ impl ScanJob {
                             track
                         })
                     };
-                    // Keep good tags across temporary read errors. A new, unreadable file
-                    // remains playable by name while the next scan retries.
+                    // Preserve good tags across read errors, but still record a new
+                    // file identity (including the first scan of an older library).
                     let track = match (fresh, old) {
-                        (None, Some(track)) => track,
+                        (None, Some(track)) if stamp.is_none() || stamp == track.stamp => track,
                         (fresh, old) => {
                             let mut track = fresh.unwrap_or_else(|| Track {
                                 stamp,
                                 metadata_pending: true,
-                                ..Track::from_path(file)
+                                ..old.cloned().unwrap_or_else(|| Track::from_path(file))
                             });
                             // A rescan must also preserve an unknown date from an older library.
                             track.added_at = old.map_or(Some(added_at), |t| t.added_at);
