@@ -55,6 +55,10 @@ Click the heart beside the current song to add it to **Favorites**. Use
 your library, queue and playback position locally. When you reopen the player,
 press **Play** to resume.
 
+With **Crossfade** set to zero, Toa queues the next decoder on the same
+audio stream for gapless playback. Encoded silence in the recording is kept.
+A nonzero crossfade uses overlapping playback instead.
+
 ### Playlists
 
 Open **Playlists**, type a name and choose **Create**. Add the current song

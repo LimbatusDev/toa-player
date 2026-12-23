@@ -2,7 +2,10 @@ use std::{
     fs::File,
     io::BufReader,
     path::{Path, PathBuf},
-    sync::{Arc, OnceLock},
+    sync::{
+        Arc, OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, SystemTime},
 };
 
@@ -50,6 +53,14 @@ pub struct RodioOutput {
     // Player counts samples from append, even if the decoder was already positioned.
     offset: Duration,
     prepared: Option<Prepared>,
+    queued: Option<Queued>,
+}
+
+struct Queued {
+    path: PathBuf,
+    duration: Option<Duration>,
+    started: Arc<AtomicBool>,
+    cancelled: Arc<AtomicBool>,
 }
 
 struct Prepared {
@@ -126,6 +137,35 @@ impl RodioOutput {
         self.player = Some(player);
     }
 
+    // Keep a single player and mixer connection across the boundary. The gate
+    // runs on the first sample, so obsolete entries consume no output frames.
+    fn append_successor(&mut self, path: &Path, source: impl Source + Send + 'static) {
+        let Some(player) = self.player.as_ref() else {
+            return;
+        };
+        let started = Arc::new(AtomicBool::new(false));
+        let cancelled = Arc::new(AtomicBool::new(false));
+        self.queued = Some(Queued {
+            path: path.into(),
+            duration: source.total_duration(),
+            started: started.clone(),
+            cancelled: cancelled.clone(),
+        });
+        let source = with_fade_out(source, self.fade_out.clone());
+        let mut first = true;
+        player.append(source.stoppable().periodic_access(
+            Duration::from_millis(5),
+            move |source| {
+                if cancelled.load(Ordering::Acquire) {
+                    source.stop();
+                } else if first {
+                    started.store(true, Ordering::Release);
+                    first = false;
+                }
+            },
+        ));
+    }
+
     fn start(
         &mut self,
         path: PathBuf,
@@ -163,6 +203,7 @@ impl RodioOutput {
         if paused {
             player.pause();
         }
+        self.cancel_gapless();
         self.path = path;
         self.duration = source.total_duration();
         self.offset = position;
@@ -188,6 +229,35 @@ impl AudioOutput for RodioOutput {
             path: path.into(),
             decoder,
         });
+    }
+
+    fn prepare_gapless(&mut self, path: &Path) {
+        if self.player.is_none() || self.queued.as_ref().is_some_and(|q| q.path == path) {
+            return;
+        }
+        self.cancel_gapless();
+        self.prepare(path);
+        if let Some((_, decoder)) = self.prepared.as_mut().and_then(|p| p.decoder.take()) {
+            self.prepared = None;
+            let source = EqualizerSource::new(decoder, self.equalizer.clone());
+            self.append_successor(path, source);
+        }
+    }
+
+    fn cancel_gapless(&mut self) {
+        if let Some(queued) = self.queued.take() {
+            queued.cancelled.store(true, Ordering::Release);
+        }
+    }
+
+    fn take_gapless_transition(&mut self) -> bool {
+        if let Some(queued) = self.queued.take_if(|q| q.started.load(Ordering::Acquire)) {
+            self.path = queued.path;
+            self.duration = queued.duration;
+            self.offset = Duration::ZERO;
+            return true;
+        }
+        false
     }
 
     fn play(&mut self, path: &Path, volume: f32, position: Duration) -> Result<(), PlaybackError> {
@@ -262,6 +332,7 @@ impl AudioOutput for RodioOutput {
     }
 
     fn stop(&mut self) {
+        self.cancel_gapless();
         self.fading = None;
         self.player = None;
         self.output = None;
@@ -314,6 +385,62 @@ mod tests {
             1000.try_into().unwrap(),
             vec![1.0; 2000],
         )
+    }
+
+    #[test]
+    fn gapless_replaces_cancelled_audio_without_a_silent_frame_or_clock_leak() {
+        let (player, mut samples) = Player::new();
+        let mut output = RodioOutput {
+            offset: Duration::from_secs(30),
+            ..Default::default()
+        };
+        output.attach(player, tone(), Duration::ZERO);
+        output.append_successor(Path::new("obsolete"), tone().amplify(0.75));
+        output.cancel_gapless();
+        output.append_successor(Path::new("next"), tone().amplify(0.25));
+        assert!(samples.by_ref().take(2000).all(|s| s == 1.0));
+        assert!(!output.take_gapless_transition());
+        assert_eq!(samples.next(), Some(0.25));
+        assert!(output.take_gapless_transition());
+        assert_eq!(output.path, Path::new("next"));
+        assert_eq!(output.duration(), Some(Duration::from_secs(2)));
+        assert!(output.position() < Duration::from_millis(10));
+        assert!(!output.take_gapless_transition());
+        assert!(samples.by_ref().take(1999).all(|s| s == 0.25));
+        assert_eq!(samples.next(), Some(0.0));
+        assert_eq!(output.poll_state(), PlaybackState::Stopped);
+    }
+
+    #[test]
+    fn a_real_decoder_starts_on_the_very_next_sample() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("next.wav");
+        let mut wave = b"RIFF".to_vec();
+        wave.extend(2036u32.to_le_bytes());
+        wave.extend(b"WAVEfmt ");
+        wave.extend(16u32.to_le_bytes());
+        wave.extend(1u16.to_le_bytes()); // PCM
+        wave.extend(1u16.to_le_bytes()); // mono
+        wave.extend(1000u32.to_le_bytes());
+        wave.extend(2000u32.to_le_bytes());
+        wave.extend(2u16.to_le_bytes());
+        wave.extend(16u16.to_le_bytes());
+        wave.extend(b"data");
+        wave.extend(2000u32.to_le_bytes());
+        wave.extend(8192i16.to_le_bytes().repeat(1000));
+        std::fs::write(&file, wave).unwrap();
+
+        let (player, mut samples) = Player::new();
+        let mut output = RodioOutput::default();
+        output.attach(player, tone(), Duration::ZERO);
+        output.prepare_gapless(&file);
+        output.prepare_gapless(&file);
+        assert_eq!(samples.nth(1999), Some(1.0));
+        assert_eq!(samples.next(), Some(0.25));
+        assert!(output.take_gapless_transition());
+        assert_eq!(output.duration(), Some(Duration::from_secs(1)));
+        assert_eq!(samples.nth(998), Some(0.25));
+        assert_eq!(samples.next(), Some(0.0));
     }
 
     #[test]
