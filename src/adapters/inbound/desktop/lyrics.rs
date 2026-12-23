@@ -1,45 +1,80 @@
 use std::{
-    path::{Path, PathBuf},
+    sync::{Arc, mpsc},
     time::Duration,
 };
 
 use super::{Event, Music, Sender, catalog::model};
-use crate::adapters::outbound::filesystem::lrc;
 use slint::SharedString;
+use toa_core::{
+    domain::{Track, TrackId},
+    ports::outbound::{Lyrics as Lines, LyricsProvider},
+};
+
+type Request = (Track, Sender);
 
 #[derive(Default)]
 pub(super) struct Lyrics {
-    track: Option<PathBuf>,
+    worker: Option<mpsc::Sender<Request>>,
+    loading: bool,
+    pending: Option<Request>,
+    track: Option<TrackId>,
     times: Vec<Duration>,
     position: Duration,
 }
 
 impl Lyrics {
+    pub fn new(provider: Arc<dyn LyricsProvider>) -> Self {
+        let (worker, requests) = mpsc::channel::<Request>();
+        std::thread::spawn(move || {
+            for (track, sender) in requests {
+                // Misses and errors also finish the request and release the next lookup.
+                let lines = provider.lyrics(&track).ok().flatten().unwrap_or_default();
+                sender.send(Event::Lyrics(track.id, lines));
+            }
+        });
+        Self {
+            worker: Some(worker),
+            ..Self::default()
+        }
+    }
+
     pub fn update(
         &mut self,
         music: &Music,
         sender: &Sender,
-        track: Option<&Path>,
+        track: Option<&Track>,
         position: Duration,
     ) {
-        if self.track.as_deref() != track {
-            self.track = track.map(Path::to_owned);
+        if self.track.as_ref() != track.map(|t| &t.id) {
+            self.track = track.map(|t| t.id.clone());
             self.times.clear();
             music.set_lyrics(Default::default());
-            if let Some(path) = self.track.clone() {
-                let sender = sender.clone();
-                std::thread::spawn(move || {
-                    let lines = lrc::read(&path);
-                    sender.send(Event::Lyrics(path, lines));
-                });
+            if self.worker.is_some() {
+                self.pending = track.map(|t| (t.clone(), sender.clone()));
+                if !self.loading {
+                    self.start_pending();
+                }
             }
         }
         self.position = position;
         self.highlight(music);
     }
 
-    pub fn loaded(&mut self, music: &Music, path: PathBuf, lines: Vec<lrc::Line>) {
-        if self.track.as_ref() != Some(&path) {
+    fn start_pending(&mut self) {
+        if let (Some(worker), Some(request)) = (&self.worker, self.pending.take()) {
+            self.loading = worker.send(request).is_ok();
+        }
+    }
+
+    pub fn loaded(&mut self, music: &Music, id: TrackId, lines: Lines) {
+        self.loading = false;
+        // Only one lookup is in flight. A pending request supersedes this result
+        // even when the listener skipped A → B → A before the event was handled.
+        if self.pending.is_some() {
+            self.start_pending();
+            return;
+        }
+        if self.track.as_ref() != Some(&id) {
             return;
         }
         let (times, text) = lines
@@ -68,14 +103,54 @@ mod tests {
     use super::*;
     use crate::adapters::inbound::desktop::tests::test_window;
     use slint::{ComponentHandle, Model};
+    use toa_core::ports::outbound::LyricsError;
+
+    struct Titles;
+
+    impl LyricsProvider for Titles {
+        fn lyrics(&self, track: &Track) -> Result<Option<Lines>, LyricsError> {
+            Ok(Some(vec![(Duration::ZERO, track.title.clone())]))
+        }
+    }
+
+    #[test]
+    fn rapid_skips_load_only_the_latest_pending_track_even_on_return_to_the_same_id() {
+        let ui = test_window();
+        let music = ui.global::<Music>();
+        let (events, rx) = mpsc::channel();
+        let sender = Sender {
+            ui: ui.as_weak(),
+            events,
+        };
+        let mut lyrics = Lyrics::new(Arc::new(Titles));
+        let mut song = Track::from_path("first.flac".into());
+        let other = Track::from_path("other.flac".into());
+        lyrics.update(&music, &sender, Some(&song), Duration::ZERO);
+        lyrics.update(&music, &sender, Some(&other), Duration::ZERO);
+        song.title = "Updated".into();
+        lyrics.update(&music, &sender, Some(&song), Duration::ZERO);
+
+        let next = || match rx.recv_timeout(Duration::from_secs(2)).unwrap() {
+            Event::Lyrics(id, lines) => (id, lines),
+            _ => panic!("expected lyrics"),
+        };
+        let (id, lines) = next();
+        assert_eq!(lines[0].1, "first");
+        lyrics.loaded(&music, id, lines);
+        assert_eq!(music.get_lyrics().row_count(), 0);
+        let (id, lines) = next();
+        assert_eq!(id, song.id);
+        lyrics.loaded(&music, id, lines);
+        assert_eq!(music.get_lyrics().row_data(0).unwrap(), "Updated");
+    }
 
     #[test]
     fn loading_uses_latest_position_and_seeking_backwards_updates_highlighting() {
         let ui = test_window();
         let music = ui.global::<Music>();
-        let path = PathBuf::from("song.flac");
+        let track = Track::from_path("song.flac".into());
         let mut lyrics = Lyrics {
-            track: Some(path.clone()),
+            track: Some(track.id.clone()),
             position: Duration::from_secs(4),
             ..Default::default()
         };
@@ -86,7 +161,7 @@ mod tests {
         };
         lyrics.loaded(
             &music,
-            path.clone(),
+            track.id.clone(),
             vec![
                 (Duration::from_secs(1), "First".into()),
                 (Duration::from_secs(4), "Second".into()),
@@ -96,9 +171,9 @@ mod tests {
         lyrics.loaded(&music, "other.mp3".into(), vec![]);
         assert_eq!(music.get_lyrics().row_count(), 2);
         assert_eq!(lyrics.timestamp(1), Some(Duration::from_secs(4)));
-        lyrics.update(&music, &sender, Some(&path), Duration::from_secs(2));
+        lyrics.update(&music, &sender, Some(&track), Duration::from_secs(2));
         assert_eq!(music.get_current_lyric(), 0);
-        lyrics.update(&music, &sender, Some(&path), Duration::ZERO);
+        lyrics.update(&music, &sender, Some(&track), Duration::ZERO);
         assert_eq!(music.get_current_lyric(), -1);
         lyrics.update(&music, &sender, None, Duration::ZERO);
         assert_eq!(music.get_lyrics().row_count(), 0);
