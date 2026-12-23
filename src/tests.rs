@@ -614,6 +614,60 @@ fn playlists_preserve_order_duplicates_and_empty_lists_without_replacing_the_que
 }
 
 #[test]
+fn repeated_discovery_is_unique_in_memory_and_sqlite_but_playlist_occurrences_survive() {
+    use std::path::PathBuf;
+    use toa_core::{
+        domain::Track,
+        ports::{
+            inbound::PlaylistEdit,
+            outbound::{Discovery, MusicSource, MusicStore},
+        },
+    };
+    struct OverlappingRoots;
+    impl MusicSource for OverlappingRoots {
+        fn discover(&self, _: &[PathBuf]) -> Discovery {
+            Discovery {
+                files: vec!["album/song.flac".into(), "album/song.flac".into()],
+                ..Discovery::default()
+            }
+        }
+
+        fn read(&self, path: &Path) -> Option<Track> {
+            Some(Track::from_path(path.to_owned()))
+        }
+    }
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("music.sqlite3");
+    let mut player = Player::load(
+        RodioOutput::default(),
+        OverlappingRoots,
+        Database::open(&file).unwrap(),
+    )
+    .unwrap();
+    player.request_scan(ScanRequest::Add(vec!["album".into()]));
+    let result = player
+        .take_scan()
+        .unwrap()
+        .run(|_, index, total| assert_eq!((index, total), (1, 1)));
+    player.finish_scan(result).unwrap();
+    assert_eq!(player.library().tracks.len(), 1);
+    let song = player.library().tracks[0].id.clone();
+    for name in ["Mix", "Mix (2)"] {
+        let import = PlaylistEdit::Import("Mix".into(), vec![song.clone(), song.clone()]);
+        assert_eq!(
+            player.edit_playlist("", import).unwrap().as_deref(),
+            Some(name)
+        );
+    }
+    let (library, _) = Database::open(&file).unwrap().load().unwrap();
+    assert_eq!(library.tracks, player.library().tracks);
+    assert_eq!(
+        library.playlists["Mix (2)"].as_slice(),
+        [song.clone(), song]
+    );
+}
+
+#[test]
 fn independent_catalogs_reconcile_only_complete_listings_and_resolve_mixed_queues() {
     use std::{collections::VecDeque, path::PathBuf, sync::Mutex};
     use toa_core::{
