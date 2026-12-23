@@ -291,6 +291,67 @@ fn pausing_after_the_stream_ends_does_not_leave_an_empty_player_paused() {
     assert_eq!(player.status().track, Some(&track("a")));
 }
 
+fn between_gapless_ticks() -> Playback<TestOutput> {
+    let output = TestOutput {
+        gapless: true,
+        ..Default::default()
+    };
+    let clock = output.position.clone();
+    let boundary = output.transitioned.clone();
+    let mut player = Playback::new(output);
+    let mut first = track("a");
+    first.duration = Some(Duration::from_secs(20));
+    player.play_tracks(vec![first, track("b")], 0).unwrap();
+    clock.set(Duration::from_millis(19_999));
+    player.tick();
+    boundary.set(Some(Path::new("b")));
+    clock.set(Duration::from_millis(35));
+    player
+}
+
+#[test]
+fn pausing_between_gapless_ticks_saves_the_successor_and_its_clock() {
+    let mut player = between_gapless_ticks();
+    let first = player.status().play_id;
+    player.toggle().unwrap();
+    let status = player.status();
+    assert_eq!(status.state, PlaybackState::Paused);
+    assert_eq!(status.track, Some(&track("b")));
+    assert_eq!(status.play_id, first + 1);
+    assert_eq!(status.listened, Duration::from_millis(35));
+    let session = player.session();
+    assert_eq!(session.current, Some(1));
+    assert_eq!(session.position, Duration::from_millis(35));
+    player.toggle().unwrap();
+    player.tick();
+    assert_eq!(player.status().play_id, first + 1);
+    assert_eq!(player.status().position, session.position);
+}
+
+#[test]
+fn pausing_does_not_start_a_replacement_for_a_removed_gapless_successor() {
+    let mut player = between_gapless_ticks();
+    player.edit_upcoming(0, None);
+    player.enqueue(track("c"), false);
+    player.toggle().unwrap();
+    let status = player.status();
+    assert_eq!(status.state, PlaybackState::Stopped);
+    assert_eq!(status.track.unwrap().title, "a");
+    assert_eq!(status.upcoming, [track("c")]);
+}
+
+#[test]
+fn seeking_between_gapless_ticks_uses_the_successors_duration_and_listening_clock() {
+    let mut player = between_gapless_ticks();
+    let target = Duration::from_secs(30);
+    player.seek(target).unwrap();
+    player.tick();
+    let status = player.status();
+    assert_eq!(status.track, Some(&track("b")));
+    assert_eq!(status.position, target);
+    assert_eq!(status.listened, Duration::from_millis(35));
+}
+
 #[test]
 fn editing_upcoming_preserves_current_audio_and_duplicate_entries() {
     let mut player = Playback::new(TestOutput::default());

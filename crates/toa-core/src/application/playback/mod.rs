@@ -239,10 +239,10 @@ impl<A: AudioOutput> Playback<A> {
         if !self.output.capabilities().device_selection {
             return Err(PlaybackError::Unsupported("output device selection"));
         }
-        self.output.set_output_device(device)?;
-        self.cancel_preparation();
+        self.prepare_reopen();
+        let result = self.output.set_output_device(device);
         self.prepare_successor();
-        Ok(())
+        result
     }
 
     pub(super) fn set_normalization(&mut self, enabled: bool) -> Result<(), PlaybackError> {
@@ -274,27 +274,94 @@ impl<A: AudioOutput> Playback<A> {
         self.fade_failed = false;
         self.info.listened = Duration::ZERO;
         self.info.position = position;
-        self.info.state = PlaybackState::Playing;
         self.info.revision += 1;
     }
 
-    fn record_progress(&mut self, position: Duration) {
-        self.info.listened += position.saturating_sub(self.info.position);
+    fn record_progress(&mut self, position: Duration) -> bool {
+        // A drained stream can already have reset its clock. Only an explicit
+        // seek or a new play can move the position backwards.
+        if position <= self.info.position {
+            return false;
+        }
+        self.info.listened += position - self.info.position;
         self.info.position = position;
+        true
     }
 
-    /// Sample a live clock without polling for completion or advancing the queue.
-    /// A drained stream can already have reset its position to zero.
+    /// Replacement commands (notably Next) still target the displayed queue.
     pub(super) fn capture_progress(&mut self) -> Option<PlaybackSnapshot> {
-        if self.info.state != PlaybackState::Playing {
-            return None;
-        }
+        (self.info.state == PlaybackState::Playing && self.record_progress(self.output.position()))
+            .then(|| self.snapshot())
+    }
+
+    /// Adopt a source that is already audible, without opening it again.
+    /// None means a queue edit superseded the source after it started.
+    fn active_position(&mut self) -> Option<Duration> {
+        // Read first: if the callback switches sources during the read, discard
+        // this sample and read the successor's clock with its own seek offset.
         let position = self.output.position();
-        if position <= self.info.position {
-            return None;
+        let cancelled = self.cancelled.take();
+        if self.output.capabilities().gapless
+            && let Some(started) = self.output.take_gapless_transition()
+        {
+            let prepared = cancelled
+                .as_ref()
+                .or(self.prepared.as_ref())
+                .filter(|p| p.gapless && p.path.as_deref() == Some(started))?;
+            let next = self
+                .candidates(true)
+                .next()
+                .filter(|&i| prepared.id == self.queue.tracks[i].id)?;
+            self.begin_play(next, Duration::ZERO);
+            return Some(self.output.position());
         }
-        self.record_progress(position);
-        Some(self.snapshot())
+        Some(position)
+    }
+
+    /// Settle a command or shutdown without starting audio or advancing on EOF.
+    /// Returns whether there is a new state or progress to publish.
+    pub(super) fn sync_progress(&mut self) -> bool {
+        if self.info.state == PlaybackState::Stopped {
+            return false;
+        }
+        let previous = self.info.play_id;
+        let Some(position) = self.active_position() else {
+            self.stop();
+            return true;
+        };
+        let adopted = self.info.play_id != previous;
+        if self.info.state == PlaybackState::Paused && !adopted {
+            return false;
+        }
+        self.record_progress(position) || adopted
+    }
+
+    fn prepare_reopen(&mut self) {
+        // Close the race with the callback before choosing a file to reopen.
+        // Cancellation leaves a boundary intact if the callback won.
+        self.cancel_preparation();
+        self.sync_progress();
+    }
+
+    pub(super) fn seek_to(
+        &mut self,
+        target: impl FnOnce(Duration) -> Duration,
+    ) -> Result<(), PlaybackError> {
+        if self.queue.current.is_none() {
+            return Ok(());
+        }
+        self.prepare_reopen();
+        let position = target(self.info.position).min(self.info.duration.unwrap_or(Duration::MAX));
+        let result = if self.info.state == PlaybackState::Stopped {
+            Ok(())
+        } else {
+            self.output.seek(position)
+        };
+        if result.is_ok() {
+            self.info.position = position;
+        }
+        self.prepare_successor();
+        result
     }
 
     fn start_with_fade(
@@ -311,6 +378,7 @@ impl<A: AudioOutput> Playback<A> {
                 self.output.crossfade(&path, self.info.volume, fade)?;
             }
             self.begin_play(index, position);
+            self.info.state = PlaybackState::Playing;
         }
         Ok(())
     }
@@ -359,7 +427,7 @@ impl<A: AudioOutput> Playback<A> {
         {
             self.output.cancel_gapless();
             // The audio thread may have started just before cancellation. Keep
-            // its ID until the timer checks the boundary, even for path aliases.
+            // its ID until we check the boundary, even for path aliases.
             self.cancelled = Some(prepared);
         }
     }
@@ -386,7 +454,7 @@ impl<A: AudioOutput> Playback<A> {
             return;
         }
         self.cancel_preparation();
-        // Wait for the timer to reconcile any source that beat cancellation.
+        // Wait to reconcile any source that beat cancellation.
         if self.cancelled.is_some() {
             return;
         }
@@ -448,12 +516,12 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
         match self.info.state {
             PlaybackState::Playing => {
                 self.output.set_paused(true);
+                self.sync_progress();
                 // Pausing suspends the timer, so settle a stream that just finished
                 // now, without triggering automatic playback of the next track.
                 if self.output.poll_state() == PlaybackState::Stopped {
                     self.stop();
                 } else {
-                    self.record_progress(self.output.position());
                     self.info.state = PlaybackState::Paused;
                 }
             }
@@ -483,21 +551,7 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
     }
 
     fn seek(&mut self, position: Duration) -> Result<(), PlaybackError> {
-        if self.queue.current.is_none() {
-            return Ok(());
-        }
-        let position = position.min(self.info.duration.unwrap_or(Duration::MAX));
-        if self.info.state != PlaybackState::Stopped {
-            let before = self.output.position();
-            self.output.seek(position)?;
-            self.cancel_preparation();
-            if self.info.state == PlaybackState::Playing {
-                self.record_progress(before);
-            }
-        }
-        self.info.position = position;
-        self.prepare_successor();
-        Ok(())
+        self.seek_to(|_| position)
     }
 
     fn set_shuffle(&mut self, enabled: bool) {
@@ -574,37 +628,19 @@ impl<A: AudioOutput> Playback<A> {
         if self.info.state == PlaybackState::Stopped {
             return None;
         }
-        // Adopt an already playing successor's clock without reopening it.
-        let next = self.candidates(true).next();
-        let cancelled = self.cancelled.take();
-        if self.output.capabilities().gapless
-            && let Some(started) = self.output.take_gapless_transition()
-        {
-            // An edit may have changed the intended successor after audio started.
-            // In that case apply the edit instead of labelling old audio as a new song.
-            let prepared = cancelled
-                .as_ref()
-                .or(self.prepared.as_ref())
-                .filter(|p| p.gapless && p.path.as_deref() == Some(started));
-            let Some(next) =
-                next.filter(|&i| prepared.is_some_and(|p| p.id == self.queue.tracks[i].id))
-            else {
-                if self.advance(true).is_err() {
-                    self.stop();
-                }
-                return None;
-            };
-            self.begin_play(next, Duration::ZERO);
-        }
+        let position = self.active_position();
         self.info.state = self.output.poll_state();
-        if self.info.state == PlaybackState::Stopped {
+        if let Some(position) = position
+            && self.info.state != PlaybackState::Stopped
+        {
+            self.record_progress(position);
+        } else {
             self.info.position = Duration::ZERO;
             if self.advance(true).is_err() {
                 self.stop();
             }
             return None;
         }
-        self.record_progress(self.output.position());
         let mut outgoing = None;
         if self.info.state == PlaybackState::Playing
             && !self.fade_failed
@@ -684,6 +720,16 @@ mod tests {
             self.playing = self.queued.take();
             self.position = Duration::from_millis(35);
             self.playing.as_deref()
+        }
+
+        fn set_output_device(&mut self, device: Option<&str>) -> Result<(), PlaybackError> {
+            if device == Some("missing") {
+                return Err(PlaybackError::OpenOutput("missing".into()));
+            }
+            // Like Rodio, the replacement keeps only the active stream.
+            self.queued = None;
+            self.started = false;
+            Ok(())
         }
 
         fn crossfade(
@@ -836,6 +882,56 @@ mod tests {
         playback.toggle().unwrap();
         assert_eq!(playback.output.playing.as_deref(), Some(Path::new("new")));
         assert_eq!(playback.status().track, Some(&remote("first")));
+    }
+
+    #[test]
+    fn final_progress_checkpoints_the_started_successor_without_reopening_it() {
+        let (mut playback, cache) = prepare_remote(Some("cached"));
+        playback.output.started = true;
+        assert!(playback.sync_progress());
+        assert!(!playback.sync_progress());
+        let saved = playback.checkpoint(None);
+        assert_eq!(saved.current, Some(1));
+        assert_eq!(saved.position, Duration::from_millis(35));
+        assert_eq!(cache.lookups.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn relative_seek_starts_from_the_successors_clock() {
+        let (mut playback, _) = prepare_remote(Some("cached"));
+        playback.output.started = true;
+        playback
+            .seek_to(|position| position + Duration::from_secs(2))
+            .unwrap();
+        let status = playback.status();
+        assert_eq!(status.track, Some(&remote("first")));
+        assert_eq!(status.position, Duration::from_millis(2035));
+        assert_eq!(status.listened, Duration::from_millis(35));
+    }
+
+    #[test]
+    fn switching_devices_preserves_the_started_successor_even_on_failure() {
+        for device in [Some("speakers"), Some("missing")] {
+            let (mut playback, cache) = prepare_remote(Some("cached"));
+            playback.output.capabilities.device_selection = true;
+            playback.output.started = true;
+            let first = playback.status().play_id;
+            assert_eq!(
+                playback.set_output_device(device).is_ok(),
+                device == Some("speakers")
+            );
+            assert_eq!(playback.status().track, Some(&remote("first")));
+            assert_eq!(
+                playback.output.playing.as_deref(),
+                Some(Path::new("cached"))
+            );
+            assert_eq!(playback.status().position, Duration::from_millis(35));
+            playback.tick();
+            assert_eq!(playback.status().state, PlaybackState::Playing);
+            assert_eq!(playback.status().play_id, first + 1);
+            assert_eq!(playback.status().listened, Duration::from_millis(35));
+            assert_eq!(cache.lookups.load(Ordering::Relaxed), 1);
+        }
     }
 
     #[test]
