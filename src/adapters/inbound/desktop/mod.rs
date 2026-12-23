@@ -25,7 +25,7 @@ mod worker;
 use std::{
     cell::{Cell, OnceCell, RefCell},
     rc::Rc,
-    sync::{Arc, Mutex, mpsc},
+    sync::{Arc, mpsc},
     time::Duration,
 };
 
@@ -35,7 +35,7 @@ use slint::{LogicalSize, VecModel, Weak, winit_030::WinitWindowAccessor};
 use toa_core::{
     domain::{Equalizer, PlaybackError, PlaylistError, StorageError, TrackId},
     ports::{
-        inbound::{Command, PlayerControls, ScanError, ScanRequest},
+        inbound::{Command, PlayerControls, PlayerView, ScanError, ScanRequest},
         outbound::{AudioCapabilities, Lyrics, LyricsProvider},
     },
 };
@@ -43,7 +43,7 @@ use toa_core::{
 use super::SystemCommand;
 use catalog::{Catalog, SearchIndex};
 use scan::Scan;
-use worker::{Job, Update};
+use worker::{Job, Snapshot, Update};
 
 slint::include_modules!();
 
@@ -56,7 +56,7 @@ enum Event {
     System(SystemCommand),
     TrayPlayback(Command),
     OutputSelected(i32),
-    Updated(Update),
+    Updated(Snapshot, Update),
     Indexed(SearchIndex),
     Error(DesktopError),
 }
@@ -102,7 +102,6 @@ impl Sender {
 
 struct Controller {
     sender: Sender,
-    player: Arc<Mutex<dyn PlayerControls + Send>>,
     jobs: mpsc::Sender<Job>,
     #[cfg(target_os = "linux")]
     drops: linux::Drops,
@@ -113,7 +112,6 @@ struct Controller {
     revision: Cell<Option<u64>>,
     elapsed: Cell<Option<(u64, Option<u64>)>>,
     duration: Cell<Option<Duration>>,
-    preferences_pending: Cell<bool>,
     tick_pending: Cell<bool>,
     normal_size: Cell<LogicalSize>,
 }
@@ -121,7 +119,7 @@ struct Controller {
 impl Controller {
     fn new(
         ui: &AppWindow,
-        player: impl PlayerControls + Send + 'static,
+        player: &impl PlayerView,
         sender: Sender,
         jobs: mpsc::Sender<Job>,
         files: FileActions,
@@ -130,7 +128,6 @@ impl Controller {
         let upcoming = Rc::new(VecModel::default());
         ui.global::<Music>().set_up_next(upcoming.clone().into());
         let controller = Rc::new(Self {
-            player: Arc::new(Mutex::new(player)),
             jobs,
             sender,
             #[cfg(target_os = "linux")]
@@ -142,11 +139,16 @@ impl Controller {
             revision: Cell::new(None),
             elapsed: Cell::new(None),
             duration: Cell::new(None),
-            preferences_pending: Cell::new(true),
             tick_pending: Cell::new(false),
             normal_size: Cell::new(LogicalSize::new(1280., 820.)),
         });
-        controller.render(Update::default());
+        controller.render(
+            Snapshot::capture(player, Arc::new(player.library().clone())),
+            Update {
+                preferences: true,
+                ..Update::default()
+            },
+        );
         controller.bind(ui);
         controller.bind_selection(ui, files);
         controller.bind_playlists(ui, files);
@@ -177,7 +179,7 @@ impl Controller {
             }
             Event::Imported(list) => self.imported(list),
             Event::Scan(scan) => self.scanned(scan),
-            Event::Updated(update) => self.render(update),
+            Event::Updated(snapshot, update) => self.render(snapshot, update),
             Event::Indexed(index) => self
                 .catalog
                 .borrow_mut()
@@ -294,7 +296,7 @@ impl Desktop {
         self,
         player: impl PlayerControls + Send + 'static,
         formats: &'static [&'static str],
-        watcher: crate::adapters::outbound::filesystem::watch::LibraryWatcher,
+        watch: impl FnMut(&[std::path::PathBuf]) + Send + 'static,
         files: FileActions,
         lyrics: Arc<dyn LyricsProvider>,
     ) -> Result<(), slint::PlatformError> {
@@ -305,7 +307,7 @@ impl Desktop {
         let (jobs, rx) = mpsc::channel();
         let controller = Controller::new(
             &ui,
-            player,
+            &player,
             sender,
             jobs,
             files,
@@ -381,12 +383,7 @@ impl Desktop {
             }
             tray::install_dock_reopen_handler(reopen_sender.clone());
         });
-        let worker = worker::start(
-            controller.player.clone(),
-            rx,
-            controller.sender.clone(),
-            Some(watcher),
-        );
+        let worker = worker::start(player, rx, controller.sender.clone(), watch);
         controller.bind_sources(&ui, formats, folder);
         let result = slint::run_event_loop_until_quit();
         #[cfg(target_os = "linux")]

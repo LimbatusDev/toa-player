@@ -1,17 +1,17 @@
 use std::{
     path::PathBuf,
-    sync::{Arc, Mutex, mpsc},
+    sync::{Arc, mpsc},
     thread,
+    time::Duration,
 };
 
 use toa_core::{
-    application::ScanResult,
-    domain::TrackId,
-    ports::inbound::{Command, PlayerControls, PlaylistEdit, ScanError, ScanRequest},
+    application::{Library, ScanResult},
+    domain::{PlaybackState, Repeat, Track, TrackId},
+    ports::inbound::{Command, PlayerControls, PlayerView, PlaylistEdit, ScanError, ScanRequest},
 };
 
 use super::{DesktopError, Event, Sender, scan::Scan};
-use crate::adapters::outbound::filesystem::watch::LibraryWatcher;
 
 pub(super) enum Job {
     Execute(Command),
@@ -38,33 +38,72 @@ pub(super) enum QueueChange {
 
 #[derive(Default)]
 pub(super) struct Update {
-    pub revision: u64,
     pub change: QueueChange,
     pub preferences: bool,
     pub select_playlist: Option<String>,
     pub tick: bool,
 }
 
-// Serialize device operations, database writes and commands. Slint only tries
-// to read the most recent state once the worker releases the lock.
+/// Each notification owns the exact state associated with its queue edit.
+/// Timer updates share the library and queue without copying their contents.
+pub(super) struct Snapshot {
+    pub library: Arc<Library>,
+    pub queue: Arc<Vec<Track>>,
+    pub current: Option<usize>,
+    pub revision: u64,
+    pub state: PlaybackState,
+    pub position: Duration,
+    pub duration: Option<Duration>,
+    pub volume: f32,
+    pub shuffle: bool,
+    pub repeat: Repeat,
+}
+
+impl Snapshot {
+    pub fn capture(player: &impl PlayerView, library: Arc<Library>) -> Self {
+        let status = player.status();
+        let (queue, current) = player.queue_snapshot();
+        Self {
+            library,
+            queue,
+            current,
+            revision: status.revision,
+            state: status.state,
+            position: status.position,
+            duration: status.duration,
+            volume: status.volume,
+            shuffle: status.shuffle,
+            repeat: status.repeat,
+        }
+    }
+
+    pub fn track(&self) -> Option<&Track> {
+        self.current.and_then(|i| self.queue.get(i))
+    }
+
+    pub fn upcoming(&self) -> &[Track] {
+        &self.queue[self.current.map_or(0, |i| i + 1)..]
+    }
+}
+
+// This thread exclusively owns the player, including the device and store.
 pub(super) fn start(
-    player: Arc<Mutex<dyn PlayerControls + Send>>,
+    mut player: impl PlayerControls + Send + 'static,
     jobs: mpsc::Receiver<Job>,
     sender: Sender,
-    mut watcher: Option<LibraryWatcher>,
+    mut watch: impl FnMut(&[PathBuf]) + Send + 'static,
 ) -> thread::JoinHandle<()> {
     thread::spawn(move || {
-        if let Some(watcher) = &mut watcher {
-            watcher.set_folders(&player.lock().unwrap().library().folders);
-        }
+        let mut library = Arc::new(player.library().clone());
+        watch(&library.folders);
         for job in jobs {
-            let mut player = player.lock().unwrap();
-            let mut update = Update::default();
-            let previous = player.status().revision;
-            update.preferences = matches!(
-                job,
-                Job::Playlist(..) | Job::Favorite | Job::Favorites(..) | Job::Follow(_)
-            );
+            let mut update = Update {
+                preferences: matches!(
+                    job,
+                    Job::Playlist(..) | Job::Favorite | Job::Favorites(..) | Job::Follow(_)
+                ),
+                ..Update::default()
+            };
             let folders_changed = matches!(job, Job::Finish(..) | Job::RemoveFolder(_));
             let result = match job {
                 Job::Execute(command) => {
@@ -127,15 +166,16 @@ pub(super) fn start(
                     break;
                 }
             };
-            if folders_changed && let Some(watcher) = &mut watcher {
-                watcher.set_folders(&player.library().folders);
+            if folders_changed {
+                watch(&player.library().folders);
             }
-            update.revision = player.status().revision;
-            if update.revision == previous {
-                update.change = QueueChange::Reset;
+            if folders_changed || update.preferences || library.recent != player.library().recent {
+                library = Arc::new(player.library().clone());
             }
-            drop(player);
-            sender.send(Event::Updated(update));
+            sender.send(Event::Updated(
+                Snapshot::capture(&player, library.clone()),
+                update,
+            ));
             if let Err(error) = result {
                 sender.send(Event::Error(error));
             }

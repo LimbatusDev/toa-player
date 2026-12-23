@@ -59,7 +59,13 @@ fn main() -> Result<(), Box<dyn Error>> {
     desktop.bind_integrations(integrations.controls.clone());
     player.add_now_playing(integrations.publisher());
     let send = desktop.system_commands();
-    let watcher = LibraryWatcher::new(move || send(SystemCommand::RefreshLibrary));
-    desktop.run(player, FORMATS, watcher, file_actions(), Arc::new(lyrics))?;
+    let mut watcher = LibraryWatcher::new(move || send(SystemCommand::RefreshLibrary));
+    desktop.run(
+        player,
+        FORMATS,
+        move |folders| watcher.set_folders(folders),
+        file_actions(),
+        Arc::new(lyrics),
+    )?;
     Ok(())
 }

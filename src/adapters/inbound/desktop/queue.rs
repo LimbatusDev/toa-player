@@ -1,4 +1,4 @@
-use super::{Controller, Music, Nav, Selection, catalog::Catalog, worker::QueueChange};
+use super::{Controller, Nav, Selection, catalog::Catalog, worker::QueueChange};
 use slint::{ComponentHandle, Model};
 use toa_core::domain::Track;
 

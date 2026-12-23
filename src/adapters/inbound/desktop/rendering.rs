@@ -2,33 +2,27 @@ use super::{
     Controller, Event, Music, Nav, RepeatMode, Screen, SearchIndex, Selection,
     catalog::artwork,
     format_time,
-    worker::{QueueChange, Update},
+    worker::{QueueChange, Snapshot, Update},
 };
 use slint::ComponentHandle;
 use std::time::Duration;
 use toa_core::domain::{PlaybackState, Repeat};
 
 impl Controller {
-    pub(super) fn render(&self, update: Update) {
+    pub(super) fn render(&self, status: Snapshot, update: Update) {
         if update.tick {
             self.tick_pending.set(false);
-        }
-        if update.preferences {
-            self.preferences_pending.set(true);
         }
         if let Some(name) = update.select_playlist {
             self.playlists.borrow_mut().confirmed_selection = Some(name);
         }
-        // A busy player always posts another update after completing its job.
-        let Ok(player) = self.player.try_lock() else {
-            return;
-        };
         let ui = self.ui();
         let music = ui.global::<Music>();
-        let library = player.library();
+        let library = status.library.as_ref();
         let rebuild = !self.catalog.borrow().is_current(library)
-            || (self.preferences_pending.get()
-                && self.catalog.borrow().missing_playlist_tracks(library));
+            || (update.preferences && self.catalog.borrow().missing_playlist_tracks(library))
+            || (self.revision.get() != Some(status.revision)
+                && self.catalog.borrow().missing_queue_tracks(&status.queue));
         if rebuild {
             if !library.tracks.is_empty() {
                 let tracks = library.tracks.clone();
@@ -37,10 +31,10 @@ impl Controller {
             }
             self.catalog
                 .borrow_mut()
-                .rebuild(&ui, library, player.queue());
+                .rebuild(&ui, library, &status.queue);
             self.revision.set(None);
         }
-        if self.preferences_pending.replace(false) || rebuild {
+        if update.preferences || rebuild {
             if matches!(
                 ui.global::<Nav>().get_screen(),
                 Screen::Favorites | Screen::Playlists
@@ -53,13 +47,11 @@ impl Controller {
                 .refresh(&music, library, &self.catalog.borrow());
         }
         music.set_has_folders(!library.folders.is_empty());
-        let status = player.status();
+        let track = status.track();
         self.lyrics
             .borrow_mut()
-            .update(&music, &self.sender, status.track, status.position);
-        let liked = status
-            .track
-            .is_some_and(|track| library.favorites.contains_key(&track.id));
+            .update(&music, &self.sender, track, status.position);
+        let liked = track.is_some_and(|track| library.favorites.contains_key(&track.id));
         music.set_liked(liked);
         ui.set_playing(status.state == PlaybackState::Playing);
         ui.set_can_stop(status.state != PlaybackState::Stopped);
@@ -93,9 +85,9 @@ impl Controller {
             return;
         }
         let catalog = self.catalog.borrow();
-        music.set_has_track(status.track.is_some());
-        music.set_has_queue(!player.queue().is_empty());
-        if let Some(track) = status.track {
+        music.set_has_track(track.is_some());
+        music.set_has_queue(!status.queue.is_empty());
+        if let Some(track) = track {
             let song = catalog.song(track).unwrap_or_default();
             if rebuild || song != music.get_now_playing() || ui.get_track().is_empty() {
                 ui.set_track(track.title.as_str().into());
@@ -103,14 +95,12 @@ impl Controller {
                 music.set_cover(artwork(track.cover.as_ref(), false));
             }
         }
-        let change = if previous.is_some_and(|r| r + 1 == status.revision)
-            && update.revision == status.revision
-        {
+        let change = if previous.is_some_and(|r| r + 1 == status.revision) {
             update.change
         } else {
             QueueChange::Reset
         };
-        self.update_queue(&catalog, status.upcoming, change);
+        self.update_queue(&catalog, status.upcoming(), change);
         catalog.recent(&music, library);
     }
 }
