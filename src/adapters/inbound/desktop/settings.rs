@@ -178,6 +178,12 @@ pub(super) fn setup(
     settings.set_use_xwayland(general.use_xwayland);
 
     let weak = ui.as_weak();
+    let equalizer_dir = config_dir.clone();
+    settings.on_save_equalizer(move || {
+        let eq = current_equalizer(&weak.unwrap().global::<Settings>());
+        save_equalizer(equalizer_dir.as_deref(), &eq);
+    });
+    let weak = ui.as_weak();
     let playback_dir = config_dir.clone();
     settings.on_playback_changed(move || {
         let ui = weak.unwrap();

@@ -90,6 +90,7 @@ struct Controller {
     elapsed: Cell<Option<(u64, Option<u64>)>>,
     duration: Cell<Option<Duration>>,
     tick_pending: Cell<bool>,
+    equalizer_save: slint::Timer,
     normal_size: Cell<LogicalSize>,
 }
 
@@ -117,6 +118,7 @@ impl Controller {
             elapsed: Cell::new(None),
             duration: Cell::new(None),
             tick_pending: Cell::new(false),
+            equalizer_save: slint::Timer::default(),
             normal_size: Cell::new(LogicalSize::new(1280., 820.)),
         });
         controller.render(
@@ -399,6 +401,7 @@ impl Desktop {
         controller.bind_sources(&ui, formats, folder);
         ui.invoke_pump();
         let result = slint::run_event_loop_until_quit();
+        controller.flush_equalizer();
         #[cfg(target_os = "linux")]
         controller.drops.detach();
         drop(tray);

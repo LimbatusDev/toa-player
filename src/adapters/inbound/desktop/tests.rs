@@ -606,6 +606,63 @@ fn disabling_media_keys_preserves_tray_controls() {
 }
 
 #[test]
+fn equalizer_edits_apply_immediately_and_save_after_idle_or_on_exit() {
+    use super::{Settings, settings};
+    use toa_core::ports::inbound::Command;
+
+    let ui = test_window();
+    let dir = tempfile::tempdir().unwrap();
+    settings::setup(
+        &ui,
+        Some(dir.path().into()),
+        Default::default(),
+        vec![],
+        Default::default(),
+    );
+    let player = Player::load(
+        RodioOutput::default(),
+        LocalFiles(cached_tags(dir.path().join("covers"))),
+        Database::open(&dir.path().join("music.sqlite3")).unwrap(),
+    )
+    .unwrap();
+    let (events, _rx) = mpsc::channel();
+    let (jobs, work) = mpsc::channel();
+    let controller = Controller::new(
+        &ui,
+        &player,
+        Sender {
+            ui: ui.as_weak(),
+            events,
+        },
+        jobs,
+        crate::file_actions(),
+        Default::default(),
+    );
+    let state = ui.global::<Settings>();
+    let advance = |ms| {
+        mock_elapsed_time(Duration::from_millis(ms));
+        slint::platform::update_timers_and_animations();
+    };
+    for db in [1, 2, 3] {
+        state.invoke_eq_band_changed(0, db);
+        assert!(
+            matches!(work.try_recv(), Ok(Job::Execute(Command::SetEqualizer(eq))) if eq.bands[0] == db as f32)
+        );
+        advance(200);
+        assert!(!dir.path().join("equalizer").exists());
+    }
+    advance(101);
+    assert_eq!(settings::load_equalizer(Some(dir.path())).bands[0], 3.0);
+    state.invoke_eq_preset_selected(1);
+    controller.flush_equalizer();
+    assert_eq!(
+        settings::load_equalizer(Some(dir.path())),
+        settings::current_equalizer(&state)
+    );
+    assert!(!controller.equalizer_save.running());
+}
+
+#[test]
 fn output_discovery_runs_only_while_the_picker_is_visible() {
     use super::{Settings, SettingsTab};
     let ui = test_window();

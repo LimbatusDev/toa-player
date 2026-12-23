@@ -20,6 +20,13 @@ pub(super) fn bind_discovery(ui: &AppWindow, sender: Sender, devices: fn() -> Op
 }
 
 impl Controller {
+    pub(super) fn flush_equalizer(&self) {
+        if self.equalizer_save.running() {
+            self.equalizer_save.stop();
+            self.ui().global::<Settings>().invoke_save_equalizer();
+        }
+    }
+
     pub(super) fn bind_audio(self: &Rc<Self>, ui: &AppWindow) {
         let playback_settings = ui.global::<Settings>();
         let c = self.clone();
@@ -39,12 +46,21 @@ impl Controller {
                 c.submit(Job::SelectOutput(device));
             }
         });
-        let config_dir = dirs::config_dir().map(|dir| dir.join("toa"));
         let c = self.clone();
         playback_settings.on_eq_changed(move || {
-            let eq = settings::current_equalizer(&c.ui().global::<Settings>());
-            settings::save_equalizer(config_dir.as_deref(), &eq);
+            let ui = c.ui();
+            let eq = settings::current_equalizer(&ui.global::<Settings>());
             c.execute(Command::SetEqualizer(eq));
+            let weak = ui.as_weak();
+            c.equalizer_save.start(
+                slint::TimerMode::SingleShot,
+                Duration::from_millis(300),
+                move || {
+                    if let Some(ui) = weak.upgrade() {
+                        ui.global::<Settings>().invoke_save_equalizer();
+                    }
+                },
+            );
         });
         let c = self.clone();
         playback_settings.on_eq_preset_selected(move |index| {
