@@ -1,195 +1,49 @@
-use std::{borrow::Cow, collections::BTreeMap, path::PathBuf};
-
-use slint::{ComponentHandle, Model};
-use toa_core::domain::Track;
+use slint::ComponentHandle;
 
 use super::super::Browse;
-use super::{AppWindow, Catalog, Music, folder_info, format_time, model, normalize};
+use super::{AppWindow, Catalog, Music, folder_model, index::search::Field, normalize, song_model};
 
-#[derive(Default)]
-pub(super) struct Folders {
-    trail: Vec<PathBuf>,
-    children: Vec<PathBuf>,
-}
-
-#[derive(Clone, Copy)]
-enum Field {
-    Title,
-    Artist,
-    Album,
-    Duration,
-    Year,
-    Genre,
-}
-
-impl Field {
-    const ALL: [Self; 6] = [
-        Self::Title,
-        Self::Artist,
-        Self::Album,
-        Self::Duration,
-        Self::Year,
-        Self::Genre,
-    ];
-
-    fn at(index: i32) -> Option<Self> {
-        Self::ALL.get(index.checked_sub(1)? as usize).copied()
-    }
-
-    fn text(self, track: &Track) -> Cow<'_, str> {
-        match self {
-            Self::Title => track.title.as_str().into(),
-            Self::Artist => track.artist.as_str().into(),
-            Self::Album => track.album_title().into(),
-            Self::Duration => track.duration.map(format_time).unwrap_or_default().into(),
-            Self::Year => track.year.map(|y| y.to_string()).unwrap_or_default().into(),
-            Self::Genre => track.genre.as_str().into(),
-        }
-    }
-}
-
-// Built on the search worker. Keep individual fields so a genre filter
-// cannot match a title and sorting can reuse the normalized text.
-pub(super) struct IndexedSong {
-    fields: [Box<str>; 6],
-    album_artist: Box<str>,
-}
-
-impl IndexedSong {
-    pub(super) fn new(track: &Track) -> Self {
-        Self {
-            fields: Field::ALL.map(|field| normalize(&field.text(track)).into_boxed_str()),
-            album_artist: normalize(&track.album_artist).into_boxed_str(),
-        }
-    }
-
-    pub(super) fn matches_search(&self, query: &str) -> bool {
-        self.album_artist.contains(query)
-            || [Field::Title, Field::Artist, Field::Album]
-                .iter()
-                .any(|&field| self.fields[field as usize].contains(query))
-    }
+fn field(index: i32) -> Option<Field> {
+    Field::ALL.get(index.checked_sub(1)? as usize).copied()
 }
 
 impl Catalog {
-    fn normalized_field(&self, i: usize, field: Field) -> Cow<'_, str> {
-        match self.search_index.get(i) {
-            Some(index) => Cow::Borrowed(&index.fields[field as usize]),
-            // A rescan can finish while a filter is already active.
-            None => Cow::Owned(normalize(&field.text(&self.tracks[i]))),
-        }
-    }
-
     pub fn update_songs(&self, ui: &AppWindow) {
         let browse = ui.global::<Browse>();
-        let songs = ui.global::<Music>().get_library_songs();
         let query = normalize(browse.get_query().trim());
-        let filter = Field::at(browse.get_filter_field());
-        let sort = Field::at(browse.get_sort_field());
+        let filter = field(browse.get_filter_field());
+        let sort = field(browse.get_sort_field());
         let descending = browse.get_descending();
         if query.is_empty() && sort.is_none() && !descending {
-            browse.set_songs(songs);
-            return;
+            browse.set_songs(ui.global::<Music>().get_library_songs());
+        } else {
+            browse.set_songs(song_model(
+                self.index.browse(&query, filter, sort, descending),
+            ));
         }
-        // Sort indices, leaving album order, playback and the search index intact.
-        let mut rows: Vec<_> = (0..self.tracks.len())
-            .filter(|&i| {
-                let matches = |field| self.normalized_field(i, field).contains(&query);
-                query.is_empty()
-                    || match filter {
-                        Some(field) => matches(field),
-                        None => Field::ALL.into_iter().any(matches),
-                    }
-            })
-            .collect();
-        match sort {
-            Some(Field::Duration) => rows.sort_by_key(|&i| self.tracks[i].duration),
-            Some(Field::Year) => rows.sort_by_key(|&i| self.tracks[i].year),
-            Some(field) => rows.sort_by_cached_key(|&i| self.normalized_field(i, field)),
-            None => {}
-        }
-        if descending {
-            rows.reverse();
-        }
-        browse.set_songs(model(
-            rows.into_iter().filter_map(|i| songs.row_data(i)).collect(),
-        ));
     }
 
     pub fn enter(&mut self, ui: &AppWindow, index: i32) {
-        if index < 0 {
-            self.browser.trail.pop();
-        } else if let Some(path) = self.browser.children.get(index as usize) {
-            self.browser.trail.push(path.clone());
-        }
+        self.browser.enter(usize::try_from(index).ok());
         self.update_folders(ui);
     }
 
     pub(super) fn update_folders(&mut self, ui: &AppWindow) {
         let browse = ui.global::<Browse>();
-        let trail = &mut self.browser.trail;
-        // Only show the actual paths represented by the library. A missing
-        // directory takes the user back to its nearest remaining parent.
-        while let Some(folder) = trail.last() {
-            if self.folders.contains(folder)
-                || self.tracks.iter().any(|t| t.path.starts_with(folder))
-            {
-                break;
-            }
-            trail.pop();
-        }
-        let mut folders = BTreeMap::<PathBuf, i32>::new();
-        let mut files = Vec::new();
-        if let Some(folder) = trail.last() {
-            for track in self.tracks.iter() {
-                let Ok(relative) = track.path.strip_prefix(folder) else {
-                    continue;
-                };
-                if track.path.parent() == Some(folder) {
-                    files.push(track);
-                } else if let Some(child) = relative.iter().next() {
-                    *folders.entry(folder.join(child)).or_default() += 1;
-                }
-            }
-        } else {
-            for (path, info) in self
-                .folders
-                .iter()
-                .zip(ui.global::<Music>().get_folders().iter())
-            {
-                folders.insert(path.clone(), info.songs);
-            }
-            // Files opened individually have no saved root.
-            for track in self.tracks.iter() {
-                if !self.folders.iter().any(|root| track.path.starts_with(root))
-                    && let Some(parent) = track.path.parent()
-                {
-                    *folders.entry(parent.to_owned()).or_default() += 1;
-                }
-            }
-        }
+        let files = self.browser.refresh(&self.index);
         browse.set_directory(
-            trail
-                .last()
+            self.browser
+                .directory()
                 .map(|p| p.to_string_lossy().as_ref().into())
                 .unwrap_or_default(),
         );
-        self.browser.children = folders.keys().cloned().collect();
-        browse.set_folders(model(
-            folders
-                .into_iter()
-                .map(|(path, songs)| folder_info(&path, songs))
-                .collect(),
-        ));
-        files.sort_by_key(|t| &t.path);
-        browse.set_files(model(
-            files
-                .into_iter()
-                .filter_map(|track| self.song(track))
-                .collect(),
-        ));
+        browse.set_folders(folder_model(&self.browser.children));
+        browse.set_files(song_model(files));
     }
 }
+
+#[cfg(test)]
+use {slint::Model, toa_core::domain::Track};
 
 #[test]
 fn song_filters_and_sorting_use_track_tags_and_keep_catalog_indices() {
