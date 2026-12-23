@@ -111,7 +111,7 @@ fn normalize_paths(tx: &Transaction<'_>, legacy: bool) -> rusqlite::Result<()> {
         ("queue", "rowid", false),
         ("playlist_entries", "rowid", false),
     ] {
-        let mut seen = std::collections::HashSet::new();
+        let mut seen = std::collections::HashMap::new();
         let mut duplicates = Vec::new();
         let mut changes = Vec::new();
         {
@@ -125,15 +125,28 @@ fn normalize_paths(tx: &Transaction<'_>, legacy: bool) -> rusqlite::Result<()> {
                 let StoredPath(path) = row.get(1)?;
                 let key = local_key(&path);
                 let changed = encode(&path) != key || row.get::<_, bool>(2)?;
-                if unique && !seen.insert(path) {
-                    duplicates.push(id);
-                } else if changed {
+                if unique {
+                    let kept = *seen.entry(path).or_insert(id);
+                    if kept != id {
+                        duplicates.push((id, kept));
+                        continue;
+                    }
+                }
+                if changed {
                     changes.push((id, key));
                 }
             }
         }
         let mut delete = tx.prepare(&format!("DELETE FROM {table} WHERE rowid=?"))?;
-        for id in duplicates {
+        for (id, kept) in duplicates {
+            if table == "tracks" {
+                // A second spelling must not make an old recording look new.
+                tx.execute(
+                    "UPDATE tracks SET added_at = (SELECT MIN(added_at) FROM tracks
+                     WHERE rowid IN (?1, ?2)) WHERE rowid = ?2",
+                    [id, kept],
+                )?;
+            }
             delete.execute([id])?;
         }
         let mut update = tx.prepare(&format!("UPDATE {table} SET path=? WHERE rowid=?"))?;
