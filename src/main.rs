@@ -1,4 +1,5 @@
 mod adapters;
+mod integrations;
 #[cfg(test)]
 mod tests;
 

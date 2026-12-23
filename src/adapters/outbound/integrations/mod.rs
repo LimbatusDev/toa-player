@@ -19,12 +19,7 @@ use toa_core::{
     ports::outbound::NowPlaying,
 };
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Service {
-    LastFm,
-    ListenBrainz,
-    Discord,
-}
+use crate::integrations::{Action, Controls, Service, State};
 
 impl Service {
     fn key(self) -> &'static str {
@@ -34,27 +29,6 @@ impl Service {
             Self::Discord => "discord",
         }
     }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum State {
-    Off,
-    Connecting,
-    Authorize,
-    Connected(String),
-    Retrying,
-    WaitingForDiscord,
-    Invalid,
-    Unavailable,
-    Locked,
-    StorageError,
-    Revoked,
-}
-
-pub enum Action {
-    Connect { key: String, secret: String },
-    Confirm,
-    Disconnect,
 }
 
 enum Message {
@@ -126,16 +100,16 @@ impl Play {
 }
 
 #[derive(Clone)]
-pub struct Controls([mpsc::Sender<Message>; 3]);
+pub struct Workers([mpsc::Sender<Message>; 3]);
 
-impl Controls {
-    pub fn send(&self, service: Service, action: Action) {
+impl Controls for Workers {
+    fn send(&self, service: Service, action: Action) {
         let _ = self.0[service as usize].send(Message::Action(action));
     }
 }
 
 pub struct Publisher {
-    controls: Controls,
+    controls: Workers,
     play_id: u64,
     started: u64,
 }
@@ -159,7 +133,7 @@ impl NowPlaying for Publisher {
 }
 
 pub struct Integrations {
-    pub controls: Controls,
+    pub controls: Workers,
     done: mpsc::Receiver<()>,
 }
 
@@ -188,7 +162,7 @@ impl Integrations {
             tx
         });
         Self {
-            controls: Controls(senders),
+            controls: Workers(senders),
             done,
         }
     }
