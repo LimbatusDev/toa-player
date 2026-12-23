@@ -514,6 +514,7 @@ fn queued_rescan_uses_the_folders_from_the_previous_import() {
 struct Output {
     state: Rc<Cell<PlaybackState>>,
     position: Rc<Cell<Duration>>,
+    boundary: Rc<Cell<Option<&'static Path>>>,
 }
 
 impl Default for Output {
@@ -521,6 +522,7 @@ impl Default for Output {
         Self {
             state: Rc::new(Cell::new(PlaybackState::Stopped)),
             position: Rc::default(),
+            boundary: Rc::default(),
         }
     }
 }
@@ -529,6 +531,7 @@ impl AudioOutput for Output {
     fn capabilities(&self) -> AudioCapabilities {
         AudioCapabilities {
             crossfade: true,
+            gapless: true,
             ..Default::default()
         }
     }
@@ -546,6 +549,10 @@ impl AudioOutput for Output {
     fn seek(&mut self, position: Duration) -> Result<(), PlaybackError> {
         self.position.set(position);
         Ok(())
+    }
+
+    fn take_gapless_transition(&mut self) -> Option<&Path> {
+        self.boundary.take()
     }
 
     fn set_paused(&mut self, paused: bool) {
@@ -572,6 +579,53 @@ impl AudioOutput for Output {
 
     fn duration(&self) -> Option<Duration> {
         None
+    }
+}
+
+#[test]
+fn shutdown_and_relative_seeks_use_the_audible_successor_before_the_next_tick() {
+    use toa_core::domain::Track;
+    for seek in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("music.sqlite3");
+        let load = |output| {
+            Player::load(
+                output,
+                LocalFiles(cached_tags(dir.path().into())),
+                Database::open(&db).unwrap(),
+            )
+            .unwrap()
+        };
+        let output = Output::default();
+        let clock = output.position.clone();
+        let boundary = output.boundary.clone();
+        let mut player = load(output);
+        let tracks = ["a", "b"]
+            .map(|name| Track {
+                duration: Some(Duration::from_secs(20)),
+                ..Track::from_path(name.into())
+            })
+            .to_vec();
+        player
+            .execute(Command::PlayTracks { tracks, start: 0 })
+            .unwrap();
+        clock.set(Duration::from_millis(19_999));
+        player.tick().unwrap();
+        boundary.set(Some(Path::new("b")));
+        clock.set(Duration::from_millis(35));
+        if seek {
+            player
+                .execute(Command::Forward(Duration::from_secs(1)))
+                .unwrap();
+        }
+        player.shutdown().unwrap();
+        let saved = load(Output::default());
+        assert_eq!(saved.status().track.unwrap().id, TrackId::from("b"));
+        assert_eq!(
+            saved.status().position,
+            Duration::from_millis(if seek { 1035 } else { 35 })
+        );
+        assert_eq!(saved.library().recent.first(), Some(&TrackId::from("b")));
     }
 }
 

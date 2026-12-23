@@ -95,7 +95,7 @@ impl<A: AudioOutput, S: MusicStore> Player<A, S> {
         {
             self.publish(&last);
         }
-        if status.state == PlaybackState::Playing
+        if status.state != PlaybackState::Stopped
             && let Some(track) = status.track
         {
             self.recent_dirty |= self.library.played(&track.id);
@@ -167,6 +167,12 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
             self.capture_progress();
         }
         let playback = &mut self.playback;
+        let progress = |p: &Playback<A>| {
+            let s = p.status();
+            (s.play_id, s.state, s.position)
+        };
+        let before = progress(playback);
+        let mut result = Ok(());
         match command {
             Command::Play if playback.status().state == PlaybackState::Playing => return Ok(()),
             Command::Pause if playback.status().state != PlaybackState::Playing => return Ok(()),
@@ -174,15 +180,15 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
             Command::Stop => playback.stop(),
             Command::Next => playback.next()?,
             Command::Previous => playback.previous()?,
-            Command::Seek(position) => playback.seek(position)?,
-            Command::Forward(by) => playback.seek(playback.status().position.saturating_add(by))?,
-            Command::Backward(by) => {
-                playback.seek(playback.status().position.saturating_sub(by))?
-            }
+            Command::Seek(position) => result = playback.seek(position),
+            Command::Forward(by) => result = playback.seek_to(|p| p.saturating_add(by)),
+            Command::Backward(by) => result = playback.seek_to(|p| p.saturating_sub(by)),
             Command::SetVolume(volume) if volume.is_finite() => playback.set_volume(volume),
             Command::SetVolume(_) => return Ok(()),
             Command::SetCrossfade(duration) => playback.set_crossfade(duration)?,
-            Command::SetOutputDevice(device) => playback.set_output_device(device.as_deref())?,
+            Command::SetOutputDevice(device) => {
+                result = playback.set_output_device(device.as_deref())
+            }
             Command::SetNormalization(enabled) => playback.set_normalization(enabled)?,
             Command::SetEqualizer(equalizer) => playback.set_equalizer(equalizer)?,
             Command::SetShuffle(enabled) => playback.set_shuffle(enabled),
@@ -198,8 +204,11 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
             Command::AppendQueue(tracks) => playback.append_queue(tracks),
             Command::EditUpcoming { from, to } => playback.edit_upcoming(from, to),
         }
-        self.playback_updated();
-        Ok(())
+        // A failed seek or device switch may still have observed a transition.
+        if result.is_ok() || progress(playback) != before {
+            self.playback_updated();
+        }
+        result
     }
 
     fn edit_playlist(
@@ -271,8 +280,11 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
     }
 
     fn shutdown(&mut self) -> Result<(), StorageError> {
-        self.capture_progress();
-        self.flush_progress();
+        if self.playback.sync_progress() {
+            self.playback_updated();
+        } else {
+            self.flush_progress();
+        }
         for observer in self.now_playing.drain(..) {
             observer.close();
         }
