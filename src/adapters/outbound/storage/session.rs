@@ -1,0 +1,88 @@
+use std::{collections::HashMap, time::Duration};
+
+use rusqlite::{Connection, OptionalExtension, Result, Transaction, params};
+use toa_core::{
+    application::{Checkpoint, Session},
+    domain::{Repeat, Track},
+};
+
+use super::mapping::{decode, encode};
+
+pub(super) fn read(db: &Connection, tracks: &[Track]) -> Result<Session> {
+    let mut session = db
+        .query_row(
+            "SELECT current, position, volume, shuffle, repeat_mode FROM session",
+            [],
+            |row| {
+                Ok(Session {
+                    current: row.get::<_, Option<u32>>(0)?.map(|i| i as usize),
+                    position: Duration::from_millis(row.get::<_, i64>(1)?.max(0) as u64),
+                    volume: row.get(2)?,
+                    shuffle: row.get(3)?,
+                    repeat: match row.get::<_, i32>(4)? {
+                        1 => Repeat::Queue,
+                        2 => Repeat::Track,
+                        _ => Repeat::Off,
+                    },
+                    tracks: vec![],
+                    original_order: vec![],
+                })
+            },
+        )
+        .optional()?
+        .unwrap_or_default();
+    let index: HashMap<_, _> = tracks.iter().map(|track| (&track.path, track)).collect();
+    let mut queue = db.prepare("SELECT path, original FROM queue ORDER BY rowid")?;
+    let mut entries = queue.query([])?;
+    while let Some(row) = entries.next()? {
+        let path = decode(row.get(0)?);
+        if let Some(rank) = row.get::<_, Option<u32>>(1)? {
+            session.original_order.push(rank as usize);
+        }
+        session.tracks.push(
+            index
+                .get(&path)
+                .map(|t| (*t).clone())
+                .unwrap_or_else(|| Track::from_path(path)),
+        );
+    }
+    Ok(session)
+}
+
+pub(super) fn write(tx: &Transaction<'_>, session: Checkpoint<'_>) -> Result<()> {
+    tx.execute(
+        "INSERT INTO session(rowid,current,position,volume,shuffle,repeat_mode)
+         VALUES (1,?,?,?,?,?) ON CONFLICT(rowid) DO UPDATE SET
+         current=excluded.current, position=excluded.position, volume=excluded.volume,
+         shuffle=excluded.shuffle, repeat_mode=excluded.repeat_mode
+         WHERE (current,position,volume,shuffle,repeat_mode) IS NOT
+         (excluded.current,excluded.position,excluded.volume,excluded.shuffle,excluded.repeat_mode)",
+        params![
+            session.current.map(|i| i as i64),
+            session.position.as_millis() as i64,
+            session.volume,
+            session.shuffle,
+            match session.repeat {
+                Repeat::Off => 0,
+                Repeat::Queue => 1,
+                Repeat::Track => 2,
+            }
+        ],
+    )?;
+    if let Some(recent) = session.recent {
+        tx.execute("DELETE FROM recent", [])?;
+        let mut insert = tx.prepare("INSERT INTO recent(path) VALUES (?)")?;
+        for path in recent {
+            insert.execute([encode(path)])?;
+        }
+    }
+    if let Some((tracks, order)) = session.queue {
+        tx.execute("DELETE FROM queue", [])?;
+        let mut insert = tx.prepare("INSERT INTO queue(path, original) VALUES (?,?)")?;
+        for (i, track) in tracks.iter().enumerate() {
+            let rank = order.get(i).map(|rank| *rank as i64);
+            insert.execute(params![encode(&track.path), rank])?;
+        }
+    }
+    Ok(())
+}
