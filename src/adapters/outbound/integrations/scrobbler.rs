@@ -6,6 +6,7 @@ use std::{
 use super::{
     Action, Message, Play, Service, State,
     api::{Api, Error, LastFm, Session},
+    credentials::Credentials,
     receive,
     store::Store,
 };
@@ -19,6 +20,7 @@ fn eligible(service: Service, duration: Option<Duration>, listened: Duration) ->
 
 struct Scrobbler {
     store: Store,
+    credentials: Credentials,
     api: Api,
     session: Option<Session>,
     authorization: Option<(LastFm, String)>,
@@ -34,6 +36,7 @@ impl Scrobbler {
     fn new(store: Store, api: Api) -> Self {
         Self {
             store,
+            credentials: Credentials::default(),
             api,
             session: None,
             authorization: None,
@@ -46,16 +49,12 @@ impl Scrobbler {
         }
     }
 
-    fn entry(&self) -> Result<keyring::Entry, State> {
-        keyring::Entry::new("org.toa.player", self.store.service.key()).map_err(|_| State::Locked)
-    }
-
     fn restore(&mut self) -> Result<State, State> {
+        self.credentials.finish_cleanup(&mut self.store)?;
         let Some(name) = &self.store.account else {
             return Ok(State::Off);
         };
-        let password = self.entry()?.get_password().map_err(|_| State::Locked)?;
-        let session: Session = serde_json::from_str(&password).map_err(|_| State::Locked)?;
+        let session: Session = self.credentials.load(&self.store)?;
         if *name != session.name
             || session.last_fm.is_some() != (self.store.service == Service::LastFm)
         {
@@ -78,22 +77,17 @@ impl Scrobbler {
                 self.authorization = None;
                 self.retry = None;
                 self.pending = false;
-                let linked = self.store.account.is_some();
-                self.store
-                    .set_account(None)
-                    .map_err(|_| State::StorageError)?;
-                if linked {
-                    match self.entry()?.delete_credential() {
-                        Ok(()) | Err(keyring::Error::NoEntry) => (),
-                        Err(_) => return Err(State::Locked),
-                    }
-                }
+                self.queued = None;
+                let result = self.credentials.disconnect(&mut self.store);
                 if self.announced.take().is_some()
                     && let Some(session) = session
                 {
                     self.api.clear(&session);
                 }
-                return Ok(State::Off);
+                return result.map(|()| State::Off);
+            }
+            _ if self.store.account.is_some() || self.store.cleanup_pending => {
+                return Err(State::Locked);
             }
             Action::Connect { key, secret } if self.store.service == Service::LastFm => {
                 let app = LastFm { key, secret };
@@ -112,14 +106,9 @@ impl Scrobbler {
             }
             Action::Connect { secret, .. } => self.api.validate(secret).map_err(auth_error)?,
         };
-        let password = serde_json::to_string(&session).map_err(|_| State::Locked)?;
-        self.entry()?
-            .set_password(&password)
-            .map_err(|_| State::Locked)?;
         let name = session.name.clone();
-        self.store
-            .set_account(Some(name.clone()))
-            .map_err(|_| State::StorageError)?;
+        self.credentials
+            .save(&mut self.store, name.clone(), &session)?;
         self.session = Some(session);
         self.joined_at = self.current.as_ref().map(|play| (play.id, play.listened));
         self.pending = true;

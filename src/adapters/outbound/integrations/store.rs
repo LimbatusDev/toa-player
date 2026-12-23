@@ -8,6 +8,7 @@ pub(super) struct Store {
     db: Connection,
     pub service: Service,
     pub account: Option<String>,
+    pub cleanup_pending: bool,
 }
 
 impl Store {
@@ -15,6 +16,7 @@ impl Store {
         let db = Connection::open(path)?;
         db.execute_batch("
             CREATE TABLE IF NOT EXISTS accounts(service TEXT PRIMARY KEY, name TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS credential_cleanup(service TEXT PRIMARY KEY);
             CREATE TABLE IF NOT EXISTS pending(
                 service TEXT, started INTEGER, artist TEXT, title TEXT, album TEXT, duration_ms INTEGER,
                 PRIMARY KEY(service, started)
@@ -26,14 +28,30 @@ impl Store {
                 |row| row.get(0),
             )
             .optional()?;
+        let cleanup_pending = db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM credential_cleanup WHERE service = ?)",
+            [service.key()],
+            |row| row.get(0),
+        )?;
         Ok(Self {
             db,
             service,
             account,
+            cleanup_pending,
         })
     }
 
+    // A crash between the SQLite and keyring writes must leave sharing off
+    // and enough information to remove a possibly orphaned credential.
+    pub fn begin_credential_change(&mut self) -> Result<()> {
+        self.update_account(None, true)
+    }
+
     pub fn set_account(&mut self, name: Option<String>) -> Result<()> {
+        self.update_account(name, false)
+    }
+
+    fn update_account(&mut self, name: Option<String>, cleanup_pending: bool) -> Result<()> {
         let key = self.service.key();
         let tx = self.db.transaction()?;
         if name.is_none() || name != self.account {
@@ -44,8 +62,14 @@ impl Store {
         } else {
             tx.execute("DELETE FROM accounts WHERE service = ?", [key])?;
         }
+        if cleanup_pending {
+            tx.execute("INSERT OR IGNORE INTO credential_cleanup VALUES (?)", [key])?;
+        } else {
+            tx.execute("DELETE FROM credential_cleanup WHERE service = ?", [key])?;
+        }
         tx.commit()?;
         self.account = name;
+        self.cleanup_pending = cleanup_pending;
         Ok(())
     }
 

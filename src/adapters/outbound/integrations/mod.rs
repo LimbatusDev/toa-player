@@ -1,4 +1,5 @@
 mod api;
+mod credentials;
 mod discord;
 mod scrobbler;
 mod store;
