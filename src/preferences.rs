@@ -1,0 +1,306 @@
+//! Toa's per-user preferences. Each file can be updated independently.
+
+use std::{fs, path::Path};
+
+use toa_core::domain::{EQ_BANDS, Equalizer};
+
+fn read(dir: Option<&Path>, name: &str) -> Option<String> {
+    fs::read_to_string(dir?.join(name)).ok()
+}
+
+fn write(dir: Option<&Path>, name: &str, content: &str) {
+    let Some(dir) = dir else { return };
+    if let Err(error) = fs::create_dir_all(dir).and_then(|_| fs::write(dir.join(name), content)) {
+        eprintln!("Could not save {name} preferences: {error}");
+    }
+}
+
+fn entries(text: &str) -> impl Iterator<Item = (&str, &str)> {
+    text.lines().filter_map(|line| {
+        let (key, value) = line.split_once('=')?;
+        Some((key.trim(), value.trim()))
+    })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlaybackSettings {
+    pub crossfade: i32,
+    pub normalize_volume: bool,
+    pub resume_on_start: bool,
+    pub audio_output: Option<String>,
+}
+
+impl Default for PlaybackSettings {
+    fn default() -> Self {
+        Self {
+            crossfade: 0,
+            normalize_volume: false,
+            resume_on_start: true,
+            audio_output: None,
+        }
+    }
+}
+
+pub fn load_playback(dir: Option<&Path>) -> PlaybackSettings {
+    let mut settings = PlaybackSettings::default();
+    for (key, value) in entries(&read(dir, "playback").unwrap_or_default()) {
+        match key {
+            "crossfade" => {
+                if let Ok(seconds) = value.parse::<i32>() {
+                    settings.crossfade = seconds.clamp(0, 12);
+                }
+            }
+            "normalize_volume" => settings.normalize_volume = value == "true",
+            "resume_on_start" => settings.resume_on_start = value != "false",
+            "audio_output" => {
+                settings.audio_output = (!value.is_empty()).then(|| value.to_owned());
+            }
+            _ => {}
+        }
+    }
+    settings
+}
+
+pub fn save_playback(dir: Option<&Path>, settings: &PlaybackSettings) {
+    let content = format!(
+        "crossfade={}\nnormalize_volume={}\nresume_on_start={}\naudio_output={}\n",
+        settings.crossfade.clamp(0, 12),
+        settings.normalize_volume,
+        settings.resume_on_start,
+        settings.audio_output.as_deref().unwrap_or(""),
+    );
+    write(dir, "playback", &content);
+}
+
+pub fn load_equalizer(dir: Option<&Path>) -> Equalizer {
+    let mut eq = Equalizer::default();
+    for (key, value) in entries(&read(dir, "equalizer").unwrap_or_default()) {
+        match key {
+            "enabled" => eq.enabled = value == "true",
+            "prevent_clipping" => eq.prevent_clipping = value != "false",
+            "bands" => {
+                for (i, part) in value.split(',').take(EQ_BANDS).enumerate() {
+                    if let Ok(db) = part.trim().parse::<i32>() {
+                        eq.bands[i] = db.clamp(-12, 12) as f32;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    eq
+}
+
+pub fn save_equalizer(dir: Option<&Path>, eq: &Equalizer) {
+    let bands = eq
+        .bands
+        .iter()
+        .map(|v| (v.round() as i32).clamp(-12, 12).to_string())
+        .collect::<Vec<_>>()
+        .join(",");
+    let content = format!(
+        "enabled={}\nprevent_clipping={}\nbands={}\n",
+        eq.enabled, eq.prevent_clipping, bands,
+    );
+    write(dir, "equalizer", &content);
+}
+
+pub fn load_media_keys(dir: Option<&Path>) -> bool {
+    entries(&read(dir, "shortcuts").unwrap_or_default())
+        .find_map(|(key, value)| (key == "media_keys").then_some(value != "false"))
+        .unwrap_or(true)
+}
+
+pub fn save_media_keys(dir: Option<&Path>, enabled: bool) {
+    write(dir, "shortcuts", &format!("media_keys={enabled}\n"));
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GeneralSettings {
+    pub open_on_startup: bool,
+    pub keep_playing_on_close: bool,
+    pub hide_from_dock: bool,
+    pub mini_player_on_top: bool,
+    pub notify_track_change: bool,
+    pub auto_update: bool,
+}
+
+impl Default for GeneralSettings {
+    fn default() -> Self {
+        Self {
+            open_on_startup: false,
+            keep_playing_on_close: true,
+            hide_from_dock: false,
+            mini_player_on_top: true,
+            notify_track_change: false,
+            auto_update: true,
+        }
+    }
+}
+
+pub fn load_general(dir: Option<&Path>) -> GeneralSettings {
+    let mut general = GeneralSettings::default();
+    for (key, value) in entries(&read(dir, "general").unwrap_or_default()) {
+        match key {
+            "open_on_startup" => general.open_on_startup = value == "true",
+            "keep_playing_on_close" => general.keep_playing_on_close = value != "false",
+            "hide_from_dock" => general.hide_from_dock = value == "true",
+            "mini_player_on_top" => general.mini_player_on_top = value != "false",
+            "notify_track_change" => general.notify_track_change = value == "true",
+            "auto_update" => general.auto_update = value != "false",
+            _ => {}
+        }
+    }
+    general
+}
+
+pub fn save_general(dir: Option<&Path>, general: &GeneralSettings) {
+    let content = format!(
+        "open_on_startup={}\nkeep_playing_on_close={}\nhide_from_dock={}\nmini_player_on_top={}\nnotify_track_change={}\nauto_update={}\n",
+        general.open_on_startup,
+        general.keep_playing_on_close,
+        general.hide_from_dock,
+        general.mini_player_on_top,
+        general.notify_track_change,
+        general.auto_update,
+    );
+    write(dir, "general", &content);
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Language {
+    English,
+    Spanish,
+}
+
+impl Language {
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::English => "en",
+            Self::Spanish => "es",
+        }
+    }
+}
+
+pub fn load_language(dir: Option<&Path>) -> Language {
+    match read(dir, "language").as_deref().map(str::trim) {
+        Some("es") => Language::Spanish,
+        _ => Language::English,
+    }
+}
+
+pub fn save_language(dir: Option<&Path>, language: Language) {
+    write(dir, "language", language.code());
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Theme {
+    Ink,
+    Warm,
+    System,
+}
+
+/// A missing welcome file means onboarding hasn't finished yet.
+pub fn load_theme(dir: Option<&Path>) -> Option<Theme> {
+    Some(match read(dir, "welcome")?.as_str() {
+        "ink" => Theme::Ink,
+        "warm" => Theme::Warm,
+        _ => Theme::System,
+    })
+}
+
+pub fn save_theme(dir: Option<&Path>, theme: Theme) {
+    let name = match theme {
+        Theme::Ink => "ink",
+        Theme::Warm => "warm",
+        Theme::System => "system",
+    };
+    write(dir, "welcome", name);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn playback_and_equalizer_round_trip_in_separate_files() {
+        let temp = tempfile::tempdir().unwrap();
+        let config = temp.path().join("toa");
+        let dir = Some(config.as_path());
+        let playback = PlaybackSettings {
+            crossfade: 5,
+            normalize_volume: true,
+            resume_on_start: false,
+            audio_output: Some("USB DAC = Auriculares".into()),
+        };
+        let eq = Equalizer {
+            enabled: true,
+            prevent_clipping: false,
+            bands: [-12., 0., 1., 2., 3., 4., 5., 6., 7., 12.],
+        };
+        save_playback(dir, &playback);
+        save_equalizer(dir, &eq);
+        assert_eq!(load_playback(dir), playback);
+        assert_eq!(load_equalizer(dir), eq);
+    }
+
+    #[test]
+    fn partial_preferences_keep_defaults_and_clamp_audio_values() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = Some(temp.path());
+        fs::write(
+            temp.path().join("playback"),
+            "crossfade = 19\naudio_output=\n",
+        )
+        .unwrap();
+        fs::write(temp.path().join("equalizer"), "bands=-20,bad,4,15\n").unwrap();
+        assert_eq!(
+            load_playback(dir),
+            PlaybackSettings {
+                crossfade: 12,
+                ..PlaybackSettings::default()
+            }
+        );
+        assert_eq!(
+            load_equalizer(dir),
+            Equalizer {
+                bands: [-12., 0., 4., 12., 0., 0., 0., 0., 0., 0.],
+                ..Equalizer::default()
+            }
+        );
+    }
+
+    #[test]
+    fn general_preferences_keep_legacy_flags_and_shortcuts() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = Some(temp.path());
+        fs::write(
+            temp.path().join("general"),
+            "open_on_startup=true\nnotify_track_change=true\nauto_update=false\n",
+        )
+        .unwrap();
+        let mut general = load_general(dir);
+        general.keep_playing_on_close = false;
+        general.hide_from_dock = true;
+        general.mini_player_on_top = false;
+        save_general(dir, &general);
+        save_media_keys(dir, false);
+        assert_eq!(load_general(dir), general);
+        assert!(general.open_on_startup && general.notify_track_change && !general.auto_update);
+        assert!(!load_media_keys(dir));
+    }
+
+    #[test]
+    fn changing_language_does_not_complete_onboarding() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = Some(temp.path());
+        assert_eq!(load_language(dir), Language::English);
+        save_language(dir, Language::Spanish);
+        assert_eq!(load_language(dir), Language::Spanish);
+        assert_eq!(load_theme(dir), None);
+        for theme in [Theme::System, Theme::Warm, Theme::Ink] {
+            save_theme(dir, theme);
+            assert_eq!(load_theme(dir), Some(theme));
+        }
+    }
+}

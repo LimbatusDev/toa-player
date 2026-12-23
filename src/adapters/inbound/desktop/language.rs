@@ -1,26 +1,27 @@
-use std::{fs, path::PathBuf};
+use std::path::PathBuf;
 
 use slint::ComponentHandle;
 
 use super::AppWindow;
+use crate::preferences::{self, Language};
 
 // The first language is the default, regardless of the system locale.
-const LANGUAGES: [(&str, &str); 2] = [("en", "English"), ("es", "Español")];
+const LANGUAGES: [(Language, &str); 2] = [
+    (Language::English, "English"),
+    (Language::Spanish, "Español"),
+];
 
-fn select(index: usize) -> &'static str {
-    let &(code, _) = LANGUAGES.get(index).unwrap_or(&LANGUAGES[0]);
-    slint::select_bundled_translation(code).expect("language must be bundled with Toa");
-    code
+fn select(index: usize) -> Language {
+    let &(language, _) = LANGUAGES.get(index).unwrap_or(&LANGUAGES[0]);
+    slint::select_bundled_translation(language.code()).expect("language must be bundled with Toa");
+    language
 }
 
 pub(super) fn setup(ui: &AppWindow, config_dir: Option<PathBuf>) {
-    let saved = config_dir
-        .as_ref()
-        .and_then(|dir| fs::read_to_string(dir.join("language")).ok())
-        .unwrap_or_default();
+    let saved = preferences::load_language(config_dir.as_deref());
     let index = LANGUAGES
         .iter()
-        .position(|&(code, _)| code == saved.trim())
+        .position(|&(language, _)| language == saved)
         .unwrap_or(0);
     select(index);
     ui.set_languages(LANGUAGES.map(|(_, name)| name.into()).into());
@@ -28,16 +29,11 @@ pub(super) fn setup(ui: &AppWindow, config_dir: Option<PathBuf>) {
 
     let weak = ui.as_weak();
     ui.on_language_changed(move |index| {
-        let code = select(index as usize);
+        let language = select(index as usize);
         if let Some(ui) = weak.upgrade() {
             super::settings::refresh_labels(&ui);
         }
-        if let Some(dir) = &config_dir
-            && let Err(error) =
-                fs::create_dir_all(dir).and_then(|_| fs::write(dir.join("language"), code))
-        {
-            eprintln!("Could not save language preference: {error}");
-        }
+        preferences::save_language(config_dir.as_deref(), language);
     });
 }
 

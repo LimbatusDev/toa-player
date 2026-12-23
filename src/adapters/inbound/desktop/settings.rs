@@ -1,14 +1,14 @@
-use std::{
-    fs,
-    path::{Path, PathBuf},
-    rc::Rc,
-};
+use std::{path::PathBuf, rc::Rc};
 
 use slint::{ComponentHandle, Model, SharedString, VecModel};
 use toa_core::domain::{EQ_BANDS, Equalizer};
 
-use super::{AppWindow, Settings};
+use super::{AppWindow, Settings, ThemeMode};
 use crate::adapters::outbound::audio;
+use crate::preferences::{self, GeneralSettings, Theme};
+pub use crate::preferences::{
+    PlaybackSettings, load_equalizer, load_playback as load, save_equalizer,
+};
 
 pub const EQ_PRESETS: [[i32; EQ_BANDS]; 6] = [
     [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],      // Flat
@@ -20,117 +20,28 @@ pub const EQ_PRESETS: [[i32; EQ_BANDS]; 6] = [
 ];
 
 #[derive(Clone, Debug)]
-pub struct PlaybackSettings {
-    pub crossfade: i32,
-    pub normalize_volume: bool,
-    pub resume_on_start: bool,
-    pub audio_output: Option<String>,
-}
-
-impl Default for PlaybackSettings {
-    fn default() -> Self {
-        Self {
-            crossfade: 0,
-            normalize_volume: false,
-            resume_on_start: true,
-            audio_output: None,
-        }
-    }
-}
-
-#[derive(Clone, Debug)]
 pub struct LoadedSettings {
     pub playback: PlaybackSettings,
     pub equalizer: Equalizer,
 }
 
-pub fn load(config_dir: Option<&Path>) -> PlaybackSettings {
-    let mut settings = PlaybackSettings::default();
-    let Some(text) = config_dir.and_then(|dir| fs::read_to_string(dir.join("playback")).ok())
-    else {
-        return settings;
-    };
-    for line in text.lines() {
-        let Some((key, value)) = line.split_once('=') else {
-            continue;
-        };
-        match key.trim() {
-            "crossfade" => {
-                if let Ok(seconds) = value.trim().parse::<i32>() {
-                    settings.crossfade = seconds.clamp(0, 12);
-                }
-            }
-            "normalize_volume" => settings.normalize_volume = value.trim() == "true",
-            "resume_on_start" => settings.resume_on_start = value.trim() != "false",
-            "audio_output" => {
-                let name = value.trim();
-                settings.audio_output = (!name.is_empty()).then(|| name.to_owned());
-            }
-            _ => {}
+impl From<Theme> for ThemeMode {
+    fn from(theme: Theme) -> Self {
+        match theme {
+            Theme::Ink => Self::Ink,
+            Theme::Warm => Self::Warm,
+            Theme::System => Self::System,
         }
     }
-    settings
 }
 
-fn save(config_dir: &Path, settings: &PlaybackSettings) {
-    let content = format!(
-        "crossfade={}\nnormalize_volume={}\nresume_on_start={}\naudio_output={}\n",
-        settings.crossfade.clamp(0, 12),
-        settings.normalize_volume,
-        settings.resume_on_start,
-        settings.audio_output.as_deref().unwrap_or(""),
-    );
-    if let Err(error) =
-        fs::create_dir_all(config_dir).and_then(|_| fs::write(config_dir.join("playback"), content))
-    {
-        eprintln!("Could not save playback preferences: {error}");
-    }
-}
-
-pub fn load_equalizer(config_dir: Option<&Path>) -> Equalizer {
-    let mut eq = Equalizer::default();
-    let Some(text) = config_dir.and_then(|dir| fs::read_to_string(dir.join("equalizer")).ok())
-    else {
-        return eq;
-    };
-    for line in text.lines() {
-        let Some((key, value)) = line.split_once('=') else {
-            continue;
-        };
-        match key.trim() {
-            "enabled" => eq.enabled = value.trim() == "true",
-            "prevent_clipping" => eq.prevent_clipping = value.trim() != "false",
-            "bands" => {
-                for (i, part) in value.split(',').take(EQ_BANDS).enumerate() {
-                    if let Ok(db) = part.trim().parse::<i32>() {
-                        eq.bands[i] = db.clamp(-12, 12) as f32;
-                    }
-                }
-            }
-            _ => {}
+impl From<ThemeMode> for Theme {
+    fn from(mode: ThemeMode) -> Self {
+        match mode {
+            ThemeMode::Ink => Self::Ink,
+            ThemeMode::Warm => Self::Warm,
+            ThemeMode::System => Self::System,
         }
-    }
-    eq
-}
-
-pub(super) fn save_equalizer(config_dir: Option<&Path>, eq: &Equalizer) {
-    let Some(dir) = config_dir else {
-        return;
-    };
-    let bands = eq
-        .bands
-        .iter()
-        .map(|v| (v.round() as i32).clamp(-12, 12).to_string())
-        .collect::<Vec<_>>()
-        .join(",");
-    let content = format!(
-        "enabled={}\nprevent_clipping={}\nbands={}\n",
-        eq.enabled, eq.prevent_clipping, bands,
-    );
-    if let Err(error) =
-        fs::create_dir_all(dir).and_then(|_| fs::write(dir.join("equalizer"), content))
-    {
-        eprintln!("Could not save equalizer preferences: {error}");
     }
 }
 
@@ -171,95 +82,11 @@ pub(super) fn refresh_labels(ui: &AppWindow) {
     }
 }
 
-fn load_media_keys(config_dir: Option<&Path>) -> bool {
-    config_dir
-        .and_then(|dir| fs::read_to_string(dir.join("shortcuts")).ok())
-        .and_then(|text| {
-            text.lines().find_map(|line| {
-                let (key, value) = line.split_once('=')?;
-                (key.trim() == "media_keys").then(|| value.trim() != "false")
-            })
-        })
-        .unwrap_or(true)
-}
-
-fn save_media_keys(config_dir: &Path, enabled: bool) {
-    if let Err(error) = fs::create_dir_all(config_dir).and_then(|_| {
-        fs::write(
-            config_dir.join("shortcuts"),
-            format!("media_keys={enabled}\n"),
-        )
-    }) {
-        eprintln!("Could not save shortcut preferences: {error}");
-    }
-}
-
-struct GeneralSettings {
-    open_on_startup: bool,
-    keep_playing_on_close: bool,
-    hide_from_dock: bool,
-    mini_player_on_top: bool,
-    notify_track_change: bool,
-    auto_update: bool,
-}
-
-impl Default for GeneralSettings {
-    fn default() -> Self {
-        Self {
-            open_on_startup: false,
-            keep_playing_on_close: true,
-            hide_from_dock: false,
-            mini_player_on_top: true,
-            notify_track_change: false,
-            auto_update: true,
-        }
-    }
-}
-
-fn load_general(config_dir: Option<&Path>) -> GeneralSettings {
-    let mut general = GeneralSettings::default();
-    let Some(text) = config_dir.and_then(|dir| fs::read_to_string(dir.join("general")).ok()) else {
-        return general;
-    };
-    for line in text.lines() {
-        let Some((key, value)) = line.split_once('=') else {
-            continue;
-        };
-        match key.trim() {
-            "open_on_startup" => general.open_on_startup = value.trim() == "true",
-            "keep_playing_on_close" => general.keep_playing_on_close = value.trim() != "false",
-            "hide_from_dock" => general.hide_from_dock = value.trim() == "true",
-            "mini_player_on_top" => general.mini_player_on_top = value.trim() != "false",
-            "notify_track_change" => general.notify_track_change = value.trim() == "true",
-            "auto_update" => general.auto_update = value.trim() != "false",
-            _ => {}
-        }
-    }
-    general
-}
-
-fn save_general(config_dir: &Path, general: &GeneralSettings) {
-    let content = format!(
-        "open_on_startup={}\nkeep_playing_on_close={}\nhide_from_dock={}\nmini_player_on_top={}\nnotify_track_change={}\nauto_update={}\n",
-        general.open_on_startup,
-        general.keep_playing_on_close,
-        general.hide_from_dock,
-        general.mini_player_on_top,
-        general.notify_track_change,
-        general.auto_update,
-    );
-    if let Err(error) =
-        fs::create_dir_all(config_dir).and_then(|_| fs::write(config_dir.join("general"), content))
-    {
-        eprintln!("Could not save general preferences: {error}");
-    }
-}
-
 pub(super) fn setup(ui: &AppWindow, config_dir: Option<PathBuf>) -> LoadedSettings {
     let mut playback = load(config_dir.as_deref());
     let equalizer = load_equalizer(config_dir.as_deref());
-    let media_keys = load_media_keys(config_dir.as_deref());
-    let general = load_general(config_dir.as_deref());
+    let media_keys = preferences::load_media_keys(config_dir.as_deref());
+    let general = preferences::load_general(config_dir.as_deref());
     let devices = audio::output_devices();
     let mut labels = Vec::with_capacity(devices.len() + 1);
     labels.push(ui.get_system_audio_output());
@@ -303,13 +130,10 @@ pub(super) fn setup(ui: &AppWindow, config_dir: Option<PathBuf>) -> LoadedSettin
     let weak = ui.as_weak();
     let playback_dir = config_dir.clone();
     settings.on_playback_changed(move || {
-        let Some(dir) = &playback_dir else {
-            return;
-        };
         let ui = weak.unwrap();
         let state = ui.global::<Settings>();
-        save(
-            dir,
+        preferences::save_playback(
+            playback_dir.as_deref(),
             &PlaybackSettings {
                 crossfade: state.get_crossfade(),
                 normalize_volume: state.get_normalize_volume(),
@@ -321,20 +145,17 @@ pub(super) fn setup(ui: &AppWindow, config_dir: Option<PathBuf>) -> LoadedSettin
     let weak = ui.as_weak();
     let shortcuts_dir = config_dir.clone();
     settings.on_shortcuts_changed(move || {
-        let Some(dir) = &shortcuts_dir else {
-            return;
-        };
-        save_media_keys(dir, weak.unwrap().global::<Settings>().get_media_keys());
+        preferences::save_media_keys(
+            shortcuts_dir.as_deref(),
+            weak.unwrap().global::<Settings>().get_media_keys(),
+        );
     });
     let weak = ui.as_weak();
     settings.on_general_changed(move || {
-        let Some(dir) = &config_dir else {
-            return;
-        };
         let ui = weak.unwrap();
         let state = ui.global::<Settings>();
-        save_general(
-            dir,
+        preferences::save_general(
+            config_dir.as_deref(),
             &GeneralSettings {
                 open_on_startup: state.get_open_on_startup(),
                 keep_playing_on_close: state.get_keep_playing_on_close(),
