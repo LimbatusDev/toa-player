@@ -20,6 +20,11 @@ pub enum Command {
     Next,
     Previous,
     Seek(Duration),
+    /// Absolute position from a rendered timeline or synchronized lyric.
+    SeekVisible {
+        play_id: u64,
+        position: Duration,
+    },
     Forward(Duration),
     Backward(Duration),
     SetVolume(f32),
@@ -30,11 +35,20 @@ pub enum Command {
     SetShuffle(bool),
     ToggleShuffle,
     CycleRepeat,
-    PlayTracks { tracks: Vec<Track>, start: usize },
+    PlayTracks {
+        tracks: Vec<Track>,
+        start: usize,
+    },
     PlayUpcoming(usize),
-    Enqueue { track: Box<Track>, next: bool },
+    Enqueue {
+        track: Box<Track>,
+        next: bool,
+    },
     AppendQueue(Vec<Track>),
-    EditUpcoming { from: usize, to: Option<usize> },
+    EditUpcoming {
+        from: usize,
+        to: Option<usize>,
+    },
 }
 
 pub enum PlaylistEdit {

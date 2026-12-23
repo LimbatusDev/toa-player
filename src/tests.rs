@@ -585,7 +585,17 @@ impl AudioOutput for Output {
 #[test]
 fn shutdown_and_relative_seeks_use_the_audible_successor_before_the_next_tick() {
     use toa_core::domain::Track;
-    for seek in [false, true] {
+    for (seek, expected_ms) in [
+        (None, 35),
+        (Some(Command::Forward(Duration::from_secs(1))), 1035),
+        (
+            Some(Command::SeekVisible {
+                play_id: 1,
+                position: Duration::from_secs(10),
+            }),
+            35,
+        ),
+    ] {
         let dir = tempfile::tempdir().unwrap();
         let db = dir.path().join("music.sqlite3");
         let load = |output| {
@@ -613,18 +623,14 @@ fn shutdown_and_relative_seeks_use_the_audible_successor_before_the_next_tick() 
         player.tick().unwrap();
         boundary.set(Some(Path::new("b")));
         clock.set(Duration::from_millis(35));
-        if seek {
-            player
-                .execute(Command::Forward(Duration::from_secs(1)))
-                .unwrap();
+        if let Some(command) = seek {
+            player.execute(command).unwrap();
+            assert_eq!(player.status().track.unwrap().id, TrackId::from("b"));
         }
         player.shutdown().unwrap();
         let saved = load(Output::default());
         assert_eq!(saved.status().track.unwrap().id, TrackId::from("b"));
-        assert_eq!(
-            saved.status().position,
-            Duration::from_millis(if seek { 1035 } else { 35 })
-        );
+        assert_eq!(saved.status().position, Duration::from_millis(expected_ms));
         assert_eq!(saved.library().recent.first(), Some(&TrackId::from("b")));
     }
 }

@@ -233,8 +233,14 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
             Command::Next => playback.next()?,
             Command::Previous => playback.previous()?,
             Command::Seek(position) => result = playback.seek(position),
-            Command::Forward(by) => result = playback.seek_to(|p| p.saturating_add(by)),
-            Command::Backward(by) => result = playback.seek_to(|p| p.saturating_sub(by)),
+            Command::SeekVisible { play_id, position } => {
+                if play_id != before.0 {
+                    return Ok(());
+                }
+                result = playback.seek_to(Some(play_id), |_| position);
+            }
+            Command::Forward(by) => result = playback.seek_to(None, |p| p.saturating_add(by)),
+            Command::Backward(by) => result = playback.seek_to(None, |p| p.saturating_sub(by)),
             Command::SetVolume(volume) if volume.is_finite() => playback.set_volume(volume),
             Command::SetVolume(_) => return Ok(()),
             Command::SetCrossfade(duration) => playback.set_crossfade(duration)?,

@@ -82,7 +82,10 @@ impl Controller {
             if let Some(time) = c.lyrics.borrow().timestamp(index)
                 && let Some(playback) = c.playback.borrow().as_ref()
             {
-                c.submit(Job::Seek(playback.status().play_id, time));
+                c.execute(Command::SeekVisible {
+                    play_id: playback.status().play_id,
+                    position: time,
+                });
             }
         });
         let c = self.clone();
@@ -91,7 +94,10 @@ impl Controller {
                 && let Some(total) = playback.status().duration.filter(|d| !d.is_zero())
             {
                 let time = total.mul_f32(fraction.clamp(0., 1.));
-                c.submit(Job::Seek(playback.status().play_id, time));
+                c.execute(Command::SeekVisible {
+                    play_id: playback.status().play_id,
+                    position: time,
+                });
             }
         });
         let c = self.clone();

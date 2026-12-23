@@ -345,12 +345,19 @@ impl<A: AudioOutput> Playback<A> {
 
     pub(super) fn seek_to(
         &mut self,
+        expected: Option<u64>,
         target: impl FnOnce(Duration) -> Duration,
     ) -> Result<(), PlaybackError> {
         if self.queue.current.is_none() {
             return Ok(());
         }
         self.prepare_reopen();
+        // The callback can cross the boundary after the worker dispatches a
+        // seek. A timestamp on the old timeline has no meaning on the new one.
+        if expected.is_some_and(|play_id| play_id != self.info.play_id) {
+            self.prepare_successor();
+            return Ok(());
+        }
         let position = target(self.info.position).min(self.info.duration.unwrap_or(Duration::MAX));
         let result = if self.info.state == PlaybackState::Stopped {
             Ok(())
@@ -551,7 +558,7 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
     }
 
     fn seek(&mut self, position: Duration) -> Result<(), PlaybackError> {
-        self.seek_to(|_| position)
+        self.seek_to(None, |_| position)
     }
 
     fn set_shuffle(&mut self, enabled: bool) {
@@ -901,7 +908,7 @@ mod tests {
         let (mut playback, _) = prepare_remote(Some("cached"));
         playback.output.started = true;
         playback
-            .seek_to(|position| position + Duration::from_secs(2))
+            .seek_to(None, |position| position + Duration::from_secs(2))
             .unwrap();
         let status = playback.status();
         assert_eq!(status.track, Some(&remote("first")));

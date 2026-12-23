@@ -16,7 +16,6 @@ use super::{DesktopError, Event, Sender, scan::Scan};
 pub(super) enum Job {
     Execute(Command),
     Upcoming(u64, Command),
-    Seek(u64, Duration),
     SelectOutput(Option<String>),
     Tick,
     Playlist(String, PlaylistEdit),
@@ -107,7 +106,7 @@ pub(super) fn start(
             };
             let playback_edit = matches!(
                 job,
-                Job::Execute(_) | Job::Seek(..) | Job::Upcoming(..) | Job::Tick | Job::Finish(..)
+                Job::Execute(_) | Job::Upcoming(..) | Job::Tick | Job::Finish(..)
             );
             let mut update = Update {
                 preferences: matches!(
@@ -128,12 +127,6 @@ pub(super) fn start(
                 // Upcoming indices are relative to the selection the user saw.
                 // A newer revision already has an update on its way to the UI.
                 Job::Upcoming(revision, _) if revision != player.status().revision => continue,
-                // Timeline and lyric timestamps belong to one play, even when
-                // the next play repeats the same ID. Queue edits are harmless.
-                Job::Seek(play_id, _) if play_id != player.status().play_id => continue,
-                Job::Seek(_, time) => player
-                    .execute(Command::Seek(time))
-                    .map_err(DesktopError::Playback),
                 Job::Execute(command) | Job::Upcoming(_, command) => {
                     update.change = match &command {
                         Command::Next
