@@ -79,8 +79,12 @@ impl<M: MetadataReader> MusicSource for LocalFiles<M> {
                     found.files.push(path);
                 }
             }
-            if complete && path.is_dir() {
-                found.scanned_folders.push(path.clone());
+            if path.is_dir() {
+                if complete {
+                    found.scanned_folders.push(path.clone());
+                } else {
+                    found.partial_folders.push(path.clone());
+                }
             }
         }
         found

@@ -301,7 +301,11 @@ impl ScanJob {
                 let mut result = ScanResult {
                     changed,
                     removed,
-                    folders: discovery.scanned_folders,
+                    folders: discovery
+                        .scanned_folders
+                        .into_iter()
+                        .chain(discovery.partial_folders)
+                        .collect(),
                     play,
                     warning: discovery.warning,
                     ..Default::default()

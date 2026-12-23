@@ -12,6 +12,59 @@ use super::{
     Database, LocalFiles, Player, RodioOutput, adapters::outbound::metadata::cached_tags, fs,
 };
 
+#[cfg(unix)]
+#[test]
+fn partial_imports_remain_manageable_and_do_not_prune_unreadable_tracks() {
+    use std::os::unix::fs::PermissionsExt;
+    use toa_core::ports::inbound::ScanError;
+
+    let dir = tempfile::tempdir().unwrap();
+    let music = dir.path().join("music");
+    let private = music.join("private");
+    fs::create_dir_all(&private).unwrap();
+    fs::write(music.join("song.wav"), []).unwrap();
+    fs::write(private.join("hidden.wav"), []).unwrap();
+    let load = || {
+        Player::load(
+            Output::default(),
+            LocalFiles(cached_tags(dir.path().join("covers"))),
+            Database::open(&dir.path().join("library.sqlite3")).unwrap(),
+        )
+        .unwrap()
+    };
+    let mut player = load();
+    for (request, partial, expected) in [
+        (ScanRequest::Add(vec![music.clone()]), true, 1),
+        (ScanRequest::Rescan, false, 2),
+        (ScanRequest::Rescan, true, 2),
+    ] {
+        player.request_scan(request);
+        if partial {
+            fs::set_permissions(&private, fs::Permissions::from_mode(0o000)).unwrap();
+            if fs::read_dir(&private).is_ok() {
+                // Privileged processes can still traverse a directory with mode 000.
+                fs::set_permissions(&private, fs::Permissions::from_mode(0o700)).unwrap();
+                return;
+            }
+        }
+        let result = player.take_scan().unwrap().run(|_, _, _| {});
+        fs::set_permissions(&private, fs::Permissions::from_mode(0o700)).unwrap();
+        if partial {
+            assert!(matches!(
+                player.finish_scan(result),
+                Err(ScanError::Discovery(_))
+            ));
+        } else {
+            player.finish_scan(result).unwrap();
+        }
+        player = load();
+        assert_eq!(player.library().folders, std::slice::from_ref(&music));
+        assert_eq!(player.library().tracks.len(), expected);
+    }
+    player.remove_folder(&music).unwrap();
+    assert!(load().library().tracks.is_empty());
+}
+
 #[test]
 fn clearing_restored_playback_also_clears_the_persisted_queue() {
     let dir = tempfile::tempdir().unwrap();

@@ -18,6 +18,8 @@ pub struct Discovery {
     pub files: Vec<PathBuf>,
     /// Only complete scans can safely remove missing tracks from the index.
     pub scanned_folders: Vec<PathBuf>,
+    /// Keep these roots manageable without pruning their unreadable subtrees.
+    pub partial_folders: Vec<PathBuf>,
     pub warning: Option<String>,
 }
 
