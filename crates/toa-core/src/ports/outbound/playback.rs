@@ -17,6 +17,16 @@ pub trait AudioOutput {
     }
     /// Best effort only; the active device and current stream must be left untouched.
     fn prepare(&mut self, _path: &Path) {}
+    /// Queue a decoder on the active stream. Simpler outputs can just prefetch.
+    fn prepare_gapless(&mut self, path: &Path) {
+        self.prepare(path);
+    }
+    /// Cancel only a pending successor. A started source must keep its boundary signal.
+    fn cancel_gapless(&mut self) {}
+    /// Consume the boundary once and identify the file actually playing.
+    fn take_gapless_transition(&mut self) -> Option<&Path> {
+        None
+    }
     /// Selects the output device by name, or `None` for the system default.
     fn set_output_device(&mut self, _device: Option<&str>) -> Result<(), PlaybackError> {
         Ok(())

@@ -106,11 +106,16 @@ impl<A: AudioOutput> Playback<A> {
     }
 
     pub(super) fn set_crossfade(&mut self, duration: Duration) {
-        self.crossfade = duration;
+        if self.crossfade != duration {
+            self.crossfade = duration;
+            self.prepare_successor();
+        }
     }
 
     pub(super) fn set_output_device(&mut self, device: Option<&str>) -> Result<(), PlaybackError> {
-        self.output.set_output_device(device)
+        self.output.set_output_device(device)?;
+        self.prepare_successor();
+        Ok(())
     }
 
     pub(super) fn set_equalizer(&mut self, equalizer: Equalizer) {
@@ -118,7 +123,9 @@ impl<A: AudioOutput> Playback<A> {
     }
 
     fn start(&mut self, index: usize, position: Duration) -> Result<(), PlaybackError> {
-        self.start_with_fade(index, position, Duration::ZERO)
+        self.start_with_fade(index, position, Duration::ZERO)?;
+        self.prepare_successor();
+        Ok(())
     }
 
     fn start_with_fade(
@@ -155,6 +162,38 @@ impl<A: AudioOutput> Playback<A> {
         first.chain(0..wrap)
     }
 
+    fn prepare_successor(&mut self) {
+        if self.state != PlaybackState::Playing {
+            self.output.cancel_gapless();
+            return;
+        }
+        let Some(next) = self.candidates(true).next() else {
+            self.output.cancel_gapless();
+            return;
+        };
+        let remaining = self.duration.map(|d| d.saturating_sub(self.position));
+        let path = &self.queue.tracks[next].path;
+        if self.crossfade.is_zero() {
+            if remaining.is_none_or(|d| d <= Duration::from_secs(2)) {
+                self.output.prepare_gapless(path);
+            } else {
+                self.output.cancel_gapless();
+            }
+            return;
+        }
+        self.output.cancel_gapless();
+        if let Some(duration) = self.duration
+            && remaining.is_some_and(|d| {
+                d <= self
+                    .crossfade
+                    .min(duration / 2)
+                    .saturating_add(Duration::from_secs(2))
+            })
+        {
+            self.output.prepare(path);
+        }
+    }
+
     fn advance(&mut self, automatic: bool) -> Result<(), PlaybackError> {
         self.advance_with_fade(automatic, Duration::ZERO)
     }
@@ -163,7 +202,10 @@ impl<A: AudioOutput> Playback<A> {
         let mut error = None;
         for index in self.candidates(automatic) {
             match self.start_with_fade(index, Duration::ZERO, fade) {
-                Ok(()) => return Ok(()),
+                Ok(()) => {
+                    self.prepare_successor();
+                    return Ok(());
+                }
                 Err(e) => error = Some(e),
             }
         }
@@ -185,7 +227,7 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
             return Ok(());
         }
         let old = std::mem::replace(&mut self.queue, Queue::new(tracks, None));
-        if let Err(error) = self.start(start, Duration::ZERO) {
+        if let Err(error) = self.start_with_fade(start, Duration::ZERO, Duration::ZERO) {
             self.queue = old;
             return Err(error);
         }
@@ -193,6 +235,7 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
             self.queue.shuffle(true);
         }
         self.queue_dirty = true;
+        self.prepare_successor();
         Ok(())
     }
 
@@ -212,6 +255,7 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
             PlaybackState::Paused => {
                 self.output.set_paused(false);
                 self.state = PlaybackState::Playing;
+                self.prepare_successor();
             }
             PlaybackState::Stopped => self.start(self.queue.current.unwrap_or(0), self.position)?,
         }
@@ -240,6 +284,7 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
             self.output.seek(position)?;
         }
         self.position = position;
+        self.prepare_successor();
         Ok(())
     }
 
@@ -247,23 +292,29 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
         if self.shuffle != enabled {
             self.shuffle = enabled;
             self.queue.shuffle(enabled);
+            self.prepare_successor();
             self.queue_dirty = true;
             self.revision += 1;
         }
     }
 
     fn set_repeat(&mut self, repeat: Repeat) {
-        self.repeat = repeat;
+        if self.repeat != repeat {
+            self.repeat = repeat;
+            self.prepare_successor();
+        }
     }
 
     fn enqueue(&mut self, track: Track, next: bool) {
         self.queue.add(track, next);
+        self.prepare_successor();
         self.queue_dirty = true;
         self.revision += 1;
     }
 
     fn edit_upcoming(&mut self, from: usize, to: Option<usize>) {
         if self.queue.edit(from, to) {
+            self.prepare_successor();
             self.queue_dirty = true;
             self.revision += 1;
         }
@@ -304,6 +355,21 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
         if self.state == PlaybackState::Stopped {
             return;
         }
+        // Rodio is already playing the next file. Adopt its clock without reopening it.
+        let next = self.candidates(true).next();
+        if let Some(started) = self.output.take_gapless_transition() {
+            // An edit may have changed the intended successor after audio started.
+            // In that case apply the edit instead of labelling old audio as a new song.
+            let Some(next) = next.filter(|&i| self.queue.tracks[i].path == started) else {
+                if self.advance(true).is_err() {
+                    self.stop();
+                }
+                return;
+            };
+            self.queue.current = Some(next);
+            self.duration = self.output.duration().or(self.queue.tracks[next].duration);
+            self.revision += 1;
+        }
         self.state = self.output.poll_state();
         if self.state == PlaybackState::Stopped {
             self.position = Duration::ZERO;
@@ -328,13 +394,8 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
                 }
                 return;
             }
-            let prepare_window = fade.saturating_add(Duration::from_secs(2));
-            if remaining <= prepare_window
-                && let Some(next) = self.candidates(true).next()
-            {
-                self.output.prepare(&self.queue.tracks[next].path);
-            }
         }
+        self.prepare_successor();
     }
 
     fn status(&self) -> PlaybackStatus<'_> {

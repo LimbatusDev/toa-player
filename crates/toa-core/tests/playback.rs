@@ -17,6 +17,7 @@ struct TestOutput {
     state: PlaybackState,
     position: Duration,
     ended: Rc<Cell<bool>>,
+    transitioned: Rc<Cell<Option<&'static Path>>>,
     prepared: Rc<Cell<Option<PathBuf>>>,
 }
 
@@ -26,12 +27,18 @@ impl Default for TestOutput {
             state: PlaybackState::Stopped,
             position: Duration::ZERO,
             ended: Rc::default(),
+            transitioned: Rc::default(),
             prepared: Rc::default(),
         }
     }
 }
 
 impl AudioOutput for TestOutput {
+    fn take_gapless_transition(&mut self) -> Option<&Path> {
+        let path = self.transitioned.take()?;
+        self.position = Duration::from_millis(35);
+        Some(path)
+    }
     fn prepare(&mut self, path: &Path) {
         self.prepared.set(Some(path.to_owned()));
     }
@@ -290,4 +297,44 @@ fn restoring_a_session_is_silent_until_play_and_seeks_from_the_saved_position() 
     let status = player.status();
     assert_eq!(status.state, PlaybackState::Paused);
     assert_eq!(status.position, selected.duration.unwrap());
+}
+
+#[test]
+fn the_timer_adopts_a_gapless_successor_only_once_without_restarting_it() {
+    let output = TestOutput::default();
+    let boundary = output.transitioned.clone();
+    let mut player = Playback::new(output);
+    player
+        .play_tracks(["a", "b", "c"].map(track).into(), 0)
+        .unwrap();
+    let initial = player.status().revision;
+    boundary.set(Some(Path::new("b")));
+    assert_eq!(player.status().track, Some(&track("a")));
+    player.tick();
+    player.tick();
+    assert_eq!(player.status().track, Some(&track("b")));
+    assert_eq!(player.status().revision, initial + 1);
+    assert_eq!(player.status().upcoming, &[track("c")]);
+    assert_eq!(player.status().position, Duration::from_millis(35));
+    player.set_repeat(Repeat::Track);
+    boundary.set(Some(Path::new("b")));
+    player.tick();
+    assert_eq!(player.status().track, Some(&track("b")));
+    assert_eq!(player.status().revision, initial + 2);
+}
+
+#[test]
+fn an_edit_between_start_and_adoption_never_mislabels_the_audio() {
+    let output = TestOutput::default();
+    let boundary = output.transitioned.clone();
+    let mut player = Playback::new(output);
+    player
+        .play_tracks(["a", "b", "c"].map(track).into(), 0)
+        .unwrap();
+    boundary.set(Some(Path::new("b")));
+    player.edit_upcoming(0, None);
+    player.tick();
+    assert_eq!(player.status().track, Some(&track("c")));
+    assert_eq!(player.status().position, Duration::ZERO);
+    assert_eq!(player.status().state, PlaybackState::Playing);
 }
