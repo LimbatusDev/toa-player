@@ -30,6 +30,9 @@ impl Controller {
         if update.preferences {
             self.preferences_pending.set(true);
         }
+        if let Some(name) = update.select_playlist {
+            self.playlists.borrow_mut().confirmed_selection = Some(name);
+        }
         // A busy player always posts another update after completing its job.
         let Ok(player) = self.player.try_lock() else {
             return;
@@ -37,7 +40,9 @@ impl Controller {
         let ui = self.ui();
         let music = ui.global::<Music>();
         let library = player.library();
-        let rebuild = !self.catalog.borrow().is_current(library);
+        let rebuild = !self.catalog.borrow().is_current(library)
+            || (self.preferences_pending.get()
+                && self.catalog.borrow().missing_playlist_tracks(library));
         if rebuild {
             if !library.tracks.is_empty() {
                 let tracks = library.tracks.clone();
@@ -51,6 +56,9 @@ impl Controller {
         }
         if self.preferences_pending.replace(false) || rebuild {
             self.catalog.borrow().favorites(&music, library);
+            self.playlists
+                .borrow_mut()
+                .refresh(&music, library, &self.catalog.borrow());
         }
         music.set_has_folders(!library.folders.is_empty());
         let status = player.status();
@@ -91,6 +99,7 @@ impl Controller {
         }
         let catalog = self.catalog.borrow();
         music.set_has_track(status.track.is_some());
+        music.set_has_queue(!player.queue().is_empty());
         if let Some(track) = status.track {
             let song = catalog.song(track).unwrap_or_default();
             if rebuild || song != music.get_now_playing() || ui.get_track().is_empty() {

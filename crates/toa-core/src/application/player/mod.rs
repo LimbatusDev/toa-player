@@ -10,7 +10,9 @@ use super::{Library, Playback};
 use crate::{
     domain::{Equalizer, PlaybackError, PlaybackState, PlaybackStatus, Repeat, Track},
     ports::{
-        inbound::{Command, PlaybackControls, PlayerControls, ScanError, ScanRequest},
+        inbound::{
+            Command, PlaybackControls, PlayerControls, PlaylistEdit, ScanError, ScanRequest,
+        },
         outbound::{AudioOutput, MusicSource, MusicStore, NowPlaying},
     },
 };
@@ -135,6 +137,58 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
 
     fn queue(&self) -> &[Track] {
         self.playback.tracks()
+    }
+
+    fn edit_playlist(&mut self, name: &str, edit: PlaylistEdit) -> Result<(), String> {
+        let lists = &mut self.library.playlists;
+        let (old, target, paths) = match edit {
+            PlaylistEdit::Create(title, paths) => (None, title, paths),
+            _ => {
+                let Some(paths) = lists.get(name) else {
+                    return Err("Playlist no longer exists".into());
+                };
+                if matches!(edit, PlaylistEdit::Delete) {
+                    self.store.write_playlist(Some(name), None)?;
+                    lists.remove(name);
+                    return Ok(());
+                }
+                let mut paths = paths.as_ref().clone();
+                let mut title = name.to_owned();
+                match edit {
+                    PlaylistEdit::Rename(new) => title = new,
+                    PlaylistEdit::AddCurrent => {
+                        if let Some(track) = self.playback.status().track {
+                            paths.push(track.path.clone());
+                        }
+                    }
+                    PlaylistEdit::AddQueue => {
+                        paths.extend(self.playback.tracks().iter().map(|t| t.path.clone()))
+                    }
+                    PlaylistEdit::Move { from, to } if from < paths.len() && to < paths.len() => {
+                        let path = paths.remove(from);
+                        paths.insert(to, path);
+                    }
+                    PlaylistEdit::Remove(i) if i < paths.len() => {
+                        paths.remove(i);
+                    }
+                    _ => return Ok(()),
+                }
+                (Some(name), title, paths)
+            }
+        };
+        let target = target.trim();
+        if target.is_empty() || target.chars().any(char::is_control) {
+            return Err("Enter a playlist name".into());
+        }
+        if old != Some(target) && lists.contains_key(target) {
+            return Err("A playlist with this name already exists".into());
+        }
+        self.store.write_playlist(old, Some((target, &paths)))?;
+        if let Some(old) = old {
+            lists.remove(old);
+        }
+        lists.insert(target.to_owned(), paths.into());
+        Ok(())
     }
 
     fn toggle_favorite(&mut self) -> Result<(), String> {

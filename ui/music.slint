@@ -4,11 +4,17 @@ export struct Album { title: string, artist: string, genre: string, year: string
 export struct SongRef { album: int, track: int }
 export struct FolderInfo { name: string, path: string, songs: int }
 export enum Action { previous, next, shuffle, repeat, play-album, play-upcoming, move-up, move-down, remove, compact }
+export enum PlaylistAction { create, rename, delete-list, add-current, add-queue, move-up, move-down, remove }
 export enum SourceAction { choose, scan, add, rescan, open-folder }
 export enum RepeatMode { off, queue, track }
 export global Music {
     in property <[Album]> albums;
     in property <[image]> artwork;
+    in property <[string]> playlists;
+    in property <int> playlist-index;
+    in property <[SongRef]> playlist-songs;
+    callback select-playlist(int);
+    callback edit-playlist(PlaylistAction, string, int);
     in property <[SongRef]> favorites;
     in property <[string]> followed-artists;
     in property <bool> liked;
@@ -27,6 +33,7 @@ export global Music {
     in property <string> artist-name;
     in property <SongRef> now-playing;
     in property <bool> has-track;
+    in property <bool> has-queue;
     in property <image> cover;
     in property <[SongRef]> up-next;
     in property <float> progress;

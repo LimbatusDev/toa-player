@@ -22,6 +22,10 @@ impl Database {
                 path BLOB PRIMARY KEY, title TEXT, artist TEXT, album TEXT, album_artist TEXT,
                  genre TEXT, year INTEGER, number INTEGER, duration INTEGER, cover BLOB, thumbnail BLOB,
                  bytes INTEGER, modified_ns INTEGER);
+            CREATE TABLE IF NOT EXISTS playlists(name TEXT PRIMARY KEY);
+            CREATE TABLE IF NOT EXISTS playlist_entries(
+                playlist TEXT, ordinal INTEGER, path BLOB NOT NULL,
+                PRIMARY KEY(playlist, ordinal));
             CREATE TABLE IF NOT EXISTS favorites(path BLOB PRIMARY KEY);
             CREATE TABLE IF NOT EXISTS following(artist TEXT PRIMARY KEY);
             CREATE TABLE IF NOT EXISTS recent(path BLOB);
@@ -123,7 +127,21 @@ impl Database {
                     .unwrap_or_else(|| Track::from_path(path)),
             );
         }
+        let mut playlists = std::collections::BTreeMap::new();
+        let mut statement = self.0.prepare(
+            "SELECT name, path FROM playlists LEFT JOIN playlist_entries ON name = playlist
+             ORDER BY name, ordinal",
+        )?;
+        let mut rows = statement.query([])?;
+        while let Some(row) = rows.next()? {
+            let name: String = row.get(0)?;
+            let paths = playlists.entry(name).or_insert_with(Vec::new);
+            if let Some(bytes) = row.get::<_, Option<Vec<u8>>>(1)? {
+                paths.push(decode(bytes));
+            }
+        }
         let mut library = Library {
+            playlists: playlists.into_iter().map(|(k, v)| (k, v.into())).collect(),
             folders: self.paths("SELECT path FROM folders ORDER BY rowid")?,
             recent: self.paths("SELECT path FROM recent ORDER BY rowid")?,
             favorites: self
@@ -272,6 +290,31 @@ impl MusicStore for Database {
     fn remove_folder(&mut self, folder: &Path, removed: &HashSet<PathBuf>) -> Result<(), String> {
         self.delete_folder(folder, removed)
             .map_err(|e| e.to_string())
+    }
+
+    fn write_playlist(
+        &mut self,
+        previous: Option<&str>,
+        replacement: Option<(&str, &[PathBuf])>,
+    ) -> Result<(), String> {
+        let mut write = || -> rusqlite::Result<()> {
+            let tx = self.0.transaction()?;
+            if let Some(old) = previous {
+                tx.execute("DELETE FROM playlist_entries WHERE playlist = ?", [old])?;
+                tx.execute("DELETE FROM playlists WHERE name = ?", [old])?;
+            }
+            if let Some((name, paths)) = replacement {
+                tx.execute("INSERT INTO playlists(name) VALUES (?)", [name])?;
+                let mut insert = tx.prepare(
+                    "INSERT INTO playlist_entries(playlist, ordinal, path) VALUES (?,?,?)",
+                )?;
+                for (i, path) in paths.iter().enumerate() {
+                    insert.execute(params![name, i as i64, encode(path)])?;
+                }
+            }
+            tx.commit()
+        };
+        write().map_err(|e| e.to_string())
     }
 
     fn set_favorite(&mut self, path: &Path, liked: bool) -> Result<(), String> {

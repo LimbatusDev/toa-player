@@ -42,6 +42,12 @@ pub trait MusicStore {
     ) -> Result<(), String>;
     fn remove_folder(&mut self, folder: &Path, removed: &HashSet<PathBuf>) -> Result<(), String>;
     fn save_session(&mut self, checkpoint: Checkpoint<'_>) -> Result<(), String>;
+    /// Replace a single list atomically. A missing previous name creates a new list.
+    fn write_playlist(
+        &mut self,
+        previous: Option<&str>,
+        replacement: Option<(&str, &[PathBuf])>,
+    ) -> Result<(), String>;
     fn set_favorite(&mut self, path: &Path, liked: bool) -> Result<(), String>;
     fn set_following(&mut self, artist: &str, following: bool) -> Result<(), String>;
 }

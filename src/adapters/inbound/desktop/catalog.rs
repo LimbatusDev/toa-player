@@ -85,6 +85,18 @@ impl Catalog {
         Arc::ptr_eq(&self.tracks, &library.tracks) && self.folders == library.folders
     }
 
+    pub fn missing_playlist_tracks(&self, library: &Library) -> bool {
+        library
+            .playlists
+            .values()
+            .flat_map(|paths| paths.iter())
+            .any(|path| !self.by_path.contains_key(path))
+    }
+
+    pub fn playlist_song(&self, path: &Path) -> Option<SongRef> {
+        self.by_path.get(path).cloned()
+    }
+
     pub fn folder_path(&self, index: i32) -> Option<PathBuf> {
         self.folders.get(index as usize).cloned()
     }
@@ -105,7 +117,21 @@ impl Catalog {
         let mut groups = HashMap::new();
         let mut songs = Vec::with_capacity(library.tracks.len());
         // Retain references for queued files even if a rescan removed them from the library.
-        for (pos, track) in library.tracks.iter().chain(queue).enumerate() {
+        let mut known: std::collections::HashSet<_> = library
+            .tracks
+            .iter()
+            .chain(queue)
+            .map(|t| &t.path)
+            .collect();
+        let extra: Vec<_> = library
+            .playlists
+            .values()
+            .flat_map(|paths| paths.iter())
+            .filter(|path| known.insert(path))
+            .cloned()
+            .map(Track::from_path)
+            .collect();
+        for (pos, track) in library.tracks.iter().chain(queue).chain(&extra).enumerate() {
             if self.by_path.contains_key(&track.path) {
                 continue;
             }

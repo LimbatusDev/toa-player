@@ -6,7 +6,7 @@ use std::{
 
 use toa_core::{
     application::ScanResult,
-    ports::inbound::{Command, PlayerControls, ScanError, ScanRequest},
+    ports::inbound::{Command, PlayerControls, PlaylistEdit, ScanError, ScanRequest},
 };
 
 use super::{Event, Sender, scan::Scan};
@@ -15,6 +15,7 @@ pub(super) enum Job {
     Execute(Command),
     SelectOutput(i32, Option<String>),
     Tick,
+    Playlist(String, PlaylistEdit),
     Favorite,
     Follow(String),
     RemoveFolder(PathBuf),
@@ -37,6 +38,7 @@ pub(super) struct Update {
     pub revision: u64,
     pub change: QueueChange,
     pub preferences: bool,
+    pub select_playlist: Option<String>,
     pub tick: bool,
 }
 
@@ -52,7 +54,7 @@ pub(super) fn start(
             let mut player = player.lock().unwrap();
             let mut update = Update::default();
             let previous = player.status().revision;
-            update.preferences = matches!(job, Job::Favorite | Job::Follow(_));
+            update.preferences = matches!(job, Job::Playlist(..) | Job::Favorite | Job::Follow(_));
             let result = match job {
                 Job::Execute(command) => {
                     update.change = match &command {
@@ -74,6 +76,18 @@ pub(super) fn start(
                         eprintln!("Could not save session: {message}");
                     }
                     Ok(())
+                }
+                Job::Playlist(name, edit) => {
+                    let selection = match &edit {
+                        PlaylistEdit::Create(title, _) | PlaylistEdit::Rename(title) => {
+                            Some(title.trim().to_owned())
+                        }
+                        _ => None,
+                    };
+                    player
+                        .edit_playlist(&name, edit)
+                        .map(|()| update.select_playlist = selection)
+                        .map_err(ScanError::Storage)
                 }
                 Job::Favorite => player.toggle_favorite().map_err(ScanError::Storage),
                 Job::Follow(artist) => player.toggle_following(&artist).map_err(ScanError::Storage),

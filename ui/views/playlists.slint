@@ -1,0 +1,128 @@
+import { ComboBox, LineEdit, ListView } from "std-widgets.slint";
+import { Music, PlaylistAction } from "../music.slint";
+import { Heading, IconButton, LinkButton, PillButton, SectionTitle } from "../components/controls.slint";
+import { CoverRow } from "../components/songs.slint";
+import { IconName } from "../components/icons.slint";
+
+export component PlaylistsView inherits Rectangle {
+    property <bool> has-list: Music.playlist-index >= 0;
+    property <bool> confirming: false;
+    VerticalLayout {
+        padding: 32px;
+        spacing: 14px;
+        HorizontalLayout {
+            Heading {
+                text: @tr("Sidebar" => "Playlists");
+                horizontal-stretch: 1;
+            }
+        }
+        HorizontalLayout {
+            spacing: 12px;
+            name := LineEdit {
+                placeholder-text: @tr("Playlist name");
+                horizontal-stretch: 1;
+            }
+            PillButton {
+                text: @tr("Create");
+                enabled: name.text != "";
+                clicked => {
+                    Music.edit-playlist(PlaylistAction.create, name.text, 0);
+                    name.text = "";
+                    root.confirming = false;
+                }
+            }
+            if root.has-list: PillButton {
+                text: @tr("Rename");
+                enabled: name.text != "";
+                clicked => {
+                    Music.edit-playlist(PlaylistAction.rename, name.text, 0);
+                    name.text = "";
+                    root.confirming = false;
+                }
+            }
+        }
+        if root.has-list: HorizontalLayout {
+            spacing: 12px;
+            ComboBox {
+                horizontal-stretch: 1;
+                model: Music.playlists;
+                current-index: Music.playlist-index;
+                selected(value) => {
+                    root.confirming = false;
+                    Music.select-playlist(self.current-index);
+                }
+            }
+            PillButton {
+                text: root.confirming ? @tr("Confirm deletion") : @tr("Delete");
+                clicked => {
+                    if root.confirming { Music.edit-playlist(PlaylistAction.delete-list, "", 0); }
+                    root.confirming = !root.confirming;
+                }
+            }
+        }
+        if root.has-list: HorizontalLayout {
+            spacing: 12px;
+            alignment: start;
+            PillButton {
+                text: @tr("Play");
+                enabled: Music.playlist-songs.length > 0;
+                primary: true;
+                with-play-icon: true;
+                clicked => { Music.play-songs(Music.playlist-songs, 0); }
+            }
+            PillButton {
+                text: @tr("Add song");
+                enabled: Music.has-track;
+                clicked => { Music.edit-playlist(PlaylistAction.add-current, "", 0); }
+            }
+            PillButton {
+                text: @tr("Add queue");
+                enabled: Music.has-queue;
+                clicked => { Music.edit-playlist(PlaylistAction.add-queue, "", 0); }
+            }
+        }
+        if Music.playlist-songs.length == 0: SectionTitle {
+            vertical-stretch: 1;
+            vertical-alignment: top;
+            wrap: word-wrap;
+            text: root.has-list ? @tr("Add the current song or the entire queue.") : @tr("Create a playlist to save songs here.");
+        }
+        if Music.playlist-songs.length > 0: rows := ListView {
+            vertical-stretch: 1;
+            horizontal-scrollbar-policy: always-off;
+            for song[i] in Music.playlist-songs: HorizontalLayout {
+                width: rows.visible-width;
+                height: 64px;
+                spacing: 12px;
+                CoverRow {
+                    horizontal-stretch: 1;
+                    song: song;
+                    show-artist: true;
+                    art-size: 44px;
+                    clicked => { Music.play-songs(Music.playlist-songs, i); }
+                }
+                LinkButton {
+                    text: "↑";
+                    label: @tr("NowPlayingView" => "Move up");
+                    enabled: i > 0;
+                    opacity: self.enabled ? 1 : 0.3;
+                    font-size: 21px;
+                    clicked => { Music.edit-playlist(PlaylistAction.move-up, "", i); }
+                }
+                LinkButton {
+                    text: "↓";
+                    label: @tr("NowPlayingView" => "Move down");
+                    enabled: i + 1 < Music.playlist-songs.length;
+                    opacity: self.enabled ? 1 : 0.3;
+                    font-size: 21px;
+                    clicked => { Music.edit-playlist(PlaylistAction.move-down, "", i); }
+                }
+                IconButton {
+                    label: @tr("Remove from playlist");
+                    icon: IconName.close;
+                    clicked => { Music.edit-playlist(PlaylistAction.remove, "", i); }
+                }
+            }
+        }
+    }
+}

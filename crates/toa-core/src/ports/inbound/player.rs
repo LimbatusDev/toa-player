@@ -32,6 +32,16 @@ pub enum Command {
     EditUpcoming { from: usize, to: Option<usize> },
 }
 
+pub enum PlaylistEdit {
+    Create(String, Vec<PathBuf>),
+    Rename(String),
+    AddCurrent,
+    AddQueue,
+    Move { from: usize, to: usize },
+    Remove(usize),
+    Delete,
+}
+
 pub enum ScanRequest {
     Open(Vec<PathBuf>),
     Add(Vec<PathBuf>),
@@ -43,6 +53,7 @@ pub trait PlayerControls {
     fn status(&self) -> PlaybackStatus<'_>;
     fn library(&self) -> &Library;
     fn queue(&self) -> &[Track];
+    fn edit_playlist(&mut self, name: &str, edit: PlaylistEdit) -> Result<(), String>;
     fn toggle_favorite(&mut self) -> Result<(), String>;
     fn toggle_following(&mut self, artist: &str) -> Result<(), String>;
     fn remove_folder(&mut self, folder: &Path) -> Result<(), String>;
