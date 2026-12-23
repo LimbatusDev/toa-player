@@ -66,7 +66,7 @@ struct Queued {
 }
 
 // The audio callback and the worker compete for a single transition out of
-// PENDING. Once a sample has started, only the timer can consume its signal.
+// PENDING. Once a sample has started, cancellation preserves its signal.
 const PENDING: u8 = 0;
 const STARTED: u8 = 1;
 const CANCELLED: u8 = 2;
@@ -288,7 +288,7 @@ impl AudioOutput for RodioOutput {
         }
         self.cancel_gapless();
         if self.queued.is_some() {
-            // A different successor already started. Let the timer reconcile it.
+            // A different successor already started. Let the worker reconcile it.
             return;
         }
         self.prepare(path);
@@ -440,9 +440,16 @@ impl AudioOutput for RodioOutput {
     }
 
     fn position(&self) -> Duration {
-        self.player
-            .as_ref()
-            .map_or(Duration::ZERO, |player| self.offset + player.get_pos())
+        let Some(player) = &self.player else {
+            return Duration::ZERO;
+        };
+        let position = player.get_pos();
+        // The callback resets the clock before the worker adopts the new path.
+        if self.queued.as_ref().is_some_and(Queued::started) {
+            position
+        } else {
+            self.offset + position
+        }
     }
 
     fn duration(&self) -> Option<Duration> {
@@ -505,13 +512,16 @@ mod tests {
     #[test]
     fn late_cancellation_preserves_the_started_successor_and_its_boundary() {
         let (player, mut samples) = Player::new();
-        let mut output = RodioOutput::default();
+        let mut output = RodioOutput {
+            offset: Duration::from_secs(30),
+            ..Default::default()
+        };
         output.attach(player, tone(), Duration::ZERO);
         output.append_successor(Path::new("next"), tone().amplify(0.25));
         assert_eq!(samples.nth(1999), Some(1.0));
 
-        // Simulate the audio callback crossing the boundary between the timer's
-        // initial check and its read of the new clock.
+        // The next clock must never inherit a seek offset, even if sampled
+        // before the worker consumes the boundary.
         assert!(output.take_gapless_transition().is_none());
         assert_eq!(samples.next(), Some(0.25));
         assert!(output.position() < Duration::from_millis(10));
