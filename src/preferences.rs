@@ -1,6 +1,6 @@
 //! Toa's per-user preferences. Each file can be updated independently.
 
-use std::{fs, path::Path};
+use std::{fs, io::Write, path::Path};
 
 use toa_core::domain::{EQ_BANDS, Equalizer};
 
@@ -10,9 +10,18 @@ fn read(dir: Option<&Path>, name: &str) -> Option<String> {
 
 fn write(dir: Option<&Path>, name: &str, content: &str) {
     let Some(dir) = dir else { return };
-    if let Err(error) = fs::create_dir_all(dir).and_then(|_| fs::write(dir.join(name), content)) {
+    if let Err(error) = save(dir, name, content.as_bytes()) {
         eprintln!("Could not save {name} preferences: {error}");
     }
+}
+
+pub(crate) fn save(dir: &Path, name: &str, content: &[u8]) -> std::io::Result<()> {
+    fs::create_dir_all(dir)?;
+    let mut file = tempfile::NamedTempFile::new_in(dir)?;
+    file.write_all(content)?;
+    file.as_file().sync_all()?;
+    file.persist(dir.join(name))?;
+    Ok(())
 }
 
 fn entries(text: &str) -> impl Iterator<Item = (&str, &str)> {

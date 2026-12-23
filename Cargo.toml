@@ -26,6 +26,7 @@ rusqlite = { version = "0.44", features = ["bundled"] }
 rustfft = "6.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+tempfile = "3"
 ureq = { version = "3.6", default-features = false, features = ["rustls", "json"] }
 walkdir = "2"
 webbrowser = "1"
@@ -73,7 +74,6 @@ slint-build = "1.19"
 
 [dev-dependencies]
 i-slint-backend-testing = { version = "=1.19.1", features = ["renderer-software"] }
-tempfile = "3"
 
 [patch.crates-io]
 # Fix the uninhabited _NSConcreteStackBlock static (rust-lang/rust#74840).
