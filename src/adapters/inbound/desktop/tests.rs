@@ -263,3 +263,52 @@ fn output_selection_is_saved_only_after_the_worker_confirms_it() {
         Some("Speakers")
     );
 }
+
+#[test]
+fn playlist_rows_keep_their_indices_when_files_leave_the_library() {
+    use toa_core::ports::inbound::PlaylistEdit;
+    let ui = test_window();
+    let dir = tempfile::tempdir().unwrap();
+    let mut player = Player::load(
+        RodioOutput::default(),
+        LocalFiles(Tags(dir.path().join("covers"))),
+        Database::open(&dir.path().join("music.sqlite3")).unwrap(),
+    )
+    .unwrap();
+    player
+        .edit_playlist(
+            "",
+            PlaylistEdit::Create(
+                "Mix".into(),
+                vec![
+                    "offline.wav".into(),
+                    "other.wav".into(),
+                    "offline.wav".into(),
+                ],
+            ),
+        )
+        .unwrap();
+    let (events, _rx) = mpsc::channel();
+    let (jobs, work) = mpsc::channel();
+    let _controller = Controller::new(
+        &ui,
+        player,
+        Sender {
+            ui: ui.as_weak(),
+            events,
+        },
+        jobs,
+    );
+    ui.global::<Nav>().set_onboarding_step(-1);
+    ui.global::<Nav>().invoke_go(Screen::Playlists);
+    ui.show().unwrap();
+    ui.window().take_snapshot().unwrap();
+    let music = ui.global::<Music>();
+    let songs = music.get_playlist_songs();
+    assert_eq!(songs.row_count(), 3);
+    assert_eq!(songs.row_data(0), songs.row_data(2));
+    music.invoke_play_songs(songs, 1);
+    assert!(
+        matches!(work.try_recv(),Ok(Job::Execute(toa_core::ports::inbound::Command::PlayTracks{tracks,start:1})) if tracks[1].path == std::path::Path::new("other.wav"))
+    );
+}

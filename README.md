@@ -55,6 +55,14 @@ Click the heart beside the current song to add it to **Favorites**. Use
 your library, queue and playback position locally. When you reopen the player,
 press **Play** to resume.
 
+### Playlists
+
+Open **Playlists**, type a name and choose **Create**. Add the current song
+or the full queue, including repeated songs. Use the arrows to reorder entries,
+or click a row to start playing from there. To rename the selected list, type
+its new name and choose **Rename**. Editing or deleting a list leaves the
+current queue and audio files intact.
+
 ### Keyboard shortcuts
 
 | Keys | Action |

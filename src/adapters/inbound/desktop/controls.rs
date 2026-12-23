@@ -37,7 +37,9 @@ impl Controller {
         let ui = self.ui();
         let music = ui.global::<Music>();
         let library = player.library();
-        let rebuild = !self.catalog.borrow().is_current(library);
+        let rebuild = !self.catalog.borrow().is_current(library)
+            || (self.preferences_pending.get()
+                && self.catalog.borrow().missing_playlist_tracks(library));
         if rebuild {
             if !library.tracks.is_empty() {
                 let tracks = library.tracks.clone();
@@ -51,6 +53,9 @@ impl Controller {
         }
         if self.preferences_pending.replace(false) || rebuild {
             self.catalog.borrow().favorites(&music, library);
+            self.playlists
+                .borrow_mut()
+                .refresh(&music, library, &self.catalog.borrow());
         }
         music.set_has_folders(!library.folders.is_empty());
         let status = player.status();

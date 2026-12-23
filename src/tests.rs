@@ -329,3 +329,70 @@ fn removing_a_folder_during_rescan_keeps_other_roots_and_allows_reimport() {
     assert_eq!(player.library().folders.len(), 2);
     assert_eq!(player.library().tracks.len(), 3);
 }
+
+#[test]
+fn playlists_preserve_order_duplicates_and_empty_lists_without_replacing_the_queue() {
+    use toa_core::{domain::Track, ports::inbound::PlaylistEdit::*};
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("music.sqlite3");
+    let load = || {
+        Player::load(
+            Output {
+                state: Rc::new(Cell::new(PlaybackState::Stopped)),
+                position: Duration::ZERO,
+            },
+            LocalFiles(Tags(dir.path().join("covers"))),
+            Database::open(&file).unwrap(),
+        )
+        .unwrap()
+    };
+    let mut player = load();
+    let a = Track::from_path("A.flac".into());
+    let b = Track::from_path("B.flac".into());
+    player
+        .execute(Command::PlayTracks {
+            tracks: vec![a.clone(), b.clone()],
+            start: 0,
+        })
+        .unwrap();
+    for title in [" Río ", "Empty"] {
+        player
+            .edit_playlist("", Create(title.into(), vec![]))
+            .unwrap();
+    }
+    for edit in [
+        AddQueue,
+        AddCurrent,
+        Move { from: 1, to: 2 },
+        Rename("Mar".into()),
+    ] {
+        player.edit_playlist("Río", edit).unwrap();
+    }
+    assert!(player.edit_playlist("Mar", Rename("Empty".into())).is_err());
+    assert!(
+        player
+            .edit_playlist("", Create(" ".into(), vec![]))
+            .is_err()
+    );
+    assert_eq!(player.queue(), &[a.clone(), b.clone()]);
+    assert_eq!(player.status().state, PlaybackState::Playing);
+    drop(player);
+    let mut player = load();
+    assert_eq!(
+        &**player.library().playlists.get("Mar").unwrap(),
+        &[a.path.clone(), a.path.clone(), b.path.clone()]
+    );
+    assert!(player.library().playlists["Empty"].is_empty());
+    assert!(!player.library().playlists.contains_key("Río"));
+    player.edit_playlist("Mar", Remove(1)).unwrap();
+    player.edit_playlist("Empty", Delete).unwrap();
+    let db = rusqlite::Connection::open(&file).unwrap();
+    db.execute_batch("CREATE TRIGGER fail_list BEFORE INSERT ON playlist_entries BEGIN SELECT RAISE(ABORT,'disk full'); END;").unwrap();
+    assert!(player.edit_playlist("Mar", Remove(0)).is_err());
+    assert_eq!(player.library().playlists, load().library().playlists);
+    assert_eq!(player.library().playlists.len(), 1);
+    assert_eq!(
+        player.library().playlists["Mar"].as_slice(),
+        &[a.path, b.path]
+    );
+}

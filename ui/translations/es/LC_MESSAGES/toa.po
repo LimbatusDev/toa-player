@@ -859,3 +859,51 @@ msgstr "Ocultar del Dock al cerrar la ventana"
 msgctxt "SettingsView"
 msgid "Stays available in the menu bar"
 msgstr "Sigue disponible en la barra de menú"
+
+msgctxt "Sidebar"
+msgid "Playlists"
+msgstr "Listas"
+
+msgctxt "PlaylistsView"
+msgid "Playlist name"
+msgstr "Nombre de la lista"
+
+msgctxt "PlaylistsView"
+msgid "Create"
+msgstr "Crear"
+
+msgctxt "PlaylistsView"
+msgid "Rename"
+msgstr "Renombrar"
+
+msgctxt "PlaylistsView"
+msgid "Delete"
+msgstr "Eliminar"
+
+msgctxt "PlaylistsView"
+msgid "Confirm deletion"
+msgstr "Confirmar eliminación"
+
+msgctxt "PlaylistsView"
+msgid "Add song"
+msgstr "Añadir canción"
+
+msgctxt "PlaylistsView"
+msgid "Add queue"
+msgstr "Añadir cola"
+
+msgctxt "PlaylistsView"
+msgid "Play"
+msgstr "Reproducir"
+
+msgctxt "PlaylistsView"
+msgid "Remove from playlist"
+msgstr "Quitar de la lista"
+
+msgctxt "PlaylistsView"
+msgid "Create a playlist to save songs here."
+msgstr "Crea una lista para guardar canciones aquí."
+
+msgctxt "PlaylistsView"
+msgid "Add the current song or the entire queue."
+msgstr "Añade la canción actual o la cola completa."

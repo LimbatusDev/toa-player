@@ -1,7 +1,7 @@
 import { Theme } from "theme.slint";
 export { Theme, ThemeMode } from "theme.slint";
 import { Action, Music, SourceAction } from "music.slint";
-export { Music, Action, SourceAction, SongRef, Album, TrackInfo, FolderInfo, RepeatMode } from "music.slint";
+export { Music, Action, PlaylistAction, SourceAction, SongRef, Album, TrackInfo, FolderInfo, RepeatMode } from "music.slint";
 export { Nav, Screen, SettingsTab } from "navigation.slint";
 import { Nav, PlayerPane, Screen, SettingsTab } from "navigation.slint";
 export { Settings } from "settings.slint";
@@ -11,6 +11,7 @@ import { PlayerBar } from "components/player-bar.slint";
 import { ListenView } from "views/listen.slint";
 import { SearchView } from "views/search.slint";
 import { LibraryView } from "views/library.slint";
+import { PlaylistsView } from "views/playlists.slint";
 import { FavoritesView } from "views/favorites.slint";
 import { AlbumView } from "views/album.slint";
 import { ArtistView } from "views/artist.slint";
@@ -175,6 +176,7 @@ export component AppWindow inherits Window {
                     }
                     if Nav.screen == Screen.listen: ListenView { }
                     if Nav.screen == Screen.library: LibraryView { }
+                    if Nav.screen == Screen.playlists: PlaylistsView { }
                     if Nav.screen == Screen.favorites: FavoritesView { }
                     if Nav.screen == Screen.album: AlbumView { }
                     if Nav.screen == Screen.artist: ArtistView { }

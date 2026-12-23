@@ -2,6 +2,7 @@ mod catalog;
 mod controls;
 mod language;
 mod navigation;
+mod playlists;
 mod scan;
 mod settings;
 mod sources;
@@ -61,6 +62,7 @@ struct Controller {
     player: Arc<Mutex<dyn PlayerControls + Send>>,
     jobs: mpsc::Sender<Job>,
     catalog: RefCell<Catalog>,
+    playlists: RefCell<playlists::Playlists>,
     upcoming: Rc<VecModel<SongRef>>,
     revision: Cell<Option<u64>>,
     elapsed: Cell<Option<(u64, Option<u64>)>>,
@@ -84,6 +86,7 @@ impl Controller {
             jobs,
             sender,
             catalog: RefCell::new(Catalog::default()),
+            playlists: RefCell::default(),
             upcoming,
             revision: Cell::new(None),
             elapsed: Cell::new(None),
@@ -94,6 +97,7 @@ impl Controller {
         });
         controller.render(Update::default());
         controller.bind(ui);
+        controller.bind_playlists(ui);
         controller.bind_navigation(ui);
         controller
     }
