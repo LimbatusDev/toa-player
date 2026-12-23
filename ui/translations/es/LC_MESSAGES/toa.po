@@ -1081,6 +1081,14 @@ msgid "View releases"
 msgstr "Ver versiones"
 
 msgctxt "SettingsView"
+msgid "Music catalogs"
+msgstr "Catálogos de música"
+
+msgctxt "SettingsView"
+msgid "Sync"
+msgstr "Sincronizar"
+
+msgctxt "SettingsView"
 msgid "Welcome"
 msgstr "Bienvenida"
 

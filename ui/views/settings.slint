@@ -358,11 +358,29 @@ export component SettingsView inherits ScrollPane {
                         text: Music.scanning
                             ? (Music.scan-songs > 0 ? @tr("Scanning… {n} song" | "Scanning… {n} songs" % Music.scan-songs) : @tr("Scanning…"))
                             : @tr("Rescan");
-                        enabled: Music.has-folders && !Music.scanning;
+                        enabled: Music.can-rescan && !Music.scanning;
                         clicked => { Music.source(SourceAction.rescan); }
                     }
                 }
 
+                if Music.catalogs.length > 0: VerticalLayout {
+                    padding-top: 24px;
+                    Text {
+                        text: @tr("Music catalogs");
+                        color: Theme.ink;
+                        font-size: 18px;
+                        font-weight: 700;
+                    }
+                    for catalog in Music.catalogs: SettingRow {
+                        title: catalog.name;
+                        PillButton {
+                            text: @tr("Sync");
+                            height: 38px;
+                            enabled: !Music.scanning;
+                            clicked => { Music.sync-catalog(catalog.source); }
+                        }
+                    }
+                }
             }
 
             if Nav.settings-tab == SettingsTab.integrations: Integrations { }

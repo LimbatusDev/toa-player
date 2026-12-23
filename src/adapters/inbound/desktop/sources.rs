@@ -5,16 +5,37 @@ use slint::{
     ComponentHandle, Model,
     winit_030::{EventResult, WinitWindowAccessor, winit},
 };
-use toa_core::{application::ScanJob, ports::inbound::ScanRequest};
+use toa_core::{application::ScanJob, domain::SourceId, ports::inbound::ScanRequest};
 
 use super::{
-    AppWindow, Controller, Event, Music, Nav, SourceAction,
+    AppWindow, CatalogInfo, Controller, Event, Music, Nav, SourceAction,
     catalog::{artwork, model},
     scan::{self, Scan},
     worker::Job,
 };
 
 impl Controller {
+    pub(super) fn bind_catalogs(
+        self: &Rc<Self>,
+        ui: &AppWindow,
+        catalogs: Vec<(SourceId, String)>,
+    ) {
+        let music = ui.global::<Music>();
+        music.set_catalogs(model(
+            catalogs
+                .into_iter()
+                .map(|(id, name)| CatalogInfo {
+                    source: id.0.into(),
+                    name: name.into(),
+                })
+                .collect(),
+        ));
+        let controller = self.clone();
+        music.on_sync_catalog(move |id| {
+            controller.scan(ScanRequest::Sync(SourceId(id.to_string())))
+        });
+    }
+
     pub(super) fn scan(&self, request: ScanRequest) {
         self.ui().global::<Music>().set_scanning(true);
         self.submit(Job::Request(request));

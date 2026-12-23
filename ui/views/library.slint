@@ -214,7 +214,7 @@ export component LibraryView inherits Rectangle {
                 enabled: !Music.scanning;
                 clicked => { Music.source(SourceAction.add); }
             }
-            if Music.has-folders: LinkButton {
+            if Music.can-rescan: LinkButton {
                 text: @tr("Rescan");
                 enabled: !Music.scanning;
                 clicked => { Music.source(SourceAction.rescan); }

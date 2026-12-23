@@ -363,6 +363,61 @@ fn queued_edits_are_rendered_in_order_after_the_worker_has_shut_down() {
 }
 
 #[test]
+fn a_catalog_can_be_synced_by_id_with_no_local_folders() {
+    use std::sync::Arc;
+    use toa_core::{
+        application::SourceRegistry,
+        domain::{ProviderError, SourceId},
+        ports::outbound::{CatalogProvider, CatalogSnapshot, LocalResolver},
+    };
+
+    struct Catalog;
+    impl CatalogProvider for Catalog {
+        fn name(&self) -> &str {
+            "Home"
+        }
+        fn catalog(&self, _: &SourceId) -> Result<CatalogSnapshot, ProviderError> {
+            panic!("Binding the desktop must not contact the provider")
+        }
+    }
+
+    let ui = test_window();
+    let dir = tempfile::tempdir().unwrap();
+    let id = SourceId("server-1".into());
+    let mut sources = SourceRegistry::new(LocalFiles(Tags(dir.path().join("covers"))));
+    sources
+        .register_parts(id.clone(), Arc::new(Catalog), Arc::new(LocalResolver))
+        .unwrap();
+    let player = Player::load_with_sources(
+        RodioOutput::default(),
+        sources,
+        Database::open(&dir.path().join("music.sqlite3")).unwrap(),
+    )
+    .unwrap();
+    let (events, _rx) = mpsc::channel();
+    let (jobs, work) = mpsc::channel();
+    let _controller = Controller::new(
+        &ui,
+        &player,
+        Sender {
+            ui: ui.as_weak(),
+            events,
+        },
+        jobs,
+        crate::file_actions(),
+        Default::default(),
+    );
+    let music = ui.global::<Music>();
+    assert!(music.get_can_rescan());
+    let catalog = music.get_catalogs().row_data(0).unwrap();
+    assert_eq!(catalog.name, "Home");
+    music.invoke_sync_catalog(catalog.source);
+    assert!(
+        matches!(work.try_recv(), Ok(Job::Request(ScanRequest::Sync(selected))) if selected == id)
+    );
+}
+
+#[test]
 fn file_drops_submit_one_ordered_batch_and_only_open_after_setup() {
     let ui = test_window();
     let dir = tempfile::tempdir().unwrap();

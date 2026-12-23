@@ -47,7 +47,6 @@ impl Controller {
                 .borrow_mut()
                 .refresh(&music, library, &self.catalog.borrow());
         }
-        music.set_has_folders(!library.folders.is_empty());
         let track = status.track;
         self.lyrics
             .borrow_mut()

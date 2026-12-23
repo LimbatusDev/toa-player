@@ -8,6 +8,7 @@ export struct TrackInfo {
 export struct Album { title: string, artist: string, genre: string, year: string, tracks: [TrackInfo] }
 export struct SongRef { album: int, track: int }
 export struct FolderInfo { name: string, path: string, songs: int }
+export struct CatalogInfo { source: string, name: string }
 export enum Action { previous, next, shuffle, repeat, play-album, play-upcoming, move-up, move-down, remove, compact }
 export enum PlaylistAction { create, rename, delete-list, add-current, add-queue, move-up, move-down, remove }
 export enum SourceAction { choose, scan, add, rescan, open-folder }
@@ -99,7 +100,9 @@ export global Music {
     in property <int> scan-songs;
     in property <int> scan-albums;
     in property <[image]> scan-covers;
-    in property <bool> has-folders;
+    in property <[CatalogInfo]> catalogs;
+    out property <bool> can-rescan: folders.length > 0 || catalogs.length > 0;
+    callback sync-catalog(string);
     callback source(SourceAction);
     callback remove-folder(int);
     callback action(Action, int);
