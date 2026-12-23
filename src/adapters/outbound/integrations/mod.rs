@@ -30,8 +30,17 @@ struct Registration {
 
 impl Registration {
     const fn scrobbler<P: Provider>() -> Self {
+        Self::account::<P>(P::DESCRIPTOR.id, P::DESCRIPTOR.title)
+    }
+
+    /// Give additional instances of a protocol distinct keyring and SQLite keys.
+    const fn account<P: Provider>(id: ServiceId, title: &'static str) -> Self {
         Self {
-            descriptor: P::DESCRIPTOR,
+            descriptor: Descriptor {
+                id,
+                title,
+                ..P::DESCRIPTOR
+            },
             run: scrobbler::run::<P>,
         }
     }
@@ -164,8 +173,15 @@ impl Integrations {
     pub fn start(data: &Path, update: impl Fn(ServiceId, State) + Send + Clone + 'static) -> Self {
         let (finished, done) = mpsc::channel();
         let mut workers = Vec::with_capacity(REGISTRY.len());
-        for registration in REGISTRY {
+        for (i, registration) in REGISTRY.iter().enumerate() {
             let descriptor = &registration.descriptor;
+            assert!(
+                !descriptor.id.trim().is_empty()
+                    && !REGISTRY[..i]
+                        .iter()
+                        .any(|r| r.descriptor.id == descriptor.id),
+                "Each integration account needs a unique, non-empty ID"
+            );
             let (tx, rx) = mpsc::channel();
             let db = data.join("integrations.sqlite3");
             let report = update.clone();
@@ -208,10 +224,13 @@ impl Drop for Integrations {
 
 #[test]
 fn each_registered_id_routes_to_its_own_worker_regardless_of_order() {
+    const SECOND: Registration =
+        Registration::account::<last_fm::LastFm>("lastfm-2", "Other account");
     let mut receivers = Vec::new();
     let workers = Workers(
         REGISTRY
             .iter()
+            .chain([&SECOND])
             .rev()
             .map(|registration| {
                 let (tx, rx) = mpsc::channel();
