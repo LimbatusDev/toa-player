@@ -19,6 +19,42 @@ fn remote(source: &str, item: &str) -> Track {
 }
 
 #[test]
+#[ignore = "manual timing on 100,000 synthetic tracks"]
+fn large_library_timings() {
+    use std::time::Instant;
+    let tracks = (0..100_000)
+        .map(|i| Track {
+            title: format!("Canción {i}"),
+            artist: format!("Artist {}", i / 100),
+            album: format!("Album {}", i / 10),
+            ..Track::from_path(format!("Music/{i}.flac").into())
+        })
+        .collect::<Vec<_>>();
+    let library = Library {
+        tracks: tracks.into(),
+        ..Default::default()
+    };
+    let start = Instant::now();
+    let mut index = Index::new(&library, &[]);
+    let grouped = Instant::now();
+    assert!(index.indexed(SearchIndex::build(library.tracks.clone())));
+    let indexed = Instant::now();
+    assert_eq!(index.search("cancion 9999").count(), 11);
+    let filtered = Instant::now();
+    assert_eq!(
+        index.browse("", None, Some(Field::Title), false).count(),
+        100_000
+    );
+    eprintln!(
+        "100k tracks: group {:?}, index {:?}, search {:?}, sort {:?}",
+        grouped - start,
+        indexed - grouped,
+        filtered - indexed,
+        filtered.elapsed()
+    );
+}
+
+#[test]
 fn matching_tags_and_item_names_stay_separate_across_sources() {
     let path = "Music/song.wav";
     let tracks = [
