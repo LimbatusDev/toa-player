@@ -340,8 +340,21 @@ fn renaming_a_song_preserves_references_across_restarts() {
     player.request_scan(ScanRequest::Open(vec![latest.clone()]));
     let result = player.take_scan().unwrap().run(|_, _, _| {});
     player.finish_scan(result).unwrap();
-    let id = TrackId::Local(latest);
+    let id = TrackId::Local(latest.clone());
     assert_eq!(player.library().favorites.get(&id), Some(&marked));
+    assert_eq!(*load().library().playlists["Mix"], vec![id; 2]);
+
+    let album = latest.parent().unwrap().join("album");
+    fs::create_dir(&album).unwrap();
+    let moved = album.join("live.mp3");
+    fs::rename(latest, &moved).unwrap();
+    for request in [ScanRequest::Open(vec![moved.clone()]), ScanRequest::Refresh] {
+        player.request_scan(request);
+        let result = player.take_scan().unwrap().run(|_, _, _| {});
+        player.finish_scan(result).unwrap();
+    }
+    let id = TrackId::Local(moved);
+    assert_eq!(load().library().favorites.get(&id), Some(&marked));
     assert_eq!(*load().library().playlists["Mix"], vec![id; 2]);
 }
 

@@ -189,7 +189,7 @@ impl ScanResult {
                 && let Some(Some(prior)) = old.get(&stamp)
                 && let (Some(from), Some(to)) = (prior.local_path(), new.local_path())
                 && (self.removed.contains(&prior.id)
-                    || (paths.iter().any(|p| p == to) && source.missing_sibling(from, to)))
+                    || (paths.iter().any(|p| p == to) && source.confirms_move(from, to)))
             {
                 self.removed.insert(prior.id.clone());
                 self.renamed.insert(prior.id.clone(), new.id.clone());

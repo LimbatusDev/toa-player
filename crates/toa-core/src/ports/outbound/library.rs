@@ -43,9 +43,9 @@ pub trait MusicSource: Send + Sync {
     fn stamp(&self, _file: &Path) -> Option<FileStamp> {
         None
     }
-    /// A direct file open can beat the folder watcher. Only confirm a missing
-    /// sibling when the directory is accessible and the old name is gone.
-    fn missing_sibling(&self, _old: &Path, _new: &Path) -> bool {
+    /// A direct open can beat the watcher. Check the old directory is online
+    /// and that the new name doesn't refer to an ambiguous hard link.
+    fn confirms_move(&self, _old: &Path, _new: &Path) -> bool {
         false
     }
     fn cover_available(&self, _track: &Track) -> bool {

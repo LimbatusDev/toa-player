@@ -110,8 +110,13 @@ impl<M: MetadataReader> MusicSource for LocalFiles<M> {
         })
     }
 
-    fn missing_sibling(&self, old: &Path, new: &Path) -> bool {
-        old.parent() == new.parent()
+    #[cfg(unix)]
+    fn confirms_move(&self, old: &Path, new: &Path) -> bool {
+        use std::os::unix::fs::MetadataExt;
+        old.parent().is_some_and(Path::is_dir)
+            && new
+                .symlink_metadata()
+                .is_ok_and(|m| m.is_file() && m.nlink() == 1)
             && old
                 .symlink_metadata()
                 .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
