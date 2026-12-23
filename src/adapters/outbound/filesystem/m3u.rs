@@ -5,11 +5,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub struct Import {
-    pub name: String,
-    pub paths: Vec<PathBuf>,
-    pub skipped: usize,
-}
+use crate::adapters::ImportedPlaylist as Import;
 
 // Windows canonical paths may carry a verbatim prefix. Only strip it from
 // drive-absolute paths. UNC paths, device namespaces and URLs stay unsupported.

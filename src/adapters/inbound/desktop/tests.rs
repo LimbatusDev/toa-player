@@ -75,7 +75,14 @@ fn song_rows_select_ranges_and_apply_actions_in_visible_order_without_playing() 
         events,
     };
     let (jobs, work) = mpsc::channel();
-    let controller = Controller::new(&ui, player, sender.clone(), jobs);
+    let controller = Controller::new(
+        &ui,
+        player,
+        sender.clone(),
+        jobs,
+        crate::file_actions(),
+        Default::default(),
+    );
     let nav = ui.global::<Nav>();
     let browse = ui.global::<Browse>();
     let selection = ui.global::<Selection>();
@@ -140,7 +147,7 @@ fn song_rows_select_ranges_and_apply_actions_in_visible_order_without_playing() 
         controller.handle(event);
     }
     let (library, session) = Database::open(&database).unwrap().load().unwrap();
-    let expected = [tracks[4].path.clone(), tracks[2].path.clone()];
+    let expected = [tracks[4].id.clone(), tracks[2].id.clone()];
     assert_eq!(library.playlists["Mix"].as_slice(), expected);
     assert_eq!(library.favorites.len(), expected.len());
     let marked = library.favorites[&expected[0]].unwrap();
@@ -149,7 +156,7 @@ fn song_rows_select_ranges_and_apply_actions_in_visible_order_without_playing() 
         session
             .tracks
             .iter()
-            .map(|t| t.path.clone())
+            .map(|t| t.id.clone())
             .collect::<Vec<_>>(),
         expected
     );
@@ -276,7 +283,14 @@ fn followed_artists_survive_navigation_back_to_favorites() {
         ui: ui.as_weak(),
         events,
     };
-    let _controller = Controller::new(&ui, player, sender, jobs);
+    let _controller = Controller::new(
+        &ui,
+        player,
+        sender,
+        jobs,
+        crate::file_actions(),
+        Default::default(),
+    );
     let nav = ui.global::<Nav>();
     let music = ui.global::<Music>();
     nav.set_onboarding_step(-1);
@@ -321,7 +335,14 @@ fn queued_edits_are_rendered_in_order_even_when_the_ui_misses_intermediate_revis
         events,
     };
     let (jobs, work) = mpsc::channel();
-    let controller = Controller::new(&ui, player, sender.clone(), jobs);
+    let controller = Controller::new(
+        &ui,
+        player,
+        sender.clone(),
+        jobs,
+        crate::file_actions(),
+        Default::default(),
+    );
     let handle = worker::start(controller.player.clone(), work, sender, None);
     let music = ui.global::<Music>();
     let songs = music.get_library_songs();
@@ -360,6 +381,8 @@ fn file_drops_submit_one_ordered_batch_and_only_open_after_setup() {
             events,
         },
         jobs,
+        crate::file_actions(),
+        Default::default(),
     );
 
     let nav = ui.global::<Nav>();
@@ -405,6 +428,8 @@ fn disabling_media_keys_preserves_tray_controls() {
             events,
         },
         jobs,
+        crate::file_actions(),
+        Default::default(),
     );
     ui.global::<Settings>().set_media_keys(false);
     controller.handle(Event::System(SystemCommand::Playback(Command::Toggle)));
@@ -424,8 +449,8 @@ fn disabling_media_keys_preserves_tray_controls() {
 
 #[test]
 fn output_selection_is_saved_only_after_the_worker_confirms_it() {
+    use super::DesktopError;
     use super::{Event, Settings, catalog::model, settings};
-    use toa_core::ports::inbound::ScanError;
 
     let ui = test_window();
     let dir = tempfile::tempdir().unwrap();
@@ -448,7 +473,14 @@ fn output_selection_is_saved_only_after_the_worker_confirms_it() {
         ui: ui.as_weak(),
         events,
     };
-    let controller = Controller::new(&ui, player, sender.clone(), jobs);
+    let controller = Controller::new(
+        &ui,
+        player,
+        sender.clone(),
+        jobs,
+        crate::file_actions(),
+        Default::default(),
+    );
     let handle = worker::start(controller.player.clone(), work, sender, None);
     state.invoke_audio_output_changed(1);
     controller.submit(Job::Shutdown);
@@ -456,7 +488,7 @@ fn output_selection_is_saved_only_after_the_worker_confirms_it() {
     let mut failed = false;
     for event in rx.try_iter() {
         match event {
-            Event::Error(ScanError::Playback(_)) => failed = true,
+            Event::Error(DesktopError::Playback(_)) => failed = true,
             Event::OutputSelected(_) => panic!("failed selection was acknowledged"),
             event => controller.handle(event),
         }
@@ -507,6 +539,8 @@ fn playlist_rows_keep_their_indices_when_files_leave_the_library() {
             events,
         },
         jobs,
+        crate::file_actions(),
+        Default::default(),
     );
     ui.global::<Nav>().set_onboarding_step(-1);
     ui.global::<Nav>().invoke_go(Screen::Playlists);
@@ -530,7 +564,7 @@ fn playlist_rows_keep_their_indices_when_files_leave_the_library() {
     );
     music.invoke_play_songs(songs, 1);
     assert!(
-        matches!(work.try_recv(),Ok(Job::Execute(toa_core::ports::inbound::Command::PlayTracks{tracks,start:1})) if tracks[1].path == std::path::Path::new("other.wav"))
+        matches!(work.try_recv(),Ok(Job::Execute(toa_core::ports::inbound::Command::PlayTracks{tracks,start:1})) if tracks[1].id == toa_core::domain::TrackId::from("other.wav"))
     );
 }
 
@@ -558,7 +592,14 @@ fn playlist_selection_follows_only_committed_creates_and_renames() {
         events,
     };
     let (jobs, work) = mpsc::channel();
-    let controller = Controller::new(&ui, player, sender.clone(), jobs);
+    let controller = Controller::new(
+        &ui,
+        player,
+        sender.clone(),
+        jobs,
+        crate::file_actions(),
+        Default::default(),
+    );
     let handle = worker::start(controller.player.clone(), work, sender, None);
     let music = ui.global::<Music>();
     music.invoke_select_playlist(1);
@@ -621,7 +662,14 @@ fn a_queue_can_be_saved_before_starting_playback() {
         events,
     };
     let (jobs, work) = mpsc::channel();
-    let controller = Controller::new(&ui, player, sender.clone(), jobs);
+    let controller = Controller::new(
+        &ui,
+        player,
+        sender.clone(),
+        jobs,
+        crate::file_actions(),
+        Default::default(),
+    );
     let handle = worker::start(controller.player.clone(), work, sender, None);
     let music = ui.global::<Music>();
     assert!(!music.get_has_queue());
@@ -637,6 +685,9 @@ fn a_queue_can_be_saved_before_starting_playback() {
     controller.submit(Job::Shutdown);
     handle.join().unwrap();
     let player = controller.player.lock().unwrap();
-    assert_eq!(player.library().playlists["Mix"].as_slice(), &[path]);
+    assert_eq!(
+        player.library().playlists["Mix"].as_slice(),
+        &[toa_core::domain::TrackId::Local(path)]
+    );
     assert!(player.status().track.is_none());
 }

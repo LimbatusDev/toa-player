@@ -6,10 +6,11 @@ use std::{
 
 use toa_core::{
     application::ScanResult,
+    domain::TrackId,
     ports::inbound::{Command, PlayerControls, PlaylistEdit, ScanError, ScanRequest},
 };
 
-use super::{Event, Sender, scan::Scan};
+use super::{DesktopError, Event, Sender, scan::Scan};
 use crate::adapters::outbound::filesystem::watch::LibraryWatcher;
 
 pub(super) enum Job {
@@ -18,7 +19,7 @@ pub(super) enum Job {
     Tick,
     Playlist(String, PlaylistEdit),
     Favorite,
-    Favorites(Vec<PathBuf>, bool),
+    Favorites(Vec<TrackId>, bool),
     Follow(String),
     RemoveFolder(PathBuf),
     Request(ScanRequest),
@@ -73,12 +74,12 @@ pub(super) fn start(
                         Command::EditUpcoming { from, to } => QueueChange::Edit(*from, *to),
                         _ => QueueChange::Reset,
                     };
-                    player.execute(command).map_err(ScanError::Playback)
+                    player.execute(command).map_err(DesktopError::Playback)
                 }
                 Job::SelectOutput(index, device) => player
                     .execute(Command::SetOutputDevice(device))
                     .map(|()| sender.send(Event::OutputSelected(index)))
-                    .map_err(ScanError::Playback),
+                    .map_err(DesktopError::Playback),
                 Job::Tick => {
                     update.tick = true;
                     update.change = QueueChange::Advance;
@@ -87,25 +88,19 @@ pub(super) fn start(
                     }
                     Ok(())
                 }
-                Job::Playlist(name, edit) => {
-                    let selection = match &edit {
-                        PlaylistEdit::Create(title, _) | PlaylistEdit::Rename(title) => {
-                            Some(title.trim().to_owned())
-                        }
-                        _ => None,
-                    };
-                    player
-                        .edit_playlist(&name, edit)
-                        .map(|()| update.select_playlist = selection)
-                        .map_err(ScanError::Storage)
-                }
-                Job::Favorite => player.toggle_favorite().map_err(ScanError::Storage),
+                Job::Playlist(name, edit) => player
+                    .edit_playlist(&name, edit)
+                    .map(|selection| update.select_playlist = selection)
+                    .map_err(DesktopError::Playlist),
+                Job::Favorite => player.toggle_favorite().map_err(DesktopError::Storage),
                 Job::Favorites(paths, liked) => player
                     .set_favorites(paths, liked)
-                    .map_err(ScanError::Storage),
-                Job::Follow(artist) => player.toggle_following(&artist).map_err(ScanError::Storage),
+                    .map_err(DesktopError::Storage),
+                Job::Follow(artist) => player
+                    .toggle_following(&artist)
+                    .map_err(DesktopError::Storage),
                 Job::RemoveFolder(folder) => {
-                    player.remove_folder(&folder).map_err(ScanError::Storage)
+                    player.remove_folder(&folder).map_err(DesktopError::Storage)
                 }
                 Job::Request(request) => {
                     player.request_scan(request);
@@ -122,7 +117,7 @@ pub(super) fn start(
                             eprintln!("Library refresh: {message}");
                             Ok(())
                         }
-                        other => other,
+                        other => other.map_err(DesktopError::Scan),
                     }
                 }
                 Job::Shutdown => {

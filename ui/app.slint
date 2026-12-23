@@ -58,6 +58,10 @@ export component AppWindow inherits Window {
     in-out property <int> language-index;
     out property <string> file-dialog-title: @tr("Open audio file");
     out property <string> audio-filter: @tr("Audio files");
+    out property <string> local-playlist-error: @tr("Only local songs can be exported to a file playlist.");
+    out property <string> invalid-playlist-name: @tr("Enter a playlist name.");
+    out property <string> duplicate-playlist-name: @tr("A playlist with this name already exists.");
+    out property <string> missing-playlist: @tr("Playlist no longer exists.");
     out property <string> system-audio-output: @tr("SettingsView" => "System default");
     callback open-file();
     callback toggle-playback();

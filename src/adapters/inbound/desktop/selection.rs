@@ -1,12 +1,19 @@
-use std::{path::PathBuf, rc::Rc};
+use std::rc::Rc;
 
 use slint::{ComponentHandle, Model, ModelRc};
-use toa_core::ports::inbound::{Command, PlaylistEdit, ScanError};
+use toa_core::{
+    domain::TrackId,
+    ports::inbound::{Command, PlaylistEdit},
+};
 
 use super::{AppWindow, Controller, Event, Job, Selection, SongRef, catalog::model};
 
 impl Controller {
-    pub(super) fn bind_selection(self: &Rc<Self>, ui: &AppWindow) {
+    pub(super) fn bind_selection(
+        self: &Rc<Self>,
+        ui: &AppWindow,
+        files: crate::adapters::FileActions,
+    ) {
         let selection = ui.global::<Selection>();
         let c = self.clone();
         selection.on_select(move |songs, row, toggle, range, context| {
@@ -14,11 +21,11 @@ impl Controller {
         });
         let c = self.clone();
         selection.on_favorite(move |liked| {
-            c.submit(Job::Favorites(c.selected_paths(), liked));
+            c.submit(Job::Favorites(c.selected_ids(), liked));
         });
         let c = self.clone();
         selection.on_add_to_list(move |name, create| {
-            let paths = c.selected_paths();
+            let paths = c.selected_ids();
             let edit = if create {
                 PlaylistEdit::Create(name.to_string(), paths)
             } else {
@@ -40,25 +47,25 @@ impl Controller {
         });
         let c = self.clone();
         selection.on_reveal(move || {
-            let Some(path) = c.selected_paths().into_iter().next() else {
+            let Some(TrackId::Local(path)) = c.selected_ids().into_iter().next() else {
                 return;
             };
             let sender = c.sender.clone();
             std::thread::spawn(move || {
-                if let Err(e) = crate::adapters::outbound::filesystem::reveal(&path) {
-                    sender.send(Event::Error(ScanError::Discovery(e.to_string())));
+                if let Err(e) = (files.reveal)(&path) {
+                    sender.send(Event::Error(super::DesktopError::File(e)));
                 }
             });
         });
     }
 
-    fn selected_paths(&self) -> Vec<PathBuf> {
+    fn selected_ids(&self) -> Vec<TrackId> {
         let catalog = self.catalog.borrow();
         self.ui()
             .global::<Selection>()
             .get_songs()
             .iter()
-            .filter_map(|song| catalog.track(song).map(|t| t.path))
+            .filter_map(|song| catalog.track(song).map(|t| t.id))
             .collect()
     }
 

@@ -31,11 +31,12 @@ pub(super) fn start(job: ScanJob, send: impl Fn(Scan) + Send + 'static) {
         let mut albums = HashSet::new();
         let mut last = Instant::now();
         let result = job.run(|track, songs, total| {
-            let (artist, album, folder) = track.album_key();
+            let (artist, album, folder, source) = track.album_key();
             if albums.insert((
                 artist.to_owned(),
                 album.to_owned(),
                 folder.map(PathBuf::from),
+                source.cloned(),
             )) && covers.len() < 8
             {
                 covers.push(track.cover.clone());

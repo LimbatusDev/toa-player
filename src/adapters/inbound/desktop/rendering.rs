@@ -54,15 +54,12 @@ impl Controller {
         }
         music.set_has_folders(!library.folders.is_empty());
         let status = player.status();
-        self.lyrics.borrow_mut().update(
-            &music,
-            &self.sender,
-            status.track.map(|t| t.path.as_path()),
-            status.position,
-        );
+        self.lyrics
+            .borrow_mut()
+            .update(&music, &self.sender, status.track, status.position);
         let liked = status
             .track
-            .is_some_and(|track| library.favorites.contains_key(&track.path));
+            .is_some_and(|track| library.favorites.contains_key(&track.id));
         music.set_liked(liked);
         ui.set_playing(status.state == PlaybackState::Playing);
         ui.set_can_stop(status.state != PlaybackState::Stopped);

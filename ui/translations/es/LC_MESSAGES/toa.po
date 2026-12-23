@@ -15,6 +15,22 @@ msgid "Open audio file"
 msgstr "Abrir archivo de audio"
 
 msgctxt "AppWindow"
+msgid "Only local songs can be exported to a file playlist."
+msgstr "Solo se pueden exportar canciones locales a un archivo de lista de reproducción."
+
+msgctxt "AppWindow"
+msgid "Enter a playlist name."
+msgstr "Introduce un nombre para la lista."
+
+msgctxt "AppWindow"
+msgid "A playlist with this name already exists."
+msgstr "Ya existe una lista con este nombre."
+
+msgctxt "AppWindow"
+msgid "Playlist no longer exists."
+msgstr "La lista de reproducción ya no existe."
+
+msgctxt "AppWindow"
 msgid "Could not seek: {}"
 msgstr "No se pudo cambiar la posición: {}"
 

@@ -3,17 +3,31 @@ mod adapters;
 mod tests;
 
 use adapters::{
+    FileActions,
     inbound::{SystemCommand, desktop},
     outbound::{
         audio::RodioOutput,
-        filesystem::{FORMATS, LocalFiles, watch::LibraryWatcher},
+        filesystem::{FORMATS, LocalFiles, lrc, m3u, reveal, watch::LibraryWatcher},
         integrations::Integrations,
         metadata::Tags,
         storage::Database,
     },
 };
-use std::{error::Error, fs};
-use toa_core::application::{Player, SourceRegistry};
+use std::{error::Error, fs, sync::Arc};
+use toa_core::{
+    application::{Player, SourceRegistry},
+    ports::outbound::{LyricsChain, MetadataChain},
+};
+
+fn file_actions() -> FileActions {
+    FileActions {
+        playlist_format: "M3U",
+        playlist_extensions: &["m3u8", "m3u"],
+        import: m3u::read,
+        export: m3u::write,
+        reveal,
+    }
+}
 
 fn main() -> Result<(), Box<dyn Error>> {
     let desktop = desktop::Desktop::new()?;
@@ -22,7 +36,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         .join("toa");
     fs::create_dir_all(&data)?;
     let store = Database::open(&data.join("music.sqlite3"))?;
-    let sources = SourceRegistry::new(LocalFiles(Tags(data.join("covers"))));
+    let readers = MetadataChain::default().local(Tags(data.join("covers")));
+    let sources = SourceRegistry::new(LocalFiles(readers));
+    let lyrics = LyricsChain::default().local(lrc::Sidecar);
     let output = RodioOutput::with_device(desktop.audio_output());
     desktop.bind_spectrum(output.spectrum());
     let mut player = Player::load_with_sources(output, sources, store)?;
@@ -41,6 +57,6 @@ fn main() -> Result<(), Box<dyn Error>> {
     player.add_now_playing(integrations.publisher());
     let send = desktop.system_commands();
     let watcher = LibraryWatcher::new(move || send(SystemCommand::RefreshLibrary));
-    desktop.run(player, FORMATS, watcher)?;
+    desktop.run(player, FORMATS, watcher, file_actions(), Arc::new(lyrics))?;
     Ok(())
 }

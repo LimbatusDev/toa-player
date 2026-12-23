@@ -1,15 +1,18 @@
-use std::{path::PathBuf, rc::Rc, sync::Arc};
+use std::{rc::Rc, sync::Arc};
 
 use slint::{ComponentHandle, SharedString};
-use toa_core::{application::Library, ports::inbound::PlaylistEdit};
+use toa_core::{
+    application::Library,
+    domain::TrackId,
+    ports::inbound::{PlaylistEdit, ScanRequest},
+};
 
 use super::{AppWindow, Catalog, Controller, Event, Job, Music, PlaylistAction, catalog::model};
-use crate::adapters::outbound::filesystem::m3u;
-use toa_core::ports::inbound::{ScanError, ScanRequest};
+use crate::adapters::{FileActions, ImportedPlaylist};
 
 #[derive(Default)]
 pub(super) struct Playlists {
-    lists: Vec<(String, Arc<Vec<PathBuf>>)>,
+    lists: Vec<(String, Arc<Vec<TrackId>>)>,
     selected: String,
     pub(super) confirmed_selection: Option<String>,
 }
@@ -60,15 +63,15 @@ impl Playlists {
 }
 
 impl Controller {
-    pub(super) fn bind_playlists(self: &Rc<Self>, ui: &AppWindow) {
+    pub(super) fn bind_playlists(self: &Rc<Self>, ui: &AppWindow, files: FileActions) {
         let music = ui.global::<Music>();
         let c = self.clone();
         music.on_import_playlist(move || {
-            if let Some(file) = playlist_dialog().pick_file() {
+            if let Some(file) = playlist_dialog(files).pick_file() {
                 let sender = c.sender.clone();
-                std::thread::spawn(move || match m3u::read(&file) {
+                std::thread::spawn(move || match (files.import)(&file) {
                     Ok(list) => sender.send(Event::Imported(list)),
-                    Err(e) => sender.send(Event::Error(ScanError::Discovery(e.to_string()))),
+                    Err(e) => sender.send(Event::Error(super::DesktopError::File(e))),
                 });
             }
         });
@@ -86,14 +89,22 @@ impl Controller {
                 return;
             };
             let filename = name.replace(['/', '\\'], "_");
-            if let Some(file) = playlist_dialog()
-                .set_file_name(format!("{filename}.m3u8"))
+            let Some(paths) = paths
+                .iter()
+                .map(|id| id.local_path().map(ToOwned::to_owned))
+                .collect::<Option<Vec<_>>>()
+            else {
+                super::show_error(c.ui().get_local_playlist_error().to_string());
+                return;
+            };
+            if let Some(file) = playlist_dialog(files)
+                .set_file_name(format!("{filename}.{}", files.playlist_extensions[0]))
                 .save_file()
             {
                 let sender = c.sender.clone();
                 std::thread::spawn(move || {
-                    if let Err(e) = m3u::write(&file, &paths) {
-                        sender.send(Event::Error(ScanError::Storage(e.to_string())));
+                    if let Err(e) = (files.export)(&file, &paths) {
+                        sender.send(Event::Error(super::DesktopError::File(e)));
                     }
                 });
             }
@@ -132,24 +143,17 @@ impl Controller {
     }
 }
 
-fn playlist_dialog() -> rfd::FileDialog {
-    rfd::FileDialog::new().add_filter("M3U", &["m3u8", "m3u"])
+fn playlist_dialog(files: FileActions) -> rfd::FileDialog {
+    rfd::FileDialog::new().add_filter(files.playlist_format, files.playlist_extensions)
 }
 
 impl Controller {
-    pub(super) fn imported(&self, list: m3u::Import) {
-        let m3u::Import {
+    pub(super) fn imported(&self, list: ImportedPlaylist) {
+        let ImportedPlaylist {
             name,
             paths,
             skipped,
         } = list;
-        let lists = self.playlists.borrow();
-        let mut title = name.clone();
-        let mut number = 2;
-        while lists.lists.iter().any(|(existing, _)| existing == &title) {
-            title = format!("{name} ({number})");
-            number += 1;
-        }
         self.ui()
             .global::<Music>()
             .set_skipped_entries(skipped as i32);
@@ -158,7 +162,7 @@ impl Controller {
         }
         self.submit(Job::Playlist(
             String::new(),
-            PlaylistEdit::Create(title, paths),
+            PlaylistEdit::Import(name, paths.into_iter().map(TrackId::Local).collect()),
         ));
     }
 }

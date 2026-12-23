@@ -30,11 +30,15 @@ use std::{
     time::Duration,
 };
 
+use crate::adapters::{FileActions, ImportedPlaylist};
 use rfd::{MessageDialog, MessageLevel};
 use slint::{LogicalSize, VecModel, Weak, winit_030::WinitWindowAccessor};
 use toa_core::{
-    domain::{Equalizer, PlaybackError},
-    ports::inbound::{Command, PlayerControls, ScanError, ScanRequest},
+    domain::{Equalizer, PlaybackError, PlaylistError, StorageError, TrackId},
+    ports::{
+        inbound::{Command, PlayerControls, ScanError, ScanRequest},
+        outbound::{Lyrics, LyricsProvider},
+    },
 };
 
 use super::SystemCommand;
@@ -48,17 +52,39 @@ enum Event {
     #[cfg(target_os = "linux")]
     PollDrops,
     Scan(Scan),
-    Lyrics(
-        std::path::PathBuf,
-        Vec<crate::adapters::outbound::filesystem::lrc::Line>,
-    ),
-    Imported(crate::adapters::outbound::filesystem::m3u::Import),
+    Lyrics(TrackId, Lyrics),
+    Imported(ImportedPlaylist),
     System(SystemCommand),
     TrayPlayback(Command),
     OutputSelected(i32),
     Updated(Update),
     Indexed(SearchIndex),
-    Error(ScanError),
+    Error(DesktopError),
+}
+
+enum DesktopError {
+    Playback(PlaybackError),
+    Playlist(PlaylistError),
+    File(std::io::Error),
+    Storage(StorageError),
+    Scan(ScanError),
+}
+
+impl DesktopError {
+    fn message(self, ui: &AppWindow) -> String {
+        match self {
+            Self::Playback(e) | Self::Scan(ScanError::Playback(e)) => describe(ui, e),
+            Self::Playlist(PlaylistError::InvalidName) => ui.get_invalid_playlist_name().into(),
+            Self::Playlist(PlaylistError::AlreadyExists) => ui.get_duplicate_playlist_name().into(),
+            Self::Playlist(PlaylistError::NotFound) => ui.get_missing_playlist().into(),
+            Self::Storage(e)
+            | Self::Playlist(PlaylistError::Storage(e))
+            | Self::Scan(ScanError::Storage(e)) => e.to_string(),
+            Self::File(e) => e.to_string(),
+            Self::Scan(ScanError::Discovery(message)) => message,
+            Self::Scan(ScanError::Provider(id, e)) => format!("{}: {e}", id.0),
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -99,6 +125,8 @@ impl Controller {
         player: impl PlayerControls + Send + 'static,
         sender: Sender,
         jobs: mpsc::Sender<Job>,
+        files: FileActions,
+        lyrics: lyrics::Lyrics,
     ) -> Rc<Self> {
         let upcoming = Rc::new(VecModel::default());
         ui.global::<Music>().set_up_next(upcoming.clone().into());
@@ -110,7 +138,7 @@ impl Controller {
             drops: linux::Drops::default(),
             catalog: RefCell::new(Catalog::default()),
             playlists: RefCell::default(),
-            lyrics: RefCell::default(),
+            lyrics: RefCell::new(lyrics),
             upcoming,
             revision: Cell::new(None),
             elapsed: Cell::new(None),
@@ -121,8 +149,8 @@ impl Controller {
         });
         controller.render(Update::default());
         controller.bind(ui);
-        controller.bind_selection(ui);
-        controller.bind_playlists(ui);
+        controller.bind_selection(ui, files);
+        controller.bind_playlists(ui, files);
         controller.bind_navigation(ui);
         controller
     }
@@ -155,10 +183,7 @@ impl Controller {
                 .catalog
                 .borrow_mut()
                 .indexed(&self.ui().global::<Music>(), index),
-            Event::Error(error) => show_error(match error {
-                ScanError::Playback(error) => describe(&self.ui(), error),
-                ScanError::Storage(message) | ScanError::Discovery(message) => message,
-            }),
+            Event::Error(error) => show_error(error.message(&self.ui())),
             Event::OutputSelected(index) => {
                 let ui = self.ui();
                 let settings = ui.global::<Settings>();
@@ -268,13 +293,22 @@ impl Desktop {
         player: impl PlayerControls + Send + 'static,
         formats: &'static [&'static str],
         watcher: crate::adapters::outbound::filesystem::watch::LibraryWatcher,
+        files: FileActions,
+        lyrics: Arc<dyn LyricsProvider>,
     ) -> Result<(), slint::PlatformError> {
         let Self {
             ui, sender, events, ..
         } = self;
         let folder = player.library().folders.first().cloned();
         let (jobs, rx) = mpsc::channel();
-        let controller = Controller::new(&ui, player, sender, jobs);
+        let controller = Controller::new(
+            &ui,
+            player,
+            sender,
+            jobs,
+            files,
+            lyrics::Lyrics::new(lyrics),
+        );
         let c = controller.clone();
         ui.on_pump(move || {
             for event in events.try_iter() {
@@ -408,6 +442,7 @@ fn format_time(duration: Duration) -> String {
 
 fn describe(ui: &AppWindow, error: PlaybackError) -> String {
     match error {
+        PlaybackError::Unsupported(feature) => ui.invoke_output_error(feature.into()),
         PlaybackError::OpenFile(reason) => ui.invoke_file_open_error(reason.into()),
         PlaybackError::DecodeAudio(reason) => ui.invoke_decode_error(reason.into()),
         PlaybackError::OpenOutput(reason) => ui.invoke_output_error(reason.into()),
