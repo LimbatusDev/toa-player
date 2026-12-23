@@ -61,8 +61,8 @@ impl Controller {
         let ui = self.ui();
         let music = ui.global::<Music>();
         match event {
-            Scan::Start(job) | Scan::Finished(Some(job)) => self.start_scan(job),
-            Scan::Finished(None) => {
+            Scan::Next(Some(job)) => self.start_scan(job),
+            Scan::Next(None) => {
                 music.set_scanning(false);
                 music.set_scan_progress(1.);
             }

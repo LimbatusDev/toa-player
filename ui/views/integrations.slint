@@ -57,7 +57,8 @@ component ServiceRow inherits VerticalLayout {
     property <bool> editing;
     property <LinkStatus> status: info.status;
     property <bool> linked: status == LinkStatus.connected || status == LinkStatus.waiting
-        || status == LinkStatus.retrying || status == LinkStatus.revoked || status == LinkStatus.locked;
+        || status == LinkStatus.retrying || status == LinkStatus.revoked || status == LinkStatus.locked
+        || status == LinkStatus.disconnect-failed;
     property <bool> confirming: status == LinkStatus.authorize;
     property <bool> busy: status == LinkStatus.connecting;
     property <string> message: status == LinkStatus.connected
@@ -68,6 +69,7 @@ component ServiceRow inherits VerticalLayout {
         : status == LinkStatus.unavailable ? @tr("Could not connect. Check your network and try again.")
         : status == LinkStatus.locked ? @tr("Cannot access the system keyring. Unlock it and restart Toa.")
         : status == LinkStatus.storage-error ? @tr("Cannot access integration settings.")
+        : status == LinkStatus.disconnect-failed ? @tr("Sharing stopped, but Toa could not save the change. Retry Disconnect before restarting Toa.")
         : status == LinkStatus.revoked ? @tr("Access expired. Disconnect and reconnect to authorize again.")
         : root.confirming ? @tr("Allow access in your browser, then confirm here.")
         : "";

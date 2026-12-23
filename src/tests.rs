@@ -1,10 +1,10 @@
-use std::{cell::Cell, path::Path, rc::Rc, time::Duration};
+use std::{cell::Cell, path::Path, rc::Rc, sync::mpsc, time::Duration};
 
 use toa_core::{
-    domain::{PlaybackError, PlaybackState, Repeat, TrackId},
+    domain::{PlaybackError, PlaybackState, PlaybackStatus, Repeat, TrackId},
     ports::{
         inbound::{Command, PlayerControls, PlayerView, ScanRequest},
-        outbound::{AudioCapabilities, AudioOutput},
+        outbound::{AudioCapabilities, AudioOutput, NowPlaying},
     },
 };
 
@@ -303,20 +303,19 @@ impl AudioOutput for Output {
     }
 }
 
-#[test]
-fn crossfade_publishes_the_last_listened_time_before_the_next_play() {
-    use std::sync::mpsc;
-    use toa_core::{
-        domain::{PlaybackStatus, Track},
-        ports::outbound::NowPlaying,
-    };
+struct Progress(mpsc::Sender<(u64, Duration)>);
 
-    struct Listener(mpsc::Sender<(u64, Duration)>);
-    impl NowPlaying for Listener {
-        fn publish(&mut self, status: &PlaybackStatus<'_>) {
+impl NowPlaying for Progress {
+    fn publish(&mut self, status: &PlaybackStatus<'_>) {
+        if status.state == PlaybackState::Playing {
             self.0.send((status.play_id, status.listened)).unwrap();
         }
     }
+}
+
+#[test]
+fn crossfade_publishes_the_last_listened_time_before_the_next_play() {
+    use toa_core::domain::Track;
 
     let dir = tempfile::tempdir().unwrap();
     let output = Output::default();
@@ -346,7 +345,7 @@ fn crossfade_publishes_the_last_listened_time_before_the_next_play() {
     player.tick().unwrap();
     let first = player.status().play_id;
     let (tx, rx) = mpsc::channel();
-    player.add_now_playing(Listener(tx));
+    player.add_now_playing(Progress(tx));
     clock.set(seconds(174));
     player.tick().unwrap();
     player.shutdown().unwrap();
@@ -361,12 +360,74 @@ fn crossfade_publishes_the_last_listened_time_before_the_next_play() {
 }
 
 #[test]
+fn ending_a_play_flushes_progress_measured_within_the_last_second() {
+    use toa_core::domain::Track;
+
+    #[derive(Debug)]
+    enum End {
+        Natural,
+        Next,
+        Stop,
+        Shutdown,
+    }
+
+    let ms = Duration::from_millis;
+    for end in [End::Natural, End::Next, End::Stop, End::Shutdown] {
+        let dir = tempfile::tempdir().unwrap();
+        let output = Output::default();
+        let clock = output.position.clone();
+        let device = output.state.clone();
+        let mut player = Player::load(
+            output,
+            LocalFiles(cached_tags(dir.path().into())),
+            Database::open(Path::new(":memory:")).unwrap(),
+        )
+        .unwrap();
+        let first = Track {
+            duration: Some(ms(180_000)),
+            ..Track::from_path("a.flac".into())
+        };
+        player
+            .execute(Command::PlayTracks {
+                tracks: vec![first, Track::from_path("b.flac".into())],
+                start: 0,
+            })
+            .unwrap();
+        player.execute(Command::Seek(ms(89_750))).unwrap();
+        clock.set(ms(179_250));
+        player.tick().unwrap();
+        let id = player.status().play_id;
+        let (tx, rx) = mpsc::channel();
+        player.add_now_playing(Progress(tx));
+        clock.set(ms(179_500));
+        player.tick().unwrap();
+        // A command may arrive between ticks. At natural end, the device
+        // has already released the clock by the time we notice the stop.
+        clock.set(ms(179_750));
+        match end {
+            End::Natural => {
+                player.tick().unwrap();
+                assert_eq!(player.status().listened, ms(90_000));
+                clock.set(Duration::ZERO);
+                device.set(PlaybackState::Stopped);
+                player.tick().unwrap();
+            }
+            End::Next => player.execute(Command::Next).unwrap(),
+            End::Stop => player.execute(Command::Stop).unwrap(),
+            End::Shutdown => {}
+        }
+        player.shutdown().unwrap();
+        let mut expected = vec![(id, ms(89_500)), (id, ms(90_000))];
+        if matches!(end, End::Natural | End::Next) {
+            expected.push((id + 1, Duration::ZERO));
+        }
+        assert_eq!(rx.into_iter().collect::<Vec<_>>(), expected, "{end:?}");
+    }
+}
+
+#[test]
 fn a_stalled_observer_does_not_block_controls_or_other_observers() {
-    use std::sync::mpsc;
-    use toa_core::{
-        domain::{PlaybackStatus, Track},
-        ports::outbound::NowPlaying,
-    };
+    use toa_core::domain::Track;
 
     struct Listener {
         state: mpsc::Sender<(PlaybackState, usize)>,
@@ -571,6 +632,56 @@ fn bulk_favorites_keep_their_dates_until_unmarked() {
     assert!(player.library().favorites[&paths[0]].unwrap() > 123);
     assert_eq!(player.library().favorites[&paths[1]], Some(second));
     assert_eq!(saved(), player.library().favorites);
+}
+
+#[test]
+fn importing_a_subfolder_keeps_cached_tracks_when_the_parent_is_removed() {
+    use toa_core::{domain::Track, ports::outbound::MetadataReader};
+
+    struct Tags;
+    impl MetadataReader for Tags {
+        fn read(&self, path: &Path) -> Option<Track> {
+            Some(Track::from_path(path.into()))
+        }
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("music");
+    let nested = root.join("keep");
+    fs::create_dir_all(&nested).unwrap();
+    let keep = nested.join("cached.wav");
+    let missing = nested.join("gone.wav");
+    for path in [&keep, &missing, &root.join("outside.wav")] {
+        fs::write(path, []).unwrap();
+    }
+    let load = || {
+        Player::load(
+            Output::default(),
+            LocalFiles(Tags),
+            Database::open(&dir.path().join("library.sqlite3")).unwrap(),
+        )
+        .unwrap()
+    };
+    let mut player = load();
+    player.request_scan(ScanRequest::Add(vec![root.clone()]));
+    let result = player.take_scan().unwrap().run(|_, _, _| {});
+    player.finish_scan(result).unwrap();
+    let kept = player
+        .library()
+        .tracks
+        .iter()
+        .find(|t| t.local_path() == Some(&keep))
+        .unwrap()
+        .clone();
+    fs::remove_file(missing).unwrap();
+    player.request_scan(ScanRequest::Add(vec![nested.clone()]));
+    let job = player.take_scan().unwrap();
+    player.remove_folder(&root).unwrap();
+    player.finish_scan(job.run(|_, _, _| {})).unwrap();
+    for library in [player.library(), load().library()] {
+        assert_eq!(library.folders, std::slice::from_ref(&nested));
+        assert_eq!(library.tracks.as_slice(), std::slice::from_ref(&kept));
+    }
 }
 
 #[test]

@@ -55,7 +55,9 @@ pub(super) struct StoredPath(pub PathBuf);
 
 impl FromSql for StoredPath {
     fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
-        let bytes = value.as_blob()?;
+        // Legacy folders and artwork may still be TEXT after the track ID
+        // migration. These columns always contain local paths.
+        let bytes = value.as_bytes()?;
         #[cfg(unix)]
         let path = {
             use std::{ffi::OsStr, os::unix::ffi::OsStrExt};

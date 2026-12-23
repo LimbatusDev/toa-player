@@ -14,7 +14,7 @@ pub(super) struct Scans {
     sources: Arc<SourceRegistry>,
     pending: VecDeque<ScanRequest>,
     refresh_due: bool,
-    active: bool,
+    active_tracks: Option<Arc<Vec<Track>>>,
     removed_during_scan: HashSet<PathBuf>,
 }
 
@@ -28,7 +28,7 @@ impl Scans {
             sources,
             pending: VecDeque::new(),
             refresh_due: false,
-            active: false,
+            active_tracks: None,
             removed_during_scan: HashSet::new(),
         }
     }
@@ -47,7 +47,7 @@ impl Scans {
     }
 
     pub fn take(&mut self, library: &Library) -> Option<ScanJob> {
-        if self.active {
+        if self.active_tracks.is_some() {
             return None;
         }
         while let Some(request) = self
@@ -66,7 +66,7 @@ impl Scans {
                 }
             };
             if !matches!(&target, Target::Local(paths) if paths.is_empty()) {
-                self.active = true;
+                self.active_tracks = Some(library.tracks.clone());
                 return Some(ScanJob {
                     sources: self.sources.clone(),
                     previous: library.tracks.clone(),
@@ -80,7 +80,7 @@ impl Scans {
     }
 
     pub fn folder_removed(&mut self, folder: &Path) {
-        if self.active {
+        if self.active_tracks.is_some() {
             self.removed_during_scan.insert(folder.to_owned());
         }
         // A later, explicit import can still add this folder again.
@@ -92,10 +92,12 @@ impl Scans {
     }
 
     pub fn complete(&mut self, mut result: ScanResult, library: &Library) -> ScanResult {
-        self.active = false;
+        let previous = self.active_tracks.take();
         let removed = std::mem::take(&mut self.removed_during_scan);
+        result
+            .folders
+            .retain(|folder| !removed.contains(folder) && !library.folders.contains(folder));
         if !removed.is_empty() {
-            result.folders.retain(|folder| !removed.contains(folder));
             // Keep files covered by another root, including one imported in this job.
             let keep = |track: &Track| {
                 let Some(path) = track.local_path() else {
@@ -110,6 +112,13 @@ impl Scans {
             };
             result.changed.retain(keep);
             result.play.retain(keep);
+            // A newly imported root may cover files that were just dropped
+            // with another root. Cached rows were omitted from `changed`.
+            if let Some(previous) = previous
+                && !result.folders.is_empty()
+            {
+                result.restore_cached_tracks(&previous, library);
+            }
         }
         result
     }
@@ -137,6 +146,26 @@ pub struct ScanResult {
     pub(super) play: Vec<Track>,
     pub(super) warning: Option<String>,
     pub(super) failure: Option<(SourceId, ProviderError)>,
+}
+
+impl ScanResult {
+    fn restore_cached_tracks(&mut self, previous: &[Track], library: &Library) {
+        let known: HashSet<_> = library
+            .tracks
+            .iter()
+            .chain(&self.changed)
+            .map(|t| &t.id)
+            .chain(&self.removed)
+            .collect();
+        let cached = previous.iter().filter(|track| {
+            !known.contains(&track.id)
+                && track
+                    .local_path()
+                    .is_some_and(|path| self.folders.iter().any(|root| path.starts_with(root)))
+        });
+        let restored: Vec<_> = cached.cloned().collect();
+        self.changed.extend(restored);
+    }
 }
 
 impl ScanJob {

@@ -253,6 +253,20 @@ impl<A: AudioOutput> Playback<A> {
         self.position = position;
     }
 
+    /// Sample a live clock without polling for completion or advancing the queue.
+    /// A drained stream can already have reset its position to zero.
+    pub(super) fn capture_progress(&mut self) -> Option<PlaybackSnapshot> {
+        if self.state != PlaybackState::Playing {
+            return None;
+        }
+        let position = self.output.position();
+        if position <= self.position {
+            return None;
+        }
+        self.record_progress(position);
+        Some(self.snapshot())
+    }
+
     fn start_with_fade(
         &mut self,
         index: usize,

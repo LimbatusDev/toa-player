@@ -40,6 +40,7 @@ pub struct Player<A, S> {
     scans: Scans,
     store: S,
     now_playing: Vec<Observer>,
+    pending_progress: Option<PlaybackSnapshot>,
     last_save: Instant,
     recent_dirty: bool,
 }
@@ -68,6 +69,7 @@ impl<A: AudioOutput, S: MusicStore> Player<A, S> {
             scans: Scans::new(sources),
             store,
             now_playing: Vec::new(),
+            pending_progress: None,
             last_save: Instant::now(),
             recent_dirty: false,
         })
@@ -78,6 +80,7 @@ impl<A: AudioOutput, S: MusicStore> Player<A, S> {
     }
 
     pub fn add_now_playing(&mut self, observer: impl NowPlaying + Send + 'static) {
+        self.flush_progress();
         let observer = Observer::start(observer);
         observer.send(self.playback.snapshot());
         self.now_playing.push(observer);
@@ -85,12 +88,31 @@ impl<A: AudioOutput, S: MusicStore> Player<A, S> {
 
     fn playback_updated(&mut self) {
         let status = self.playback.status();
+        // A newer sample of the same play supersedes throttled progress. A
+        // stop or replacement must deliver it before the old clock disappears.
+        if let Some(last) = self.pending_progress.take()
+            && (status.state == PlaybackState::Stopped || last.status().play_id != status.play_id)
+        {
+            self.publish(&last);
+        }
         if status.state == PlaybackState::Playing
             && let Some(track) = status.track
         {
             self.recent_dirty |= self.library.played(&track.id);
         }
         self.publish(&self.playback.snapshot());
+    }
+
+    fn capture_progress(&mut self) {
+        if let Some(last) = self.playback.capture_progress() {
+            self.pending_progress = Some(last);
+        }
+    }
+
+    fn flush_progress(&mut self) {
+        if let Some(last) = self.pending_progress.take() {
+            self.publish(&last);
+        }
     }
 
     fn publish(&self, snapshot: &PlaybackSnapshot) {
@@ -134,6 +156,16 @@ impl<A: AudioOutput, S: MusicStore> PlayerView for Player<A, S> {
 
 impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
     fn execute(&mut self, command: Command) -> Result<(), PlaybackError> {
+        if matches!(
+            command,
+            Command::Stop
+                | Command::Next
+                | Command::Previous
+                | Command::PlayTracks { .. }
+                | Command::PlayUpcoming(_)
+        ) {
+            self.capture_progress();
+        }
         let playback = &mut self.playback;
         match command {
             Command::Play if playback.status().state == PlaybackState::Playing => return Ok(()),
@@ -223,11 +255,14 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
             (status.revision, status.state, status.position.as_secs())
         };
         let before = published(&self.playback);
+        let listened = self.playback.status().listened;
         if let Some(outgoing) = self.playback.tick_with_outgoing() {
-            self.publish(&outgoing);
+            self.pending_progress = Some(outgoing);
         }
         if before != published(&self.playback) {
             self.playback_updated();
+        } else if !self.now_playing.is_empty() && self.playback.status().listened > listened {
+            self.pending_progress = Some(self.playback.snapshot());
         }
         if self.last_save.elapsed() >= SAVE_INTERVAL {
             self.save()?;
@@ -236,6 +271,8 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
     }
 
     fn shutdown(&mut self) -> Result<(), StorageError> {
+        self.capture_progress();
+        self.flush_progress();
         for observer in self.now_playing.drain(..) {
             observer.close();
         }
@@ -254,7 +291,7 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
         let ScanResult {
             changed,
             removed,
-            mut folders,
+            folders,
             play,
             warning,
             failure,
@@ -262,7 +299,6 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
         if let Some((id, error)) = failure {
             return Err(ScanError::Provider(id, error));
         }
-        folders.retain(|folder| !self.library.folders.contains(folder));
         if !changed.is_empty() || !removed.is_empty() || !folders.is_empty() {
             self.store
                 .update_library(&folders, &changed, &removed)

@@ -366,6 +366,41 @@ fn queued_edits_are_rendered_in_order_after_the_worker_has_shut_down() {
 }
 
 #[test]
+fn a_rescan_queued_after_removing_the_last_folder_finishes_without_a_job() {
+    use super::{Event, Scan};
+    use toa_core::ports::outbound::MusicStore;
+
+    let ui = test_window();
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().to_owned();
+    let mut store = Database::open(std::path::Path::new(":memory:")).unwrap();
+    store
+        .update_library(std::slice::from_ref(&root), &[], &Default::default())
+        .unwrap();
+    let player = Player::load(
+        RodioOutput::default(),
+        LocalFiles(cached_tags(root.join("covers"))),
+        store,
+    )
+    .unwrap();
+    let (events, rx) = mpsc::channel();
+    let sender = Sender {
+        ui: ui.as_weak(),
+        events,
+    };
+    let (jobs, work) = mpsc::channel();
+    let handle = worker::start(player, work, sender, |_| {});
+    jobs.send(Job::RemoveFolder(root)).unwrap();
+    jobs.send(Job::Request(ScanRequest::Rescan)).unwrap();
+    jobs.send(Job::Shutdown).unwrap();
+    handle.join().unwrap();
+    assert!(
+        rx.try_iter()
+            .any(|e| matches!(e, Event::Scan(Scan::Next(None))))
+    );
+}
+
+#[test]
 fn a_catalog_can_be_synced_by_id_with_no_local_folders() {
     use std::sync::Arc;
     use toa_core::{

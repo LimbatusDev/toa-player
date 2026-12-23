@@ -57,6 +57,36 @@ fn upgrading_a_library_keeps_covers_and_the_selected_queue_entry() {
 }
 
 #[test]
+fn legacy_text_folders_and_artwork_survive_upgrade_and_folder_removal() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("music.sqlite3");
+    let old = Connection::open(&file).unwrap();
+    old.execute_batch(
+        "CREATE TABLE folders(path BLOB PRIMARY KEY);
+         INSERT INTO folders VALUES ('Música');
+         CREATE TABLE tracks(
+            path BLOB PRIMARY KEY, title TEXT, artist TEXT, album TEXT, album_artist TEXT,
+            genre TEXT, year INTEGER, number INTEGER, duration INTEGER, cover BLOB, thumbnail BLOB);
+         INSERT INTO tracks VALUES (
+            'Música/a.flac', 'A', '', '', '', '', NULL, NULL, NULL, 'big.png', 'small.png');",
+    )
+    .unwrap();
+    drop(old);
+    let mut db = Database::open(&file).unwrap();
+    let (library, _) = db.load().unwrap();
+    assert_eq!(library.folders, [PathBuf::from("Música")]);
+    let track = &library.tracks[0];
+    let cover = track.cover.as_ref().unwrap();
+    assert_eq!(cover.path, Path::new("big.png"));
+    assert_eq!(cover.thumbnail.as_deref(), Some(Path::new("small.png")));
+    db.remove_folder(&library.folders[0], &HashSet::from([track.id.clone()]))
+        .unwrap();
+    let (library, _) = Database::open(&file).unwrap().load().unwrap();
+    assert!(library.folders.is_empty());
+    assert!(library.tracks.is_empty());
+}
+
+#[test]
 fn reopen_preserves_metadata_and_the_order_of_duplicate_queue_entries() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("music.sqlite3");

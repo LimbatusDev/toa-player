@@ -68,6 +68,7 @@ pub(super) fn start(
 ) -> thread::JoinHandle<()> {
     thread::spawn(move || {
         let mut library = Arc::new(player.library().clone());
+        let mut scan_in_flight = false;
         watch(&library.folders);
         for job in jobs {
             let mut update = Update {
@@ -78,6 +79,8 @@ pub(super) fn start(
                 ..Update::default()
             };
             let folders_changed = matches!(job, Job::Finish(..) | Job::RemoveFolder(_));
+            let dispatch_scan = matches!(job, Job::Finish(..))
+                || (!scan_in_flight && matches!(job, Job::Request(_)));
             let result = match job {
                 Job::Execute(command) => {
                     update.change = match &command {
@@ -116,22 +119,15 @@ pub(super) fn start(
                 }
                 Job::Request(request) => {
                     player.request_scan(request);
-                    if let Some(job) = player.take_scan() {
-                        sender.send(Event::Scan(Scan::Start(job)));
-                    }
                     Ok(())
                 }
-                Job::Finish(result, automatic) => {
-                    let result = player.finish_scan(result);
-                    sender.send(Event::Scan(Scan::Finished(player.take_scan())));
-                    match result {
-                        Err(ScanError::Discovery(message)) if automatic => {
-                            eprintln!("Library refresh: {message}");
-                            Ok(())
-                        }
-                        other => other.map_err(DesktopError::Scan),
+                Job::Finish(result, automatic) => match player.finish_scan(result) {
+                    Err(ScanError::Discovery(message)) if automatic => {
+                        eprintln!("Library refresh: {message}");
+                        Ok(())
                     }
-                }
+                    other => other.map_err(DesktopError::Scan),
+                },
                 Job::Shutdown => {
                     if let Err(error) = player.shutdown() {
                         eprintln!("Could not save session: {error}");
@@ -139,6 +135,12 @@ pub(super) fn start(
                     break;
                 }
             };
+            if dispatch_scan {
+                // Even an empty request must release the UI's scanning indicator.
+                let next = player.take_scan();
+                scan_in_flight = next.is_some();
+                sender.send(Event::Scan(Scan::Next(next)));
+            }
             if folders_changed {
                 watch(&player.library().folders);
             }

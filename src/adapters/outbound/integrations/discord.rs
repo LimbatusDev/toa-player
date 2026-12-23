@@ -98,14 +98,26 @@ fn publish(client: &mut Option<DiscordIpcClient>, id: &str, play: Option<&Play>)
             .is_ok_and(|(op, response)| op == 1 && response["evt"] != "ERROR")
 }
 
-fn run(mut store: Store, rx: mpsc::Receiver<Message>, report: &dyn Fn(State)) {
+fn run(store: Store, rx: mpsc::Receiver<Message>, report: &dyn Fn(State)) {
+    run_loop(store, |deadline| receive(&rx, deadline), report);
+}
+
+fn run_loop(
+    mut store: Store,
+    mut next_message: impl FnMut(Option<Instant>) -> Option<Message>,
+    mut report: impl FnMut(State),
+) {
     let mut client = None;
     let mut current: Option<Arc<Play>> = None;
     let mut deadline = store.account.as_ref().map(|_| Instant::now());
-    let mut state = State::Off;
+    let mut state = if store.account.is_some() {
+        State::Waiting("waiting-for-app")
+    } else {
+        State::Off
+    };
     report(state.clone());
     loop {
-        match receive(&rx, deadline) {
+        match next_message(deadline) {
             Some(Message::Shutdown) => {
                 close(&mut client);
                 break;
@@ -123,20 +135,26 @@ fn run(mut store: Store, rx: mpsc::Receiver<Message>, report: &dyn Fn(State)) {
                 };
                 close(&mut client);
                 deadline = None;
-                if store.set_account(id).is_err() {
-                    report(State::StorageError);
-                    continue;
-                }
-                if store.account.is_some() {
-                    deadline = Some(Instant::now());
-                    state = State::Connecting;
-                } else {
-                    state = State::Off;
-                }
+                let disconnect = id.is_none();
+                state = match store.set_account(id) {
+                    Err(_) if disconnect => State::DisconnectFailed,
+                    Err(_) => State::StorageError,
+                    Ok(()) if disconnect => State::Off,
+                    Ok(()) => {
+                        deadline = Some(Instant::now());
+                        State::Connecting
+                    }
+                };
                 report(state.clone());
             }
             Some(Message::Playback(play)) => {
-                if store.account.is_some() && changed(current.as_deref(), play.as_deref()) {
+                // A failed delete leaves the previous ID on disk. It must
+                // never reactivate sharing in this session.
+                if matches!(
+                    state,
+                    State::Connecting | State::Connected(_) | State::Waiting(_)
+                ) && changed(current.as_deref(), play.as_deref())
+                {
                     deadline = Some(Instant::now());
                 }
                 current = play;
@@ -163,10 +181,10 @@ fn run(mut store: Store, rx: mpsc::Receiver<Message>, report: &dyn Fn(State)) {
     }
 }
 
-#[test]
-fn progress_is_local_but_seek_and_pause_update_presence() {
+#[cfg(test)]
+fn play(position: u64, listened: u64, paused: bool) -> Play {
     use super::Song;
-    let play = |position, listened, paused| Play {
+    Play {
         id: 1,
         started: 100,
         observed: UNIX_EPOCH + Duration::from_secs(100 + listened),
@@ -179,7 +197,49 @@ fn progress_is_local_but_seek_and_pause_update_presence() {
             album: "Agua".into(),
             duration: Some(Duration::from_secs(90)),
         },
-    };
+    }
+}
+
+#[test]
+fn a_failed_disconnect_does_not_schedule_another_presence_update() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("integrations.sqlite3");
+    let mut store = Store::open(&path, "discord").unwrap();
+    store.set_account(Some("123".into())).unwrap();
+    let db = rusqlite::Connection::open(&path).unwrap();
+    db.execute_batch(
+        "CREATE TRIGGER fail_delete BEFORE DELETE ON accounts
+         BEGIN SELECT RAISE(ABORT, 'disk full'); END;",
+    )
+    .unwrap();
+    let mut messages = [
+        Message::Action(Action::Disconnect),
+        Message::Playback(Some(Arc::new(play(1, 1, false)))),
+        Message::Action(Action::Disconnect),
+        Message::Shutdown,
+    ]
+    .into_iter();
+    let mut states = Vec::new();
+    run_loop(
+        store,
+        |deadline| {
+            if messages.len() == 2 {
+                assert!(
+                    deadline.is_none(),
+                    "sharing must remain off after disconnect"
+                );
+                db.execute_batch("DROP TRIGGER fail_delete").unwrap();
+            }
+            messages.next()
+        },
+        |state| states.push(state),
+    );
+    assert!(states.ends_with(&[State::DisconnectFailed, State::Off]));
+    assert!(Store::open(&path, "discord").unwrap().account.is_none());
+}
+
+#[test]
+fn progress_is_local_but_seek_and_pause_update_presence() {
     let first = play(1, 1, false);
     assert!(!changed(Some(&first), Some(&play(2, 2, false))));
     let seek = play(32, 2, false);

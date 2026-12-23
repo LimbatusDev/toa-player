@@ -73,7 +73,11 @@ impl<P: Provider> Scrobbler<P> {
                 {
                     self.provider.clear(&session);
                 }
-                return result.map(|()| State::Off);
+                return match result {
+                    Ok(()) => Ok(State::Off),
+                    Err(State::StorageError) => Err(State::DisconnectFailed),
+                    Err(error) => Err(error),
+                };
             }
             _ if self.store.account.is_some() || self.store.cleanup_pending => {
                 return Err(State::Locked);
@@ -311,6 +315,18 @@ fn brainz_retries_only_the_listen_and_never_replays_a_stale_now_playing() {
     client.playback(play(160)).unwrap();
     assert!(client.flush().unwrap().is_none());
     assert!(client.store.next().unwrap().is_none());
+    let db = rusqlite::Connection::open(dir.path().join("queue")).unwrap();
+    db.execute_batch(
+        "CREATE TRIGGER fail_delete BEFORE DELETE ON accounts
+         BEGIN SELECT RAISE(ABORT, 'disk full'); END;",
+    )
+    .unwrap();
+    assert_eq!(
+        client.action(Action::Disconnect),
+        Err(State::DisconnectFailed)
+    );
+    assert!(client.deadline().is_none());
+    db.execute_batch("DROP TRIGGER fail_delete").unwrap();
     assert_eq!(client.action(Action::Disconnect), Ok(State::Off));
     client.playback(play(170)).unwrap();
     assert!(client.deadline().is_none());

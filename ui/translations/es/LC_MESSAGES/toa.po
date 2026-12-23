@@ -859,6 +859,10 @@ msgid "Cannot access integration settings."
 msgstr "No se pudo acceder a los ajustes de integración."
 
 msgctxt "ServiceRow"
+msgid "Sharing stopped, but Toa could not save the change. Retry Disconnect before restarting Toa."
+msgstr "Toa dejó de compartir tu actividad, pero no pudo guardar el cambio. Vuelve a pulsar Desconectar antes de reiniciar Toa."
+
+msgctxt "ServiceRow"
 msgid "Access expired. Disconnect and reconnect to authorize again."
 msgstr "El acceso caducó. Desconecta el servicio y vuelve a conectarlo."
 

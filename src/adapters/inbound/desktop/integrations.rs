@@ -42,6 +42,7 @@ fn update(settings: &Settings, id: ServiceId, state: State) {
         State::Unavailable => LinkStatus::Unavailable,
         State::Locked => LinkStatus::Locked,
         State::StorageError => LinkStatus::StorageError,
+        State::DisconnectFailed => LinkStatus::DisconnectFailed,
         State::Revoked => LinkStatus::Revoked,
     };
     rows.set_row_data(index, info);

@@ -10,8 +10,7 @@ use toa_core::{
 };
 
 pub(super) enum Scan {
-    Start(ScanJob),
-    Finished(Option<ScanJob>),
+    Next(Option<ScanJob>),
     Progress {
         songs: usize,
         albums: usize,

@@ -90,7 +90,10 @@ pub(super) fn remove_folder(
     folder: &Path,
     removed: &HashSet<TrackId>,
 ) -> Result<()> {
-    tx.execute("DELETE FROM folders WHERE path = ?", [encode(folder)])?;
+    tx.execute(
+        "DELETE FROM folders WHERE CAST(path AS BLOB) = ?",
+        [encode(folder)],
+    )?;
     remove_tracks(tx, removed)
 }
 

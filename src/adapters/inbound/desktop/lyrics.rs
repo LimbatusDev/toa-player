@@ -17,7 +17,7 @@ pub(super) struct Lyrics {
     worker: Option<mpsc::Sender<Request>>,
     loading: bool,
     pending: Option<Request>,
-    track: Option<TrackId>,
+    track: Option<Track>,
     times: Vec<Duration>,
     position: Duration,
 }
@@ -45,8 +45,9 @@ impl Lyrics {
         track: Option<&Track>,
         position: Duration,
     ) {
-        if self.track.as_ref() != track.map(|t| &t.id) {
-            self.track = track.map(|t| t.id.clone());
+        // Rescanning can change the lyrics query without changing the ID.
+        if self.track.as_ref() != track {
+            self.track = track.cloned();
             self.times.clear();
             music.set_lyrics(Default::default());
             if self.worker.is_some() {
@@ -74,7 +75,7 @@ impl Lyrics {
             self.start_pending();
             return;
         }
-        if self.track.as_ref() != Some(&id) {
+        if self.track.as_ref().map(|t| &t.id) != Some(&id) {
             return;
         }
         let (times, text) = lines
@@ -145,12 +146,39 @@ mod tests {
     }
 
     #[test]
+    fn a_metadata_refresh_supersedes_pending_lyrics_for_the_same_id() {
+        let ui = test_window();
+        let music = ui.global::<Music>();
+        let (events, rx) = mpsc::channel();
+        let sender = Sender {
+            ui: ui.as_weak(),
+            events,
+        };
+        let mut lyrics = Lyrics::new(Arc::new(Titles));
+        let mut song = Track::from_path("first.flac".into());
+        lyrics.update(&music, &sender, Some(&song), Duration::ZERO);
+        song.title = "Corrected".into();
+        lyrics.update(&music, &sender, Some(&song), Duration::ZERO);
+        for title in ["first", "Corrected"] {
+            let Event::Lyrics(id, lines) = rx.recv_timeout(Duration::from_secs(2)).unwrap() else {
+                panic!("expected lyrics")
+            };
+            assert_eq!(lines[0].1, title);
+            lyrics.loaded(&music, id, lines);
+            if title == "first" {
+                assert_eq!(music.get_lyrics().row_count(), 0);
+            }
+        }
+        assert_eq!(music.get_lyrics().row_data(0).unwrap(), "Corrected");
+    }
+
+    #[test]
     fn loading_uses_latest_position_and_seeking_backwards_updates_highlighting() {
         let ui = test_window();
         let music = ui.global::<Music>();
         let track = Track::from_path("song.flac".into());
         let mut lyrics = Lyrics {
-            track: Some(track.id.clone()),
+            track: Some(track.clone()),
             position: Duration::from_secs(4),
             ..Default::default()
         };
