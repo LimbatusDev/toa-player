@@ -9,7 +9,9 @@ use toa_core::{
     domain::{Cover, Track, TrackId},
 };
 
-use super::{Album, AppWindow, FolderInfo, Music, Nav, Selection, SongRef, TrackInfo, format_time};
+use super::{
+    Album, AppWindow, FolderInfo, Music, Nav, Screen, Selection, SongRef, TrackInfo, format_time,
+};
 pub(super) use index::search::SearchIndex;
 use index::{Index, Song, folders::Folders, search::normalize};
 
@@ -23,6 +25,11 @@ pub(super) struct Catalog {
     index: Index,
     query: String,
     browser: Folders,
+}
+
+pub(super) struct AlbumSelection {
+    first: Box<Track>,
+    in_library: bool,
 }
 
 impl From<Song> for SongRef {
@@ -139,7 +146,7 @@ impl Catalog {
         ui.global::<Selection>().invoke_clear();
         let music = ui.global::<Music>();
         let nav = ui.global::<Nav>();
-        let selected = self.album_track_id(nav.get_album());
+        let selected = self.album_selection(nav.get_album());
         self.index.rebuild(library, queue);
 
         let mut covers = Vec::with_capacity(self.index.albums.len());
@@ -175,8 +182,11 @@ impl Catalog {
         self.filter(&music);
         let album = selected
             .as_ref()
-            .and_then(|id| self.album_index(id))
-            .unwrap_or(0);
+            .and_then(|selection| self.album_index(selection));
+        if selected.is_some() && album.is_none() && nav.get_screen() == Screen::Album {
+            nav.set_screen(nav.get_section());
+        }
+        let album = album.unwrap_or(0);
         nav.set_album(album);
         self.suggestions(&music, album);
         if !music.get_artist_name().is_empty() {
@@ -188,12 +198,30 @@ impl Catalog {
         self.playlist_song(&track.id)
     }
 
-    pub fn album_track_id(&self, album: i32) -> Option<TrackId> {
-        Some(self.index.albums.get(album as usize)?.first().id.clone())
+    pub fn album_selection(&self, album: i32) -> Option<AlbumSelection> {
+        let index = album as usize;
+        Some(AlbumSelection {
+            first: Box::new(self.index.albums.get(index)?.first().clone()),
+            in_library: index < self.index.library_albums,
+        })
     }
 
-    pub fn album_index(&self, id: &TrackId) -> Option<i32> {
-        self.index.song(id).map(|song| song.album as i32)
+    pub fn album_index(&self, selected: &AlbumSelection) -> Option<i32> {
+        let anchor = self.index.song(&selected.first.id).map(|song| song.album);
+        // A removed first track can still have a queue-only album. Prefer
+        // the remaining library tracks, including after a rename.
+        if let Some(index) = anchor
+            && (!selected.in_library || index < self.index.library_albums)
+            && self.index.albums[index].first().album_key() == selected.first.album_key()
+        {
+            return Some(index as i32);
+        }
+        self.index
+            .albums
+            .iter()
+            .position(|album| album.first().album_key() == selected.first.album_key())
+            .or(anchor)
+            .map(|i| i as i32)
     }
 
     pub fn track(&self, song: SongRef) -> Option<Track> {
@@ -277,7 +305,6 @@ impl Catalog {
 
 #[test]
 fn library_renders_only_visible_artwork_and_filters_normalized_fields() {
-    use super::Screen;
     use std::{cell::RefCell, collections::HashSet, rc::Rc, sync::Arc};
 
     let ui = test_window();
@@ -333,6 +360,30 @@ fn library_renders_only_visible_artwork_and_filters_normalized_fields() {
 }
 
 #[test]
+fn album_selection_survives_removing_the_first_track_even_when_queued() {
+    let ui = test_window();
+    let mut catalog = Catalog::default();
+    let [a, b, c] =
+        ["other/0.flac", "target/1.flac", "target/2.flac"].map(|s| Track::from_path(s.into()));
+    let mut library = Library {
+        tracks: vec![a.clone(), b.clone(), c.clone()].into(),
+        ..Default::default()
+    };
+    catalog.rebuild(&ui, &library, &[]);
+    let nav = ui.global::<Nav>();
+    nav.set_screen(Screen::Album);
+    nav.set_album(1);
+    let selection = catalog.album_selection(1).unwrap();
+    library.tracks = vec![c, a].into();
+    catalog.rebuild(&ui, &library, &[b]);
+    assert_eq!(nav.get_album(), 0);
+    assert_eq!(catalog.album_index(&selection), Some(0));
+    assert_eq!(catalog.album(0)[0].title, "2");
+    catalog.rebuild(&ui, &library, &[]);
+    assert_eq!(catalog.album_index(&selection), Some(0));
+}
+
+#[test]
 fn remote_album_keeps_its_selection_without_exposing_file_paths() {
     use toa_core::domain::SourceId;
 
@@ -350,7 +401,7 @@ fn remote_album_keeps_its_selection_without_exposing_file_paths() {
     let mut catalog = Catalog::default();
     catalog.rebuild(&ui, &library, &[]);
     let nav = ui.global::<Nav>();
-    nav.set_album(catalog.album_index(&remote.id).unwrap());
+    nav.set_album(catalog.song(&remote).unwrap().album);
     library.tracks = vec![local, remote].into();
     catalog.rebuild(&ui, &library, &[]);
 

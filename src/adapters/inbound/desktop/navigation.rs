@@ -1,13 +1,11 @@
 use std::{cell::RefCell, rc::Rc};
 
+use super::{AppWindow, Controller, Music, Nav, Screen, catalog::AlbumSelection};
 use slint::{ComponentHandle, SharedString};
-use toa_core::domain::TrackId;
-
-use super::{AppWindow, Controller, Music, Nav, Screen};
 
 enum Page {
     Section(Screen),
-    Album(TrackId),
+    Album(AlbumSelection),
     Artist(SharedString),
 }
 
@@ -24,10 +22,11 @@ impl Controller {
             let nav = ui.global::<Nav>();
             let page = match nav.get_screen() {
                 Screen::Album => {
-                    let Some(id) = c.catalog.borrow().album_track_id(nav.get_album()) else {
+                    let Some(selection) = c.catalog.borrow().album_selection(nav.get_album())
+                    else {
                         return;
                     };
-                    Page::Album(id)
+                    Page::Album(selection)
                 }
                 Screen::Artist => Page::Artist(ui.global::<Music>().get_artist_name()),
                 screen => Page::Section(screen),
@@ -43,8 +42,8 @@ impl Controller {
                 match history.borrow_mut().pop() {
                     None => break nav.get_section(),
                     Some(Page::Section(screen)) => break screen,
-                    Some(Page::Album(id)) => {
-                        let Some(index) = c.catalog.borrow().album_index(&id) else {
+                    Some(Page::Album(selection)) => {
+                        let Some(index) = c.catalog.borrow().album_index(&selection) else {
                             continue;
                         };
                         nav.set_album(index);
