@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BinaryHeap, HashMap, HashSet},
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -22,12 +22,41 @@ pub(super) struct Catalog {
     tracks: Arc<Vec<Track>>,
     folders: Vec<PathBuf>,
     outside_library: Vec<Track>,
-    albums: Vec<Vec<usize>>,
+    albums: Vec<AlbumGroup>,
     search_index: Vec<browse::IndexedSong>,
     library_albums: usize,
     query: String,
     browser: browse::Folders,
     liked: HashSet<(i32, i32)>,
+}
+
+struct AlbumGroup {
+    tracks: Vec<usize>,
+    artist: String,
+    genre: String,
+    year: Option<u32>,
+}
+
+impl AlbumGroup {
+    fn new(first: &Track) -> Self {
+        Self {
+            tracks: Vec::new(),
+            artist: normalize(first.album_key().0.trim()),
+            genre: normalize(first.genre.trim()),
+            year: first.year,
+        }
+    }
+
+    // Smaller is better: match genre first, then album artist, then the closest year.
+    fn distance(&self, other: &Self) -> (bool, bool, u32) {
+        let genre_mismatch = self.genre.is_empty() || self.genre != other.genre;
+        let artist_mismatch = self.artist.is_empty() || self.artist != other.artist;
+        let years = self
+            .year
+            .zip(other.year)
+            .map_or(u32::MAX, |(a, b)| a.abs_diff(b));
+        (genre_mismatch, artist_mismatch, years)
+    }
 }
 
 pub(super) struct SearchIndex {
@@ -133,11 +162,7 @@ impl Catalog {
         ui.global::<Selection>().invoke_clear();
         let music = ui.global::<Music>();
         let nav = ui.global::<Nav>();
-        let selected = self
-            .albums
-            .get(nav.get_album() as usize)
-            .and_then(|a| a.first())
-            .map(|&id| self.item(id).path.clone());
+        let selected = self.album_path(nav.get_album());
         self.tracks = library.tracks.clone();
         self.outside_library.clear();
         self.search_index = Vec::new();
@@ -168,12 +193,12 @@ impl Catalog {
             let group = *groups
                 .entry((in_library, track.album_key()))
                 .or_insert_with(|| {
-                    self.albums.push(Vec::new());
+                    self.albums.push(AlbumGroup::new(track));
                     self.albums.len() - 1
                 });
             let song = SongRef {
                 album: group as i32,
-                track: self.albums[group].len() as i32,
+                track: self.albums[group].tracks.len() as i32,
             };
             let id = if in_library {
                 pos
@@ -181,7 +206,7 @@ impl Catalog {
                 self.outside_library.push(track.clone());
                 self.tracks.len() + self.outside_library.len() - 1
             };
-            self.albums[group].push(id);
+            self.albums[group].tracks.push(id);
             self.by_path.insert(track.path.clone(), song.clone());
             if in_library {
                 songs.push(song);
@@ -191,7 +216,8 @@ impl Catalog {
         let albums = self
             .albums
             .iter()
-            .map(|tracks| {
+            .map(|album| {
+                let tracks = &album.tracks;
                 let first = self.item(tracks[0]);
                 covers.push(tracks.iter().find_map(|&id| self.item(id).cover.clone()));
                 let rows = if tracks[0] < self.tracks.len() {
@@ -259,7 +285,7 @@ impl Catalog {
     }
 
     pub fn album_path(&self, album: i32) -> Option<PathBuf> {
-        let id = self.albums.get(album as usize)?.first()?;
+        let id = self.albums.get(album as usize)?.tracks.first()?;
         Some(self.item(*id).path.clone())
     }
 
@@ -270,6 +296,7 @@ impl Catalog {
     pub fn track(&self, song: SongRef) -> Option<Track> {
         self.albums
             .get(song.album as usize)?
+            .tracks
             .get(song.track as usize)
             .map(|&id| self.item(id).clone())
     }
@@ -278,7 +305,7 @@ impl Catalog {
         self.albums
             .get(index as usize)
             .into_iter()
-            .flatten()
+            .flat_map(|album| &album.tracks)
             .map(|&id| self.item(id).clone())
             .collect()
     }
@@ -364,15 +391,30 @@ impl Catalog {
     }
 
     pub fn suggestions(&self, music: &Music, album: i32) {
-        let count = self.albums.get(album as usize).map_or(0, Vec::len);
+        const LIMIT: usize = 4;
+        let Some(current) = self.albums.get(album as usize) else {
+            music.set_album_songs(ModelRc::default());
+            music.set_suggestions(ModelRc::default());
+            return;
+        };
         music.set_album_songs(model(
-            (0..count as i32)
+            (0..current.tracks.len() as i32)
                 .map(|track| SongRef { album, track })
                 .collect(),
         ));
-        let others = (0..self.library_albums as i32)
-            .filter(|i| *i != album)
-            .take(4);
+
+        // Keep only the closest albums, using catalog order to break ties.
+        let mut closest = BinaryHeap::with_capacity(LIMIT + 1);
+        for (i, candidate) in self.albums[..self.library_albums].iter().enumerate() {
+            if i == album as usize {
+                continue;
+            }
+            closest.push((current.distance(candidate), i as i32));
+            if closest.len() > LIMIT {
+                closest.pop();
+            }
+        }
+        let others = closest.into_sorted_vec().into_iter().map(|(_, i)| i);
         music.set_suggestions(model(others.collect()));
     }
 
@@ -381,7 +423,7 @@ impl Catalog {
         let mut songs = vec![];
         for (i, album) in self.albums[..self.library_albums].iter().enumerate() {
             let before = songs.len();
-            for &id in album {
+            for &id in &album.tracks {
                 let track = self.item(id);
                 if track.artist == artist || track.album_key().0 == artist {
                     songs.extend(self.song(track));
@@ -401,6 +443,73 @@ impl Catalog {
         music.set_artist_songs(model(songs));
         music.set_artist_releases(model(releases));
     }
+}
+
+#[test]
+fn suggestions_rank_library_albums_by_genre_album_artist_and_year() {
+    let ui = test_window();
+    let release = |title: &str, artist: &str, genre: &str, year| Track {
+        album: title.into(),
+        artist: artist.into(),
+        genre: genre.into(),
+        year: Some(year),
+        ..Track::from_path(format!("music/{title}.wav").into())
+    };
+    let library = Library {
+        tracks: vec![
+            Track {
+                album_artist: "José".into(),
+                ..release("Centro", "Invitado", "Electrónica", 2020)
+            },
+            release("Norte", "Invitado", "Rock", 2020),
+            release("Sur", " JOSE ", "Jazz", 2010),
+            release("Este", "Luz", "Electrónica", 2016),
+            release("Oeste", "Ana", " electronica ", 2021),
+            release("Isla", "José", "Electrónica", 1990),
+        ]
+        .into(),
+        ..Library::default()
+    };
+    let queue = [release("Fuera", "José", "Electrónica", 2020)];
+    let mut catalog = Catalog::default();
+    catalog.rebuild(&ui, &library, &queue);
+    let music = ui.global::<Music>();
+    assert_eq!(
+        music.get_suggestions().iter().collect::<Vec<_>>(),
+        [5, 4, 3, 2]
+    );
+}
+
+#[test]
+fn suggestions_ignore_missing_tags_and_keep_catalog_order_for_ties() {
+    let ui = test_window();
+    let library = Library {
+        tracks: vec![
+            Track {
+                artist: "Ana".into(),
+                genre: "Rock".into(),
+                year: Some(2020),
+                ..Track::from_path("A/1.wav".into())
+            },
+            Track::from_path("B/1.wav".into()),
+            Track::from_path("C/1.wav".into()),
+            Track {
+                year: Some(2019),
+                ..Track::from_path("D/1.wav".into())
+            },
+        ]
+        .into(),
+        ..Library::default()
+    };
+    let mut catalog = Catalog::default();
+    catalog.rebuild(&ui, &library, &[]);
+    let music = ui.global::<Music>();
+    let suggestions = || music.get_suggestions().iter().collect::<Vec<_>>();
+    assert_eq!(suggestions(), [3, 1, 2]);
+    catalog.suggestions(&music, 1);
+    assert_eq!(suggestions(), [0, 2, 3]);
+    catalog.suggestions(&music, 3);
+    assert_eq!(suggestions(), [0, 1, 2]);
 }
 
 #[test]
