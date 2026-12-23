@@ -31,7 +31,8 @@ pub(super) enum Job {
 pub(super) enum QueueChange {
     #[default]
     Reset,
-    Advance,
+    /// The selected position can change, but the queue contents stay intact.
+    Cursor,
     Add(bool),
     Edit(usize, Option<usize>),
 }
@@ -88,7 +89,11 @@ pub(super) fn start(
                 Job::Upcoming(revision, _) if revision != player.status().revision => continue,
                 Job::Execute(command) | Job::Upcoming(_, command) => {
                     update.change = match &command {
-                        Command::Next | Command::PlayUpcoming(_) => QueueChange::Advance,
+                        Command::Next
+                        | Command::Previous
+                        | Command::PlayUpcoming(_)
+                        | Command::Play
+                        | Command::Toggle => QueueChange::Cursor,
                         Command::Enqueue { next, .. } => QueueChange::Add(*next),
                         Command::EditUpcoming { from, to } => QueueChange::Edit(*from, *to),
                         _ => QueueChange::Reset,
@@ -101,7 +106,7 @@ pub(super) fn start(
                     .map_err(DesktopError::Playback),
                 Job::Tick => {
                     update.tick = true;
-                    update.change = QueueChange::Advance;
+                    update.change = QueueChange::Cursor;
                     if let Err(message) = player.tick() {
                         eprintln!("Could not save session: {message}");
                     }

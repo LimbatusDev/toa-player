@@ -11,10 +11,15 @@ impl Controller {
         let rows = &self.upcoming;
         let count = rows.row_count();
         match change {
-            QueueChange::Advance if upcoming.len() + 1 == count => {
+            QueueChange::Cursor if upcoming.len() + 1 == count => {
                 rows.remove(0);
             }
-            QueueChange::Advance if upcoming.len() == count => {}
+            QueueChange::Cursor if upcoming.len() == count => {}
+            QueueChange::Cursor if upcoming.len() == count + 1 => {
+                if let Some(song) = catalog.song(&upcoming[0]) {
+                    rows.insert(0, song);
+                }
+            }
             QueueChange::Add(next) if upcoming.len() == count + 1 => {
                 let index = if next { 0 } else { count };
                 if let Some(song) = catalog.song(&upcoming[index]) {

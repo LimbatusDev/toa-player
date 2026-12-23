@@ -21,10 +21,17 @@ impl Controller {
         let library = snapshot.library.as_ref();
         let status = snapshot.playback.status();
         let queue = snapshot.playback.tracks();
+        let previous = self.revision.get();
+        let mut change = if previous.is_some_and(|r| r + 1 == status.revision) {
+            update.change
+        } else {
+            QueueChange::Reset
+        };
         let library_changed = !self.catalog.borrow().is_current(library);
         let rebuild = library_changed
             || (update.preferences && self.catalog.borrow().missing_playlist_tracks(library))
-            || (self.revision.get() != Some(status.revision)
+            || (previous != Some(status.revision)
+                && !matches!(change, QueueChange::Cursor)
                 && self.catalog.borrow().missing_queue_tracks(queue));
         if rebuild {
             if library_changed && !library.tracks.is_empty() {
@@ -33,7 +40,7 @@ impl Controller {
                 std::thread::spawn(move || sender.send(Event::Indexed(SearchIndex::build(tracks))));
             }
             self.catalog.borrow_mut().rebuild(&ui, library, queue);
-            self.revision.set(None);
+            change = QueueChange::Reset;
         }
         if update.preferences || rebuild {
             if matches!(
@@ -80,10 +87,10 @@ impl Controller {
         music.set_progress(duration.map_or(0., |d| {
             (status.position.as_secs_f32() / d.as_secs_f32()).min(1.)
         }));
-        let previous = self.revision.replace(Some(status.revision));
-        if previous == Some(status.revision) {
+        if !rebuild && previous == Some(status.revision) {
             return;
         }
+        self.revision.set(Some(status.revision));
         let catalog = self.catalog.borrow();
         music.set_has_track(track.is_some());
         music.set_has_queue(!queue.is_empty());
@@ -95,11 +102,6 @@ impl Controller {
                 music.set_cover(artwork(track.cover.as_ref(), false));
             }
         }
-        let change = if previous.is_some_and(|r| r + 1 == status.revision) {
-            update.change
-        } else {
-            QueueChange::Reset
-        };
         self.update_queue(&catalog, status.upcoming, change);
         catalog.recent(&music, library);
     }
