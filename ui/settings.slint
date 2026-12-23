@@ -13,6 +13,11 @@ export global Settings {
     callback service-page(Integration);
 
     // Playback
+    in property <bool> supports-crossfade;
+    in property <bool> supports-equalizer;
+    in property <bool> supports-normalization;
+    in property <bool> supports-device-selection;
+    in property <bool> supports-spectrum;
     in-out property <int> crossfade: 0;
     in-out property <bool> normalize-volume: false;
     in-out property <bool> resume-on-start: true;
