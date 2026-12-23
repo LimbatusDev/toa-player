@@ -23,6 +23,7 @@ pub enum Command {
     SetCrossfade(Duration),
     SetOutputDevice(Option<String>),
     SetEqualizer(Equalizer),
+    SetNormalization(bool),
     SetShuffle(bool),
     ToggleShuffle,
     CycleRepeat,

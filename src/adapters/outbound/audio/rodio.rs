@@ -22,6 +22,7 @@ use toa_core::{
 };
 
 use super::equalizer::{EqualizerHandle, EqualizerSource};
+use super::replaygain;
 
 /// Returns the names of all available audio output devices on the host.
 pub fn output_devices() -> Vec<String> {
@@ -47,6 +48,7 @@ pub struct RodioOutput {
     fading: Option<Player>,
     fade_out: Arc<OnceLock<Duration>>,
     equalizer: Arc<EqualizerHandle>,
+    normalize: Arc<AtomicBool>,
     device: Option<String>,
     path: PathBuf,
     duration: Option<Duration>,
@@ -189,6 +191,7 @@ impl RodioOutput {
                 .try_seek(position)
                 .map_err(|e| PlaybackError::Seek(e.to_string()))?;
         }
+        let gain = replaygain::read(&path);
         let output = match &self.output {
             Some(output) => output,
             None => {
@@ -208,6 +211,7 @@ impl RodioOutput {
         self.duration = source.total_duration();
         self.offset = position;
 
+        let source = replaygain::apply(source, gain, self.normalize.clone());
         let source = EqualizerSource::new(source, self.equalizer.clone());
         self.attach(player, source, fade);
         Ok(())
@@ -239,7 +243,8 @@ impl AudioOutput for RodioOutput {
         self.prepare(path);
         if let Some((_, decoder)) = self.prepared.as_mut().and_then(|p| p.decoder.take()) {
             self.prepared = None;
-            let source = EqualizerSource::new(decoder, self.equalizer.clone());
+            let source = replaygain::apply(decoder, replaygain::read(path), self.normalize.clone());
+            let source = EqualizerSource::new(source, self.equalizer.clone());
             self.append_successor(path, source);
         }
     }
@@ -285,6 +290,7 @@ impl AudioOutput for RodioOutput {
         let mut replacement = Self {
             device: next,
             equalizer: self.equalizer.clone(),
+            normalize: self.normalize.clone(),
             ..Self::default()
         };
         replacement.start(
@@ -297,6 +303,10 @@ impl AudioOutput for RodioOutput {
         replacement.prepared = self.prepared.take();
         *self = replacement;
         Ok(())
+    }
+
+    fn set_normalization(&mut self, enabled: bool) {
+        self.normalize.store(enabled, Ordering::Relaxed);
     }
 
     fn set_equalizer(&mut self, equalizer: Equalizer) {

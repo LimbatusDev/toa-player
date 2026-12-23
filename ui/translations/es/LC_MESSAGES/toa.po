@@ -669,8 +669,8 @@ msgid "Normalize volume"
 msgstr "Igualar el volumen"
 
 msgctxt "SettingsView"
-msgid "Keep albums at a similar loudness"
-msgstr "Para que ningún disco suene más alto que otro"
+msgid "Use ReplayGain track or album tags"
+msgstr "Usar etiquetas ReplayGain de pista o álbum"
 
 msgctxt "SettingsView"
 msgid "Resume where you left off"

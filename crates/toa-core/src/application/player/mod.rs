@@ -57,6 +57,10 @@ impl<A: AudioOutput, S: MusicStore> Player<A, S> {
         self.playback.set_output_device(device)
     }
 
+    pub fn set_normalization(&mut self, enabled: bool) {
+        self.playback.set_normalization(enabled);
+    }
+
     pub fn set_equalizer(&mut self, equalizer: Equalizer) {
         self.playback.set_equalizer(equalizer);
     }
@@ -110,6 +114,7 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
             Command::SetVolume(_) => return Ok(()),
             Command::SetCrossfade(duration) => playback.set_crossfade(duration),
             Command::SetOutputDevice(device) => self.set_output_device(device.as_deref())?,
+            Command::SetNormalization(enabled) => playback.set_normalization(enabled),
             Command::SetEqualizer(equalizer) => playback.set_equalizer(equalizer),
             Command::SetShuffle(enabled) => playback.set_shuffle(enabled),
             Command::ToggleShuffle => playback.set_shuffle(!playback.status().shuffle),
