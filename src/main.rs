@@ -34,6 +34,37 @@ fn file_actions() -> FileActions {
     }
 }
 
+// Hold the OS lock for the lifetime of the profile, including worker shutdown.
+// Leave the file in place: unlinking it would allow two different locks.
+fn lock_profile(data: &std::path::Path) -> std::io::Result<fs::File> {
+    let lock = fs::File::options()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(data.join("profile.lock"))?;
+    match lock.try_lock() {
+        Ok(()) => Ok(lock),
+        Err(fs::TryLockError::WouldBlock) => Err(std::io::Error::new(
+            std::io::ErrorKind::WouldBlock,
+            "Toa is already using this profile",
+        )),
+        Err(fs::TryLockError::Error(error)) => Err(error),
+    }
+}
+
+#[test]
+fn profile_is_exclusive_until_the_owner_exits() {
+    let dir = tempfile::tempdir().unwrap();
+    let owner = lock_profile(dir.path()).unwrap();
+    assert_eq!(
+        lock_profile(dir.path()).unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock
+    );
+    drop(owner);
+    lock_profile(dir.path()).unwrap();
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     let output = RodioOutput::default();
     let capabilities = output.capabilities();
@@ -44,6 +75,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .ok_or("No local data directory")?
         .join("toa");
     fs::create_dir_all(&data)?;
+    let _profile = lock_profile(&data)?;
     let store = Database::open(&data.join("music.sqlite3"))?;
     let artwork = ArtworkChain::default().local(EmbeddedArtwork(data.join("covers")));
     let readers = MetadataChain::default().local(Tags(artwork));
