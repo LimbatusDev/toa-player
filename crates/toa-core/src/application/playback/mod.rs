@@ -335,6 +335,10 @@ impl<A: AudioOutput> Playback<A> {
         for track in tracks {
             self.queue.add(track, false);
         }
+        self.queue_changed();
+    }
+
+    fn queue_changed(&mut self) {
         self.prepare_successor();
         self.queue_dirty = true;
         self.info.revision += 1;
@@ -500,9 +504,7 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
         if self.info.shuffle != enabled {
             self.info.shuffle = enabled;
             self.queue.shuffle(enabled);
-            self.prepare_successor();
-            self.queue_dirty = true;
-            self.info.revision += 1;
+            self.queue_changed();
         }
     }
 
@@ -515,16 +517,12 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
 
     fn enqueue(&mut self, track: Track, next: bool) {
         self.queue.add(track, next);
-        self.prepare_successor();
-        self.queue_dirty = true;
-        self.info.revision += 1;
+        self.queue_changed();
     }
 
     fn edit_upcoming(&mut self, from: usize, to: Option<usize>) {
         if self.queue.edit(from, to) {
-            self.prepare_successor();
-            self.queue_dirty = true;
-            self.info.revision += 1;
+            self.queue_changed();
         }
     }
 
