@@ -1,5 +1,6 @@
 mod catalog;
 mod controls;
+mod integrations;
 mod language;
 #[cfg(target_os = "linux")]
 mod linux;
