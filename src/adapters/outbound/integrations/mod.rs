@@ -1,6 +1,9 @@
-mod api;
 mod credentials;
 mod discord;
+mod http;
+mod last_fm;
+mod listenbrainz;
+mod provider;
 mod scrobbler;
 mod store;
 
@@ -171,8 +174,13 @@ impl Integrations {
             thread::spawn(move || {
                 let report = move |state| report(service, state);
                 match store::Store::open(&db, service) {
-                    Ok(store) if service == Service::Discord => discord::run(store, rx, report),
-                    Ok(store) => scrobbler::run(store, rx, report),
+                    Ok(store) => match service {
+                        Service::LastFm => scrobbler::run::<last_fm::LastFm>(store, rx, report),
+                        Service::ListenBrainz => {
+                            scrobbler::run::<listenbrainz::ListenBrainz>(store, rx, report)
+                        }
+                        Service::Discord => discord::run(store, rx, report),
+                    },
                     Err(_) => report(State::StorageError),
                 }
                 let _ = exit.send(());

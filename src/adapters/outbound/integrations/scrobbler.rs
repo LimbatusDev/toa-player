@@ -4,26 +4,18 @@ use std::{
 };
 
 use super::{
-    Action, Message, Play, Service, State,
-    api::{Api, Error, LastFm, Session},
+    Action, Message, Play, State,
     credentials::Credentials,
+    provider::{Error, Provider},
     receive,
     store::Store,
 };
 
-fn eligible(service: Service, duration: Option<Duration>, listened: Duration) -> bool {
-    if service == Service::LastFm && duration.is_some_and(|d| d <= Duration::from_secs(30)) {
-        return false;
-    }
-    listened >= Duration::from_secs(240) || duration.is_some_and(|d| listened >= d / 2)
-}
-
-struct Scrobbler {
+struct Scrobbler<P: Provider> {
     store: Store,
     credentials: Credentials,
-    api: Api,
-    session: Option<Session>,
-    authorization: Option<(LastFm, String)>,
+    provider: P,
+    session: Option<P::Session>,
     current: Option<Arc<Play>>,
     joined_at: Option<(u64, Duration)>,
     announced: Option<u64>,
@@ -32,14 +24,13 @@ struct Scrobbler {
     retry: Option<Instant>,
 }
 
-impl Scrobbler {
-    fn new(store: Store, api: Api) -> Self {
+impl<P: Provider> Scrobbler<P> {
+    fn new(store: Store, provider: P) -> Self {
         Self {
             store,
             credentials: Credentials::default(),
-            api,
+            provider,
             session: None,
-            authorization: None,
             current: None,
             joined_at: None,
             announced: None,
@@ -54,10 +45,8 @@ impl Scrobbler {
         let Some(name) = &self.store.account else {
             return Ok(State::Off);
         };
-        let session: Session = self.credentials.load(&self.store)?;
-        if *name != session.name
-            || session.last_fm.is_some() != (self.store.service == Service::LastFm)
-        {
+        let session = self.credentials.load(&self.store)?;
+        if name != P::account(&session) {
             return Err(State::Locked);
         }
         self.session = Some(session);
@@ -74,7 +63,7 @@ impl Scrobbler {
         let session = match action {
             Action::Disconnect => {
                 let session = self.session.take();
-                self.authorization = None;
+                self.provider.cancel();
                 self.retry = None;
                 self.pending = false;
                 self.queued = None;
@@ -82,31 +71,22 @@ impl Scrobbler {
                 if self.announced.take().is_some()
                     && let Some(session) = session
                 {
-                    self.api.clear(&session);
+                    self.provider.clear(&session);
                 }
                 return result.map(|()| State::Off);
             }
             _ if self.store.account.is_some() || self.store.cleanup_pending => {
                 return Err(State::Locked);
             }
-            Action::Connect { key, secret } if self.store.service == Service::LastFm => {
-                let app = LastFm { key, secret };
-                let token = self.api.authorize(&app).map_err(auth_error)?;
-                self.authorization = Some((app, token));
-                return Ok(State::Authorize);
-            }
-            Action::Confirm => {
-                let (app, token) = self.authorization.as_ref().ok_or(State::Invalid)?;
-                let (name, token) = self.api.confirm(app, token).map_err(auth_error)?;
-                Session {
-                    name,
-                    token,
-                    last_fm: self.authorization.take().map(|(app, _)| app),
+            Action::Connect { key, secret } => {
+                match self.provider.connect(key, secret).map_err(auth_error)? {
+                    Some(session) => session,
+                    None => return Ok(State::Authorize),
                 }
             }
-            Action::Connect { secret, .. } => self.api.validate(secret).map_err(auth_error)?,
+            Action::Confirm => self.provider.confirm().map_err(auth_error)?,
         };
-        let name = session.name.clone();
+        let name = P::account(&session).to_owned();
         self.credentials
             .save(&mut self.store, name.clone(), &session)?;
         self.session = Some(session);
@@ -128,11 +108,7 @@ impl Scrobbler {
             .joined_at
             .filter(|(id, _)| *id == play.id)
             .map_or(Duration::ZERO, |(_, t)| t);
-        if eligible(
-            self.store.service,
-            play.song.duration,
-            play.listened.saturating_sub(baseline),
-        ) {
+        if P::eligible(play.song.duration, play.listened.saturating_sub(baseline)) {
             self.store.enqueue(play.started, &play.song)?;
             self.queued = Some(play.id);
             self.pending = true;
@@ -160,9 +136,9 @@ impl Scrobbler {
         let id = now.map(|p| p.id);
         let result = if id != self.announced {
             let result = if let Some(play) = now {
-                self.api.submit(session, &play.song, None)
+                self.provider.submit(session, &play.song, None)
             } else {
-                self.api.clear(session);
+                self.provider.clear(session);
                 Ok(())
             };
             if matches!(result, Ok(_) | Err(Error::Rejected)) {
@@ -170,7 +146,7 @@ impl Scrobbler {
             }
             result
         } else if let Some((started, song)) = self.store.next().map_err(|_| State::StorageError)? {
-            let result = self.api.submit(session, &song, Some(started));
+            let result = self.provider.submit(session, &song, Some(started));
             if matches!(result, Ok(_) | Err(Error::Rejected)) {
                 self.store
                     .remove(started)
@@ -185,7 +161,7 @@ impl Scrobbler {
         match result {
             Ok(()) | Err(Error::Rejected) => {
                 self.retry = Some(Instant::now() + Duration::from_millis(500));
-                Ok(Some(State::Connected(session.name.clone())))
+                Ok(Some(State::Connected(P::account(session).to_owned())))
             }
             Err(Error::Invalid | Error::AwaitingApproval) => {
                 self.session = None;
@@ -199,8 +175,8 @@ impl Scrobbler {
     }
 }
 
-pub(super) fn run(store: Store, rx: mpsc::Receiver<Message>, report: impl Fn(State)) {
-    let mut client = Scrobbler::new(store, Api::new());
+pub(super) fn run<P: Provider>(store: Store, rx: mpsc::Receiver<Message>, report: impl Fn(State)) {
+    let mut client = Scrobbler::new(store, P::default());
     let mut state = client.restore().unwrap_or_else(|e| e);
     report(state.clone());
     loop {
@@ -209,7 +185,7 @@ pub(super) fn run(store: Store, rx: mpsc::Receiver<Message>, report: impl Fn(Sta
                 if client.announced.is_some()
                     && let Some(session) = &client.session
                 {
-                    client.api.clear(session);
+                    client.provider.clear(session);
                 }
                 break;
             }
@@ -238,23 +214,23 @@ pub(super) fn run(store: Store, rx: mpsc::Receiver<Message>, report: impl Fn(Sta
 
 #[test]
 fn thresholds_are_based_on_listened_time_and_service_rules() {
-    use Service::{LastFm, ListenBrainz};
+    use super::{last_fm::LastFm, listenbrainz::ListenBrainz};
     let s = Duration::from_secs;
-    assert!(!eligible(LastFm, Some(s(30)), s(30)));
-    assert!(eligible(ListenBrainz, Some(s(30)), s(15)));
-    for service in [LastFm, ListenBrainz] {
-        assert!(!eligible(service, Some(s(181)), s(90)));
-        assert!(eligible(service, Some(s(180)), s(90)));
-        assert!(!eligible(service, Some(s(600)), s(239)));
-        assert!(eligible(service, Some(s(600)), s(240)));
-        assert!(!eligible(service, None, s(239)));
-        assert!(eligible(service, None, s(240)));
+    assert!(!LastFm::eligible(Some(s(30)), s(30)));
+    assert!(ListenBrainz::eligible(Some(s(30)), s(15)));
+    for eligible in [LastFm::eligible, ListenBrainz::eligible] {
+        assert!(!eligible(Some(s(181)), s(90)));
+        assert!(eligible(Some(s(180)), s(90)));
+        assert!(!eligible(Some(s(600)), s(239)));
+        assert!(eligible(Some(s(600)), s(240)));
+        assert!(!eligible(None, s(239)));
+        assert!(eligible(None, s(240)));
     }
 }
 
 #[test]
 fn brainz_retries_only_the_listen_and_never_replays_a_stale_now_playing() {
-    use super::Song;
+    use super::{Service, Song, http, listenbrainz::ListenBrainz};
     use serde_json::{Value, json};
     use std::{
         sync::atomic::{AtomicUsize, Ordering},
@@ -263,7 +239,7 @@ fn brainz_retries_only_the_listen_and_never_replays_a_stale_now_playing() {
 
     let requests = Arc::new(AtomicUsize::new(0));
     let count = requests.clone();
-    let api = Api::mock(move |request| {
+    let api = http::mock(move |request| {
         assert_eq!(request.headers()["authorization"], "Token example-token");
         assert!(!request.uri().to_string().contains("example-token"));
         let step = count.fetch_add(1, Ordering::Relaxed);
@@ -289,7 +265,7 @@ fn brainz_retries_only_the_listen_and_never_replays_a_stale_now_playing() {
     });
     let dir = tempfile::tempdir().unwrap();
     let store = Store::open(&dir.path().join("queue"), Service::ListenBrainz).unwrap();
-    let mut client = Scrobbler::new(store, api);
+    let mut client = Scrobbler::new(store, ListenBrainz(api));
     let play = |heard| {
         Some(Arc::new(Play {
             id: 42,
@@ -309,7 +285,10 @@ fn brainz_retries_only_the_listen_and_never_replays_a_stale_now_playing() {
     client.playback(play(90)).unwrap();
     assert!(client.deadline().is_none());
     assert!(client.store.next().unwrap().is_none());
-    client.session = Some(client.api.validate("example-token".into()).unwrap());
+    client.session = client
+        .provider
+        .connect(String::new(), "example-token".into())
+        .unwrap();
     client.playback(play(89)).unwrap();
     client.flush().unwrap();
     assert!(client.store.next().unwrap().is_none());
