@@ -278,7 +278,7 @@ export component SettingsView inherits ScrollPane {
                 selected: Nav.settings-tab == SettingsTab.playback;
                 clicked => { Nav.settings-tab = SettingsTab.playback; }
             }
-            TabButton {
+            if Settings.supports-equalizer: TabButton {
                 text: @tr("Equalizer");
                 font-size: 16px;
                 selected: Nav.settings-tab == SettingsTab.equalizer;
@@ -370,55 +370,57 @@ export component SettingsView inherits ScrollPane {
             if Nav.settings-tab == SettingsTab.playback: VerticalLayout {
                 alignment: start;
 
-                HorizontalLayout {
-                    spacing: 16px;
-                    VerticalLayout {
-                        horizontal-stretch: 1;
-                        spacing: 4px;
+                if Settings.supports-crossfade: VerticalLayout {
+                    HorizontalLayout {
+                        spacing: 16px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 4px;
+                            Text {
+                                text: @tr("Crossfade between songs");
+                                color: Theme.ink;
+                                font-size: 15px;
+                                font-weight: 600;
+                            }
+                            Text {
+                                text: @tr("Local files only");
+                                color: Theme.muted;
+                                font-size: 14px;
+                            }
+                        }
                         Text {
-                            text: @tr("Crossfade between songs");
+                            text: Settings.crossfade == 0
+                                ? @tr("Off")
+                                : @tr("{n} second" | "{n} seconds" % Settings.crossfade);
                             color: Theme.ink;
                             font-size: 15px;
                             font-weight: 600;
-                        }
-                        Text {
-                            text: @tr("Local files only");
-                            color: Theme.muted;
-                            font-size: 14px;
+                            vertical-alignment: center;
                         }
                     }
-                    Text {
-                        text: Settings.crossfade == 0
-                            ? @tr("Off")
-                            : @tr("{n} second" | "{n} seconds" % Settings.crossfade);
-                        color: Theme.ink;
-                        font-size: 15px;
-                        font-weight: 600;
-                        vertical-alignment: center;
+
+                    Rectangle { height: 20px; }
+
+                    CrossfadePreview {
+                        seconds: Settings.crossfade;
                     }
-                }
 
-                Rectangle { height: 20px; }
+                    Rectangle { height: 6px; }
 
-                CrossfadePreview {
-                    seconds: Settings.crossfade;
-                }
-
-                Rectangle { height: 6px; }
-
-                CrossfadeSlider {
-                    label: @tr("Crossfade between songs");
-                    value <=> Settings.crossfade;
-                    changed(seconds) => {
-                        Settings.playback-changed();
-                        Settings.crossfade-changed(seconds);
+                    CrossfadeSlider {
+                        label: @tr("Crossfade between songs");
+                        value <=> Settings.crossfade;
+                        changed(seconds) => {
+                            Settings.playback-changed();
+                            Settings.crossfade-changed(seconds);
+                        }
                     }
+
+                    Rectangle { height: 14px; }
+                    Divider { }
                 }
 
-                Rectangle { height: 14px; }
-                Divider { }
-
-                SettingRow {
+                if Settings.supports-normalization: SettingRow {
                     title: @tr("Normalize volume");
                     subtitle: @tr("Use ReplayGain track or album tags");
 
@@ -443,7 +445,7 @@ export component SettingsView inherits ScrollPane {
                     }
                 }
 
-                SettingRow {
+                if Settings.supports-device-selection: SettingRow {
                     title: @tr("Audio output");
                     subtitle: @tr("Where the music plays");
 
@@ -457,7 +459,7 @@ export component SettingsView inherits ScrollPane {
                 }
             }
 
-            if Nav.settings-tab == SettingsTab.equalizer: VerticalLayout {
+            if Settings.supports-equalizer && Nav.settings-tab == SettingsTab.equalizer: VerticalLayout {
                 alignment: start;
 
                 SettingRow {

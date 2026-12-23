@@ -1,10 +1,12 @@
 use std::{path::PathBuf, rc::Rc};
 
 use slint::{ComponentHandle, Model, SharedString, VecModel};
-use toa_core::domain::{EQ_BANDS, Equalizer};
+use toa_core::{
+    domain::{EQ_BANDS, Equalizer},
+    ports::outbound::AudioCapabilities,
+};
 
 use super::{AppWindow, Settings, ThemeMode};
-use crate::adapters::outbound::audio;
 use crate::preferences::{self, GeneralSettings, Theme};
 pub use crate::preferences::{
     PlaybackSettings, load_equalizer, load_playback as load, save_equalizer,
@@ -82,21 +84,31 @@ pub(super) fn refresh_labels(ui: &AppWindow) {
     }
 }
 
-pub(super) fn setup(ui: &AppWindow, config_dir: Option<PathBuf>) -> LoadedSettings {
+pub(super) fn setup(
+    ui: &AppWindow,
+    config_dir: Option<PathBuf>,
+    devices: Vec<String>,
+    capabilities: AudioCapabilities,
+) -> LoadedSettings {
     let mut playback = load(config_dir.as_deref());
-    let equalizer = load_equalizer(config_dir.as_deref());
+    let mut equalizer = load_equalizer(config_dir.as_deref());
     let media_keys = preferences::load_media_keys(config_dir.as_deref());
     let general = preferences::load_general(config_dir.as_deref());
-    let devices = audio::output_devices();
-    let mut labels = Vec::with_capacity(devices.len() + 1);
-    labels.push(ui.get_system_audio_output());
-    labels.extend(devices.iter().cloned().map(SharedString::from));
 
+    // A backend without a device picker must leave the saved choice intact.
+    let inactive_output = if capabilities.device_selection {
+        None
+    } else {
+        playback.audio_output.take()
+    };
     let output_index = playback
         .audio_output
         .as_deref()
         .and_then(|saved| devices.iter().position(|name| name == saved))
         .map_or(0, |i| (i + 1) as i32);
+    let mut labels = Vec::with_capacity(devices.len() + 1);
+    labels.push(ui.get_system_audio_output());
+    labels.extend(devices.into_iter().map(SharedString::from));
 
     if output_index == 0 {
         // A saved device may have been unplugged since the last session.
@@ -109,6 +121,11 @@ pub(super) fn setup(ui: &AppWindow, config_dir: Option<PathBuf>) -> LoadedSettin
     }
 
     let settings = ui.global::<Settings>();
+    settings.set_supports_crossfade(capabilities.crossfade);
+    settings.set_supports_equalizer(capabilities.equalizer);
+    settings.set_supports_normalization(capabilities.normalization);
+    settings.set_supports_device_selection(capabilities.device_selection);
+    settings.set_supports_spectrum(capabilities.spectrum);
     settings.set_crossfade(playback.crossfade);
     settings.set_normalize_volume(playback.normalize_volume);
     settings.set_resume_on_start(playback.resume_on_start);
@@ -138,7 +155,9 @@ pub(super) fn setup(ui: &AppWindow, config_dir: Option<PathBuf>) -> LoadedSettin
                 crossfade: state.get_crossfade(),
                 normalize_volume: state.get_normalize_volume(),
                 resume_on_start: state.get_resume_on_start(),
-                audio_output: output_at(&state, state.get_audio_output_index()),
+                audio_output: inactive_output
+                    .clone()
+                    .or_else(|| output_at(&state, state.get_audio_output_index())),
             },
         );
     });
@@ -170,8 +189,48 @@ pub(super) fn setup(ui: &AppWindow, config_dir: Option<PathBuf>) -> LoadedSettin
     settings.on_check_updates(move || {
         weak.unwrap().global::<super::Music>().invoke_github();
     });
+    // Keep the stored values in Settings, but only activate supported effects.
+    if !capabilities.crossfade {
+        playback.crossfade = 0;
+    }
+    playback.normalize_volume &= capabilities.normalization;
+    equalizer.enabled &= capabilities.equalizer;
     LoadedSettings {
         playback,
         equalizer,
     }
+}
+
+#[test]
+fn changing_resume_preserves_unavailable_audio_preferences() {
+    let ui = super::tests::test_window();
+    let temp = tempfile::tempdir().unwrap();
+    let dir = Some(temp.path());
+    let mut playback = PlaybackSettings {
+        crossfade: 8,
+        normalize_volume: true,
+        resume_on_start: true,
+        audio_output: Some("Speakers".into()),
+    };
+    preferences::save_playback(dir, &playback);
+    let eq = Equalizer {
+        enabled: true,
+        ..Equalizer::default()
+    };
+    save_equalizer(dir, &eq);
+
+    let loaded = setup(
+        &ui,
+        Some(temp.path().to_owned()),
+        Vec::new(),
+        AudioCapabilities::default(),
+    );
+    assert_eq!(loaded.playback, PlaybackSettings::default());
+    assert!(!loaded.equalizer.enabled);
+    let state = ui.global::<Settings>();
+    state.set_resume_on_start(false);
+    state.invoke_playback_changed();
+    playback.resume_on_start = false;
+    assert_eq!(load(dir), playback);
+    assert_eq!(load_equalizer(dir), eq);
 }
