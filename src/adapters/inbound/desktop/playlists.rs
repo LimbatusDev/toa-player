@@ -9,7 +9,7 @@ use super::{AppWindow, Catalog, Controller, Job, Music, PlaylistAction, catalog:
 pub(super) struct Playlists {
     lists: Vec<(String, Arc<Vec<PathBuf>>)>,
     selected: String,
-    pending: Option<String>,
+    pub(super) confirmed_selection: Option<String>,
 }
 
 impl Playlists {
@@ -20,7 +20,7 @@ impl Playlists {
             .map(|(name, songs)| (name.clone(), songs.clone()))
             .collect();
         let target = self
-            .pending
+            .confirmed_selection
             .take()
             .filter(|name| library.playlists.contains_key(name))
             .unwrap_or_else(|| self.selected.clone());
@@ -39,6 +39,7 @@ impl Playlists {
     }
 
     fn select(&mut self, index: usize, music: &Music, catalog: &Catalog) {
+        self.confirmed_selection = None;
         let Some((name, paths)) = self.lists.get(index) else {
             self.selected.clear();
             music.set_playlist_index(-1);
@@ -69,7 +70,7 @@ impl Controller {
         });
         let c = self.clone();
         music.on_edit_playlist(move |action, title, index| {
-            let mut lists = c.playlists.borrow_mut();
+            let lists = c.playlists.borrow();
             let from = index as usize;
             let edit = match action {
                 PlaylistAction::Create => PlaylistEdit::Create(title.to_string(), vec![]),
@@ -87,9 +88,6 @@ impl Controller {
                 },
                 PlaylistAction::Remove => PlaylistEdit::Remove(from),
             };
-            if matches!(action, PlaylistAction::Create | PlaylistAction::Rename) {
-                lists.pending = Some(title.trim().to_owned());
-            }
             c.submit(Job::Playlist(lists.selected.clone(), edit));
         });
     }

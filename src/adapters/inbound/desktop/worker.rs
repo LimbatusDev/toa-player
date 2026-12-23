@@ -38,6 +38,7 @@ pub(super) struct Update {
     pub revision: u64,
     pub change: QueueChange,
     pub preferences: bool,
+    pub select_playlist: Option<String>,
     pub tick: bool,
 }
 
@@ -76,9 +77,18 @@ pub(super) fn start(
                     }
                     Ok(())
                 }
-                Job::Playlist(name, edit) => player
-                    .edit_playlist(&name, edit)
-                    .map_err(ScanError::Storage),
+                Job::Playlist(name, edit) => {
+                    let selection = match &edit {
+                        PlaylistEdit::Create(title, _) | PlaylistEdit::Rename(title) => {
+                            Some(title.trim().to_owned())
+                        }
+                        _ => None,
+                    };
+                    player
+                        .edit_playlist(&name, edit)
+                        .map(|()| update.select_playlist = selection)
+                        .map_err(ScanError::Storage)
+                }
                 Job::Favorite => player.toggle_favorite().map_err(ScanError::Storage),
                 Job::Follow(artist) => player.toggle_following(&artist).map_err(ScanError::Storage),
                 Job::RemoveFolder(folder) => {

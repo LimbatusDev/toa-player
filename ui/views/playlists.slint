@@ -77,7 +77,7 @@ export component PlaylistsView inherits Rectangle {
             }
             PillButton {
                 text: @tr("Add queue");
-                enabled: Music.has-track;
+                enabled: Music.has-queue;
                 clicked => { Music.edit-playlist(PlaylistAction.add-queue, "", 0); }
             }
         }

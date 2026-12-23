@@ -312,3 +312,110 @@ fn playlist_rows_keep_their_indices_when_files_leave_the_library() {
         matches!(work.try_recv(),Ok(Job::Execute(toa_core::ports::inbound::Command::PlayTracks{tracks,start:1})) if tracks[1].path == std::path::Path::new("other.wav"))
     );
 }
+
+#[test]
+fn playlist_selection_follows_only_committed_creates_and_renames() {
+    use super::{Event, PlaylistAction, Update};
+    use toa_core::ports::inbound::PlaylistEdit;
+
+    let ui = test_window();
+    let dir = tempfile::tempdir().unwrap();
+    let mut player = Player::load(
+        RodioOutput::default(),
+        LocalFiles(Tags(dir.path().join("covers"))),
+        Database::open(&dir.path().join("music.sqlite3")).unwrap(),
+    )
+    .unwrap();
+    for name in ["First", "Second"] {
+        player
+            .edit_playlist("", PlaylistEdit::Create(name.into(), vec![]))
+            .unwrap();
+    }
+    let (events, rx) = mpsc::channel();
+    let sender = Sender {
+        ui: ui.as_weak(),
+        events,
+    };
+    let (jobs, work) = mpsc::channel();
+    let controller = Controller::new(&ui, player, sender.clone(), jobs);
+    let handle = worker::start(controller.player.clone(), work, sender);
+    let music = ui.global::<Music>();
+    music.invoke_select_playlist(1);
+    let selected = || {
+        music
+            .get_playlists()
+            .row_data(music.get_playlist_index() as usize)
+            .unwrap()
+    };
+    let receive = || rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    for action in [PlaylistAction::Create, PlaylistAction::Rename] {
+        music.invoke_edit_playlist(action, "First".into(), 0);
+        controller.handle(receive());
+        assert!(matches!(receive(), Event::Error(_)));
+        controller.render(Update {
+            preferences: true,
+            ..Default::default()
+        });
+        assert_eq!(selected(), "Second");
+    }
+    for (action, title) in [
+        (PlaylistAction::Create, " Third "),
+        (PlaylistAction::Rename, " Renamed "),
+    ] {
+        music.invoke_edit_playlist(action, title.into(), 0);
+        let event = receive();
+        // A busy player delays the refresh, but must not lose a committed selection.
+        let guard = controller.player.lock().unwrap();
+        controller.handle(event);
+        drop(guard);
+        controller.render(Update::default());
+        assert_eq!(selected(), title.trim());
+    }
+    controller.submit(Job::Shutdown);
+    handle.join().unwrap();
+}
+
+#[test]
+fn a_queue_can_be_saved_before_starting_playback() {
+    use super::PlaylistAction;
+    use toa_core::{
+        domain::Track,
+        ports::inbound::{Command, PlaylistEdit},
+    };
+
+    let ui = test_window();
+    let dir = tempfile::tempdir().unwrap();
+    let mut player = Player::load(
+        RodioOutput::default(),
+        LocalFiles(Tags(dir.path().join("covers"))),
+        Database::open(&dir.path().join("music.sqlite3")).unwrap(),
+    )
+    .unwrap();
+    player
+        .edit_playlist("", PlaylistEdit::Create("Mix".into(), vec![]))
+        .unwrap();
+    let (events, rx) = mpsc::channel();
+    let sender = Sender {
+        ui: ui.as_weak(),
+        events,
+    };
+    let (jobs, work) = mpsc::channel();
+    let controller = Controller::new(&ui, player, sender.clone(), jobs);
+    let handle = worker::start(controller.player.clone(), work, sender);
+    let music = ui.global::<Music>();
+    assert!(!music.get_has_queue());
+    let path = dir.path().join("queued.wav");
+    controller.execute(Command::Enqueue {
+        track: Box::new(Track::from_path(path.clone())),
+        next: false,
+    });
+    controller.handle(rx.recv_timeout(Duration::from_secs(5)).unwrap());
+    assert!(!music.get_has_track());
+    assert!(music.get_has_queue());
+    music.invoke_edit_playlist(PlaylistAction::AddQueue, "".into(), 0);
+    controller.submit(Job::Shutdown);
+    handle.join().unwrap();
+    let player = controller.player.lock().unwrap();
+    assert_eq!(player.library().playlists["Mix"].as_slice(), &[path]);
+    assert!(player.status().track.is_none());
+}
