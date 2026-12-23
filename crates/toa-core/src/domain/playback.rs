@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{fmt, time::Duration};
 
 use super::Track;
 
@@ -10,6 +10,20 @@ pub enum PlaybackError {
     OpenOutput(String),
     Seek(String),
 }
+
+impl fmt::Display for PlaybackError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Unsupported(feature) => write!(f, "Unsupported playback feature: {feature}"),
+            Self::OpenFile(reason) => write!(f, "Could not open file: {reason}"),
+            Self::DecodeAudio(reason) => write!(f, "Could not decode audio: {reason}"),
+            Self::OpenOutput(reason) => write!(f, "Could not open audio output: {reason}"),
+            Self::Seek(reason) => write!(f, "Could not seek: {reason}"),
+        }
+    }
+}
+
+impl std::error::Error for PlaybackError {}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Repeat {

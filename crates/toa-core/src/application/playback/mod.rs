@@ -193,12 +193,16 @@ impl<A: AudioOutput> Playback<A> {
         self.revision += 1;
     }
 
-    pub(super) fn set_crossfade(&mut self, duration: Duration) {
+    pub(super) fn set_crossfade(&mut self, duration: Duration) -> Result<(), PlaybackError> {
+        if !self.output.capabilities().crossfade {
+            return Err(PlaybackError::Unsupported("crossfade"));
+        }
         if self.crossfade != duration {
             self.crossfade = duration;
             self.fade_failed = false;
             self.prepare_successor();
         }
+        Ok(())
     }
 
     pub(super) fn set_output_device(&mut self, device: Option<&str>) -> Result<(), PlaybackError> {
@@ -211,12 +215,18 @@ impl<A: AudioOutput> Playback<A> {
         Ok(())
     }
 
-    pub(super) fn set_normalization(&mut self, enabled: bool) {
-        self.output.set_normalization(enabled);
+    pub(super) fn set_normalization(&mut self, enabled: bool) -> Result<(), PlaybackError> {
+        if !self.output.capabilities().normalization {
+            return Err(PlaybackError::Unsupported("normalization"));
+        }
+        self.output.set_normalization(enabled)
     }
 
-    pub(super) fn set_equalizer(&mut self, equalizer: Equalizer) {
-        self.output.set_equalizer(equalizer);
+    pub(super) fn set_equalizer(&mut self, equalizer: Equalizer) -> Result<(), PlaybackError> {
+        if !self.output.capabilities().equalizer {
+            return Err(PlaybackError::Unsupported("equalizer"));
+        }
+        self.output.set_equalizer(equalizer)
     }
 
     fn start(&mut self, index: usize, position: Duration) -> Result<(), PlaybackError> {
@@ -315,7 +325,7 @@ impl<A: AudioOutput> Playback<A> {
             self.cancel_preparation();
             return;
         };
-        let gapless = fade.is_zero();
+        let gapless = fade.is_zero() && self.output.capabilities().gapless;
         if self
             .prepared
             .as_ref()
@@ -508,7 +518,9 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
         // Adopt an already playing successor's clock without reopening it.
         let next = self.candidates(true).next();
         let cancelled = self.cancelled.take();
-        if let Some(started) = self.output.take_gapless_transition() {
+        if self.output.capabilities().gapless
+            && let Some(started) = self.output.take_gapless_transition()
+        {
             // An edit may have changed the intended successor after audio started.
             // In that case apply the edit instead of labelling old audio as a new song.
             let prepared = cancelled
@@ -669,7 +681,10 @@ mod tests {
         for supported in [false, true] {
             let mut playback = Playback::new(Output::default());
             playback.output.capabilities.crossfade = supported;
-            playback.set_crossfade(Duration::from_secs(3));
+            assert_eq!(
+                playback.set_crossfade(Duration::from_secs(3)).is_ok(),
+                supported
+            );
             let tracks = ["a", "b", "c"].map(|path| Track::from_path(path.into()));
             playback.play_tracks(tracks.into(), 0).unwrap();
             for second in 7..=10 {
@@ -723,6 +738,7 @@ mod tests {
             lookups: AtomicUsize::new(0),
         });
         let mut playback = Playback::new(Output::default());
+        playback.output.capabilities.gapless = true;
         playback.set_resolver(cache.clone());
         playback
             .play_tracks(

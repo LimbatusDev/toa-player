@@ -17,6 +17,7 @@ use toa_core::{
 const TRACK: &str = "music/Río.flac";
 
 struct TestOutput {
+    gapless: bool,
     state: PlaybackState,
     position: Rc<Cell<Duration>>,
     ended: Rc<Cell<bool>>,
@@ -27,6 +28,7 @@ struct TestOutput {
 impl Default for TestOutput {
     fn default() -> Self {
         Self {
+            gapless: false,
             state: PlaybackState::Stopped,
             position: Rc::default(),
             ended: Rc::default(),
@@ -37,6 +39,13 @@ impl Default for TestOutput {
 }
 
 impl AudioOutput for TestOutput {
+    fn capabilities(&self) -> AudioCapabilities {
+        AudioCapabilities {
+            gapless: self.gapless,
+            ..Default::default()
+        }
+    }
+
     fn take_gapless_transition(&mut self) -> Option<&Path> {
         let path = self.transitioned.take()?;
         self.position.set(Duration::from_millis(35));
@@ -116,6 +125,14 @@ fn simple_outputs_reject_unsupported_device_changes_and_crossfades() {
         output.crossfade(Path::new(TRACK), 1.0, Duration::from_secs(2)),
         Err(PlaybackError::Unsupported(_))
     ));
+    assert!(matches!(
+        output.set_equalizer(Default::default()),
+        Err(PlaybackError::Unsupported(_))
+    ));
+    assert!(matches!(
+        output.set_normalization(true),
+        Err(PlaybackError::Unsupported(_))
+    ));
     assert_eq!(output.state, PlaybackState::Stopped);
 }
 
@@ -183,7 +200,10 @@ fn track(name: &str) -> Track {
 
 #[test]
 fn listened_time_uses_audio_progress_and_resets_only_for_new_plays() {
-    let output = TestOutput::default();
+    let output = TestOutput {
+        gapless: true,
+        ..Default::default()
+    };
     let clock = output.position.clone();
     let transition = output.transitioned.clone();
     let mut playback = Playback::new(output);
@@ -387,7 +407,10 @@ fn restoring_a_session_is_silent_until_play_and_seeks_from_the_saved_position() 
 
 #[test]
 fn the_timer_adopts_a_gapless_successor_only_once_without_restarting_it() {
-    let output = TestOutput::default();
+    let output = TestOutput {
+        gapless: true,
+        ..Default::default()
+    };
     let boundary = output.transitioned.clone();
     let mut player = Playback::new(output);
     player
@@ -411,7 +434,10 @@ fn the_timer_adopts_a_gapless_successor_only_once_without_restarting_it() {
 
 #[test]
 fn an_edit_between_start_and_adoption_never_mislabels_the_audio() {
-    let output = TestOutput::default();
+    let output = TestOutput {
+        gapless: true,
+        ..Default::default()
+    };
     let boundary = output.transitioned.clone();
     let mut player = Playback::new(output);
     player

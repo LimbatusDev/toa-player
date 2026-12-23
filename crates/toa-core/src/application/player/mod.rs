@@ -10,8 +10,8 @@ use std::{
 use super::{Library, Playback, PlaybackSnapshot, SourceRegistry};
 use crate::{
     domain::{
-        Equalizer, PlaybackError, PlaybackState, PlaybackStatus, PlaylistError, Repeat,
-        StorageError, Track, TrackId,
+        PlaybackError, PlaybackState, PlaybackStatus, PlaylistError, Repeat, StorageError, Track,
+        TrackId,
     },
     ports::{
         inbound::{
@@ -75,22 +75,6 @@ impl<A: AudioOutput, S: MusicStore> Player<A, S> {
 
     pub fn clear_restored_session(&mut self) {
         self.playback.clear_restored_session();
-    }
-
-    pub fn set_crossfade(&mut self, duration: Duration) {
-        self.playback.set_crossfade(duration);
-    }
-
-    pub fn set_output_device(&mut self, device: Option<&str>) -> Result<(), PlaybackError> {
-        self.playback.set_output_device(device)
-    }
-
-    pub fn set_normalization(&mut self, enabled: bool) {
-        self.playback.set_normalization(enabled);
-    }
-
-    pub fn set_equalizer(&mut self, equalizer: Equalizer) {
-        self.playback.set_equalizer(equalizer);
     }
 
     pub fn add_now_playing(&mut self, observer: impl NowPlaying + Send + 'static) {
@@ -157,10 +141,10 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
             }
             Command::SetVolume(volume) if volume.is_finite() => playback.set_volume(volume),
             Command::SetVolume(_) => return Ok(()),
-            Command::SetCrossfade(duration) => playback.set_crossfade(duration),
-            Command::SetOutputDevice(device) => self.set_output_device(device.as_deref())?,
-            Command::SetNormalization(enabled) => playback.set_normalization(enabled),
-            Command::SetEqualizer(equalizer) => playback.set_equalizer(equalizer),
+            Command::SetCrossfade(duration) => playback.set_crossfade(duration)?,
+            Command::SetOutputDevice(device) => playback.set_output_device(device.as_deref())?,
+            Command::SetNormalization(enabled) => playback.set_normalization(enabled)?,
+            Command::SetEqualizer(equalizer) => playback.set_equalizer(equalizer)?,
             Command::SetShuffle(enabled) => playback.set_shuffle(enabled),
             Command::ToggleShuffle => playback.set_shuffle(!playback.status().shuffle),
             Command::CycleRepeat => playback.set_repeat(match playback.status().repeat {

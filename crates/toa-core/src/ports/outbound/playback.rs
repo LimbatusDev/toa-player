@@ -45,9 +45,13 @@ pub trait AudioOutput {
     fn set_output_device(&mut self, _device: Option<&str>) -> Result<(), PlaybackError> {
         Err(PlaybackError::Unsupported("output device selection"))
     }
-    fn set_normalization(&mut self, _enabled: bool) {}
+    fn set_normalization(&mut self, _enabled: bool) -> Result<(), PlaybackError> {
+        Err(PlaybackError::Unsupported("normalization"))
+    }
     /// Updates the real-time graphic equalizer settings.
-    fn set_equalizer(&mut self, _equalizer: Equalizer) {}
+    fn set_equalizer(&mut self, _equalizer: Equalizer) -> Result<(), PlaybackError> {
+        Err(PlaybackError::Unsupported("equalizer"))
+    }
     fn seek(&mut self, position: Duration) -> Result<(), PlaybackError>;
     fn set_paused(&mut self, paused: bool);
     fn stop(&mut self);

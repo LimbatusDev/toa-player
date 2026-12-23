@@ -357,12 +357,14 @@ impl AudioOutput for RodioOutput {
         Ok(())
     }
 
-    fn set_normalization(&mut self, enabled: bool) {
+    fn set_normalization(&mut self, enabled: bool) -> Result<(), PlaybackError> {
         self.normalize.store(enabled, Ordering::Relaxed);
+        Ok(())
     }
 
-    fn set_equalizer(&mut self, equalizer: Equalizer) {
+    fn set_equalizer(&mut self, equalizer: Equalizer) -> Result<(), PlaybackError> {
         self.equalizer.update(equalizer);
+        Ok(())
     }
 
     fn seek(&mut self, position: Duration) -> Result<(), PlaybackError> {

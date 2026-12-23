@@ -18,7 +18,10 @@ use adapters::{
 use std::{error::Error, fs, sync::Arc};
 use toa_core::{
     application::{Player, SourceRegistry},
-    ports::outbound::{AudioOutput, LyricsChain, MetadataChain},
+    ports::{
+        inbound::{Command, PlayerControls},
+        outbound::{AudioOutput, LyricsChain, MetadataChain},
+    },
 };
 
 fn file_actions() -> FileActions {
@@ -33,7 +36,8 @@ fn file_actions() -> FileActions {
 
 fn main() -> Result<(), Box<dyn Error>> {
     let output = RodioOutput::default();
-    let desktop = desktop::Desktop::new(output_devices(), output.capabilities())?;
+    let capabilities = output.capabilities();
+    let desktop = desktop::Desktop::new(output_devices(), capabilities)?;
     let data = dirs::data_local_dir()
         .ok_or("No local data directory")?
         .join("toa");
@@ -46,9 +50,15 @@ fn main() -> Result<(), Box<dyn Error>> {
     let spectrum = output.spectrum();
     desktop.bind_spectrum(move |visible| spectrum.frame(visible));
     let mut player = Player::load_with_sources(output, sources, store)?;
-    player.set_crossfade(desktop.crossfade());
-    player.set_normalization(desktop.normalize_volume());
-    player.set_equalizer(desktop.equalizer());
+    if capabilities.crossfade {
+        player.execute(Command::SetCrossfade(desktop.crossfade()))?;
+    }
+    if capabilities.normalization {
+        player.execute(Command::SetNormalization(desktop.normalize_volume()))?;
+    }
+    if capabilities.equalizer {
+        player.execute(Command::SetEqualizer(desktop.equalizer()))?;
+    }
     if !desktop.resume_on_start() {
         player.clear_restored_session();
     }
