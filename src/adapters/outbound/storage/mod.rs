@@ -14,15 +14,15 @@ use std::{
 use rusqlite::{Connection, Transaction};
 use toa_core::{
     application::{Checkpoint, Library, Session},
-    domain::Track,
+    domain::{StorageError, Track, TrackId},
     ports::outbound::MusicStore,
 };
 
 pub struct Database(Connection);
 
 impl Database {
-    pub fn open(path: &Path) -> rusqlite::Result<Self> {
-        let mut db = Connection::open(path)?;
+    pub fn open(path: &Path) -> Result<Self, StorageError> {
+        let mut db = Connection::open(path).map_err(storage_error)?;
         migrations::migrate(&mut db)?;
         Ok(Self(db))
     }
@@ -30,19 +30,19 @@ impl Database {
     fn write(
         &mut self,
         apply: impl FnOnce(&Transaction<'_>) -> rusqlite::Result<()>,
-    ) -> Result<(), String> {
+    ) -> Result<(), StorageError> {
         let tx = self.0.transaction().map_err(storage_error)?;
         apply(&tx).map_err(storage_error)?;
         tx.commit().map_err(storage_error)
     }
 }
 
-fn storage_error(error: rusqlite::Error) -> String {
-    error.to_string()
+fn storage_error(error: rusqlite::Error) -> StorageError {
+    StorageError(error.to_string())
 }
 
 impl MusicStore for Database {
-    fn load(&self) -> Result<(Library, Session), String> {
+    fn load(&self) -> Result<(Library, Session), StorageError> {
         // Resolve queue metadata against the same snapshot as the library.
         let tx = self.0.unchecked_transaction().map_err(storage_error)?;
         let library = library::read(&tx).map_err(storage_error)?;
@@ -55,32 +55,40 @@ impl MusicStore for Database {
         &mut self,
         folders: &[PathBuf],
         changed: &[Track],
-        removed: &HashSet<PathBuf>,
-    ) -> Result<(), String> {
+        removed: &HashSet<TrackId>,
+    ) -> Result<(), StorageError> {
         self.write(|tx| library::update(tx, folders, changed, removed))
     }
 
-    fn remove_folder(&mut self, folder: &Path, removed: &HashSet<PathBuf>) -> Result<(), String> {
+    fn remove_folder(
+        &mut self,
+        folder: &Path,
+        removed: &HashSet<TrackId>,
+    ) -> Result<(), StorageError> {
         self.write(|tx| library::remove_folder(tx, folder, removed))
     }
 
     fn write_playlist(
         &mut self,
         previous: Option<&str>,
-        replacement: Option<(&str, &[PathBuf])>,
-    ) -> Result<(), String> {
+        replacement: Option<(&str, &[TrackId])>,
+    ) -> Result<(), StorageError> {
         self.write(|tx| playlists::write(tx, previous, replacement))
     }
 
-    fn set_favorites(&mut self, paths: &[PathBuf], marked_at: Option<i64>) -> Result<(), String> {
-        self.write(|tx| library::set_favorites(tx, paths, marked_at))
+    fn set_favorites(
+        &mut self,
+        tracks: &[TrackId],
+        marked_at: Option<i64>,
+    ) -> Result<(), StorageError> {
+        self.write(|tx| library::set_favorites(tx, tracks, marked_at))
     }
 
-    fn set_following(&mut self, artist: &str, following: bool) -> Result<(), String> {
+    fn set_following(&mut self, artist: &str, following: bool) -> Result<(), StorageError> {
         library::set_following(&self.0, artist, following).map_err(storage_error)
     }
 
-    fn save_session(&mut self, checkpoint: Checkpoint<'_>) -> Result<(), String> {
+    fn save_session(&mut self, checkpoint: Checkpoint<'_>) -> Result<(), StorageError> {
         self.write(|tx| session::write(tx, checkpoint))
     }
 }

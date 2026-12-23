@@ -4,23 +4,19 @@ use std::{
 };
 
 use rusqlite::{Connection, Result, Transaction, params};
-use toa_core::{application::Library, domain::Track};
+use toa_core::{
+    application::Library,
+    domain::{Track, TrackId},
+};
 
 use super::{
-    mapping::{decode, encode, track},
+    mapping::{Key, decode, encode, tracks},
     playlists,
 };
 
 pub(super) fn read(db: &Connection) -> Result<Library> {
-    let tracks = db
-        .prepare(
-            "SELECT path, title, artist, album, album_artist, genre, year, number,
-                    duration, cover, thumbnail, bytes, modified_ns, title_tagged, added_at FROM tracks",
-        )?
-        .query_map([], track)?
-        .collect::<Result<Vec<_>>>()?;
     let mut library = Library {
-        tracks: tracks.into(),
+        tracks: tracks(db)?.into(),
         playlists: playlists::read(db)?,
         folders: db
             .prepare("SELECT path FROM folders ORDER BY rowid")?
@@ -28,11 +24,11 @@ pub(super) fn read(db: &Connection) -> Result<Library> {
             .collect::<Result<_>>()?,
         recent: db
             .prepare("SELECT path FROM recent ORDER BY rowid")?
-            .query_map([], |row| Ok(decode(row.get(0)?)))?
+            .query_map([], |row| Ok(row.get::<_, Key>(0)?.0))?
             .collect::<Result<_>>()?,
         favorites: db
             .prepare("SELECT path, favorited_at FROM favorites")?
-            .query_map([], |row| Ok((decode(row.get(0)?), row.get(1)?)))?
+            .query_map([], |row| Ok((row.get::<_, Key>(0)?.0, row.get(1)?)))?
             .collect::<Result<_>>()?,
         following: db
             .prepare("SELECT artist FROM following")?
@@ -47,7 +43,7 @@ pub(super) fn update(
     tx: &Transaction<'_>,
     folders: &[PathBuf],
     changed: &[Track],
-    removed: &HashSet<PathBuf>,
+    removed: &HashSet<TrackId>,
 ) -> Result<()> {
     for folder in folders {
         tx.execute("INSERT OR IGNORE INTO folders VALUES (?)", [encode(folder)])?;
@@ -66,7 +62,7 @@ pub(super) fn update(
     )?;
     for t in changed {
         add.execute(params![
-            encode(&t.path),
+            Key(&t.id),
             t.title,
             t.artist,
             t.album,
@@ -92,23 +88,23 @@ pub(super) fn update(
 pub(super) fn remove_folder(
     tx: &Transaction<'_>,
     folder: &Path,
-    removed: &HashSet<PathBuf>,
+    removed: &HashSet<TrackId>,
 ) -> Result<()> {
     tx.execute("DELETE FROM folders WHERE path = ?", [encode(folder)])?;
     remove_tracks(tx, removed)
 }
 
-fn remove_tracks(tx: &Transaction<'_>, removed: &HashSet<PathBuf>) -> Result<()> {
+fn remove_tracks(tx: &Transaction<'_>, removed: &HashSet<TrackId>) -> Result<()> {
     let mut delete = tx.prepare("DELETE FROM tracks WHERE path = ?")?;
-    for path in removed {
-        delete.execute([encode(path)])?;
+    for id in removed {
+        delete.execute([Key(id)])?;
     }
     Ok(())
 }
 
 pub(super) fn set_favorites(
     tx: &Transaction<'_>,
-    paths: &[PathBuf],
+    tracks: &[TrackId],
     marked_at: Option<i64>,
 ) -> Result<()> {
     if let Some(at) = marked_at {
@@ -116,13 +112,13 @@ pub(super) fn set_favorites(
             "INSERT INTO favorites(path, favorited_at) VALUES (?,?)
              ON CONFLICT(path) DO NOTHING",
         )?;
-        for path in paths {
-            insert.execute(params![encode(path), at])?;
+        for id in tracks {
+            insert.execute(params![Key(id), at])?;
         }
     } else {
         let mut delete = tx.prepare("DELETE FROM favorites WHERE path = ?")?;
-        for path in paths {
-            delete.execute([encode(path)])?;
+        for id in tracks {
+            delete.execute([Key(id)])?;
         }
     }
     Ok(())

@@ -1,7 +1,40 @@
-use rusqlite::{Connection, Result, TransactionBehavior};
+use rusqlite::{Connection, Transaction, TransactionBehavior};
+use toa_core::domain::StorageError;
 
-pub(super) fn migrate(db: &mut Connection) -> Result<()> {
-    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+use super::storage_error;
+
+const VERSION: i32 = 1;
+
+fn version(db: &Connection) -> Result<i32, StorageError> {
+    db.pragma_query_value(None, "user_version", |row| row.get(0))
+        .map_err(storage_error)
+}
+
+pub(super) fn migrate(db: &mut Connection) -> Result<(), StorageError> {
+    if version(db)? == VERSION {
+        return Ok(());
+    }
+    let tx = db
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(storage_error)?;
+    // Another opener could have completed the upgrade while we waited for the lock.
+    match version(&tx)? {
+        0 => {
+            upgrade_unversioned(&tx).map_err(storage_error)?;
+            tx.pragma_update(None, "user_version", VERSION)
+                .map_err(storage_error)?;
+        }
+        VERSION => {}
+        other => {
+            return Err(StorageError(format!(
+                "Unsupported music database version {other}"
+            )));
+        }
+    }
+    tx.commit().map_err(storage_error)
+}
+
+fn upgrade_unversioned(tx: &Transaction<'_>) -> rusqlite::Result<()> {
     tx.execute_batch(
         "CREATE TABLE IF NOT EXISTS folders(path BLOB PRIMARY KEY);
          CREATE TABLE IF NOT EXISTS tracks(
@@ -36,5 +69,13 @@ pub(super) fn migrate(db: &mut Connection) -> Result<()> {
             tx.execute(&format!("ALTER TABLE {table} ADD COLUMN {name} {ty}"), [])?;
         }
     }
-    tx.commit()
+    // Every pre-v1 identity was local. Preserve native BLOBs in place and
+    // normalize any text paths before reserving TEXT for remote keys.
+    for table in ["tracks", "favorites", "recent", "queue", "playlist_entries"] {
+        tx.execute(
+            &format!("UPDATE {table} SET path = CAST(path AS BLOB) WHERE typeof(path) = 'text'"),
+            [],
+        )?;
+    }
+    Ok(())
 }

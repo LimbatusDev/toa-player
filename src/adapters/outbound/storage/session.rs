@@ -6,7 +6,7 @@ use toa_core::{
     domain::{Repeat, Track},
 };
 
-use super::mapping::{decode, encode};
+use super::mapping::Key;
 
 pub(super) fn read(db: &Connection, tracks: &[Track]) -> Result<Session> {
     let mut session = db
@@ -31,19 +31,19 @@ pub(super) fn read(db: &Connection, tracks: &[Track]) -> Result<Session> {
         )
         .optional()?
         .unwrap_or_default();
-    let index: HashMap<_, _> = tracks.iter().map(|track| (&track.path, track)).collect();
+    let index: HashMap<_, _> = tracks.iter().map(|track| (&track.id, track)).collect();
     let mut queue = db.prepare("SELECT path, original FROM queue ORDER BY rowid")?;
     let mut entries = queue.query([])?;
     while let Some(row) = entries.next()? {
-        let path = decode(row.get(0)?);
+        let Key(id) = row.get::<_, Key>(0)?;
         if let Some(rank) = row.get::<_, Option<u32>>(1)? {
             session.original_order.push(rank as usize);
         }
         session.tracks.push(
             index
-                .get(&path)
+                .get(&id)
                 .map(|t| (*t).clone())
-                .unwrap_or_else(|| Track::from_path(path)),
+                .unwrap_or_else(|| Track::from_id(id)),
         );
     }
     Ok(session)
@@ -72,8 +72,8 @@ pub(super) fn write(tx: &Transaction<'_>, session: Checkpoint<'_>) -> Result<()>
     if let Some(recent) = session.recent {
         tx.execute("DELETE FROM recent", [])?;
         let mut insert = tx.prepare("INSERT INTO recent(path) VALUES (?)")?;
-        for path in recent {
-            insert.execute([encode(path)])?;
+        for id in recent {
+            insert.execute([Key(id)])?;
         }
     }
     if let Some((tracks, order)) = session.queue {
@@ -81,7 +81,7 @@ pub(super) fn write(tx: &Transaction<'_>, session: Checkpoint<'_>) -> Result<()>
         let mut insert = tx.prepare("INSERT INTO queue(path, original) VALUES (?,?)")?;
         for (i, track) in tracks.iter().enumerate() {
             let rank = order.get(i).map(|rank| *rank as i64);
-            insert.execute(params![encode(&track.path), rank])?;
+            insert.execute(params![Key(&track.id), rank])?;
         }
     }
     Ok(())
