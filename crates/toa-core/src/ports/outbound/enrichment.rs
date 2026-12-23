@@ -1,4 +1,4 @@
-use std::{io, path::Path, time::Duration};
+use std::{collections::VecDeque, io, path::Path, sync::Mutex, time::Duration};
 
 use super::MetadataReader;
 use crate::domain::{Cover, Track};
@@ -69,6 +69,7 @@ pub struct LyricsChain {
     local: Vec<Box<dyn LyricsProvider>>,
     network: Vec<Box<dyn LyricsProvider>>,
     allow_network: bool,
+    cache: Mutex<VecDeque<(Track, Lyrics)>>,
 }
 
 impl LyricsChain {
@@ -120,7 +121,21 @@ impl LyricsProvider for LyricsChain {
                 duration: track.duration,
                 ..Track::default()
             };
+            // Only successful remote lookups are cached. Always check local
+            // sidecars first and never hold the cache lock during a request.
+            if let Some((_, lines)) = self
+                .cache
+                .lock()
+                .unwrap()
+                .iter()
+                .find(|(key, _)| key == &query)
+            {
+                return Ok(Some(lines.clone()));
+            }
             if let Some(lines) = lookup(&self.network, &query) {
+                let mut cache = self.cache.lock().unwrap();
+                cache.push_front((query, lines.clone()));
+                cache.truncate(16);
                 return Ok(Some(lines));
             }
         }
@@ -207,5 +222,35 @@ mod tests {
         let local = vec![(Duration::ZERO, "Local".into())];
         let chain = chain.local(Provider(Ok(Some(local.clone()))));
         assert_eq!(chain.lyrics(&track), Ok(Some(local)));
+    }
+
+    #[test]
+    fn network_cache_uses_the_tag_query_and_never_caches_failures() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        struct Counting(AtomicUsize);
+        impl LyricsProvider for Counting {
+            fn lyrics(&self, _: &Track) -> Result<Option<Lyrics>, LyricsError> {
+                let attempt = self.0.fetch_add(1, Ordering::Relaxed);
+                if attempt == 0 {
+                    return Err(LyricsError::InvalidData);
+                }
+                Ok(Some(vec![(Duration::ZERO, attempt.to_string())]))
+            }
+        }
+        let chain = LyricsChain::default()
+            .network(Counting(AtomicUsize::new(0)))
+            .allow_network();
+        let mut track = Track {
+            artist: "Artist".into(),
+            title: "Song".into(),
+            title_tagged: true,
+            ..Track::from_path("private.flac".into())
+        };
+        assert_eq!(chain.lyrics(&track), Err(LyricsError::InvalidData));
+        assert_eq!(chain.lyrics(&track).unwrap().unwrap()[0].1, "1");
+        track.id = "copy.flac".into();
+        assert_eq!(chain.lyrics(&track).unwrap().unwrap()[0].1, "1");
+        track.title = "Other song".into();
+        assert_eq!(chain.lyrics(&track).unwrap().unwrap()[0].1, "2");
     }
 }
