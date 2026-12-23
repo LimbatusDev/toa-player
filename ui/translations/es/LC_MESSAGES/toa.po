@@ -1113,6 +1113,22 @@ msgid "Sync"
 msgstr "Sincronizar"
 
 msgctxt "SettingsView"
+msgid "Sync timeout"
+msgstr "Tiempo límite de sincronización"
+
+msgctxt "SettingsView"
+msgid "Disabled"
+msgstr "Desactivado"
+
+msgctxt "SettingsView"
+msgid "Enable"
+msgstr "Activar"
+
+msgctxt "SettingsView"
+msgid "Disable"
+msgstr "Desactivar"
+
+msgctxt "SettingsView"
 msgid "Welcome"
 msgstr "Bienvenida"
 

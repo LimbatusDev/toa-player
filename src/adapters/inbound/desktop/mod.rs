@@ -133,7 +133,8 @@ impl Controller {
         controller.bind(ui);
         controller.bind_selection(ui, files);
         controller.bind_playlists(ui, files);
-        controller.bind_catalogs(ui, player.catalogs());
+        Self::show_catalogs(ui, player.catalog_settings());
+        controller.bind_catalogs(ui);
         controller.bind_navigation(ui);
         controller
     }

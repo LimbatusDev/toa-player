@@ -373,11 +373,29 @@ export component SettingsView inherits ScrollPane {
                     }
                     for catalog in Music.catalogs: SettingRow {
                         title: catalog.name;
-                        PillButton {
-                            text: @tr("Sync");
-                            height: 38px;
-                            enabled: !Music.scanning;
-                            clicked => { Music.sync-catalog(catalog.source); }
+                        subtitle: catalog.active ? @tr("Sync timeout") : @tr("Disabled");
+                        HorizontalLayout {
+                            spacing: 8px;
+                            if catalog.active: Dropdown {
+                                label: @tr("Sync timeout");
+                                property <int> preset: catalog.timeout == 30 ? 0 : catalog.timeout == 120 ? 1 : catalog.timeout == 600 ? 2 : 3;
+                                model: preset == 3 ? ["30 s", "120 s", "600 s", catalog.timeout + " s"] : ["30 s", "120 s", "600 s"];
+                                current-index: preset;
+                                selected(i) => { if i != 3 { Music.catalog-timeout(catalog.source, i == 0 ? 30 : i == 2 ? 600 : 120); } }
+                            }
+                            if catalog.active: PillButton {
+                                text: @tr("Sync");
+                                enabled: !Music.scanning;
+                                clicked => { Music.sync-catalog(catalog.source); }
+                            }
+                            if !catalog.active: PillButton {
+                                text: @tr("Remove");
+                                clicked => { Music.remove-catalog(catalog.source); }
+                            }
+                            PillButton {
+                                text: catalog.active ? @tr("Disable") : @tr("Enable");
+                                clicked => { Music.enable-catalog(catalog.source, !catalog.active); }
+                            }
                         }
                     }
                 }

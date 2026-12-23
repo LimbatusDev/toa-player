@@ -6,8 +6,8 @@ use std::{
 };
 
 use toa_core::{
-    application::{Library, PlaybackSnapshot, ScanResult},
-    domain::{PlaybackState, TrackId},
+    application::{CatalogOptions, Library, PlaybackSnapshot, ScanResult},
+    domain::{PlaybackState, SourceId, TrackId},
     ports::inbound::{Command, PlayerControls, PlayerView, PlaylistEdit, ScanError, ScanRequest},
 };
 
@@ -25,9 +25,16 @@ pub(super) enum Job {
     Favorites(Vec<TrackId>, bool),
     Follow(String),
     RemoveFolder(PathBuf),
+    Catalog(SourceId, CatalogChange),
     Request(ScanRequest),
     Finish(ScanResult, bool),
     Shutdown,
+}
+
+pub(super) enum CatalogChange {
+    Enabled(bool),
+    Timeout(Duration),
+    Remove,
 }
 
 #[derive(Default)]
@@ -42,6 +49,7 @@ pub(super) enum QueueChange {
 
 #[derive(Default)]
 pub(super) struct Update {
+    pub catalogs: Option<Vec<(SourceId, CatalogOptions)>>,
     pub change: QueueChange,
     pub preferences: bool,
     pub select_playlist: Option<String>,
@@ -112,6 +120,7 @@ pub(super) fn start(
                 ..Update::default()
             };
             let folders_changed = matches!(job, Job::Finish(..) | Job::RemoveFolder(_));
+            let catalog_changed = matches!(job, Job::Catalog(..));
             let dispatch_scan = matches!(job, Job::Finish(..))
                 || (!scan_in_flight && matches!(job, Job::Request(_)));
             let result = match job {
@@ -179,6 +188,30 @@ pub(super) fn start(
                 Job::RemoveFolder(folder) => {
                     player.remove_folder(&folder).map_err(DesktopError::Storage)
                 }
+                Job::Catalog(id, change) => {
+                    let Some((_, mut options)) = player
+                        .catalog_settings()
+                        .into_iter()
+                        .find(|(source, _)| *source == id)
+                    else {
+                        continue;
+                    };
+                    let next = match change {
+                        CatalogChange::Enabled(enabled) => {
+                            options.enabled = enabled;
+                            Some(options)
+                        }
+                        CatalogChange::Timeout(timeout) => {
+                            options.timeout = timeout;
+                            Some(options)
+                        }
+                        CatalogChange::Remove if !options.enabled => None,
+                        CatalogChange::Remove => continue,
+                    };
+                    let result = player.configure_catalog(&id, next);
+                    update.catalogs = Some(player.catalog_settings());
+                    result.map_err(DesktopError::Scan)
+                }
                 Job::Request(request) => {
                     player.request_scan(request);
                     Ok(())
@@ -210,7 +243,11 @@ pub(super) fn start(
             if folders_changed {
                 watch(&player.library().folders);
             }
-            if folders_changed || update.preferences || library.recent != player.library().recent {
+            if folders_changed
+                || catalog_changed
+                || update.preferences
+                || library.recent != player.library().recent
+            {
                 library = Arc::new(player.library().clone());
             }
             sender.send(Event::Updated(

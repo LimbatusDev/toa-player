@@ -5,32 +5,59 @@ use slint::{
     ComponentHandle, Model,
     winit_030::{EventResult, WinitWindowAccessor, winit},
 };
-use toa_core::{application::ScanJob, domain::SourceId, ports::inbound::ScanRequest};
+use toa_core::{
+    application::{CatalogOptions, ScanJob},
+    domain::SourceId,
+    ports::inbound::ScanRequest,
+};
 
 use super::{
     AppWindow, CatalogInfo, Controller, Event, Music, Nav, Settings, SourceAction,
     artwork::Artwork,
     catalog::model,
     scan::{self, Scan},
-    worker::Job,
+    worker::{CatalogChange, Job},
 };
 
 impl Controller {
-    pub(super) fn bind_catalogs(
-        self: &Rc<Self>,
-        ui: &AppWindow,
-        catalogs: Vec<(SourceId, String)>,
-    ) {
+    pub(super) fn show_catalogs(ui: &AppWindow, catalogs: Vec<(SourceId, CatalogOptions)>) {
         let music = ui.global::<Music>();
         music.set_catalogs(model(
             catalogs
                 .into_iter()
-                .map(|(id, name)| CatalogInfo {
+                .map(|(id, options)| CatalogInfo {
                     source: id.0.into(),
-                    name: name.into(),
+                    name: options.name.into(),
+                    active: options.enabled,
+                    timeout: options.timeout.as_secs() as i32,
                 })
                 .collect(),
         ));
+    }
+
+    pub(super) fn bind_catalogs(self: &Rc<Self>, ui: &AppWindow) {
+        let music = ui.global::<Music>();
+        let c = self.clone();
+        music.on_enable_catalog(move |id, enabled| {
+            c.submit(Job::Catalog(
+                SourceId(id.to_string()),
+                CatalogChange::Enabled(enabled),
+            ))
+        });
+        let c = self.clone();
+        music.on_catalog_timeout(move |id, seconds| {
+            c.submit(Job::Catalog(
+                SourceId(id.to_string()),
+                CatalogChange::Timeout(Duration::from_secs(seconds as u64)),
+            ))
+        });
+        let c = self.clone();
+        music.on_remove_catalog(move |id| {
+            c.submit(Job::Catalog(
+                SourceId(id.to_string()),
+                CatalogChange::Remove,
+            ))
+        });
         let controller = self.clone();
         music.on_sync_catalog(move |id| {
             controller.scan(ScanRequest::Sync(SourceId(id.to_string())))

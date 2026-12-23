@@ -17,6 +17,9 @@ impl Controller {
             self.playlists.borrow_mut().confirmed_selection = Some(name);
         }
         let ui = self.ui();
+        if let Some(settings) = update.catalogs {
+            Self::show_catalogs(&ui, settings);
+        }
         let music = ui.global::<Music>();
         let library = snapshot.library.as_ref();
         let status = snapshot.playback.status();
