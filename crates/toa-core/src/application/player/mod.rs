@@ -3,7 +3,7 @@ mod scan;
 use std::{
     collections::HashSet,
     path::{Path, PathBuf},
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 use super::{Library, Playback};
@@ -21,12 +21,19 @@ pub use scan::{ScanJob, ScanResult};
 
 const SAVE_INTERVAL: Duration = Duration::from_secs(15);
 
+fn unix_seconds() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs() as i64
+}
+
 pub struct Player<A, S> {
     playback: Playback<A>,
     library: Library,
     scans: Scans,
     store: S,
-    now_playing: Option<Box<dyn NowPlaying + Send>>,
+    now_playing: Vec<Box<dyn NowPlaying + Send>>,
     last_save: Instant,
     recent_dirty: bool,
 }
@@ -39,7 +46,7 @@ impl<A: AudioOutput, S: MusicStore> Player<A, S> {
             library,
             scans: Scans::new(source),
             store,
-            now_playing: None,
+            now_playing: Vec::new(),
             last_save: Instant::now(),
             recent_dirty: false,
         })
@@ -65,9 +72,14 @@ impl<A: AudioOutput, S: MusicStore> Player<A, S> {
         self.playback.set_equalizer(equalizer);
     }
 
-    pub fn set_now_playing(&mut self, mut observer: impl NowPlaying + Send + 'static) {
+    pub fn set_now_playing(&mut self, observer: impl NowPlaying + Send + 'static) {
+        self.now_playing.clear();
+        self.add_now_playing(observer);
+    }
+
+    pub fn add_now_playing(&mut self, mut observer: impl NowPlaying + Send + 'static) {
         observer.publish(&self.playback.status());
-        self.now_playing = Some(Box::new(observer));
+        self.now_playing.push(Box::new(observer));
     }
 
     fn playback_updated(&mut self) {
@@ -79,7 +91,7 @@ impl<A: AudioOutput, S: MusicStore> Player<A, S> {
             self.library.played(&track.path);
             self.recent_dirty = true;
         }
-        if let Some(observer) = &mut self.now_playing {
+        for observer in &mut self.now_playing {
             observer.publish(&status);
         }
     }
@@ -202,16 +214,17 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
         let Some(track) = self.playback.status().track else {
             return Ok(());
         };
-        let liked = !self.library.favorites.contains(&track.path);
+        let liked = !self.library.favorites.contains_key(&track.path);
         self.set_favorites(vec![track.path.clone()], liked)
     }
 
     fn set_favorites(&mut self, paths: Vec<PathBuf>, liked: bool) -> Result<(), String> {
-        self.store.set_favorites(&paths, liked)?;
-        if liked {
-            self.library.favorites.extend(paths);
-        } else {
-            for path in paths {
+        let favorited_at = liked.then(unix_seconds);
+        self.store.set_favorites(&paths, favorited_at)?;
+        for path in paths {
+            if liked {
+                self.library.favorites.entry(path).or_insert(favorited_at);
+            } else {
                 self.library.favorites.remove(&path);
             }
         }

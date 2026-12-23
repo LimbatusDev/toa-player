@@ -15,6 +15,7 @@ use rodio::{
         self,
         traits::{DeviceTrait, HostTrait},
     },
+    mixer::{self, Mixer},
 };
 use toa_core::{
     domain::{Equalizer, PlaybackError, PlaybackState},
@@ -23,6 +24,7 @@ use toa_core::{
 
 use super::equalizer::{EqualizerHandle, EqualizerSource};
 use super::replaygain;
+use super::spectrum::{Capture, Mix, Spectrum};
 
 /// Returns the names of all available audio output devices on the host.
 pub fn output_devices() -> Vec<String> {
@@ -43,7 +45,8 @@ pub fn output_devices() -> Vec<String> {
 
 #[derive(Default)]
 pub struct RodioOutput {
-    output: Option<MixerDeviceSink>,
+    output: Option<(MixerDeviceSink, Mixer)>,
+    capture: Arc<Capture>,
     player: Option<Player>,
     fading: Option<Player>,
     fade_out: Arc<OnceLock<Duration>>,
@@ -132,6 +135,10 @@ fn with_fade_out(source: impl Source, signal: Arc<OnceLock<Duration>>) -> impl S
 }
 
 impl RodioOutput {
+    pub fn spectrum(&self) -> Spectrum {
+        Spectrum::new(self.capture.clone())
+    }
+
     /// Restore a preference without opening an audio device during startup.
     pub fn with_device(device: Option<&str>) -> Self {
         Self {
@@ -222,17 +229,24 @@ impl RodioOutput {
             Some(output) => output,
             None => {
                 let output = open_sink(self.device.as_deref())?;
-                self.output.insert(output)
+                let config = output.config();
+                let (input, mixed) = mixer::mixer(config.channel_count(), config.sample_rate());
+                // Both players feed one tap, after fades, gain, EQ and master volume.
+                output.mixer().add(Mix::new(mixed, self.capture.clone()));
+                self.output.insert((output, input))
             }
         };
 
         // Keep the previous track playing until the new file and output are ready.
-        let player = Player::connect_new(output.mixer());
+        let player = Player::connect_new(&output.1);
         player.set_volume(volume);
         if paused {
             player.pause();
         }
         self.discard_successor();
+        if fade.is_zero() {
+            self.capture.reset();
+        }
         self.path = path;
         self.duration = source.total_duration();
         self.offset = position;
@@ -317,6 +331,7 @@ impl AudioOutput for RodioOutput {
         // Decode, seek and open a new stream before releasing either active player.
         let mut replacement = Self {
             device: next,
+            capture: self.capture.clone(),
             equalizer: self.equalizer.clone(),
             normalize: self.normalize.clone(),
             ..Self::default()

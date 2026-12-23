@@ -13,13 +13,20 @@ description = "Toa desktop music player"
 
 [dependencies]
 toa-core = { path = "crates/toa-core" }
+crossbeam-queue = "0.3"
+discord-rich-presence = "1.2"
 dirs = "6"
 icu_normalizer = { version = "2.4", default-features = false, features = ["compiled_data"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 lofty = "0.26"
+md5 = "0.8"
 notify = "8.2"
 rfd = "0.18"
 rusqlite = { version = "0.44", features = ["bundled"] }
+rustfft = "6.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ureq = { version = "3.6", default-features = false, features = ["rustls", "json"] }
 walkdir = "2"
 webbrowser = "1"
 rodio = { version = "0.23", default-features = false, features = [
@@ -30,6 +37,7 @@ slint = { version = "1.19", default-features = false, features = [
 ] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3.6", features = ["async-secret-service", "async-io", "crypto-rust"] }
 ksni = { version = "0.3.9", default-features = false, features = ["async-io"] }
 guth-wayland-dnd = "0.3.1"
 
@@ -37,6 +45,7 @@ guth-wayland-dnd = "0.3.1"
 tray-icon = { version = "0.27", default-features = false }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3.6", features = ["apple-native"] }
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3.2", features = [
     "objc2-core-foundation",
@@ -50,6 +59,9 @@ objc2-app-kit = { version = "0.3.2", features = [
     "NSWindow",
 ] }
 objc2-foundation = { version = "0.3.2", features = ["NSArray", "NSData"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+keyring = { version = "3.6", features = ["windows-native"] }
 
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
 souvlaki = { version = "0.9.3", default-features = false, features = ["use_zbus"] }

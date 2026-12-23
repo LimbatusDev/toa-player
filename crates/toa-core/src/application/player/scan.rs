@@ -128,6 +128,7 @@ impl ScanJob {
         let mut previous: HashMap<_, _> = self.previous.iter().map(|t| (&t.path, t)).collect();
         let mut changed = Vec::new();
         let mut play = Vec::new();
+        let added_at = super::unix_seconds();
         for (index, file) in discovery.files.into_iter().enumerate() {
             let stamp = self.source.stamp(&file);
             let old = previous.remove(&file);
@@ -146,8 +147,11 @@ impl ScanJob {
             // remains playable by name but has no stamp, so the next scan retries.
             let track = match (fresh, old) {
                 (None, Some(track)) => track,
-                (fresh, _) => {
-                    changed.push(fresh.unwrap_or_else(|| Track::from_path(file)));
+                (fresh, old) => {
+                    let mut track = fresh.unwrap_or_else(|| Track::from_path(file));
+                    // A rescan must also preserve an unknown date from an older library.
+                    track.added_at = old.map_or(Some(added_at), |t| t.added_at);
+                    changed.push(track);
                     changed.last().unwrap()
                 }
             };

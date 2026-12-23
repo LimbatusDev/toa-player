@@ -67,8 +67,42 @@ A nonzero crossfade uses overlapping playback instead.
 
 Turn on **Settings → Playback → Normalize volume** to apply ReplayGain.
 Track tags take priority over album tags. The matching peak limits positive
-gain when available. Untagged audio plays at the selected volume. Toa does
-not analyze or rewrite your files.
+gain when available. Untagged audio plays at the selected volume.
+
+### Audio spectrum
+
+Open **Now playing → Spectrum** to see 64 frequency bands from 20 Hz to
+20 kHz. Toa analyzes its own output locally, including EQ, ReplayGain,
+crossfade and volume. It stops analyzing when you pause or hide the view.
+
+### Optional integrations
+
+Open **Settings → Integrations** and choose **Set up** for each service
+you want. All three are off by default. Only tracks with title and artist
+tags are shared. Audio, file paths and local artwork stay on your device.
+
+- **Last.fm:** [Register an API account](https://www.last.fm/api/account/create)
+  and enter the API key and shared secret. Click **Connect**, authorize Toa
+  in your browser, then click **Confirm access** in Toa.
+- **ListenBrainz:** Paste the user token from your
+  [ListenBrainz settings](https://listenbrainz.org/settings/) and click **Connect**.
+- **Discord Rich Presence:** Create an application named Toa in the
+  [Discord developer portal](https://discord.com/developers/applications)
+  and enter its application ID. You can upload the Toa icon as a Rich Presence
+  asset named `toa`. Run the Discord desktop app and allow activity sharing.
+  Toa shows the title, artist, album and progress, marks pauses, and clears
+  the activity when you stop playback or quit.
+
+Last.fm and ListenBrainz receive the current song and a listen after half
+the track or four minutes of playback, whichever comes first. Pauses and
+seeking ahead don't add listening time. Last.fm also requires tracks longer
+than 30 seconds. If the duration is unknown, Toa waits four minutes.
+
+Toa stores credentials in the system keyring (Keychain on macOS, Secret
+Service on Linux) and pending listens in `integrations.sqlite3` alongside
+your library. Failed deliveries are retried after temporary outages and on
+restart. **Disconnect** removes the local credentials and pending listens
+for that service. It leaves previously submitted history on the service.
 
 ### Browse and select songs
 
@@ -150,7 +184,7 @@ Slint / media keys → PlayerControls → Player
                                       ├─ Playback → AudioOutput → Rodio
                                       ├─ MusicSource → LocalFiles + Tags
                                       ├─ MusicStore → SQLite
-                                      └─ NowPlaying → system media controls
+                                      └─ NowPlaying → system media controls and integrations
 ```
 
 `Player` queues scans, updates the library and listening history, and saves the

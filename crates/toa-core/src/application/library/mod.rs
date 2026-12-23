@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -12,7 +12,8 @@ pub struct Library {
     pub tracks: Arc<Vec<Track>>,
     pub recent: Vec<PathBuf>,
     pub playlists: BTreeMap<String, Arc<Vec<PathBuf>>>,
-    pub favorites: HashSet<PathBuf>,
+    /// Unix seconds when marked as a favorite. Older favorites have no known date.
+    pub favorites: HashMap<PathBuf, Option<i64>>,
     pub following: HashSet<String>,
 }
 

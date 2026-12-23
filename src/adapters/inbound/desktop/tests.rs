@@ -142,7 +142,9 @@ fn song_rows_select_ranges_and_apply_actions_in_visible_order_without_playing() 
     let (library, session) = Database::open(&database).unwrap().load().unwrap();
     let expected = [tracks[4].path.clone(), tracks[2].path.clone()];
     assert_eq!(library.playlists["Mix"].as_slice(), expected);
-    assert_eq!(library.favorites, expected.iter().cloned().collect());
+    assert_eq!(library.favorites.len(), expected.len());
+    let marked = library.favorites[&expected[0]].unwrap();
+    assert_eq!(library.favorites[&expected[1]], Some(marked));
     assert_eq!(
         session
             .tracks
@@ -178,6 +180,31 @@ fn space_controls_playback_on_startup_and_after_closing_a_dialog() {
     assert!(!nav.get_about_open());
     press(&ui, " ");
     assert_eq!(toggles.get(), 2);
+}
+
+#[test]
+fn spectrum_updates_only_during_visible_playback() {
+    use super::PlayerPane;
+    let ui = test_window();
+    let nav = ui.global::<Nav>();
+    nav.set_onboarding_step(-1);
+    let active = Rc::new(Cell::new(false));
+    let flag = active.clone();
+    ui.on_spectrum_frame(move |value| flag.set(value));
+    ui.set_playing(true);
+    ui.show().unwrap();
+    nav.invoke_toggle_pane(PlayerPane::Spectrum);
+    slint::platform::update_timers_and_animations();
+    assert!(active.get());
+    ui.set_playing(false);
+    slint::platform::update_timers_and_animations();
+    assert!(!active.get());
+    ui.set_playing(true);
+    slint::platform::update_timers_and_animations();
+    assert!(active.get());
+    ui.global::<Music>().set_compact(true);
+    slint::platform::update_timers_and_animations();
+    assert!(!active.get());
 }
 
 #[test]

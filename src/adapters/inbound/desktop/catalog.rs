@@ -330,7 +330,7 @@ impl Catalog {
     pub fn favorites(&mut self, music: &Music, library: &Library) {
         self.liked = library
             .favorites
-            .iter()
+            .keys()
             .filter_map(|p| self.by_path.get(p))
             .map(|s| (s.album, s.track))
             .collect();

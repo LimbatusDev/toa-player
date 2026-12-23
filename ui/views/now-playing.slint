@@ -78,7 +78,42 @@ component Lyrics inherits Rectangle {
     }
 }
 
-// Full-screen "Now playing" over the library, with the queue or the lyrics.
+component Spectrum inherits Rectangle {
+    accessible-role: image;
+    accessible-label: @tr("Audio spectrum");
+    VerticalLayout {
+        spacing: 12px;
+        plot := Rectangle {
+            vertical-stretch: 1;
+            for n in 4: Rectangle {
+                y: n * (plot.height / 4);
+                height: 1px;
+                background: Theme.line;
+            }
+            for level[i] in Music.spectrum: Rectangle {
+                property <length> step: plot.width / max(1, Music.spectrum.length);
+                x: i * self.step + self.step * 0.13;
+                width: self.step * 0.74;
+                height: max(3px, plot.height * level);
+                y: plot.height - self.height;
+                border-radius: min(self.height / 2, self.width / 2);
+                background: @linear-gradient(180deg, Theme.accent 0%, Theme.water 100%);
+                opacity: 0.32 + 0.68 * level;
+            }
+        }
+        Rectangle {
+            height: 20px;
+            for label[i] in ["20 Hz", "200 Hz", "2 kHz", "20 kHz"]: Text {
+                x: (parent.width - self.width) * i / 3;
+                text: label;
+                font-size: 13px;
+                color: Theme.muted;
+            }
+        }
+    }
+}
+
+// Full-screen "Now playing" over the library.
 export component NowPlayingView inherits Rectangle {
     property <SongRef> now: Music.now-playing;
     property <Album> album: Music.albums[now.album];
@@ -261,6 +296,45 @@ export component NowPlayingView inherits Rectangle {
         }
     }
 
+    if Nav.pane == PlayerPane.spectrum: Reveal {
+        x: 80px;
+        y: 84px;
+        width: root.width - 160px;
+        height: root.height - 120px;
+        VerticalLayout {
+            spacing: 36px;
+            HorizontalLayout {
+                spacing: 20px;
+                Cover {
+                    width: 88px;
+                    height: 88px;
+                    border-radius: 6px;
+                    art: Music.cover;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+                    Text {
+                        text: root.title;
+                        font-size: 34px;
+                        font-weight: 700;
+                        letter-spacing: -1px;
+                        color: Theme.ink;
+                        overflow: elide;
+                    }
+                    Text {
+                        text: root.artist;
+                        font-size: 18px;
+                        color: Theme.muted;
+                        overflow: elide;
+                    }
+                }
+            }
+            Spectrum { vertical-stretch: 1; }
+        }
+    }
+
     HorizontalLayout {
         x: root.width - self.width - 32px;
         y: 28px;
@@ -276,6 +350,11 @@ export component NowPlayingView inherits Rectangle {
             text: @tr("Lyrics");
             selected: Nav.pane == PlayerPane.lyrics;
             clicked => { Nav.pane = PlayerPane.lyrics; }
+        }
+        TabButton {
+            text: @tr("Spectrum");
+            selected: Nav.pane == PlayerPane.spectrum;
+            clicked => { Nav.pane = PlayerPane.spectrum; }
         }
         IconButton {
             label: @tr("Close");

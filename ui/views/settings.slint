@@ -5,6 +5,7 @@ import { Settings } from "../settings.slint";
 import { Dropdown, Heading, PillButton, Pressable, ScrollPane, TabButton } from "../components/controls.slint";
 import { ThemeCard } from "../components/theme-cards.slint";
 import { EqualizerGraph } from "../components/equalizer-graph.slint";
+import { Integrations } from "integrations.slint";
 import { Motion } from "../components/motion.slint";
 
 component ToggleSwitch inherits Pressable {
@@ -295,6 +296,12 @@ export component SettingsView inherits ScrollPane {
                 selected: Nav.settings-tab == SettingsTab.shortcuts;
                 clicked => { Nav.settings-tab = SettingsTab.shortcuts; }
             }
+            TabButton {
+                text: @tr("Integrations");
+                font-size: 16px;
+                selected: Nav.settings-tab == SettingsTab.integrations;
+                clicked => { Nav.settings-tab = SettingsTab.integrations; }
+            }
         }
 
         // Active settings section.
@@ -356,25 +363,9 @@ export component SettingsView inherits ScrollPane {
                     }
                 }
 
-                Rectangle { height: 40px; }
-
-                Text {
-                    text: @tr("Services");
-                    color: Theme.ink;
-                    font-size: 18px;
-                    font-weight: 700;
-                }
-
-                Rectangle { height: 14px; }
-                Divider { }
-                Rectangle { height: 16px; }
-
-                Text {
-                    text: @tr("More services coming soon.");
-                    color: Theme.muted;
-                    font-size: 14px;
-                }
             }
+
+            if Nav.settings-tab == SettingsTab.integrations: Integrations { }
 
             if Nav.settings-tab == SettingsTab.playback: VerticalLayout {
                 alignment: start;

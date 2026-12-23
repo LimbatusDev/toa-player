@@ -2,9 +2,9 @@ import { Theme } from "theme.slint";
 export { Theme, ThemeMode } from "theme.slint";
 import { Action, Browse, Music, Selection, SourceAction } from "music.slint";
 export { Music, Browse, Selection, Action, PlaylistAction, SourceAction, SongRef, Album, TrackInfo, FolderInfo, RepeatMode } from "music.slint";
-export { Nav, Screen, SettingsTab, LibraryTab } from "navigation.slint";
+export { Nav, Screen, SettingsTab, LibraryTab, PlayerPane } from "navigation.slint";
 import { Nav, PlayerPane, Screen, SettingsTab, LibraryTab } from "navigation.slint";
-export { Settings } from "settings.slint";
+export { Settings, Integration, LinkInfo, LinkStatus } from "settings.slint";
 import { Settings } from "settings.slint";
 import { Sidebar } from "components/sidebar.slint";
 import { PlayerBar } from "components/player-bar.slint";
@@ -64,6 +64,7 @@ export component AppWindow inherits Window {
     callback volume-changed(float);
     callback language-changed(int);
     callback tick();
+    callback spectrum-frame(bool);
     callback pump();
     callback drag-window();
     callback layout-window();
@@ -88,6 +89,14 @@ export component AppWindow inherits Window {
         interval: root.near-end ? 40ms : 250ms;
         running: root.playing;
         triggered => { root.tick(); }
+    }
+
+    property <bool> spectrum-visible: root.playing && Nav.player-open && Nav.pane == PlayerPane.spectrum && !Music.compact && !Nav.about-open && Nav.onboarding-step < 0;
+    changed spectrum-visible => { root.spectrum-frame(root.spectrum-visible); }
+    Timer {
+        interval: 33ms;
+        running: root.spectrum-visible;
+        triggered => { root.spectrum-frame(true); }
     }
 
     forward-focus: keys;

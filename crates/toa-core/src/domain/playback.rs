@@ -46,6 +46,10 @@ impl Default for Equalizer {
 
 pub struct PlaybackStatus<'a> {
     pub track: Option<&'a Track>,
+    /// Changes on every successful start, including repeats of the same file.
+    pub play_id: u64,
+    /// Progress of the audio clock for this play, excluding seeks and restored offsets.
+    pub listened: Duration,
     pub state: PlaybackState,
     pub position: Duration,
     pub duration: Option<Duration>,

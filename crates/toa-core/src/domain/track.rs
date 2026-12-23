@@ -18,7 +18,11 @@ pub struct FileStamp {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Track {
     pub path: PathBuf,
+    /// Unix seconds when this path joined the library. Unknown for older entries.
+    pub added_at: Option<i64>,
     pub title: String,
+    /// Only tagged titles may be shared outside the device.
+    pub title_tagged: bool,
     pub artist: String,
     pub album: String,
     pub album_artist: String,

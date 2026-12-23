@@ -20,33 +20,34 @@ impl Database {
             CREATE TABLE IF NOT EXISTS folders(path BLOB PRIMARY KEY);
             CREATE TABLE IF NOT EXISTS tracks(
                 path BLOB PRIMARY KEY, title TEXT, artist TEXT, album TEXT, album_artist TEXT,
-                 genre TEXT, year INTEGER, number INTEGER, duration INTEGER, cover BLOB, thumbnail BLOB,
-                 bytes INTEGER, modified_ns INTEGER);
+                genre TEXT, year INTEGER, number INTEGER, duration INTEGER, cover BLOB, thumbnail BLOB,
+                bytes INTEGER, modified_ns INTEGER, title_tagged INTEGER, added_at INTEGER);
             CREATE TABLE IF NOT EXISTS playlists(name TEXT PRIMARY KEY);
             CREATE TABLE IF NOT EXISTS playlist_entries(
                 playlist TEXT, ordinal INTEGER, path BLOB NOT NULL,
                 PRIMARY KEY(playlist, ordinal));
-            CREATE TABLE IF NOT EXISTS favorites(path BLOB PRIMARY KEY);
+            CREATE TABLE IF NOT EXISTS favorites(path BLOB PRIMARY KEY, favorited_at INTEGER);
             CREATE TABLE IF NOT EXISTS following(artist TEXT PRIMARY KEY);
             CREATE TABLE IF NOT EXISTS recent(path BLOB);
             CREATE TABLE IF NOT EXISTS queue(path BLOB, original INTEGER);
             CREATE TABLE IF NOT EXISTS session(
                 current INTEGER, position INTEGER, volume REAL, shuffle INTEGER, repeat_mode INTEGER);
         ")?;
-        if db.prepare("SELECT * FROM queue")?.column_count() == 1 {
-            db.execute("ALTER TABLE queue ADD COLUMN original INTEGER", [])?;
-        }
-        for (name, ty) in [
-            ("thumbnail", "BLOB"),
-            ("bytes", "INTEGER"),
-            ("modified_ns", "INTEGER"),
+        for (table, name, ty) in [
+            ("queue", "original", "INTEGER"),
+            ("tracks", "thumbnail", "BLOB"),
+            ("tracks", "bytes", "INTEGER"),
+            ("tracks", "modified_ns", "INTEGER"),
+            ("tracks", "title_tagged", "INTEGER"),
+            ("tracks", "added_at", "INTEGER"),
+            ("favorites", "favorited_at", "INTEGER"),
         ] {
             if !db
-                .prepare("SELECT * FROM tracks")?
+                .prepare(&format!("SELECT * FROM {table}"))?
                 .column_names()
                 .any(|column| column == name)
             {
-                db.execute(&format!("ALTER TABLE tracks ADD COLUMN {name} {ty}"), [])?;
+                db.execute(&format!("ALTER TABLE {table} ADD COLUMN {name} {ty}"), [])?;
             }
         }
         Ok(Self(db))
@@ -64,13 +65,16 @@ impl Database {
             .0
             .prepare(
                 "SELECT path, title, artist, album, album_artist, genre, year, number,
-                      duration, cover, thumbnail, bytes, modified_ns FROM tracks",
+                      duration, cover, thumbnail, bytes, modified_ns, title_tagged, added_at FROM tracks",
             )?
             .query_map([], |row| {
                 let thumbnail = row.get::<_, Option<Vec<u8>>>(10)?.map(decode);
+                let tagged: Option<bool> = row.get(13)?;
                 Ok(Track {
                     path: decode(row.get(0)?),
+                    added_at: row.get(14)?,
                     title: row.get(1)?,
+                    title_tagged: tagged.unwrap_or(false),
                     artist: row.get(2)?,
                     album: row.get(3)?,
                     album_artist: row.get(4)?,
@@ -84,9 +88,11 @@ impl Database {
                         path: decode(path),
                         thumbnail,
                     }),
+                    // Re-read legacy tags once before sharing any cached title.
                     stamp: row
                         .get::<_, Option<i64>>(11)?
                         .zip(row.get(12)?)
+                        .filter(|_| tagged.is_some())
                         .map(|(bytes, modified_ns)| FileStamp { bytes, modified_ns }),
                 })
             })?
@@ -145,9 +151,10 @@ impl Database {
             folders: self.paths("SELECT path FROM folders ORDER BY rowid")?,
             recent: self.paths("SELECT path FROM recent ORDER BY rowid")?,
             favorites: self
-                .paths("SELECT path FROM favorites")?
-                .into_iter()
-                .collect(),
+                .0
+                .prepare("SELECT path, favorited_at FROM favorites")?
+                .query_map([], |row| Ok((decode(row.get(0)?), row.get(1)?)))?
+                .collect::<rusqlite::Result<_>>()?,
             following: self
                 .0
                 .prepare("SELECT artist FROM following")?
@@ -177,9 +184,15 @@ impl Database {
         }
         {
             let mut add = tx.prepare(
-                "INSERT OR REPLACE INTO tracks (path, title, artist, album, album_artist,
-                genre, year, number, duration, cover, thumbnail, bytes, modified_ns)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO tracks (path, title, artist, album, album_artist,
+                genre, year, number, duration, cover, thumbnail, bytes, modified_ns, title_tagged, added_at)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,COALESCE(?,unixepoch()))
+                ON CONFLICT(path) DO UPDATE SET
+                title=excluded.title, artist=excluded.artist, album=excluded.album,
+                album_artist=excluded.album_artist, genre=excluded.genre, year=excluded.year,
+                number=excluded.number, duration=excluded.duration, cover=excluded.cover,
+                thumbnail=excluded.thumbnail, bytes=excluded.bytes, modified_ns=excluded.modified_ns,
+                title_tagged=excluded.title_tagged",
             )?;
             for t in changed {
                 add.execute(params![
@@ -198,7 +211,9 @@ impl Database {
                         .and_then(|c| c.thumbnail.as_deref())
                         .map(encode),
                     t.stamp.map(|s| s.bytes),
-                    t.stamp.map(|s| s.modified_ns)
+                    t.stamp.map(|s| s.modified_ns),
+                    t.title_tagged,
+                    t.added_at
                 ])?;
             }
         }
@@ -317,18 +332,21 @@ impl MusicStore for Database {
         write().map_err(|e| e.to_string())
     }
 
-    fn set_favorites(&mut self, paths: &[PathBuf], liked: bool) -> Result<(), String> {
-        let sql = if liked {
-            "INSERT OR IGNORE INTO favorites VALUES (?)"
-        } else {
-            "DELETE FROM favorites WHERE path = ?"
-        };
+    fn set_favorites(&mut self, paths: &[PathBuf], marked_at: Option<i64>) -> Result<(), String> {
         let mut write = || -> rusqlite::Result<()> {
             let tx = self.0.transaction()?;
-            {
-                let mut statement = tx.prepare(sql)?;
+            if let Some(at) = marked_at {
+                let mut insert = tx.prepare(
+                    "INSERT INTO favorites(path, favorited_at) VALUES (?,?)
+                     ON CONFLICT(path) DO NOTHING",
+                )?;
                 for path in paths {
-                    statement.execute([encode(path)])?;
+                    insert.execute(params![encode(path), at])?;
+                }
+            } else {
+                let mut delete = tx.prepare("DELETE FROM favorites WHERE path = ?")?;
+                for path in paths {
+                    delete.execute([encode(path)])?;
                 }
             }
             tx.commit()
@@ -367,11 +385,13 @@ mod tests {
                 path BLOB PRIMARY KEY, title TEXT, artist TEXT, album TEXT, album_artist TEXT,
                 genre TEXT, year INTEGER, number INTEGER, duration INTEGER, cover BLOB);
              CREATE TABLE queue(path BLOB);
+             CREATE TABLE favorites(path BLOB PRIMARY KEY);
              CREATE TABLE session(
                 current INTEGER, position INTEGER, volume REAL, shuffle INTEGER, repeat_mode INTEGER);
              INSERT INTO tracks VALUES (
                 CAST('song.mp3' AS BLOB), 'Río', '', '', '', '', NULL, NULL, 90000, CAST('big.png' AS BLOB));
              INSERT INTO queue SELECT path FROM tracks;
+             INSERT INTO favorites SELECT path FROM tracks;
              INSERT INTO session VALUES (0, 3250, 0.4, 0, 1);",
         ).unwrap();
         drop(old);
@@ -382,6 +402,12 @@ mod tests {
         assert_eq!(session.position, Duration::from_millis(3250));
         assert_eq!(session.repeat, Repeat::Queue);
         assert_eq!(session.tracks, *library.tracks);
+        let path = &library.tracks[0].path;
+        assert_eq!(library.tracks[0].added_at, None);
+        assert_eq!(library.favorites[path], None);
+        database
+            .set_favorites(std::slice::from_ref(path), Some(1_700_000_000))
+            .unwrap();
         let cover = std::sync::Arc::make_mut(&mut library.tracks)[0]
             .cover
             .as_mut()
@@ -393,7 +419,8 @@ mod tests {
             .update_library(&[], &library.tracks, &HashSet::new())
             .unwrap();
         drop(database);
-        let (_, restored) = Database::open(&file).unwrap().load().unwrap();
+        let (saved, restored) = Database::open(&file).unwrap().load().unwrap();
+        assert_eq!(saved.favorites, library.favorites);
         assert_eq!(restored.tracks, *library.tracks);
     }
 
@@ -403,6 +430,7 @@ mod tests {
         let file = dir.path().join("music.sqlite3");
         let mut db = Database::open(&file).unwrap();
         let track = Track {
+            added_at: Some(1_700_000_000),
             title: "Río".into(),
             album: "Agua".into(),
             artist: "Mar".into(),

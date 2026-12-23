@@ -11,6 +11,8 @@ pub struct Playback<A> {
     queue: Queue,
     state: PlaybackState,
     position: Duration,
+    play_id: u64,
+    listened: Duration,
     duration: Option<Duration>,
     volume: f32,
     crossfade: Duration,
@@ -88,6 +90,8 @@ impl<A: AudioOutput> Playback<A> {
             state: PlaybackState::Stopped,
             duration,
             position,
+            play_id: 0,
+            listened: Duration::ZERO,
             volume: session.volume.clamp(0.0, 1.0),
             crossfade: Duration::ZERO,
             shuffle: session.shuffle,
@@ -132,6 +136,21 @@ impl<A: AudioOutput> Playback<A> {
         Ok(())
     }
 
+    fn begin_play(&mut self, index: usize, position: Duration) {
+        self.queue.current = Some(index);
+        self.duration = self.output.duration().or(self.queue.tracks[index].duration);
+        self.play_id += 1;
+        self.listened = Duration::ZERO;
+        self.position = position;
+        self.state = PlaybackState::Playing;
+        self.revision += 1;
+    }
+
+    fn record_progress(&mut self, position: Duration) {
+        self.listened += position.saturating_sub(self.position);
+        self.position = position;
+    }
+
     fn start_with_fade(
         &mut self,
         index: usize,
@@ -144,11 +163,7 @@ impl<A: AudioOutput> Playback<A> {
             } else {
                 self.output.crossfade(&track.path, self.volume, fade)?;
             }
-            self.duration = self.output.duration().or(track.duration);
-            self.queue.current = Some(index);
-            self.state = PlaybackState::Playing;
-            self.position = position;
-            self.revision += 1;
+            self.begin_play(index, position);
         }
         Ok(())
     }
@@ -264,7 +279,7 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
                 if self.output.poll_state() == PlaybackState::Stopped {
                     self.stop();
                 } else {
-                    self.position = self.output.position();
+                    self.record_progress(self.output.position());
                     self.state = PlaybackState::Paused;
                 }
             }
@@ -297,7 +312,11 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
         }
         let position = position.min(self.duration.unwrap_or(Duration::MAX));
         if self.state != PlaybackState::Stopped {
+            let before = self.output.position();
             self.output.seek(position)?;
+            if self.state == PlaybackState::Playing {
+                self.record_progress(before);
+            }
         }
         self.position = position;
         self.prepare_successor();
@@ -382,9 +401,7 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
                 }
                 return;
             };
-            self.queue.current = Some(next);
-            self.duration = self.output.duration().or(self.queue.tracks[next].duration);
-            self.revision += 1;
+            self.begin_play(next, Duration::ZERO);
         }
         self.state = self.output.poll_state();
         if self.state == PlaybackState::Stopped {
@@ -394,7 +411,7 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
             }
             return;
         }
-        self.position = self.output.position();
+        self.record_progress(self.output.position());
         if self.state == PlaybackState::Playing
             && let Some(duration) = self.duration.filter(|d| !d.is_zero())
         {
@@ -417,6 +434,8 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
     fn status(&self) -> PlaybackStatus<'_> {
         PlaybackStatus {
             track: self.queue.current.map(|i| &self.queue.tracks[i]),
+            play_id: self.play_id,
+            listened: self.listened,
             state: self.state,
             position: self.position,
             duration: self.duration,

@@ -48,6 +48,7 @@ pub trait MusicStore {
         previous: Option<&str>,
         replacement: Option<(&str, &[PathBuf])>,
     ) -> Result<(), String>;
-    fn set_favorites(&mut self, paths: &[PathBuf], liked: bool) -> Result<(), String>;
+    /// Mark new favorites at the given Unix time, or remove favorites with `None`.
+    fn set_favorites(&mut self, paths: &[PathBuf], marked_at: Option<i64>) -> Result<(), String>;
     fn set_following(&mut self, artist: &str, following: bool) -> Result<(), String>;
 }

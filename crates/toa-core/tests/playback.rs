@@ -15,7 +15,7 @@ const TRACK: &str = "music/Río.flac";
 
 struct TestOutput {
     state: PlaybackState,
-    position: Duration,
+    position: Rc<Cell<Duration>>,
     ended: Rc<Cell<bool>>,
     transitioned: Rc<Cell<Option<&'static Path>>>,
     prepared: Rc<Cell<Option<PathBuf>>>,
@@ -25,7 +25,7 @@ impl Default for TestOutput {
     fn default() -> Self {
         Self {
             state: PlaybackState::Stopped,
-            position: Duration::ZERO,
+            position: Rc::default(),
             ended: Rc::default(),
             transitioned: Rc::default(),
             prepared: Rc::default(),
@@ -36,7 +36,7 @@ impl Default for TestOutput {
 impl AudioOutput for TestOutput {
     fn take_gapless_transition(&mut self) -> Option<&Path> {
         let path = self.transitioned.take()?;
-        self.position = Duration::from_millis(35);
+        self.position.set(Duration::from_millis(35));
         Some(path)
     }
     fn prepare(&mut self, path: &Path) {
@@ -50,12 +50,12 @@ impl AudioOutput for TestOutput {
         // Replacing the player also discards the previous track's end signal.
         self.ended.set(false);
         self.state = PlaybackState::Playing;
-        self.position = position;
+        self.position.set(position);
         Ok(())
     }
 
     fn seek(&mut self, position: Duration) -> Result<(), PlaybackError> {
-        self.position = position;
+        self.position.set(position);
         Ok(())
     }
 
@@ -81,7 +81,7 @@ impl AudioOutput for TestOutput {
     }
 
     fn position(&self) -> Duration {
-        self.position
+        self.position.get()
     }
 
     fn duration(&self) -> Option<Duration> {
@@ -124,6 +124,37 @@ fn toggle_resumes_a_paused_track_and_reopens_a_stopped_track() {
 
 fn track(name: &str) -> Track {
     Track::from_path(name.into())
+}
+
+#[test]
+fn listened_time_uses_audio_progress_and_resets_only_for_new_plays() {
+    let output = TestOutput::default();
+    let clock = output.position.clone();
+    let transition = output.transitioned.clone();
+    let mut playback = Playback::new(output);
+    playback
+        .play_tracks(vec![track("a"), track("a")], 0)
+        .unwrap();
+    let first = playback.status().play_id;
+    clock.set(Duration::from_secs(10));
+    playback.tick();
+    playback.seek(Duration::from_secs(90)).unwrap();
+    clock.set(Duration::from_secs(93));
+    playback.toggle().unwrap();
+    playback.seek(Duration::from_secs(20)).unwrap();
+    playback.toggle().unwrap();
+    playback.enqueue(track("b"), false);
+    assert!(playback.open("missing.mp3".into()).is_err());
+    assert_eq!(playback.status().play_id, first);
+    assert_eq!(playback.status().listened, Duration::from_secs(13));
+    transition.set(Some(Path::new("a")));
+    playback.tick();
+    assert_eq!(playback.status().play_id, first + 1);
+    assert_eq!(playback.status().listened, Duration::from_millis(35));
+    playback.stop();
+    playback.toggle().unwrap();
+    assert_eq!(playback.status().play_id, first + 2);
+    assert!(playback.status().listened.is_zero());
 }
 
 #[test]

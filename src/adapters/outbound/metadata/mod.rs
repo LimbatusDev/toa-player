@@ -46,6 +46,7 @@ impl MetadataReader for Tags {
         if let Some(tag) = file.primary_tag().or_else(|| file.first_tag()) {
             if let Some(title) = tag.title().filter(|title| !title.trim().is_empty()) {
                 track.title = title.into_owned();
+                track.title_tagged = true;
             }
             track.artist = tag.artist().unwrap_or_default().into_owned();
             track.album = tag.album().unwrap_or_default().into_owned();

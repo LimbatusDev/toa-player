@@ -51,6 +51,8 @@ fn rescan_reuses_saved_tags_and_updates_duplicate_queue_entries() {
     player.request_scan(ScanRequest::Open(vec![music]));
     let result = player.take_scan().unwrap().run(|_, _, _| {});
     player.finish_scan(result).unwrap();
+    let added = player.library().tracks[0].added_at.unwrap();
+    assert_eq!(player.queue()[0].added_at, Some(added));
     player
         .execute(Command::Enqueue {
             track: Box::new(player.queue()[0].clone()),
@@ -60,6 +62,9 @@ fn rescan_reuses_saved_tags_and_updates_duplicate_queue_entries() {
     player.shutdown().unwrap();
     drop(player);
 
+    // Use an older date so a rescan in the same second can't mask a reset.
+    let db = rusqlite::Connection::open(dir.path().join("music.sqlite3")).unwrap();
+    db.execute("UPDATE tracks SET added_at = 123", []).unwrap();
     let mut player = load();
     player.request_scan(ScanRequest::Rescan);
     let result = player.take_scan().unwrap().run(|_, _, _| {});
@@ -75,6 +80,9 @@ fn rescan_reuses_saved_tags_and_updates_duplicate_queue_entries() {
     player.finish_scan(result).unwrap();
     assert_eq!(reads.load(Ordering::Relaxed), 3);
     assert_eq!(player.status().track.unwrap().title, "Renamed");
+    assert_eq!(player.status().track.unwrap().added_at, Some(123));
+    assert_eq!(player.library().tracks[0].added_at, Some(123));
+    assert_eq!(load().library().tracks[0].added_at, Some(123));
     assert_eq!(player.status().upcoming[0].title, "Renamed");
     assert_eq!(player.status().position, Duration::from_secs(8));
 
@@ -330,6 +338,7 @@ fn commands_history_and_session_work_without_a_window() {
     player.execute(Command::Pause).unwrap();
     assert_eq!(device.get(), PlaybackState::Paused);
     player.toggle_favorite().unwrap();
+    let marked = player.library().favorites[&paths[2]].unwrap();
     player.toggle_following("Mar").unwrap();
     player
         .execute(Command::Forward(Duration::from_secs(9)))
@@ -346,8 +355,8 @@ fn commands_history_and_session_work_without_a_window() {
     assert_eq!(player.status().track.unwrap().path, paths[2]);
     assert_eq!(player.status().volume, 0.4);
     assert_eq!(player.status().repeat, Repeat::Queue);
-    assert!(player.library().favorites.contains(&paths[2]));
-    assert!(!player.library().favorites.contains(&paths[1]));
+    assert_eq!(player.library().favorites[&paths[2]], Some(marked));
+    assert!(!player.library().favorites.contains_key(&paths[1]));
     assert!(player.library().following.contains("Mar"));
     assert_eq!(
         player.library().recent,
@@ -356,6 +365,38 @@ fn commands_history_and_session_work_without_a_window() {
     player.execute(Command::Play).unwrap();
     player.tick().unwrap();
     assert_eq!(player.status().position, Duration::from_secs(9));
+}
+
+#[test]
+fn bulk_favorites_keep_their_dates_until_unmarked() {
+    use toa_core::ports::outbound::MusicStore;
+
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("music.sqlite3");
+    let paths = ["a.flac".into(), "b.flac".into()];
+    let mut store = Database::open(&file).unwrap();
+    store.set_favorites(&paths[..1], Some(123)).unwrap();
+    let mut player = Player::load(
+        RodioOutput::default(),
+        LocalFiles(Tags(dir.path().into())),
+        store,
+    )
+    .unwrap();
+    let saved = || Database::open(&file).unwrap().load().unwrap().0.favorites;
+
+    player.set_favorites(paths.to_vec(), true).unwrap();
+    assert_eq!(player.library().favorites[&paths[0]], Some(123));
+    let second = player.library().favorites[&paths[1]].unwrap();
+    assert_eq!(saved(), player.library().favorites);
+
+    player.set_favorites(paths[..1].to_vec(), false).unwrap();
+    assert!(!player.library().favorites.contains_key(&paths[0]));
+    assert_eq!(saved(), player.library().favorites);
+
+    player.set_favorites(paths.to_vec(), true).unwrap();
+    assert!(player.library().favorites[&paths[0]].unwrap() > 123);
+    assert_eq!(player.library().favorites[&paths[1]], Some(second));
+    assert_eq!(saved(), player.library().favorites);
 }
 
 #[test]

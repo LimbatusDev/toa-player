@@ -1,5 +1,17 @@
+export enum Integration { last-fm, listen-brainz, discord }
+export enum LinkStatus { off, connecting, authorize, connected, retrying, waiting, invalid, unavailable, locked, storage-error, revoked }
+export struct LinkInfo { status: LinkStatus, username: string }
+
 // User preferences persisted across sessions.
 export global Settings {
+    in property <LinkInfo> last-fm;
+    in property <LinkInfo> listen-brainz;
+    in property <LinkInfo> discord;
+    callback connect(Integration, string, string);
+    callback confirm-last-fm();
+    callback disconnect(Integration);
+    callback service-page(Integration);
+
     // Playback
     in-out property <int> crossfade: 0;
     in-out property <bool> normalize-volume: false;

@@ -479,6 +479,14 @@ msgid "Lyrics"
 msgstr "Letra"
 
 msgctxt "NowPlayingView"
+msgid "Spectrum"
+msgstr "Espectro"
+
+msgctxt "Spectrum"
+msgid "Audio spectrum"
+msgstr "Espectro de audio"
+
+msgctxt "NowPlayingView"
 msgid "Close"
 msgstr "Cerrar"
 
@@ -743,12 +751,116 @@ msgstr[0] "Buscando… {n} canción"
 msgstr[1] "Buscando… {n} canciones"
 
 msgctxt "SettingsView"
-msgid "Services"
-msgstr "Servicios"
+msgid "Integrations"
+msgstr "Integraciones"
 
-msgctxt "SettingsView"
-msgid "More services coming soon."
-msgstr "Pronto llegarán más servicios."
+msgctxt "Credentials"
+msgid "Discord application ID"
+msgstr "ID de aplicación de Discord"
+
+msgctxt "Credentials"
+msgid "Last.fm API key"
+msgstr "Clave de API de Last.fm"
+
+msgctxt "Credentials"
+msgid "ListenBrainz user token"
+msgstr "Token de usuario de ListenBrainz"
+
+msgctxt "Credentials"
+msgid "Last.fm shared secret"
+msgstr "Secreto compartido de Last.fm"
+
+msgctxt "Credentials"
+msgid "Open developer portal"
+msgstr "Portal de desarrolladores"
+
+msgctxt "Credentials"
+msgid "Get token"
+msgstr "Obtener token"
+
+msgctxt "Credentials"
+msgid "Get API key"
+msgstr "Obtener clave de API"
+
+msgctxt "Credentials"
+msgid "Connect"
+msgstr "Conectar"
+
+msgctxt "ServiceRow"
+msgid "Connected"
+msgstr "Conectado"
+
+msgctxt "ServiceRow"
+msgid "Connected as {}"
+msgstr "Sesión de {}"
+
+msgctxt "ServiceRow"
+msgid "Offline. Saved listens will be retried."
+msgstr "Sin conexión. Se reintentará el envío de las escuchas guardadas."
+
+msgctxt "ServiceRow"
+msgid "Waiting for Discord. Check the desktop app and application ID."
+msgstr "Esperando a Discord. Revisa la aplicación de escritorio y el ID de aplicación."
+
+msgctxt "ServiceRow"
+msgid "Check your credentials and try again."
+msgstr "Revisa tus credenciales y vuelve a intentarlo."
+
+msgctxt "ServiceRow"
+msgid "Could not connect. Check your network and try again."
+msgstr "No se pudo conectar. Revisa la red y vuelve a intentarlo."
+
+msgctxt "ServiceRow"
+msgid "Cannot access the system keyring. Unlock it and restart Toa."
+msgstr "No se pudo acceder al llavero del sistema. Desbloquéalo y reinicia Toa."
+
+msgctxt "ServiceRow"
+msgid "Cannot access integration settings."
+msgstr "No se pudo acceder a los ajustes de integración."
+
+msgctxt "ServiceRow"
+msgid "Access expired. Disconnect and reconnect to authorize again."
+msgstr "El acceso caducó. Desconecta el servicio y vuelve a conectarlo."
+
+msgctxt "ServiceRow"
+msgid "Allow access in your browser, then confirm here."
+msgstr "Autoriza el acceso en el navegador y confírmalo aquí."
+
+msgctxt "ServiceRow"
+msgid "Connecting…"
+msgstr "Conectando…"
+
+msgctxt "ServiceRow"
+msgid "Disconnect"
+msgstr "Desconectar"
+
+msgctxt "ServiceRow"
+msgid "Cancel"
+msgstr "Cancelar"
+
+msgctxt "ServiceRow"
+msgid "Set up"
+msgstr "Configurar"
+
+msgctxt "ServiceRow"
+msgid "Confirm access"
+msgstr "Confirmar acceso"
+
+msgctxt "Integrations"
+msgid "Show what’s playing and scrobble to your profile."
+msgstr "Muestra lo que suena y registra las escuchas en tu perfil."
+
+msgctxt "Integrations"
+msgid "Share the current song and save listens to your history."
+msgstr "Comparte la canción actual y guarda las escuchas en tu historial."
+
+msgctxt "Integrations"
+msgid "Show the song, artist, album and progress on Discord."
+msgstr "Muestra la canción, el artista, el disco y el progreso en Discord."
+
+msgctxt "Integrations"
+msgid "Only songs with title and artist tags are shared. Disconnecting removes pending listens for that service."
+msgstr "Solo se comparten canciones con etiquetas de título y artista. Al desconectar un servicio se eliminan sus escuchas pendientes."
 
 msgctxt "SettingsView"
 msgid "Crossfade between songs"

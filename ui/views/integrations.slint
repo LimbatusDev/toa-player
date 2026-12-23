@@ -1,0 +1,153 @@
+import { LineEdit } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Integration, Settings, LinkInfo, LinkStatus } from "../settings.slint";
+import { LinkButton, PillButton } from "../components/controls.slint";
+
+component Hint inherits Text {
+    color: Theme.muted;
+    font-size: 14px;
+    wrap: word-wrap;
+}
+
+component Credentials inherits VerticalLayout {
+    in property <Integration> service;
+    callback finished();
+    property <string> key;
+    property <string> secret;
+    property <bool> discord: service == Integration.discord;
+    property <bool> brainz: service == Integration.listen-brainz;
+    spacing: 8px;
+
+    if !root.brainz: LineEdit {
+        text <=> root.key;
+        placeholder-text: root.discord ? @tr("Discord application ID") : @tr("Last.fm API key");
+        accessible-label: self.placeholder-text;
+    }
+    if !root.discord: LineEdit {
+        text <=> root.secret;
+        input-type: password;
+        placeholder-text: root.brainz ? @tr("ListenBrainz user token") : @tr("Last.fm shared secret");
+        accessible-label: self.placeholder-text;
+    }
+    HorizontalLayout {
+        spacing: 12px;
+        LinkButton {
+            text: root.discord ? @tr("Open developer portal") : root.brainz ? @tr("Get token") : @tr("Get API key");
+            text-color: Theme.accent;
+            font-size: 14px;
+            clicked => { Settings.service-page(root.service); }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        PillButton {
+            text: @tr("Connect");
+            primary: true;
+            height: 38px;
+            enabled: (root.brainz || root.key != "") && (root.discord || root.secret != "");
+            clicked => {
+                Settings.connect(root.service, root.key, root.secret);
+                root.key = "";
+                root.secret = "";
+                root.finished();
+            }
+        }
+    }
+}
+
+component ServiceRow inherits VerticalLayout {
+    in property <Integration> service;
+    in property <LinkInfo> info;
+    in property <string> title;
+    in property <string> description;
+    property <bool> editing;
+    property <LinkStatus> status: info.status;
+    property <bool> linked: status == LinkStatus.connected || status == LinkStatus.waiting
+        || status == LinkStatus.retrying || status == LinkStatus.revoked || status == LinkStatus.locked;
+    property <bool> confirming: status == LinkStatus.authorize;
+    property <bool> busy: status == LinkStatus.connecting;
+    property <string> message: status == LinkStatus.connected
+        ? (info.username == "" ? @tr("Connected") : @tr("Connected as {}", info.username))
+        : status == LinkStatus.retrying ? @tr("Offline. Saved listens will be retried.")
+        : status == LinkStatus.waiting ? @tr("Waiting for Discord. Check the desktop app and application ID.")
+        : status == LinkStatus.invalid ? @tr("Check your credentials and try again.")
+        : status == LinkStatus.unavailable ? @tr("Could not connect. Check your network and try again.")
+        : status == LinkStatus.locked ? @tr("Cannot access the system keyring. Unlock it and restart Toa.")
+        : status == LinkStatus.storage-error ? @tr("Cannot access integration settings.")
+        : status == LinkStatus.revoked ? @tr("Access expired. Disconnect and reconnect to authorize again.")
+        : root.confirming ? @tr("Allow access in your browser, then confirm here.")
+        : "";
+    spacing: 12px;
+    HorizontalLayout {
+        spacing: 20px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 5px;
+            Text {
+                text: root.title;
+                color: Theme.ink;
+                font-size: 17px;
+                font-weight: 700;
+            }
+            Hint { text: root.description; }
+            if root.message != "": Hint {
+                text: root.message;
+                color: Theme.accent;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            PillButton {
+                text: root.busy ? @tr("Connecting…") : root.linked ? @tr("Disconnect")
+                    : root.editing || root.confirming ? @tr("Cancel") : @tr("Set up");
+                height: 38px;
+                enabled: !root.busy && root.status != LinkStatus.storage-error;
+                clicked => {
+                    if root.linked || root.confirming {
+                        Settings.disconnect(root.service);
+                    } else {
+                        root.editing = !root.editing;
+                    }
+                }
+            }
+        }
+    }
+    if root.editing: Credentials {
+        service: root.service;
+        finished => { root.editing = false; }
+    }
+    if root.confirming: HorizontalLayout {
+        alignment: start;
+        PillButton {
+            primary: true;
+            height: 38px;
+            text: @tr("Confirm access");
+            clicked => { Settings.confirm-last-fm(); }
+        }
+    }
+    Rectangle { height: 1px; background: Theme.line; }
+}
+
+export component Integrations inherits VerticalLayout {
+    alignment: start;
+    spacing: 18px;
+    ServiceRow {
+        title: "Last.fm";
+        description: @tr("Show what’s playing and scrobble to your profile.");
+        service: Integration.last-fm;
+        info: Settings.last-fm;
+    }
+    ServiceRow {
+        title: "ListenBrainz";
+        description: @tr("Share the current song and save listens to your history.");
+        service: Integration.listen-brainz;
+        info: Settings.listen-brainz;
+    }
+    ServiceRow {
+        title: "Discord Rich Presence";
+        description: @tr("Show the song, artist, album and progress on Discord.");
+        service: Integration.discord;
+        info: Settings.discord;
+    }
+    Hint {
+        text: @tr("Only songs with title and artist tags are shared. Disconnecting removes pending listens for that service.");
+    }
+}
