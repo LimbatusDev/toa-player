@@ -235,8 +235,24 @@ fn renaming_a_song_preserves_references_across_restarts() {
     player.shutdown().unwrap();
     drop(player);
 
-    fs::rename(old, &new).unwrap();
     let conn = rusqlite::Connection::open(&db).unwrap();
+    // An existing v1 library has no file identities. The first scan must
+    // record them even for tracks whose tags cannot be read.
+    conn.execute_batch(
+        "ALTER TABLE tracks DROP COLUMN file_id;
+         ALTER TABLE tracks DROP COLUMN metadata_pending;
+         UPDATE tracks SET bytes = NULL, modified_ns = NULL;
+         PRAGMA user_version = 1;",
+    )
+    .unwrap();
+    let mut upgraded = load();
+    upgraded.request_scan(ScanRequest::Refresh);
+    let result = upgraded.take_scan().unwrap().run(|_, _, _| {});
+    upgraded.finish_scan(result).unwrap();
+    assert!(upgraded.library().tracks[0].metadata_pending);
+    drop(upgraded);
+
+    fs::rename(old, &new).unwrap();
     conn.execute_batch(
         "UPDATE tracks SET added_at = 123;
          CREATE TRIGGER fail_rename BEFORE UPDATE ON queue
