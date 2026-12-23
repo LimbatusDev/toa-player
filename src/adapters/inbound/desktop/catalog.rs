@@ -3,10 +3,10 @@ mod index;
 
 use std::path::PathBuf;
 
-use slint::{ComponentHandle, Image, ModelExt, ModelRc, VecModel};
+use slint::{ComponentHandle, ModelExt, ModelRc, VecModel};
 use toa_core::{
     application::Library,
-    domain::{Cover, Track, TrackId},
+    domain::{Track, TrackId},
 };
 
 use super::{
@@ -18,7 +18,7 @@ use index::{Index, Song, folders::Folders, search::normalize};
 #[cfg(test)]
 use super::tests::test_window;
 #[cfg(test)]
-use slint::Model;
+use slint::{Image, Model};
 
 #[derive(Default)]
 pub(super) struct Catalog {
@@ -60,19 +60,6 @@ fn song_model(songs: impl IntoIterator<Item = Song>) -> ModelRc<SongRef> {
 
 fn album_model(albums: Vec<usize>) -> ModelRc<i32> {
     model(albums.into_iter().map(|i| i as i32).collect())
-}
-
-pub(super) fn artwork(cover: Option<&Cover>, thumbnail: bool) -> Image {
-    let Some(cover) = cover else {
-        return Image::default();
-    };
-    if thumbnail
-        && let Some(path) = &cover.thumbnail
-        && let Ok(image) = Image::load_from_path(path)
-    {
-        return image;
-    }
-    Image::load_from_path(&cover.path).unwrap_or_default()
 }
 
 fn info(track: &Track) -> TrackInfo {
@@ -170,10 +157,7 @@ impl Catalog {
             })
             .collect();
         music.set_albums(model(albums));
-        // MapModel resolves only requested rows. Slint's bounded image cache owns decoded thumbnails.
-        music.set_artwork(ModelRc::new(
-            VecModel::from(covers).map(|cover| artwork(cover.as_ref(), true)),
-        ));
+        music.set_artwork(super::artwork::Artwork::Albums.model(ui, covers));
         music.set_library_albums(model((0..self.index.library_albums as i32).collect()));
         music.set_library_songs(song_model(self.index.songs()));
         music.set_folders(folder_model(&self.index.folders));

@@ -1,3 +1,4 @@
+mod artwork;
 mod audio_settings;
 mod browse;
 mod catalog;

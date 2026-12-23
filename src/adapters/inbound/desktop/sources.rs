@@ -9,7 +9,8 @@ use toa_core::{application::ScanJob, domain::SourceId, ports::inbound::ScanReque
 
 use super::{
     AppWindow, CatalogInfo, Controller, Event, Music, Nav, Settings, SourceAction,
-    catalog::{artwork, model},
+    artwork::Artwork,
+    catalog::model,
     scan::{self, Scan},
     worker::Job,
 };
@@ -76,12 +77,7 @@ impl Controller {
                 music.set_scan_albums(albums as i32);
                 music.set_scan_progress(songs as f32 / total as f32);
                 if covers.len() != music.get_scan_covers().row_count() {
-                    music.set_scan_covers(model(
-                        covers
-                            .iter()
-                            .map(|cover| artwork(cover.as_ref(), true))
-                            .collect(),
-                    ));
+                    music.set_scan_covers(Artwork::Scan.model(&ui, covers));
                 }
             }
             Scan::Done(result, automatic) => self.submit(Job::Finish(result, automatic)),

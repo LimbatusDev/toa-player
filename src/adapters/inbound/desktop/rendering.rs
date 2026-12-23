@@ -1,6 +1,6 @@
 use super::{
     Controller, Event, Music, Nav, RepeatMode, Screen, SearchIndex, Selection,
-    catalog::artwork,
+    artwork::Artwork,
     format_time,
     worker::{QueueChange, Snapshot, Update},
 };
@@ -115,7 +115,7 @@ impl Controller {
             if rebuild || song != music.get_now_playing() || ui.get_track().is_empty() {
                 ui.set_track(track.title.as_str().into());
                 music.set_now_playing(song);
-                music.set_cover(artwork(track.cover.as_ref(), false));
+                music.set_current_artwork(Artwork::Playing.model(&ui, vec![track.cover.clone()]));
             }
         }
         self.update_queue(&catalog, status.upcoming, change);

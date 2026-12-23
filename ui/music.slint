@@ -86,7 +86,8 @@ export global Music {
     in property <SongRef> now-playing;
     in property <bool> has-track;
     in property <bool> has-queue;
-    in property <image> cover;
+    in property <[image]> current-artwork;
+    out property <image> cover: current-artwork[0];
     in property <[SongRef]> up-next;
     in property <float> progress;
     in property <bool> seekable;
