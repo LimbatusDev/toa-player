@@ -10,7 +10,7 @@ use toa_core::{
 };
 
 use super::{
-    mapping::{Key, decode, encode, tracks},
+    mapping::{Key, StoredPath, encode, tracks},
     playlists,
 };
 
@@ -20,7 +20,7 @@ pub(super) fn read(db: &Connection) -> Result<Library> {
         playlists: playlists::read(db)?,
         folders: db
             .prepare("SELECT path FROM folders ORDER BY rowid")?
-            .query_map([], |row| Ok(decode(row.get(0)?)))?
+            .query_map([], |row| Ok(row.get::<_, StoredPath>(0)?.0))?
             .collect::<Result<_>>()?,
         recent: db
             .prepare("SELECT path FROM recent ORDER BY rowid")?

@@ -34,7 +34,7 @@ impl ToSql for Key<&TrackId> {
 impl FromSql for Key {
     fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
         match value {
-            ValueRef::Blob(bytes) => Ok(Key(TrackId::Local(decode(bytes.to_vec())))),
+            ValueRef::Blob(_) => Ok(Key(TrackId::Local(StoredPath::column_result(value)?.0))),
             ValueRef::Text(json) => {
                 let (source, item) = serde_json::from_slice(json).map_err(FromSqlError::other)?;
                 Ok(Key(TrackId::Remote {
@@ -51,15 +51,56 @@ pub(super) fn encode(path: &Path) -> &[u8] {
     path.as_os_str().as_encoded_bytes()
 }
 
-#[cfg(unix)]
-pub(super) fn decode(bytes: Vec<u8>) -> PathBuf {
-    use std::os::unix::ffi::OsStringExt;
-    std::ffi::OsString::from_vec(bytes).into()
+pub(super) struct StoredPath(pub PathBuf);
+
+impl FromSql for StoredPath {
+    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        let bytes = value.as_blob()?;
+        #[cfg(unix)]
+        let path = {
+            use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+            PathBuf::from(OsStr::from_bytes(bytes))
+        };
+        #[cfg(windows)]
+        let path = match str::from_utf8(bytes) {
+            Ok(text) => PathBuf::from(text),
+            Err(error) => {
+                use std::{ffi::OsString, os::windows::ffi::OsStringExt};
+                let path = OsString::from_wide(&windows_units(bytes)?);
+                if path.as_encoded_bytes() != bytes {
+                    return Err(error.into());
+                }
+                PathBuf::from(path)
+            }
+        };
+        #[cfg(not(any(unix, windows)))]
+        let path = PathBuf::from(str::from_utf8(bytes)?);
+        Ok(Self(path))
+    }
 }
 
-#[cfg(not(unix))]
-pub(super) fn decode(bytes: Vec<u8>) -> PathBuf {
-    String::from_utf8_lossy(&bytes).into_owned().into()
+// Legacy Windows BLOBs use WTF-8: each unpaired UTF-16 surrogate occupies
+// three bytes starting with ED A0..BF. Validate all other input as UTF-8.
+#[cfg(any(windows, test))]
+fn windows_units(mut bytes: &[u8]) -> FromSqlResult<Vec<u16>> {
+    let mut units = Vec::new();
+    loop {
+        match str::from_utf8(bytes) {
+            Ok(text) => {
+                units.extend(text.encode_utf16());
+                return Ok(units);
+            }
+            Err(error) => {
+                let (text, rest) = bytes.split_at(error.valid_up_to());
+                let [0xed, high @ 0xa0..=0xbf, low @ 0x80..=0xbf, tail @ ..] = rest else {
+                    return Err(error.into());
+                };
+                units.extend(str::from_utf8(text)?.encode_utf16());
+                units.push(0xd800 + (u16::from(*high - 0xa0) << 6) + u16::from(*low - 0x80));
+                bytes = tail;
+            }
+        }
+    }
 }
 
 pub(super) fn tracks(db: &Connection) -> Result<Vec<Track>> {
@@ -72,7 +113,7 @@ pub(super) fn tracks(db: &Connection) -> Result<Vec<Track>> {
 }
 
 fn track(row: &Row<'_>) -> Result<Track> {
-    let thumbnail = row.get::<_, Option<Vec<u8>>>(10)?.map(decode);
+    let thumbnail = row.get::<_, Option<StoredPath>>(10)?.map(|path| path.0);
     let tagged: Option<bool> = row.get(13)?;
     Ok(Track {
         id: row.get::<_, Key>(0)?.0,
@@ -88,10 +129,9 @@ fn track(row: &Row<'_>) -> Result<Track> {
         duration: row
             .get::<_, Option<i64>>(8)?
             .map(|ms| Duration::from_millis(ms.max(0) as u64)),
-        cover: row.get::<_, Option<Vec<u8>>>(9)?.map(|path| Cover {
-            path: decode(path),
-            thumbnail,
-        }),
+        cover: row
+            .get::<_, Option<StoredPath>>(9)?
+            .map(|StoredPath(path)| Cover { path, thumbnail }),
         // Re-read legacy tags once before sharing any cached title.
         stamp: row
             .get::<_, Option<i64>>(11)?
@@ -99,4 +139,14 @@ fn track(row: &Row<'_>) -> Result<Track> {
             .filter(|_| tagged.is_some())
             .map(|(bytes, modified_ns)| FileStamp { bytes, modified_ns }),
     })
+}
+
+#[test]
+fn legacy_windows_paths_keep_unpaired_utf16_surrogates() {
+    let bytes = b"x\xed\xa0\x80/\xed\xbf\xbf\xf0\x9f\x8e\xb5";
+    assert_eq!(
+        windows_units(bytes).unwrap(),
+        [0x78, 0xd800, 0x2f, 0xdfff, 0xd83c, 0xdfb5]
+    );
+    assert!(windows_units(b"x\xff").is_err());
 }
