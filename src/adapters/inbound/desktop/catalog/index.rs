@@ -8,11 +8,10 @@ mod tests;
 use std::{
     collections::{BTreeSet, BinaryHeap, HashMap, HashSet, hash_map::Entry},
     path::PathBuf,
-    sync::Arc,
 };
 
 use toa_core::{
-    application::Library,
+    application::{Library, LibraryTracks},
     domain::{Cover, Track, TrackId},
 };
 
@@ -25,7 +24,7 @@ pub struct Song {
 }
 
 pub struct AlbumGroup {
-    pub tracks: Arc<Vec<Track>>,
+    pub tracks: LibraryTracks,
     pub rows: Vec<usize>,
     artist: String,
     genre: String,
@@ -33,7 +32,7 @@ pub struct AlbumGroup {
 }
 
 impl AlbumGroup {
-    fn new(tracks: Arc<Vec<Track>>, first: &Track) -> Self {
+    fn new(tracks: LibraryTracks, first: &Track) -> Self {
         Self {
             tracks,
             rows: Vec::new(),
@@ -69,7 +68,7 @@ impl AlbumGroup {
 
 #[derive(Default)]
 pub struct Index {
-    tracks: Arc<Vec<Track>>,
+    tracks: LibraryTracks,
     by_id: HashMap<TrackId, Song>,
     // Keep the original row alongside its album position for the search worker.
     rows: Vec<(usize, Song)>,
@@ -84,7 +83,7 @@ pub struct Index {
 impl Index {
     pub fn rebuild(&mut self, library: &Library, queue: &[Track]) {
         // New queue or playlist entries do not invalidate library search results.
-        let fields = if Arc::ptr_eq(&self.tracks, &library.tracks) {
+        let fields = if self.tracks.same_snapshot(&library.tracks) {
             std::mem::take(&mut self.fields)
         } else {
             Vec::new()
@@ -122,13 +121,13 @@ impl Index {
                 .map(Track::from_id),
         );
         if !extra.is_empty() {
-            index.group(&Arc::new(extra));
+            index.group(&extra.into());
         }
         index
     }
 
-    fn group(&mut self, tracks: &Arc<Vec<Track>>) {
-        let in_library = Arc::ptr_eq(&self.tracks, tracks);
+    fn group(&mut self, tracks: &LibraryTracks) {
+        let in_library = self.tracks.same_snapshot(tracks);
         let mut groups = HashMap::new();
         for (row, track) in tracks.iter().enumerate() {
             let Entry::Vacant(entry) = self.by_id.entry(track.id.clone()) else {
@@ -152,7 +151,7 @@ impl Index {
     }
 
     pub fn is_current(&self, library: &Library) -> bool {
-        Arc::ptr_eq(&self.tracks, &library.tracks)
+        self.tracks.same_snapshot(&library.tracks)
             && self
                 .folders
                 .iter()

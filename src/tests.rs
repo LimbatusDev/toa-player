@@ -856,7 +856,7 @@ fn importing_a_subfolder_keeps_cached_tracks_when_the_parent_is_removed() {
     player.finish_scan(job.run(|_, _, _| {})).unwrap();
     for library in [player.library(), load().library()] {
         assert_eq!(library.folders, std::slice::from_ref(&nested));
-        assert_eq!(library.tracks.as_slice(), std::slice::from_ref(&kept));
+        assert!(library.tracks.iter().eq([&kept]));
     }
 }
 

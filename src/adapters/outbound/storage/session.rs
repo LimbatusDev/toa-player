@@ -2,13 +2,13 @@ use std::{collections::HashMap, time::Duration};
 
 use rusqlite::{Connection, OptionalExtension, Result, Transaction, params};
 use toa_core::{
-    application::{Checkpoint, Session},
+    application::{Checkpoint, LibraryTracks, Session},
     domain::{Repeat, Track},
 };
 
 use super::mapping::Key;
 
-pub(super) fn read(db: &Connection, tracks: &[Track]) -> Result<Session> {
+pub(super) fn read(db: &Connection, tracks: &LibraryTracks) -> Result<Session> {
     let mut session = db
         .query_row(
             "SELECT current, position, volume, shuffle, repeat_mode FROM session",

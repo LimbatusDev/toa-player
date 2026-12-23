@@ -1,7 +1,7 @@
-use std::{borrow::Cow, sync::Arc};
+use std::borrow::Cow;
 
 use icu_normalizer::DecomposingNormalizerBorrowed;
-use toa_core::domain::Track;
+use toa_core::{application::LibraryTracks, domain::Track};
 
 use super::{Index, Song};
 use crate::adapters::inbound::desktop::format_time;
@@ -79,12 +79,12 @@ impl IndexedSong {
 }
 
 pub struct SearchIndex {
-    tracks: Arc<Vec<Track>>,
+    tracks: LibraryTracks,
     fields: Vec<IndexedSong>,
 }
 
 impl SearchIndex {
-    pub fn build(tracks: Arc<Vec<Track>>) -> Self {
+    pub fn build(tracks: LibraryTracks) -> Self {
         let fields = tracks.iter().map(IndexedSong::new).collect();
         Self { tracks, fields }
     }
@@ -93,7 +93,7 @@ impl SearchIndex {
 impl Index {
     pub fn indexed(&mut self, index: SearchIndex) -> bool {
         // A scan may have replaced the library while the worker was indexing it.
-        if !Arc::ptr_eq(&self.tracks, &index.tracks) {
+        if !self.tracks.same_snapshot(&index.tracks) {
             return false;
         }
         self.fields = index.fields;

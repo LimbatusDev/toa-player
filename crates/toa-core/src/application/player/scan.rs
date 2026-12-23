@@ -5,7 +5,7 @@ use std::{
 };
 
 use crate::{
-    application::{Library, SourceRegistry},
+    application::{Library, LibraryTracks, SourceRegistry},
     domain::{FileStamp, ProviderError, SourceId, Track, TrackId},
     ports::{inbound::ScanRequest, outbound::MusicSource},
 };
@@ -14,7 +14,7 @@ pub(super) struct Scans {
     sources: Arc<SourceRegistry>,
     pending: VecDeque<ScanRequest>,
     refresh_due: bool,
-    active_tracks: Option<Arc<Vec<Track>>>,
+    active_tracks: Option<LibraryTracks>,
     removed_during_scan: HashSet<PathBuf>,
 }
 
@@ -134,7 +134,7 @@ enum Target {
 /// Owned work that can run on a worker thread without borrowing the player.
 pub struct ScanJob {
     sources: Arc<SourceRegistry>,
-    previous: Arc<Vec<Track>>,
+    previous: LibraryTracks,
     target: Target,
     play: bool,
     automatic: bool,
@@ -154,11 +154,18 @@ pub struct ScanResult {
 impl ScanResult {
     // Match one disappearance to one addition. Reused inodes must also
     // match size and modification time. Never guess from tags or timestamps.
-    fn match_renames(&mut self, previous: &[Track], paths: &[PathBuf], source: &dyn MusicSource) {
+    fn match_renames(
+        &mut self,
+        previous: &LibraryTracks,
+        paths: &[PathBuf],
+        source: &dyn MusicSource,
+    ) {
         if previous.is_empty() || self.changed.is_empty() {
             return;
         }
-        fn unique_files(tracks: &[Track]) -> HashMap<FileStamp, Option<&Track>> {
+        fn unique_files<'a>(
+            tracks: impl Iterator<Item = &'a Track>,
+        ) -> HashMap<FileStamp, Option<&'a Track>> {
             let mut files = HashMap::new();
             for track in tracks {
                 if let Some(stamp) = track.stamp
@@ -174,9 +181,9 @@ impl ScanResult {
             files
         }
         let known: HashSet<_> = previous.iter().map(|t| &t.id).collect();
-        let old = unique_files(previous);
+        let old = unique_files(previous.iter());
         let mut dates = HashMap::new();
-        for (stamp, new) in unique_files(&self.changed) {
+        for (stamp, new) in unique_files(self.changed.iter()) {
             if let Some(new) = new
                 && !known.contains(&new.id)
                 && let Some(Some(prior)) = old.get(&stamp)
@@ -196,7 +203,7 @@ impl ScanResult {
         }
     }
 
-    fn restore_cached_tracks(&mut self, previous: &[Track], library: &Library) {
+    fn restore_cached_tracks(&mut self, previous: &LibraryTracks, library: &Library) {
         let known: HashSet<_> = library
             .tracks
             .iter()
@@ -320,7 +327,7 @@ impl ScanJob {
 fn sync_catalog(
     id: &SourceId,
     snapshot: crate::ports::outbound::CatalogSnapshot,
-    previous: &[Track],
+    previous: &LibraryTracks,
     progress: &mut impl FnMut(&Track, usize, usize),
 ) -> Result<ScanResult, ProviderError> {
     let mut old: HashMap<_, _> = previous

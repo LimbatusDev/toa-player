@@ -134,7 +134,13 @@ fn folder_browser_distinguishes_equal_names_and_recovers_after_removal() {
         browse.get_files().row_data(0),
         catalog.song(&library.tracks[2])
     );
-    library.tracks = library.tracks[..2].to_vec().into();
+    library.tracks = library
+        .tracks
+        .iter()
+        .take(2)
+        .cloned()
+        .collect::<Vec<_>>()
+        .into();
     catalog.rebuild(&ui, &library, &[]);
     assert_eq!(browse.get_directory(), "B/Music");
     assert_eq!(browse.get_folders().row_count(), 0);

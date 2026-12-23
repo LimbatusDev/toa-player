@@ -224,8 +224,8 @@ impl Catalog {
             .map(|i| i as i32)
     }
 
-    pub fn track(&self, song: SongRef) -> Option<Track> {
-        self.index.track((&song).into()).cloned()
+    pub fn track(&self, song: SongRef) -> Option<&Track> {
+        self.index.track((&song).into())
     }
 
     pub fn album(&self, index: i32) -> Vec<Track> {
@@ -305,7 +305,7 @@ impl Catalog {
 
 #[test]
 fn library_renders_only_visible_artwork_and_filters_normalized_fields() {
-    use std::{cell::RefCell, collections::HashSet, rc::Rc, sync::Arc};
+    use std::{cell::RefCell, collections::HashSet, rc::Rc};
 
     let ui = test_window();
     let tracks = (0..1000)
@@ -326,7 +326,7 @@ fn library_renders_only_visible_artwork_and_filters_normalized_fields() {
     assert!(music.get_search_pending());
     catalog.indexed(&music, SearchIndex::build(library.tracks.clone()));
     // A slower result from a previous scan cannot replace the active index.
-    catalog.indexed(&music, SearchIndex::build(Arc::default()));
+    catalog.indexed(&music, SearchIndex::build(Default::default()));
     assert!(!music.get_search_pending());
     assert_eq!(music.get_results().row_count(), 1);
     assert_eq!(music.get_results().row_data(0).unwrap().album, 999);
@@ -444,7 +444,8 @@ fn now_playing_renders_with_a_populated_queue() {
         tracks: vec![library.tracks[0].clone()].into(),
         ..Library::default()
     };
-    catalog.rebuild(&ui, &remaining, &library.tracks);
+    let queue = library.tracks.iter().cloned().collect::<Vec<_>>();
+    catalog.rebuild(&ui, &remaining, &queue);
     assert!(catalog.song(&library.tracks[1]).is_some());
     catalog.artist(&music, "");
     assert_eq!(music.get_artist_releases().row_count(), 1);

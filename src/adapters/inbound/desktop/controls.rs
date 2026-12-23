@@ -99,9 +99,11 @@ impl Controller {
         });
         let c = self.clone();
         music.on_play_songs(move |songs, index| {
+            let catalog = c.catalog.borrow();
             let tracks = songs
                 .iter()
-                .filter_map(|s| c.catalog.borrow().track(s))
+                .filter_map(|s| catalog.track(s))
+                .cloned()
                 .collect();
             c.execute(Command::PlayTracks {
                 tracks,
@@ -110,7 +112,7 @@ impl Controller {
         });
         let c = self.clone();
         music.on_enqueue(move |song, next| {
-            if let Some(track) = c.catalog.borrow().track(song) {
+            if let Some(track) = c.catalog.borrow().track(song).cloned() {
                 c.execute(Command::Enqueue {
                     track: Box::new(track),
                     next,

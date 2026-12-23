@@ -42,6 +42,7 @@ impl Controller {
                 .get_songs()
                 .iter()
                 .filter_map(|song| catalog.track(song))
+                .cloned()
                 .collect();
             c.execute(Command::AppendQueue(tracks));
         });
@@ -65,7 +66,7 @@ impl Controller {
             .global::<Selection>()
             .get_songs()
             .iter()
-            .filter_map(|song| catalog.track(song).map(|t| t.id))
+            .filter_map(|song| catalog.track(song).map(|t| t.id.clone()))
             .collect()
     }
 

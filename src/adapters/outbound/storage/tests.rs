@@ -27,11 +27,11 @@ fn upgrading_a_library_keeps_covers_and_the_selected_queue_entry() {
     drop(old);
 
     let mut database = Database::open(&file).unwrap();
-    let (mut library, session) = database.load().unwrap();
+    let (library, session) = database.load().unwrap();
     assert_eq!(session.current, Some(0));
     assert_eq!(session.position, Duration::from_millis(3250));
     assert_eq!(session.repeat, Repeat::Queue);
-    assert_eq!(session.tracks, *library.tracks);
+    assert!(session.tracks.iter().eq(library.tracks.iter()));
     let id = &library.tracks[0].id;
     assert_eq!(id, &TrackId::Local("song.mp3".into()));
     assert!(!library.tracks[0].title_tagged);
@@ -40,20 +40,23 @@ fn upgrading_a_library_keeps_covers_and_the_selected_queue_entry() {
     database
         .set_favorites(std::slice::from_ref(id), Some(1_700_000_000))
         .unwrap();
-    let cover = std::sync::Arc::make_mut(&mut library.tracks)[0]
-        .cover
-        .as_mut()
-        .unwrap();
+    let mut changed = library.tracks[0].clone();
+    let cover = changed.cover.as_mut().unwrap();
     assert_eq!(cover.path, Path::new("big.png"));
     assert_eq!(cover.thumbnail, None);
     cover.thumbnail = Some("other/small.png".into());
     database
-        .update_library(&[], &library.tracks, &HashSet::new(), &HashMap::new())
+        .update_library(
+            &[],
+            std::slice::from_ref(&changed),
+            &HashSet::new(),
+            &HashMap::new(),
+        )
         .unwrap();
     drop(database);
     let (saved, restored) = Database::open(&file).unwrap().load().unwrap();
     assert_eq!(saved.favorites, library.favorites);
-    assert_eq!(restored.tracks, *library.tracks);
+    assert_eq!(restored.tracks, [changed]);
 }
 
 #[test]
@@ -130,7 +133,7 @@ fn reopen_preserves_metadata_and_the_order_of_duplicate_queue_entries() {
     };
     db.update_library(
         &library.folders,
-        &library.tracks,
+        std::slice::from_ref(&library.tracks[0]),
         &HashSet::new(),
         &HashMap::new(),
     )
