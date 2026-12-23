@@ -94,6 +94,7 @@ pub(super) fn confirm_output(ui: &AppWindow, selected: Option<String>) {
         .map(|s| s.to_string())
         .collect();
     set_outputs(ui, devices, selected.as_deref());
+    settings.set_preferred_output(selected.unwrap_or_default().into());
     settings.invoke_playback_changed();
 }
 
@@ -143,13 +144,13 @@ pub(super) fn setup(
     let mut equalizer = load_equalizer(config_dir.as_deref());
     let media_keys = preferences::load_media_keys(config_dir.as_deref());
 
-    // A backend without a device picker must leave the saved choice intact.
-    let inactive_output = if capabilities.device_selection {
-        None
-    } else {
-        playback.audio_output.take()
-    };
-    playback.audio_output = playback.audio_output.filter(|name| devices.contains(name));
+    // The active route can fall back to the system device at startup. Only a
+    // confirmed switch may replace the user's saved preference.
+    let settings = ui.global::<Settings>();
+    settings.set_preferred_output(playback.audio_output.as_deref().unwrap_or_default().into());
+    playback.audio_output = playback
+        .audio_output
+        .filter(|name| capabilities.device_selection && devices.contains(name));
     set_outputs(ui, devices, playback.audio_output.as_deref());
 
     let mut band_ints = [0_i32; EQ_BANDS];
@@ -157,7 +158,6 @@ pub(super) fn setup(
         band_ints[i] = (v.round() as i32).clamp(-12, 12);
     }
 
-    let settings = ui.global::<Settings>();
     settings.set_supports_crossfade(capabilities.crossfade);
     settings.set_supports_equalizer(capabilities.equalizer);
     settings.set_supports_normalization(capabilities.normalization);
@@ -182,15 +182,14 @@ pub(super) fn setup(
     settings.on_playback_changed(move || {
         let ui = weak.unwrap();
         let state = ui.global::<Settings>();
+        let preferred = state.get_preferred_output();
         preferences::save_playback(
             playback_dir.as_deref(),
             &PlaybackSettings {
                 crossfade: state.get_crossfade(),
                 normalize_volume: state.get_normalize_volume(),
                 resume_on_start: state.get_resume_on_start(),
-                audio_output: inactive_output
-                    .clone()
-                    .or_else(|| output_at(&state, state.get_audio_output_index())),
+                audio_output: (!preferred.is_empty()).then(|| preferred.to_string()),
             },
         );
     });
@@ -234,6 +233,38 @@ pub(super) fn setup(
         playback,
         equalizer,
     }
+}
+
+#[test]
+fn startup_fallback_preserves_the_device_until_an_explicit_switch() {
+    let ui = super::tests::test_window();
+    let temp = tempfile::tempdir().unwrap();
+    let dir = Some(temp.path());
+    preferences::save_playback(
+        dir,
+        &PlaybackSettings {
+            audio_output: Some("USB DAC".into()),
+            ..Default::default()
+        },
+    );
+    let loaded = setup(
+        &ui,
+        Some(temp.path().to_owned()),
+        GeneralSettings::default(),
+        vec!["Speakers".into()],
+        AudioCapabilities {
+            device_selection: true,
+            ..Default::default()
+        },
+    );
+    assert!(loaded.playback.audio_output.is_none());
+    let state = ui.global::<Settings>();
+    assert_eq!(state.get_audio_output_index(), 0);
+    state.set_resume_on_start(false);
+    state.invoke_playback_changed();
+    assert_eq!(load(dir).audio_output.as_deref(), Some("USB DAC"));
+    confirm_output(&ui, None);
+    assert_eq!(load(dir).audio_output, None);
 }
 
 #[test]

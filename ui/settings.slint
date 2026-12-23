@@ -46,6 +46,7 @@ export global Settings {
     in-out property <bool> normalize-volume: false;
     in-out property <bool> resume-on-start: true;
     in property <[string]> audio-outputs;
+    in property <string> preferred-output;
     in-out property <int> audio-output-index: 0;
     in property <bool> audio-output-unavailable;
     callback refresh-outputs();
