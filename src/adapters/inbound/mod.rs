@@ -9,6 +9,7 @@ use toa_core::ports::inbound::Command;
 pub enum SystemCommand {
     Playback(Command),
     OpenFile(PathBuf),
+    RefreshLibrary,
     Raise,
     Quit,
 }

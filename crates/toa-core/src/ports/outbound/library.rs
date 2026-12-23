@@ -48,6 +48,6 @@ pub trait MusicStore {
         previous: Option<&str>,
         replacement: Option<(&str, &[PathBuf])>,
     ) -> Result<(), String>;
-    fn set_favorite(&mut self, path: &Path, liked: bool) -> Result<(), String>;
+    fn set_favorites(&mut self, paths: &[PathBuf], liked: bool) -> Result<(), String>;
     fn set_following(&mut self, artist: &str, following: bool) -> Result<(), String>;
 }

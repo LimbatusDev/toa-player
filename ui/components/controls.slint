@@ -9,6 +9,8 @@ export component Pressable inherits Rectangle {
     out property <bool> hovered: touch.has-hover;
     out property <bool> pressed: touch.pressed;
     callback clicked();
+    // Song rows and their nested controls can consume a modified or secondary click.
+    callback pointer-clicked(bool, bool, bool, length, length) -> bool;
 
     accessible-role: button;
     accessible-label: label;
@@ -33,9 +35,24 @@ export component Pressable inherits Rectangle {
     }
 
     touch := TouchArea {
+        property <bool> toggle;
+        property <bool> range;
         enabled: root.enabled;
         mouse-cursor: root.enabled ? pointer : default;
-        clicked => { root.clicked(); }
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down {
+                self.toggle = event.modifiers.control || event.modifiers.meta;
+                self.range = event.modifiers.shift;
+            }
+            if event.button == PointerEventButton.right && event.kind == PointerEventKind.up {
+                root.pointer-clicked(false, false, true, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+        clicked => {
+            if !root.pointer-clicked(self.toggle, self.range, false, 0px, 0px) {
+                root.clicked();
+            }
+        }
     }
 
     @children
@@ -46,6 +63,97 @@ export component Pressable inherits Rectangle {
         border-width: 2px;
         border-radius: max(4px, root.border-radius);
         border-color: Theme.accent;
+    }
+}
+
+export component Dropdown inherits Pressable {
+    in property <[string]> model;
+    in property <int> current-index;
+    callback selected(int);
+
+    property <string> current-text: current-index >= 0 && current-index < model.length ? model[current-index] : "";
+
+    height: 40px;
+    min-width: 118px;
+    max-width: 260px;
+    border-radius: 10px;
+    background: Theme.surface;
+    opacity: self.pressed ? 0.85 : 1;
+    animate background, opacity { duration: Motion.hover; easing: ease-out; }
+    clicked => { popup.show(); }
+
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 14px;
+        spacing: 12px;
+        Text {
+            text: root.current-text;
+            color: Theme.ink;
+            font-size: 15px;
+            font-weight: 600;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        VerticalLayout {
+            alignment: center;
+            Path {
+                width: 14px;
+                height: 14px;
+                viewbox-width: 24;
+                viewbox-height: 24;
+                fill: transparent;
+                stroke: Theme.ink;
+                stroke-width: 2.2px;
+                stroke-line-cap: round;
+                stroke-line-join: round;
+                commands: "M 6 9 L 12 15 L 18 9";
+            }
+        }
+    }
+
+    popup := PopupWindow {
+        x: min(0px, root.width - self.width);
+        y: root.height + 6px;
+        width: max(root.width, 220px);
+        close-policy: close-on-click-outside;
+
+        Rectangle {
+            background: Theme.surface;
+            border-radius: 10px;
+            border-width: 1px;
+            border-color: Theme.line;
+            clip: true;
+
+            VerticalLayout {
+                padding: 6px;
+                spacing: 2px;
+                for item[i] in root.model: Pressable {
+                    label: item;
+                    height: 36px;
+                    border-radius: 7px;
+                    background: self.hovered ? Theme.line : transparent;
+                    animate background { duration: Motion.hover; easing: ease-out; }
+                    clicked => {
+                        root.selected(i);
+                        popup.close();
+                    }
+
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        Text {
+                            text: item;
+                            color: i == root.current-index ? Theme.accent : Theme.ink;
+                            font-size: 15px;
+                            font-weight: i == root.current-index ? 600 : 500;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

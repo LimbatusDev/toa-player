@@ -1,0 +1,215 @@
+import { ListView } from "std-widgets.slint";
+import { Album, Music, Selection, TrackInfo } from "../music.slint";
+import { Theme } from "../theme.slint";
+import { IconButton, LinkButton, Pressable, ScrollPane, SectionTitle } from "../components/controls.slint";
+import { IconName } from "../components/icons.slint";
+
+component MenuItem inherits Pressable {
+    height: 38px;
+    border-radius: 7px;
+    background: self.hovered ? Theme.surface : transparent;
+    Text {
+        x: 12px;
+        width: parent.width - 24px;
+        height: parent.height;
+        text: root.label;
+        color: Theme.ink;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
+component Detail inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> value;
+    spacing: 12px;
+    Text {
+        text: root.label;
+        color: Theme.muted;
+        width: 112px;
+        vertical-alignment: top;
+    }
+    Text {
+        text: root.value == "" ? "—" : root.value;
+        color: Theme.ink;
+        horizontal-stretch: 1;
+        wrap: word-wrap;
+    }
+}
+
+export component SongMenu inherits FocusScope {
+    property <bool> playlists;
+    property <bool> properties;
+    property <Album> album: Music.albums[Selection.songs[0].album];
+    property <TrackInfo> track: album.tracks[Selection.songs[0].track];
+    property <bool> single: Selection.songs.length == 1;
+
+    init => { root.focus(); }
+    key-pressed(event) => {
+        if event.text == Key.Escape {
+            Selection.menu-open = false;
+            return accept;
+        }
+        return reject;
+    }
+    if root.properties: Rectangle { background: #02041C99; }
+    TouchArea {
+        clicked => { Selection.menu-open = false; }
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.up && event.button == PointerEventButton.right {
+                Selection.menu-open = false;
+            }
+        }
+        scroll-event(_) => { return accept; }
+    }
+    Rectangle {
+        width: root.properties ? 540px : root.playlists ? 328px : 286px;
+        height: root.properties ? 400px : root.playlists ? 136px + min(6, Music.playlists.length) * 38px
+            : root.single ? 296px : 216px;
+        x: root.properties ? (parent.width - self.width) / 2 : clamp(Selection.menu-x, 10px, parent.width - self.width - 10px);
+        y: root.properties ? (parent.height - self.height) / 2 : clamp(Selection.menu-y, 32px, parent.height - self.height - 10px);
+        border-radius: 14px;
+        border-width: 1px;
+        border-color: Theme.bed;
+        background: Theme.bg;
+        drop-shadow-color: #00000038;
+        drop-shadow-blur: 24px;
+        drop-shadow-offset-y: 8px;
+        TouchArea {}
+        if !root.playlists && !root.properties: VerticalLayout {
+            padding: 10px;
+            spacing: 2px;
+            alignment: start;
+            Rectangle {
+                height: 36px;
+                Text {
+                    x: 12px;
+                    width: parent.width - 24px;
+                    height: parent.height;
+                    color: Theme.muted;
+                    vertical-alignment: center;
+                    font-size: 14px;
+                    font-weight: 600;
+                    overflow: elide;
+                    text: root.single ? root.track.title : @tr("LibraryView" => "{} selected", Selection.songs.length);
+                }
+            }
+            Rectangle { height: 1px; background: Theme.line; }
+            MenuItem {
+                label: @tr("PlaylistsView" => "Play");
+                clicked => { Music.play-songs(Selection.songs, 0); Selection.menu-open = false; }
+            }
+            MenuItem {
+                label: @tr("QueueButtons" => "Add to queue");
+                clicked => { Selection.enqueue(); Selection.menu-open = false; }
+            }
+            MenuItem {
+                label: @tr("Add to playlist…");
+                clicked => { root.playlists = true; }
+            }
+            MenuItem {
+                label: Selection.all-liked ? @tr("Remove from favorites") : @tr("Add to favorites");
+                clicked => { Selection.favorite(!Selection.all-liked); Selection.menu-open = false; }
+            }
+            if root.single: MenuItem {
+                label: @tr("Properties");
+                clicked => { root.properties = true; }
+            }
+            if root.single: MenuItem {
+                label: @tr("Show in folder");
+                clicked => { Selection.reveal(); Selection.menu-open = false; }
+            }
+        }
+        if root.playlists: VerticalLayout {
+            padding: 12px;
+            spacing: 6px;
+            HorizontalLayout {
+                alignment: start;
+                LinkButton {
+                    text: "←  " + @tr("Add to playlist…");
+                    clicked => { root.playlists = false; }
+                }
+            }
+            if Music.playlists.length > 0: lists := ListView {
+                vertical-stretch: 1;
+                horizontal-scrollbar-policy: always-off;
+                for playlist in Music.playlists: MenuItem {
+                    width: lists.visible-width;
+                    label: playlist;
+                    clicked => { Selection.add-to-list(playlist, false); Selection.menu-open = false; }
+                }
+            }
+            HorizontalLayout {
+                spacing: 12px;
+                Rectangle {
+                    background: Theme.surface;
+                    border-radius: 8px;
+                    horizontal-stretch: 1;
+                    Text {
+                        x: 10px;
+                        height: parent.height;
+                        visible: name.text == "";
+                        color: Theme.muted;
+                        text: @tr("PlaylistsView" => "Playlist name");
+                        vertical-alignment: center;
+                    }
+                    name := TextInput {
+                        x: 10px;
+                        width: parent.width - 20px;
+                        height: parent.height;
+                        single-line: true;
+                        color: Theme.ink;
+                        vertical-alignment: center;
+                        accessible-label: @tr("PlaylistsView" => "Playlist name");
+                        accepted => {
+                            if self.text != "" {
+                                Selection.add-to-list(self.text, true);
+                                Selection.menu-open = false;
+                            }
+                        }
+                    }
+                }
+                LinkButton {
+                    text: @tr("PlaylistsView" => "Create");
+                    enabled: name.text != "";
+                    text-color: self.enabled ? Theme.accent : Theme.muted;
+                    clicked => { Selection.add-to-list(name.text, true); Selection.menu-open = false; }
+                }
+            }
+        }
+        if root.properties: VerticalLayout {
+            padding: 24px;
+            spacing: 16px;
+            HorizontalLayout {
+                SectionTitle {
+                    text: @tr("Properties");
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+                IconButton {
+                    label: @tr("Close");
+                    icon: IconName.close;
+                    clicked => { Selection.menu-open = false; }
+                }
+            }
+            ScrollPane {
+                padding-x: 0;
+                top-padding: 0;
+                bottom-padding: 0;
+                vertical-stretch: 1;
+                VerticalLayout {
+                    spacing: 12px;
+                    padding-right: 10px;
+                    Detail { label: @tr("SongFilters" => "Title"); value: root.track.title; }
+                    Detail { label: @tr("SongTable" => "Artist"); value: root.track.artist; }
+                    Detail { label: @tr("SongTable" => "Album"); value: root.album.title; }
+                    Detail { label: @tr("Track number"); value: root.track.number; }
+                    Detail { label: @tr("SongTable" => "Duration"); value: root.track.duration; }
+                    Detail { label: @tr("SongFilters" => "Year"); value: root.track.year; }
+                    Detail { label: @tr("SongFilters" => "Genre"); value: root.track.genre; }
+                    Detail { label: @tr("Location"); value: root.track.path; }
+                }
+            }
+        }
+    }
+}

@@ -2,102 +2,10 @@ import { Theme, ThemeMode } from "../theme.slint";
 import { Nav, SettingsTab } from "../navigation.slint";
 import { Music, SourceAction } from "../music.slint";
 import { Settings } from "../settings.slint";
-import { Heading, PillButton, Pressable, ScrollPane, TabButton } from "../components/controls.slint";
+import { Dropdown, Heading, PillButton, Pressable, ScrollPane, TabButton } from "../components/controls.slint";
 import { ThemeCard } from "../components/theme-cards.slint";
 import { EqualizerGraph } from "../components/equalizer-graph.slint";
 import { Motion } from "../components/motion.slint";
-
-// Styled dropdown button matching Toa's surface aesthetic.
-component Dropdown inherits Pressable {
-    in property <[string]> model;
-    in property <int> current-index;
-    callback selected(int);
-
-    property <string> current-text: current-index >= 0 && current-index < model.length ? model[current-index] : "";
-
-    height: 40px;
-    min-width: 118px;
-    max-width: 260px;
-    border-radius: 10px;
-    background: Theme.surface;
-    opacity: self.pressed ? 0.85 : 1;
-    animate background, opacity { duration: Motion.hover; easing: ease-out; }
-    clicked => { popup.show(); }
-
-    HorizontalLayout {
-        padding-left: 16px;
-        padding-right: 14px;
-        spacing: 12px;
-        Text {
-            text: root.current-text;
-            color: Theme.ink;
-            font-size: 15px;
-            font-weight: 600;
-            vertical-alignment: center;
-            horizontal-stretch: 1;
-            overflow: elide;
-        }
-        VerticalLayout {
-            alignment: center;
-            Path {
-                width: 14px;
-                height: 14px;
-                viewbox-width: 24;
-                viewbox-height: 24;
-                fill: transparent;
-                stroke: Theme.ink;
-                stroke-width: 2.2px;
-                stroke-line-cap: round;
-                stroke-line-join: round;
-                commands: "M 6 9 L 12 15 L 18 9";
-            }
-        }
-    }
-
-    popup := PopupWindow {
-        x: min(0px, root.width - self.width);
-        y: root.height + 6px;
-        width: max(root.width, 220px);
-        close-policy: close-on-click-outside;
-
-        Rectangle {
-            background: Theme.surface;
-            border-radius: 10px;
-            border-width: 1px;
-            border-color: Theme.line;
-            clip: true;
-
-            VerticalLayout {
-                padding: 6px;
-                spacing: 2px;
-                for item[i] in root.model: Pressable {
-                    label: item;
-                    height: 36px;
-                    border-radius: 7px;
-                    background: self.hovered ? Theme.line : transparent;
-                    animate background { duration: Motion.hover; easing: ease-out; }
-                    clicked => {
-                        root.selected(i);
-                        popup.close();
-                    }
-
-                    HorizontalLayout {
-                        padding-left: 12px;
-                        padding-right: 12px;
-                        Text {
-                            text: item;
-                            color: i == root.current-index ? Theme.accent : Theme.ink;
-                            font-size: 15px;
-                            font-weight: i == root.current-index ? 600 : 500;
-                            vertical-alignment: center;
-                            overflow: elide;
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
 
 component ToggleSwitch inherits Pressable {
     in-out property <bool> checked;
@@ -703,6 +611,23 @@ export component SettingsView inherits ScrollPane {
                     title: @tr("Search");
                     KeyCap { text: cmd; }
                     KeyCap { text: "F"; }
+                }
+
+                ShortcutRow {
+                    title: @tr("Select individual songs");
+                    KeyCap { text: cmd; }
+                    KeyCap { text: @tr("Click"); }
+                }
+
+                ShortcutRow {
+                    title: @tr("Select a range of songs");
+                    KeyCap { text: "⇧"; }
+                    KeyCap { text: @tr("Click"); }
+                }
+
+                ShortcutRow {
+                    title: @tr("Song menu");
+                    KeyCap { text: @tr("Right-click"); }
                 }
 
                 ShortcutRow {

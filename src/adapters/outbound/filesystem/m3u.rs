@@ -5,8 +5,6 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use super::FORMATS;
-
 pub struct Import {
     pub name: String,
     pub paths: Vec<PathBuf>,
@@ -62,12 +60,7 @@ pub fn read(file: &Path) -> io::Result<Import> {
             continue;
         };
         let path = resolve(base, entry);
-        if !path
-            .extension()
-            .and_then(|ext| ext.to_str())
-            .is_some_and(|ext| FORMATS.iter().any(|f| f.eq_ignore_ascii_case(ext)))
-            || !path.is_file()
-        {
+        if !super::supported(&path) || !path.is_file() {
             skipped += 1;
             continue;
         }

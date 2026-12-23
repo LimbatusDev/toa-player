@@ -2,7 +2,7 @@ mod scan;
 
 use std::{
     collections::HashSet,
-    path::Path,
+    path::{Path, PathBuf},
     time::{Duration, Instant},
 };
 
@@ -126,6 +126,7 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
             Command::PlayTracks { tracks, start } => playback.play_tracks(tracks, start)?,
             Command::PlayUpcoming(index) => playback.play_upcoming(index)?,
             Command::Enqueue { track, next } => playback.enqueue(*track, next),
+            Command::AppendQueue(tracks) => playback.append_queue(tracks),
             Command::EditUpcoming { from, to } => playback.edit_upcoming(from, to),
         }
         self.playback_updated();
@@ -169,6 +170,7 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
                     PlaylistEdit::AddQueue => {
                         paths.extend(self.playback.tracks().iter().map(|t| t.path.clone()))
                     }
+                    PlaylistEdit::Append(songs) => paths.extend(songs),
                     PlaylistEdit::Move { from, to } if from < paths.len() && to < paths.len() => {
                         let path = paths.remove(from);
                         paths.insert(to, path);
@@ -201,11 +203,17 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
             return Ok(());
         };
         let liked = !self.library.favorites.contains(&track.path);
-        self.store.set_favorite(&track.path, liked)?;
+        self.set_favorites(vec![track.path.clone()], liked)
+    }
+
+    fn set_favorites(&mut self, paths: Vec<PathBuf>, liked: bool) -> Result<(), String> {
+        self.store.set_favorites(&paths, liked)?;
         if liked {
-            self.library.favorites.insert(track.path.clone());
+            self.library.favorites.extend(paths);
         } else {
-            self.library.favorites.remove(&track.path);
+            for path in paths {
+                self.library.favorites.remove(&path);
+            }
         }
         Ok(())
     }

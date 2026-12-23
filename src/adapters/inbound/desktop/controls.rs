@@ -10,7 +10,8 @@ use toa_core::{
 };
 
 use super::{
-    Action, AppWindow, Controller, Event, Music, RepeatMode, SearchIndex, Settings,
+    Action, AppWindow, Browse, Controller, Event, Music, Nav, RepeatMode, Screen, SearchIndex,
+    Selection, Settings,
     catalog::{Catalog, artwork},
     format_time, settings, show_error, tray,
     worker::{Job, QueueChange, Update},
@@ -55,7 +56,13 @@ impl Controller {
             self.revision.set(None);
         }
         if self.preferences_pending.replace(false) || rebuild {
-            self.catalog.borrow().favorites(&music, library);
+            if matches!(
+                ui.global::<Nav>().get_screen(),
+                Screen::Favorites | Screen::Playlists
+            ) {
+                ui.global::<Selection>().invoke_clear();
+            }
+            self.catalog.borrow_mut().favorites(&music, library);
             self.playlists
                 .borrow_mut()
                 .refresh(&music, library, &self.catalog.borrow());
@@ -126,6 +133,10 @@ impl Controller {
     }
 
     fn update_queue(&self, catalog: &Catalog, upcoming: &[Track], change: QueueChange) {
+        let ui = self.ui();
+        if ui.global::<Nav>().get_player_open() {
+            ui.global::<Selection>().invoke_clear();
+        }
         let rows = &self.upcoming;
         let count = rows.row_count();
         match change {
@@ -187,6 +198,7 @@ impl Controller {
 
     fn toggle_compact(&self) {
         let ui = self.ui();
+        ui.global::<Selection>().invoke_clear();
         let music = ui.global::<Music>();
         let compact = !music.get_compact();
         let size = if compact {
@@ -300,9 +312,37 @@ impl Controller {
             }
         });
         let c = self.clone();
+        let filter = slint::Timer::default();
+        ui.global::<Browse>().on_update(move || {
+            filter.stop();
+            let c = c.clone();
+            let empty = c.ui().global::<Browse>().get_query().trim().is_empty();
+            let update = move || {
+                let ui = c.ui();
+                ui.global::<Selection>().invoke_clear();
+                c.catalog.borrow().update_songs(&ui);
+            };
+            if empty {
+                update();
+            } else {
+                filter.start(
+                    slint::TimerMode::SingleShot,
+                    Duration::from_millis(150),
+                    update,
+                );
+            }
+        });
+        let c = self.clone();
+        ui.global::<Browse>().on_enter(move |index| {
+            let ui = c.ui();
+            ui.global::<Selection>().invoke_clear();
+            c.catalog.borrow_mut().enter(&ui, index);
+        });
+        let c = self.clone();
         let debounce = slint::Timer::default();
         music.on_search(move |query| {
             debounce.stop();
+            c.ui().global::<Selection>().invoke_clear();
             if query.trim().is_empty() {
                 c.catalog.borrow_mut().search(&c.ui().global::<Music>(), "");
                 return;

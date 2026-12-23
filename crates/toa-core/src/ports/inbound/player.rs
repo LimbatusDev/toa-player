@@ -30,6 +30,7 @@ pub enum Command {
     PlayTracks { tracks: Vec<Track>, start: usize },
     PlayUpcoming(usize),
     Enqueue { track: Box<Track>, next: bool },
+    AppendQueue(Vec<Track>),
     EditUpcoming { from: usize, to: Option<usize> },
 }
 
@@ -38,6 +39,7 @@ pub enum PlaylistEdit {
     Rename(String),
     AddCurrent,
     AddQueue,
+    Append(Vec<PathBuf>),
     Move { from: usize, to: usize },
     Remove(usize),
     Delete,
@@ -47,6 +49,8 @@ pub enum ScanRequest {
     Open(Vec<PathBuf>),
     Add(Vec<PathBuf>),
     Rescan,
+    /// Coalesce filesystem notifications behind explicit imports and rescans.
+    Refresh,
 }
 
 pub trait PlayerControls {
@@ -56,6 +60,7 @@ pub trait PlayerControls {
     fn queue(&self) -> &[Track];
     fn edit_playlist(&mut self, name: &str, edit: PlaylistEdit) -> Result<(), String>;
     fn toggle_favorite(&mut self) -> Result<(), String>;
+    fn set_favorites(&mut self, paths: Vec<PathBuf>, liked: bool) -> Result<(), String>;
     fn toggle_following(&mut self, artist: &str) -> Result<(), String>;
     fn remove_folder(&mut self, folder: &Path) -> Result<(), String>;
     fn tick(&mut self) -> Result<(), String>;

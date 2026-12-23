@@ -13,6 +13,7 @@ use crate::{
 pub(super) struct Scans {
     source: Arc<dyn MusicSource>,
     pending: VecDeque<ScanRequest>,
+    refresh_due: bool,
     active: bool,
     removed_during_scan: HashSet<PathBuf>,
 }
@@ -22,25 +23,35 @@ impl Scans {
         Self {
             source: Arc::new(source),
             pending: VecDeque::new(),
+            refresh_due: false,
             active: false,
             removed_during_scan: HashSet::new(),
         }
     }
 
     pub fn request(&mut self, request: ScanRequest) {
-        self.pending.push_back(request);
+        if matches!(request, ScanRequest::Refresh) {
+            self.refresh_due = true;
+        } else {
+            self.pending.push_back(request);
+        }
     }
 
     pub fn take(&mut self, library: &Library) -> Option<ScanJob> {
         if self.active {
             return None;
         }
-        while let Some(request) = self.pending.pop_front() {
-            let (paths, play) = match request {
-                ScanRequest::Open(paths) => (paths, true),
-                ScanRequest::Add(paths) => (paths, false),
+        while let Some(request) = self
+            .pending
+            .pop_front()
+            .or_else(|| std::mem::take(&mut self.refresh_due).then_some(ScanRequest::Refresh))
+        {
+            let play = matches!(request, ScanRequest::Open(_));
+            let automatic = matches!(request, ScanRequest::Refresh);
+            let paths = match request {
+                ScanRequest::Open(paths) | ScanRequest::Add(paths) => paths,
                 // A previously queued import may have added a folder.
-                ScanRequest::Rescan => (library.folders.clone(), false),
+                ScanRequest::Rescan | ScanRequest::Refresh => library.folders.clone(),
             };
             if !paths.is_empty() {
                 self.active = true;
@@ -49,6 +60,7 @@ impl Scans {
                     previous: library.tracks.clone(),
                     paths,
                     play,
+                    automatic,
                 });
             }
         }
@@ -94,6 +106,7 @@ pub struct ScanJob {
     previous: Arc<Vec<Track>>,
     paths: Vec<PathBuf>,
     play: bool,
+    automatic: bool,
 }
 
 pub struct ScanResult {
@@ -105,6 +118,10 @@ pub struct ScanResult {
 }
 
 impl ScanJob {
+    pub fn is_automatic(&self) -> bool {
+        self.automatic
+    }
+
     pub fn run(self, mut progress: impl FnMut(&Track, usize, usize)) -> ScanResult {
         let discovery = self.source.discover(&self.paths);
         let total = discovery.files.len();

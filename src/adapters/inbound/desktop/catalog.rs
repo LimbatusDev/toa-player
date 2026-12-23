@@ -13,7 +13,8 @@ use toa_core::{
 
 #[cfg(test)]
 use super::tests::test_window;
-use super::{Album, AppWindow, FolderInfo, Music, Nav, SongRef, TrackInfo, format_time};
+use super::{Album, AppWindow, FolderInfo, Music, Nav, Selection, SongRef, TrackInfo, format_time};
+mod browse;
 
 #[derive(Default)]
 pub(super) struct Catalog {
@@ -22,22 +23,21 @@ pub(super) struct Catalog {
     folders: Vec<PathBuf>,
     outside_library: Vec<Track>,
     albums: Vec<Vec<usize>>,
-    search_index: Vec<String>,
+    search_index: Vec<browse::IndexedSong>,
     library_albums: usize,
     query: String,
+    browser: browse::Folders,
+    liked: HashSet<(i32, i32)>,
 }
 
 pub(super) struct SearchIndex {
     tracks: Arc<Vec<Track>>,
-    fields: Vec<String>,
+    fields: Vec<browse::IndexedSong>,
 }
 
 impl SearchIndex {
     pub fn build(tracks: Arc<Vec<Track>>) -> Self {
-        let fields = tracks
-            .iter()
-            .map(|track| normalize(&track.search_fields().join("\0")))
-            .collect();
+        let fields = tracks.iter().map(browse::IndexedSong::new).collect();
         Self { tracks, fields }
     }
 }
@@ -74,9 +74,37 @@ fn info(track: &Track) -> TrackInfo {
     TrackInfo {
         title: track.title.as_str().into(),
         artist: track.artist.as_str().into(),
+        year: track.year.map(|y| y.to_string()).unwrap_or_default().into(),
+        genre: track.genre.as_str().into(),
+        number: track
+            .number
+            .map(|n| n.to_string())
+            .unwrap_or_default()
+            .into(),
+        file_name: track
+            .path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .as_ref()
+            .into(),
+        path: track.path.to_string_lossy().as_ref().into(),
         duration: track
             .duration
             .map_or_else(|| "–:––".into(), |d| format_time(d).into()),
+    }
+}
+
+fn folder_info(path: &Path, songs: i32) -> FolderInfo {
+    FolderInfo {
+        name: path
+            .file_name()
+            .unwrap_or(path.as_os_str())
+            .to_string_lossy()
+            .as_ref()
+            .into(),
+        path: path.to_string_lossy().as_ref().into(),
+        songs,
     }
 }
 
@@ -102,6 +130,7 @@ impl Catalog {
     }
 
     pub fn rebuild(&mut self, ui: &AppWindow, library: &Library, queue: &[Track]) {
+        ui.global::<Selection>().invoke_clear();
         let music = ui.global::<Music>();
         let nav = ui.global::<Nav>();
         let selected = self
@@ -194,22 +223,19 @@ impl Catalog {
             library
                 .folders
                 .iter()
-                .map(|folder| FolderInfo {
-                    name: folder
-                        .file_name()
-                        .map(|n| n.to_string_lossy().into_owned())
-                        .unwrap_or_else(|| folder.to_string_lossy().into_owned())
-                        .into(),
-                    path: folder.to_string_lossy().as_ref().into(),
-                    songs: library
+                .map(|folder| {
+                    let songs = library
                         .tracks
                         .iter()
                         .filter(|track| track.path.starts_with(folder))
-                        .count() as i32,
+                        .count() as i32;
+                    folder_info(folder, songs)
                 })
                 .collect(),
         ));
         music.set_has_folders(!library.folders.is_empty());
+        self.update_songs(ui);
+        self.update_folders(ui);
         self.filter(&music);
         if let Some(song) = selected.and_then(|p| self.by_path.get(&p)) {
             nav.set_album(song.album);
@@ -270,13 +296,22 @@ impl Catalog {
         music.set_recently_played(model(recent));
     }
 
-    pub fn favorites(&self, music: &Music, library: &Library) {
-        let mut favorites: Vec<_> = library
+    pub fn liked(&self, song: &SongRef) -> bool {
+        self.liked.contains(&(song.album, song.track))
+    }
+
+    pub fn favorites(&mut self, music: &Music, library: &Library) {
+        self.liked = library
             .favorites
             .iter()
             .filter_map(|p| self.by_path.get(p))
-            .filter(|s| (s.album as usize) < self.library_albums)
-            .cloned()
+            .map(|s| (s.album, s.track))
+            .collect();
+        let mut favorites: Vec<_> = self
+            .liked
+            .iter()
+            .filter(|(album, _)| (*album as usize) < self.library_albums)
+            .map(|&(album, track)| SongRef { album, track })
             .collect();
         favorites.sort_by_key(|s| (s.album, s.track));
         music.set_favorites(model(favorites));
@@ -321,7 +356,7 @@ impl Catalog {
                 .search_index
                 .iter()
                 .enumerate()
-                .filter(|(_, text)| text.contains(&self.query))
+                .filter(|(_, song)| song.matches_search(&self.query))
                 .filter_map(|(i, _)| songs.row_data(i))
                 .collect();
             music.set_results(model(results));
@@ -329,6 +364,12 @@ impl Catalog {
     }
 
     pub fn suggestions(&self, music: &Music, album: i32) {
+        let count = self.albums.get(album as usize).map_or(0, Vec::len);
+        music.set_album_songs(model(
+            (0..count as i32)
+                .map(|track| SongRef { album, track })
+                .collect(),
+        ));
         let others = (0..self.library_albums as i32)
             .filter(|i| *i != album)
             .take(4);

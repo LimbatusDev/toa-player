@@ -1,9 +1,168 @@
-import { Nav } from "../navigation.slint";
-import { Music, SourceAction } from "../music.slint";
+import { Nav, LibraryTab } from "../navigation.slint";
+import { Browse, Music, SourceAction, Selection } from "../music.slint";
 import { Theme } from "../theme.slint";
-import { Heading, TabButton, LinkButton } from "../components/controls.slint";
+import { Dropdown, Heading, IconButton, TabButton, LinkButton, Pressable } from "../components/controls.slint";
+import { IconName } from "../components/icons.slint";
 import { ListView } from "std-widgets.slint";
-import { AlbumGrid, SongTable } from "../components/songs.slint";
+import { AlbumGrid, CoverRow, SongTable } from "../components/songs.slint";
+
+component SongFilters inherits HorizontalLayout {
+    spacing: 10px;
+    padding-left: 40px;
+    padding-right: 40px;
+    padding-bottom: 8px;
+    vertical-stretch: 0;
+    Text {
+        text: @tr("Sort by");
+        color: Theme.muted;
+        vertical-alignment: center;
+    }
+    Dropdown {
+        width: 134px;
+        label: @tr("Sort by");
+        model: [@tr("Default"), @tr("Title"), @tr("SongTable" => "Artist"), @tr("SongTable" => "Album"),
+                @tr("SongTable" => "Duration"), @tr("Year"), @tr("Genre")];
+        current-index: Browse.sort-field;
+        selected(index) => { Browse.sort-field = index; Browse.update(); }
+    }
+    LinkButton {
+        text: Browse.descending ? "↓" : "↑";
+        font-size: 22px;
+        label: Browse.descending ? @tr("Sort ascending") : @tr("Sort descending");
+        clicked => { Browse.descending = !Browse.descending; Browse.update(); }
+    }
+    Rectangle { width: 8px; }
+    Dropdown {
+        width: 182px;
+        label: @tr("Filter by");
+        model: [@tr("All fields"), @tr("Title"), @tr("SongTable" => "Artist"), @tr("SongTable" => "Album"),
+                @tr("SongTable" => "Duration"), @tr("Year"), @tr("Genre")];
+        current-index: Browse.filter-field;
+        selected(index) => { Browse.filter-field = index; Browse.update(); }
+    }
+    Rectangle {
+        height: 40px;
+        horizontal-stretch: 1;
+        border-radius: 10px;
+        border-width: filter.has-focus ? 2px : 1px;
+        border-color: filter.has-focus ? Theme.accent : Theme.line;
+        Text {
+            x: 14px;
+            width: parent.width - 28px;
+            height: parent.height;
+            color: Theme.muted;
+            vertical-alignment: center;
+            text: Browse.query == "" ? @tr("Filter songs…") : "";
+            overflow: elide;
+        }
+        filter := TextInput {
+            x: 14px;
+            width: parent.width - 52px;
+            height: parent.height;
+            color: Theme.ink;
+            vertical-alignment: center;
+            text <=> Browse.query;
+            single-line: true;
+            accessible-label: @tr("Filter songs…");
+            edited => { Browse.update(); }
+        }
+        if Browse.query != "": IconButton {
+            x: parent.width - self.width;
+            size: 40px;
+            icon-size: 17px;
+            icon: IconName.close;
+            label: @tr("Clear filter");
+            clicked => { Browse.query = ""; Browse.update(); filter.focus(); }
+        }
+    }
+}
+
+component FolderPane inherits VerticalLayout {
+    padding-left: 40px;
+    padding-right: 40px;
+    padding-bottom: 24px;
+    if Browse.directory != "": HorizontalLayout {
+        vertical-stretch: 0;
+        spacing: 16px;
+        LinkButton {
+            text: "↑  " + @tr("Up");
+            clicked => { Browse.enter(-1); }
+        }
+        Text {
+            text: Browse.directory;
+            color: Theme.muted;
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+    if Browse.folders.length + Browse.files.length == 0: Text {
+        text: @tr("No music in this folder.");
+        color: Theme.muted;
+        vertical-alignment: top;
+    }
+    // Recreate the viewport at the top on each directory change.
+    for _ in [Browse.directory]: entries := ListView {
+        vertical-stretch: 1;
+        horizontal-scrollbar-policy: always-off;
+        for i in Browse.folders.length + Browse.files.length: Rectangle {
+            width: entries.visible-width;
+            height: 64px;
+            if i < Browse.folders.length: Pressable {
+                label: Browse.folders[i].path;
+                background: self.hovered ? Theme.surface : transparent;
+                clicked => { Browse.enter(i); }
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    spacing: 16px;
+                    VerticalLayout {
+                        alignment: center;
+                        Path {
+                            width: 26px;
+                            height: 26px;
+                            viewbox-width: 24;
+                            viewbox-height: 24;
+                            fill: transparent;
+                            stroke: Theme.accent;
+                            stroke-width: 1.8px;
+                            stroke-line-join: round;
+                            commands: "M 2 5 Q 2 4 3 4 H 9 L 12 7 H 21 Q 22 7 22 8 V 19 Q 22 20 21 20 H 3 Q 2 20 2 19 Z";
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        Text {
+                            text: Browse.folders[i].name;
+                            font-weight: 600;
+                            color: Theme.ink;
+                            overflow: elide;
+                        }
+                        if Browse.directory == "": Text {
+                            text: Browse.folders[i].path;
+                            font-size: 13px;
+                            color: Theme.muted;
+                            overflow: elide;
+                        }
+                    }
+                    Text {
+                        text: @tr("ListenView" => "{n} song" | "{n} songs" % Browse.folders[i].songs);
+                        color: Theme.muted;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+            if i >= Browse.folders.length: CoverRow {
+                songs: Browse.files;
+                order: i - Browse.folders.length;
+                show-artist: true;
+                show-filename: true;
+                clicked => { Music.play-songs(Browse.files, self.order); }
+            }
+        }
+    }
+}
 
 export component LibraryView inherits Rectangle {
     VerticalLayout {
@@ -11,12 +170,44 @@ export component LibraryView inherits Rectangle {
         HorizontalLayout {
             padding-left: 40px;
             padding-right: 40px;
-            padding-bottom: 12px;
             vertical-stretch: 0;
-            spacing: root.width < 900px ? 16px : 32px;
+            spacing: 24px;
             Heading {
                 text: @tr("Library");
                 vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            TabButton {
+                text: @tr("Albums");
+                selected: Nav.library-tab == LibraryTab.albums;
+                clicked => { Nav.library-tab = LibraryTab.albums; }
+            }
+            TabButton {
+                text: @tr("Songs");
+                selected: Nav.library-tab == LibraryTab.songs;
+                clicked => { Nav.library-tab = LibraryTab.songs; }
+            }
+            TabButton {
+                text: @tr("Folders");
+                selected: Nav.library-tab == LibraryTab.folders;
+                clicked => { Nav.library-tab = LibraryTab.folders; }
+            }
+        }
+        HorizontalLayout {
+            padding-left: 40px;
+            padding-right: 40px;
+            padding-bottom: 8px;
+            vertical-stretch: 0;
+            spacing: 20px;
+            Text {
+                text: Music.scanning ? @tr("Scanning… {} songs", Music.scan-songs)
+                    : Music.library-songs.length == 0 ? @tr("Add a folder or drop music here.")
+                    : Selection.songs.length > 1 ? @tr("{} selected", Selection.songs.length)
+                    : @tr("ListenView" => "{n} song" | "{n} songs" % (Nav.library-tab == LibraryTab.songs ? Browse.songs.length : Music.library-songs.length));
+                horizontal-stretch: 1;
+                color: Theme.muted;
+                vertical-alignment: center;
+                overflow: elide;
             }
             LinkButton {
                 text: @tr("Add folder…");
@@ -28,31 +219,8 @@ export component LibraryView inherits Rectangle {
                 enabled: !Music.scanning;
                 clicked => { Music.source(SourceAction.rescan); }
             }
-            HorizontalLayout {
-                spacing: 24px;
-                alignment: end;
-                TabButton {
-                    text: @tr("Albums");
-                    selected: !Nav.library-songs;
-                    clicked => { Nav.library-songs = false; }
-                }
-                TabButton {
-                    text: @tr("Songs");
-                    selected: Nav.library-songs;
-                    clicked => { Nav.library-songs = true; }
-                }
-            }
         }
-        if Music.scanning || Music.library-songs.length == 0: HorizontalLayout {
-            padding-left: 40px;
-            padding-bottom: 12px;
-            vertical-stretch: 0;
-            Text {
-                text: Music.scanning ? @tr("Scanning… {} songs", Music.scan-songs) : @tr("Add a folder or drop music here.");
-                color: Theme.muted;
-            }
-        }
-        if !Nav.library-songs: pane := ListView {
+        if Nav.library-tab == LibraryTab.albums: pane := ListView {
             property <length> available: max(1px, self.visible-width - 80px);
             property <int> columns: max(1, floor((self.available + 32px) / 252px));
             vertical-stretch: 1;
@@ -75,12 +243,21 @@ export component LibraryView inherits Rectangle {
                 }
             }
         }
-        if Nav.library-songs: SongTable {
+        if Nav.library-tab == LibraryTab.songs: SongFilters {}
+        if Nav.library-tab == LibraryTab.songs && Browse.songs.length == 0 && Browse.query != "": Text {
+            text: @tr("SearchView" => "No songs found");
+            color: Theme.muted;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+            vertical-stretch: 1;
+        }
+        if Nav.library-tab == LibraryTab.songs && (Browse.query == "" || Browse.songs.length > 0): SongTable {
             vertical-stretch: 1;
             padding-left: 40px;
             padding-right: 40px;
             padding-bottom: 24px;
-            songs: Music.library-songs;
+            songs: Browse.songs;
         }
+        if Nav.library-tab == LibraryTab.folders: FolderPane { vertical-stretch: 1; }
     }
 }

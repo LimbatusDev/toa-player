@@ -23,11 +23,15 @@ impl Controller {
     fn start_scan(&self, job: ScanJob) {
         let ui = self.ui();
         let music = ui.global::<Music>();
-        music.set_scanning(true);
-        music.set_scan_progress(0.);
-        music.set_scan_songs(0);
-        music.set_scan_albums(0);
-        music.set_scan_covers(Default::default());
+        music.set_scanning(!job.is_automatic());
+        if job.is_automatic() {
+            music.set_scan_progress(1.);
+        } else {
+            music.set_scan_progress(0.);
+            music.set_scan_songs(0);
+            music.set_scan_albums(0);
+            music.set_scan_covers(Default::default());
+        }
         let sender = self.sender.clone();
         scan::start(job, move |event| sender.send(Event::Scan(event)));
     }
@@ -59,7 +63,7 @@ impl Controller {
                     ));
                 }
             }
-            Scan::Done(result) => self.submit(Job::Finish(result)),
+            Scan::Done(result, automatic) => self.submit(Job::Finish(result, automatic)),
         }
     }
 

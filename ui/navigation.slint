@@ -3,6 +3,7 @@ import { Music, SourceAction } from "music.slint";
 export enum Screen { listen, search, library, album, artist, favorites, playlists, settings }
 export enum SettingsTab { sources, playback, equalizer, appearance, shortcuts, general }
 export enum PlayerPane { queue, lyrics }
+export enum LibraryTab { albums, songs, folders }
 
 export global Nav {
     in-out property <Screen> screen: Screen.listen;
@@ -17,7 +18,7 @@ export global Nav {
     in-out property <string> query;
     in-out property <bool> editing;
     in-out property <int> album: 0;
-    in-out property <bool> library-songs: false;
+    in-out property <LibraryTab> library-tab;
     in-out property <bool> favorite-artists: false;
     in-out property <bool> player-open: false;
     in-out property <PlayerPane> pane: PlayerPane.queue;

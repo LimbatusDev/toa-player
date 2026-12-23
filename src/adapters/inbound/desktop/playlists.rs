@@ -100,6 +100,7 @@ impl Controller {
         });
         let c = self.clone();
         music.on_select_playlist(move |i| {
+            c.ui().global::<super::Selection>().invoke_clear();
             c.playlists.borrow_mut().select(
                 i as usize,
                 &c.ui().global::<Music>(),

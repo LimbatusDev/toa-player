@@ -5,6 +5,7 @@ mod lyrics;
 mod navigation;
 mod playlists;
 mod scan;
+mod selection;
 mod settings;
 mod sources;
 #[cfg(test)]
@@ -105,6 +106,7 @@ impl Controller {
         });
         controller.render(Update::default());
         controller.bind(ui);
+        controller.bind_selection(ui);
         controller.bind_playlists(ui);
         controller.bind_navigation(ui);
         controller
@@ -146,6 +148,9 @@ impl Controller {
             }
             Event::System(SystemCommand::OpenFile(path)) => {
                 self.scan(ScanRequest::Open(vec![path]))
+            }
+            Event::System(SystemCommand::RefreshLibrary) => {
+                self.submit(Job::Request(ScanRequest::Refresh));
             }
             Event::System(SystemCommand::Raise) => {
                 tray::set_dock_visible(true);
@@ -248,6 +253,7 @@ impl Desktop {
         self,
         player: impl PlayerControls + Send + 'static,
         formats: &'static [&'static str],
+        watcher: crate::adapters::outbound::filesystem::watch::LibraryWatcher,
     ) -> Result<(), slint::PlatformError> {
         let Self {
             ui, sender, events, ..
@@ -320,7 +326,12 @@ impl Desktop {
             }
             tray::install_dock_reopen_handler(reopen_sender.clone());
         });
-        let worker = worker::start(controller.player.clone(), rx, controller.sender.clone());
+        let worker = worker::start(
+            controller.player.clone(),
+            rx,
+            controller.sender.clone(),
+            Some(watcher),
+        );
         controller.bind_sources(&ui, formats, folder);
         let result = slint::run_event_loop_until_quit();
         drop(tray);

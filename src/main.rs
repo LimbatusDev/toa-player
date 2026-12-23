@@ -3,10 +3,10 @@ mod adapters;
 mod tests;
 
 use adapters::{
-    inbound::desktop,
+    inbound::{SystemCommand, desktop},
     outbound::{
         audio::RodioOutput,
-        filesystem::{FORMATS, LocalFiles},
+        filesystem::{FORMATS, LocalFiles, watch::LibraryWatcher},
         metadata::Tags,
         storage::Database,
     },
@@ -34,6 +34,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     player.set_now_playing(adapters::inbound::media::Media::connect(
         desktop.system_commands(),
     ));
-    desktop.run(player, FORMATS)?;
+    let send = desktop.system_commands();
+    let watcher = LibraryWatcher::new(move || send(SystemCommand::RefreshLibrary));
+    desktop.run(player, FORMATS, watcher)?;
     Ok(())
 }

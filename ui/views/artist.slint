@@ -82,6 +82,8 @@ export component ArtistView inherits Rectangle {
                     horizontal-scrollbar-policy: always-off;
                     for song[i] in Music.artist-songs: CoverRow {
                         width: songs.visible-width;
+                        songs: Music.artist-songs;
+                        order: i;
                         song: song;
                         clicked => { Music.play-songs(Music.artist-songs, i); }
                     }

@@ -1,7 +1,7 @@
 import { Theme } from "../theme.slint";
 import { ListView } from "std-widgets.slint";
 import { Nav } from "../navigation.slint";
-import { Album, Music, SongRef } from "../music.slint";
+import { Album, Music, Selection, SongRef, TrackInfo } from "../music.slint";
 import { Cover } from "art.slint";
 import { LinkButton, Pressable, IconButton } from "controls.slint";
 import { IconName } from "icons.slint";
@@ -15,6 +15,7 @@ export global Playing {
 
 component QueueButtons inherits HorizontalLayout {
     in property <SongRef> song;
+    callback pointer-clicked(bool, bool, bool, length, length) -> bool;
     width: 64px;
     height: 32px;
     IconButton {
@@ -22,6 +23,7 @@ component QueueButtons inherits HorizontalLayout {
         icon: IconName.next;
         size: 32px;
         icon-size: 16px;
+        pointer-clicked(t, r, menu, x, y) => { return root.pointer-clicked(t, r, menu, x, y); }
         clicked => { Music.enqueue(root.song, true); }
     }
     IconButton {
@@ -29,6 +31,7 @@ component QueueButtons inherits HorizontalLayout {
         icon: IconName.add;
         size: 32px;
         icon-size: 16px;
+        pointer-clicked(t, r, menu, x, y) => { return root.pointer-clicked(t, r, menu, x, y); }
         clicked => { Music.enqueue(root.song, false); }
     }
 }
@@ -50,12 +53,36 @@ component ListRow inherits Pressable {
     if animate-in && order < Motion.stagger-limit: Arrive { order: root.order; }
 }
 
-component SongRow inherits ListRow {
+component SelectableRow inherits ListRow {
+    in property <[SongRef]> songs;
+    property <bool> selected: self.order < Selection.rows.length && Selection.rows[self.order];
+    accessible-checked: selected;
+    background: selected ? Theme.bed : self.hovered ? Theme.surface : transparent;
+    pointer-clicked(toggle, range, menu, x, y) => {
+        Selection.select(songs, self.order, toggle, range, menu);
+        if menu && Selection.songs.length > 0 {
+            Selection.menu-x = x;
+            Selection.menu-y = y;
+            Selection.menu-open = true;
+        }
+        return menu || toggle || range;
+    }
+    @children
+    if selected: Rectangle {
+        x: 0;
+        width: 3px;
+        background: Theme.accent;
+    }
+}
+
+component SongRow inherits SelectableRow {
     in property <SongRef> song;
     property <Album> album: Music.albums[song.album];
     property <bool> current: Playing.is-current(song);
+    property <TrackInfo> info: album.tracks[song.track];
+    property <bool> details: info.genre != "" || info.year != "";
 
-    label: album.tracks[song.track].title;
+    label: info.title;
 
     Cover {
         x: 8px;
@@ -69,12 +96,22 @@ component SongRow inherits ListRow {
     Text {
         x: 66px;
         width: parent.width * 0.42 - 74px;
-        height: parent.height;
-        text: album.tracks[song.track].title;
+        y: 0;
+        height: root.details ? 37px : parent.height;
+        text: info.title;
         font-size: 16px;
         font-weight: current ? 700 : 500;
         color: current ? Theme.accent : Theme.ink;
         vertical-alignment: center;
+        overflow: elide;
+    }
+    if root.details: Text {
+        x: 66px;
+        y: 32px;
+        width: parent.width * 0.42 - 74px;
+        text: info.genre + (info.genre != "" && info.year != "" ? " · " : "") + info.year;
+        color: Theme.muted;
+        font-size: 13px;
         overflow: elide;
     }
 
@@ -82,7 +119,8 @@ component SongRow inherits ListRow {
         x: parent.width * 0.42 + 8px;
         y: (parent.height - self.height) / 2;
         limit: parent.width * 0.25 - 16px;
-        text: album.tracks[song.track].artist;
+        text: info.artist;
+        pointer-clicked(t, r, menu, x, y) => { return (t || r || menu) && root.pointer-clicked(t, r, menu, x, y); }
         clicked => { Nav.open-artist(self.text); }
     }
 
@@ -91,6 +129,7 @@ component SongRow inherits ListRow {
         y: (parent.height - self.height) / 2;
         limit: parent.width * 0.23 - 80px;
         text: album.title;
+        pointer-clicked(t, r, menu, x, y) => { return (t || r || menu) && root.pointer-clicked(t, r, menu, x, y); }
         clicked => { Nav.open-album(song.album); }
     }
 
@@ -98,13 +137,14 @@ component SongRow inherits ListRow {
         x: parent.width * 0.9 - self.width;
         y: (parent.height - self.height) / 2;
         song: root.song;
+        pointer-clicked(t, r, menu, x, y) => { return (t || r || menu) && root.pointer-clicked(t, r, menu, x, y); }
     }
 
     Text {
         x: parent.width * 0.9;
         width: parent.width * 0.1 - 8px;
         height: parent.height;
-        text: album.tracks[song.track].duration;
+        text: info.duration;
         color: Theme.muted;
         horizontal-alignment: right;
         vertical-alignment: center;
@@ -167,6 +207,8 @@ export component SongTable inherits VerticalLayout {
         horizontal-scrollbar-policy: always-off;
         for song[i] in root.songs: SongRow {
             width: rows.visible-width;
+            songs: root.songs;
+            order: i;
             song: song;
             clicked => { Music.play-songs(root.songs, i); }
         }
@@ -262,13 +304,14 @@ export component AlbumGrid inherits Rectangle {
 }
 
 // Numbered row on an album's track list.
-export component TrackRow inherits ListRow {
-    animate-in: true;
+export component TrackRow inherits SelectableRow {
     in property <SongRef> song;
+    animate-in: true;
+    songs: Music.album-songs;
     property <bool> current: Playing.is-current(song);
-    property <Album> album: Music.albums[song.album];
+    property <TrackInfo> info: Music.albums[song.album].tracks[song.track];
 
-    label: album.tracks[song.track].title;
+    label: info.title;
     clicked => { Music.play-from(root.song); }
 
     HorizontalLayout {
@@ -283,7 +326,7 @@ export component TrackRow inherits ListRow {
         }
         Text {
             horizontal-stretch: 1;
-            text: album.tracks[song.track].title;
+            text: info.title;
             font-size: 17px;
             font-weight: current ? 700 : 500;
             color: current ? Theme.accent : Theme.ink;
@@ -292,10 +335,13 @@ export component TrackRow inherits ListRow {
         }
         VerticalLayout {
             alignment: center;
-            QueueButtons { song: root.song; }
+            QueueButtons {
+                song: root.song;
+                pointer-clicked(t, r, menu, x, y) => { return (t || r || menu) && root.pointer-clicked(t, r, menu, x, y); }
+            }
         }
         Text {
-            text: album.tracks[song.track].duration;
+            text: info.duration;
             color: Theme.muted;
             vertical-alignment: center;
         }
@@ -303,14 +349,15 @@ export component TrackRow inherits ListRow {
 }
 
 // Row with a small cover: an artist's top songs and the queue.
-export component CoverRow inherits ListRow {
-    in property <SongRef> song;
+export component CoverRow inherits SelectableRow {
+    in property <SongRef> song: self.songs[self.order];
     in property <bool> show-artist;
+    in property <bool> show-filename;
     in property <length> art-size: 42px;
     property <bool> current: Playing.is-current(song);
-    property <Album> album: Music.albums[song.album];
+    property <TrackInfo> info: Music.albums[song.album].tracks[song.track];
 
-    label: album.tracks[song.track].title;
+    label: show-filename ? info.file-name : info.title;
     height: show-artist ? 64px : 58px;
 
     HorizontalLayout {
@@ -329,20 +376,20 @@ export component CoverRow inherits ListRow {
             horizontal-stretch: 1;
             alignment: center;
             Text {
-                text: album.tracks[song.track].title;
+                text: root.label;
                 font-size: 16px;
                 font-weight: show-artist ? 600 : current ? 700 : 500;
                 color: current && !show-artist ? Theme.accent : Theme.ink;
                 overflow: elide;
             }
             if show-artist: Text {
-                text: album.tracks[song.track].artist;
+                text: (root.show-filename ? info.title + (info.artist != "" ? " · " : "") : "") + info.artist;
                 color: Theme.muted;
                 overflow: elide;
             }
         }
         Text {
-            text: album.tracks[song.track].duration;
+            text: info.duration;
             color: Theme.muted;
             vertical-alignment: center;
         }

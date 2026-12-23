@@ -326,6 +326,118 @@ msgctxt "LibraryView"
 msgid "Songs"
 msgstr "Canciones"
 
+msgctxt "LibraryView"
+msgid "Folders"
+msgstr "Carpetas"
+
+msgctxt "LibraryView"
+msgid "{} selected"
+msgstr "{} seleccionadas"
+
+msgctxt "FolderPane"
+msgid "Up"
+msgstr "Subir"
+
+msgctxt "FolderPane"
+msgid "No music in this folder."
+msgstr "No hay música en esta carpeta."
+
+msgctxt "SongFilters"
+msgid "Sort by"
+msgstr "Ordenar por"
+
+msgctxt "SongFilters"
+msgid "Default"
+msgstr "Inicial"
+
+msgctxt "SongFilters"
+msgid "Title"
+msgstr "Título"
+
+msgctxt "SongFilters"
+msgid "Year"
+msgstr "Año"
+
+msgctxt "SongFilters"
+msgid "Genre"
+msgstr "Género"
+
+msgctxt "SongFilters"
+msgid "Sort ascending"
+msgstr "Orden ascendente"
+
+msgctxt "SongFilters"
+msgid "Sort descending"
+msgstr "Orden descendente"
+
+msgctxt "SongFilters"
+msgid "Filter by"
+msgstr "Filtrar por"
+
+msgctxt "SongFilters"
+msgid "All fields"
+msgstr "Todos los campos"
+
+msgctxt "SongFilters"
+msgid "Filter songs…"
+msgstr "Filtrar canciones…"
+
+msgctxt "SongFilters"
+msgid "Clear filter"
+msgstr "Borrar filtro"
+
+msgctxt "SongMenu"
+msgid "Add to playlist…"
+msgstr "Añadir a una lista…"
+
+msgctxt "SongMenu"
+msgid "Add to favorites"
+msgstr "Añadir a favoritos"
+
+msgctxt "SongMenu"
+msgid "Remove from favorites"
+msgstr "Quitar de favoritos"
+
+msgctxt "SongMenu"
+msgid "Properties"
+msgstr "Propiedades"
+
+msgctxt "SongMenu"
+msgid "Show in folder"
+msgstr "Mostrar en carpeta"
+
+msgctxt "SongMenu"
+msgid "Close"
+msgstr "Cerrar"
+
+msgctxt "SongMenu"
+msgid "Track number"
+msgstr "N.º de pista"
+
+msgctxt "SongMenu"
+msgid "Location"
+msgstr "Ubicación"
+
+msgctxt "SettingsView"
+msgid "Select individual songs"
+msgstr "Seleccionar canciones sueltas"
+
+msgctxt "SettingsView"
+msgid "Select a range of songs"
+msgstr "Seleccionar un intervalo de canciones"
+
+msgctxt "SettingsView"
+msgid "Click"
+msgstr "Clic"
+
+msgctxt "SettingsView"
+msgid "Song menu"
+msgstr "Menú de la canción"
+
+msgctxt "SettingsView"
+msgid "Right-click"
+msgstr "Clic derecho"
+
 msgctxt "ListenView"
 msgid "Listen"
 msgstr "Escuchar"

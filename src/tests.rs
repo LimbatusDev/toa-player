@@ -96,6 +96,78 @@ fn rescan_reuses_saved_tags_and_updates_duplicate_queue_entries() {
 }
 
 #[test]
+fn watched_folders_refresh_without_replacing_the_queue() {
+    use crate::adapters::outbound::filesystem::watch::LibraryWatcher;
+    use std::sync::mpsc;
+    use toa_core::{domain::Track, ports::outbound::MetadataReader};
+
+    struct Titles;
+    impl MetadataReader for Titles {
+        fn read(&self, path: &Path) -> Option<Track> {
+            Some(Track {
+                title: fs::read_to_string(path).ok()?,
+                ..Track::from_path(path.into())
+            })
+        }
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("music");
+    let nested = root.join("live");
+    fs::create_dir_all(&nested).unwrap();
+    let original = nested.join("original.wav");
+    let removed = nested.join("removed.wav");
+    fs::write(&original, "Before").unwrap();
+    fs::write(&removed, "Old").unwrap();
+    let mut player = Player::load(
+        RodioOutput::default(),
+        LocalFiles(Titles),
+        Database::open(&dir.path().join("music.sqlite3")).unwrap(),
+    )
+    .unwrap();
+    player.request_scan(ScanRequest::Add(vec![root.clone()]));
+    let result = player.take_scan().unwrap().run(|_, _, _| {});
+    player.finish_scan(result).unwrap();
+    player
+        .execute(Command::Enqueue {
+            track: Box::new(player.library().tracks[0].clone()),
+            next: false,
+        })
+        .unwrap();
+
+    let (tx, rx) = mpsc::channel();
+    let mut watcher = LibraryWatcher::new(move || {
+        let _ = tx.send(());
+    });
+    watcher.set_folders(&player.library().folders);
+    let notified = || rx.recv_timeout(Duration::from_secs(8)).unwrap();
+    notified();
+    player.request_scan(ScanRequest::Refresh);
+    let running = player.take_scan().unwrap();
+    assert!(running.is_automatic());
+    let before = running.run(|_, _, _| {});
+    fs::write(&original, "Changed title").unwrap();
+    fs::remove_file(&removed).unwrap();
+    fs::write(root.join("added.MP3"), "New").unwrap();
+    notified();
+    // A burst during an active job is reconciled once, using the latest files.
+    for _ in 0..3 {
+        player.request_scan(ScanRequest::Refresh);
+    }
+    assert!(player.take_scan().is_none());
+    player.finish_scan(before).unwrap();
+    let result = player.take_scan().unwrap().run(|_, _, _| {});
+    player.finish_scan(result).unwrap();
+    assert!(player.take_scan().is_none());
+    assert_eq!(player.library().tracks.len(), 2);
+    assert_eq!(player.library().search("New").count(), 1);
+    assert_eq!(player.library().search("Old").count(), 0);
+    assert_eq!(player.queue().len(), 1);
+    assert_eq!(player.queue()[0].title, "Changed title");
+    assert!(player.status().track.is_none());
+}
+
+#[test]
 fn queued_rescan_uses_the_folders_from_the_previous_import() {
     let dir = tempfile::tempdir().unwrap();
     let music = dir.path().join("music");

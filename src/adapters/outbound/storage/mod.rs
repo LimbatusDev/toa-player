@@ -317,16 +317,23 @@ impl MusicStore for Database {
         write().map_err(|e| e.to_string())
     }
 
-    fn set_favorite(&mut self, path: &Path, liked: bool) -> Result<(), String> {
+    fn set_favorites(&mut self, paths: &[PathBuf], liked: bool) -> Result<(), String> {
         let sql = if liked {
             "INSERT OR IGNORE INTO favorites VALUES (?)"
         } else {
             "DELETE FROM favorites WHERE path = ?"
         };
-        self.0
-            .execute(sql, [encode(path)])
-            .map(|_| ())
-            .map_err(|e| e.to_string())
+        let mut write = || -> rusqlite::Result<()> {
+            let tx = self.0.transaction()?;
+            {
+                let mut statement = tx.prepare(sql)?;
+                for path in paths {
+                    statement.execute([encode(path)])?;
+                }
+            }
+            tx.commit()
+        };
+        write().map_err(|e| e.to_string())
     }
 
     fn set_following(&mut self, artist: &str, following: bool) -> Result<(), String> {

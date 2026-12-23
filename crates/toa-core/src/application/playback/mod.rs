@@ -166,6 +166,18 @@ impl<A: AudioOutput> Playback<A> {
         first.chain(0..wrap)
     }
 
+    pub(super) fn append_queue(&mut self, tracks: Vec<Track>) {
+        if tracks.is_empty() {
+            return;
+        }
+        for track in tracks {
+            self.queue.add(track, false);
+        }
+        self.prepare_successor();
+        self.queue_dirty = true;
+        self.revision += 1;
+    }
+
     fn prepare_successor(&mut self) {
         if self.state != PlaybackState::Playing {
             self.output.cancel_gapless();

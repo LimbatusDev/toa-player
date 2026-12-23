@@ -1,5 +1,6 @@
 pub mod lrc;
 pub mod m3u;
+pub mod watch;
 
 use std::{
     collections::HashSet,
@@ -14,6 +15,41 @@ use toa_core::{
 use walkdir::WalkDir;
 
 pub const FORMATS: &[&str] = &["mp3", "flac", "wav", "m4a", "aac", "ogg"];
+
+fn supported(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| {
+            FORMATS
+                .iter()
+                .any(|format| format.eq_ignore_ascii_case(ext))
+        })
+}
+
+pub fn reveal(file: &Path) -> std::io::Result<()> {
+    use std::process::Command;
+
+    let file = std::path::absolute(file)?;
+    #[cfg(target_os = "macos")]
+    let status = Command::new("open").arg("-R").arg(&file).status()?;
+    #[cfg(target_os = "windows")]
+    let status = Command::new("explorer.exe")
+        .arg("/select,")
+        .arg(&file)
+        .status()?;
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let status = Command::new("xdg-open")
+        .arg(file.parent().unwrap_or(&file))
+        .status()?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(std::io::Error::other(format!(
+            "{}: {status}",
+            file.display()
+        )))
+    }
+}
 
 pub struct LocalFiles<M>(pub M);
 
@@ -39,16 +75,7 @@ impl<M: MetadataReader> MusicSource for LocalFiles<M> {
                     continue;
                 }
                 let path = entry.into_path();
-                if path
-                    .extension()
-                    .and_then(|ext| ext.to_str())
-                    .is_some_and(|ext| {
-                        FORMATS
-                            .iter()
-                            .any(|format| format.eq_ignore_ascii_case(ext))
-                    })
-                    && seen.insert(path.clone())
-                {
+                if supported(&path) && seen.insert(path.clone()) {
                     found.files.push(path);
                 }
             }

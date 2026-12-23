@@ -18,11 +18,15 @@ pub(super) enum Scan {
         total: usize,
         covers: Vec<Option<Cover>>,
     },
-    Done(ScanResult),
+    Done(ScanResult, bool),
 }
 
 pub(super) fn start(job: ScanJob, send: impl Fn(Scan) + Send + 'static) {
     std::thread::spawn(move || {
+        if job.is_automatic() {
+            send(Scan::Done(job.run(|_, _, _| {}), true));
+            return;
+        }
         let mut covers = vec![];
         let mut albums = HashSet::new();
         let mut last = Instant::now();
@@ -46,6 +50,6 @@ pub(super) fn start(job: ScanJob, send: impl Fn(Scan) + Send + 'static) {
                 last = Instant::now();
             }
         });
-        send(Scan::Done(result));
+        send(Scan::Done(result, false));
     });
 }

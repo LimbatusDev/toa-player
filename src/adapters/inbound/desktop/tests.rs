@@ -41,6 +41,125 @@ fn press(ui: &AppWindow, key: impl Into<SharedString>) {
 }
 
 #[test]
+fn song_rows_select_ranges_and_apply_actions_in_visible_order_without_playing() {
+    use super::{Browse, LibraryTab, Selection};
+    use slint::platform::PointerEventButton::{Left, Right};
+    use toa_core::{domain::Track, ports::outbound::MusicStore};
+
+    let ui = test_window();
+    let dir = tempfile::tempdir().unwrap();
+    let database = dir.path().join("library.sqlite3");
+    let mut store = Database::open(&database).unwrap();
+    let tracks = ["Río", "Bosque", "Cielo", "Mar", "Árbol"].map(|title| Track {
+        title: title.into(),
+        artist: "José García".into(),
+        album: "Paisajes".into(),
+        year: Some(2026),
+        genre: "Electrónica".into(),
+        duration: Some(Duration::from_secs(231)),
+        ..Track::from_path(format!("/Music/Paisajes/{title}.wav").into())
+    });
+    store
+        .update_library(&["/Music".into()], &tracks, &Default::default())
+        .unwrap();
+    store.write_playlist(None, Some(("Mix", &[]))).unwrap();
+    let player = Player::load(
+        RodioOutput::default(),
+        LocalFiles(Tags(dir.path().into())),
+        store,
+    )
+    .unwrap();
+    let (events, rx) = mpsc::channel();
+    let sender = Sender {
+        ui: ui.as_weak(),
+        events,
+    };
+    let (jobs, work) = mpsc::channel();
+    let controller = Controller::new(&ui, player, sender.clone(), jobs);
+    let nav = ui.global::<Nav>();
+    let browse = ui.global::<Browse>();
+    let selection = ui.global::<Selection>();
+    nav.set_onboarding_step(-1);
+    nav.invoke_go(Screen::Library);
+    nav.set_library_tab(LibraryTab::Songs);
+    browse.set_sort_field(1);
+    browse.invoke_update();
+    slint::select_bundled_translation("es").unwrap();
+    ui.show().unwrap();
+    ui.window().set_size(slint::LogicalSize::new(960., 640.));
+    ui.window()
+        .dispatch_event(WindowEvent::WindowActiveChanged(true));
+    ui.window().take_snapshot().unwrap();
+    mock_elapsed_time(Duration::from_millis(800));
+    slint::platform::update_timers_and_animations();
+    ui.window().take_snapshot().unwrap();
+    let click = |x, y, button| {
+        let position = slint::LogicalPosition::new(x, y);
+        ui.window()
+            .dispatch_event(WindowEvent::PointerMoved { position });
+        ui.window()
+            .dispatch_event(WindowEvent::PointerPressed { position, button });
+        ui.window()
+            .dispatch_event(WindowEvent::PointerReleased { position, button });
+    };
+    let modified = |key: Key, y| {
+        ui.window()
+            .dispatch_event(WindowEvent::KeyPressed { text: key.into() });
+        click(330., y, Left);
+        ui.window()
+            .dispatch_event(WindowEvent::KeyReleased { text: key.into() });
+    };
+    click(750., 150., Left);
+    press(&ui, "m");
+    press(&ui, " ");
+    assert_eq!(browse.get_query(), "m ");
+    assert!(work.try_recv().is_err());
+    browse.set_query("".into());
+    browse.invoke_update();
+    press(&ui, Key::Escape);
+    ui.window().take_snapshot().unwrap();
+    // Select the first three songs and toggle off the middle one.
+    modified(Key::Control, 250.);
+    modified(Key::Shift, 366.);
+    modified(Key::Meta, 308.);
+    click(330., 250., Right);
+    ui.window().take_snapshot().unwrap();
+    assert!(selection.get_menu_open());
+    assert_eq!(selection.get_songs().row_count(), 2);
+    assert!(work.try_recv().is_err());
+    click(385., 398., Left); // Add to playlist…
+    ui.window().take_snapshot().unwrap();
+    click(380., 328., Left); // Mix
+    assert!(!selection.get_menu_open());
+    selection.invoke_favorite(true);
+    selection.invoke_enqueue();
+    let handle = worker::start(controller.player.clone(), work, sender, None);
+    controller.submit(Job::Shutdown);
+    handle.join().unwrap();
+    for event in rx.try_iter() {
+        controller.handle(event);
+    }
+    let (library, session) = Database::open(&database).unwrap().load().unwrap();
+    let expected = [tracks[4].path.clone(), tracks[2].path.clone()];
+    assert_eq!(library.playlists["Mix"].as_slice(), expected);
+    assert_eq!(library.favorites, expected.iter().cloned().collect());
+    assert_eq!(
+        session
+            .tracks
+            .iter()
+            .map(|t| t.path.clone())
+            .collect::<Vec<_>>(),
+        expected
+    );
+    assert!(session.current.is_none());
+    selection.invoke_select(browse.get_songs(), 0, false, false, true);
+    assert!(selection.get_all_liked());
+    selection.invoke_select(browse.get_songs(), 1, false, false, true);
+    assert!(!selection.get_all_liked());
+    assert_eq!(selection.get_songs().row_count(), 1);
+}
+
+#[test]
 fn space_controls_playback_on_startup_and_after_closing_a_dialog() {
     let (ui, toggles) = keyboard_window();
     let nav = ui.global::<Nav>();
@@ -155,7 +274,7 @@ fn queued_edits_are_rendered_in_order_even_when_the_ui_misses_intermediate_revis
     };
     let (jobs, work) = mpsc::channel();
     let controller = Controller::new(&ui, player, sender.clone(), jobs);
-    let handle = worker::start(controller.player.clone(), work, sender);
+    let handle = worker::start(controller.player.clone(), work, sender, None);
     let music = ui.global::<Music>();
     let songs = music.get_library_songs();
     let a = songs.row_data(0).unwrap();
@@ -240,7 +359,7 @@ fn output_selection_is_saved_only_after_the_worker_confirms_it() {
         events,
     };
     let controller = Controller::new(&ui, player, sender.clone(), jobs);
-    let handle = worker::start(controller.player.clone(), work, sender);
+    let handle = worker::start(controller.player.clone(), work, sender, None);
     state.invoke_audio_output_changed(1);
     controller.submit(Job::Shutdown);
     handle.join().unwrap();
@@ -307,6 +426,18 @@ fn playlist_rows_keep_their_indices_when_files_leave_the_library() {
     let songs = music.get_playlist_songs();
     assert_eq!(songs.row_count(), 3);
     assert_eq!(songs.row_data(0), songs.row_data(2));
+    let selection = ui.global::<super::Selection>();
+    selection.invoke_select(songs.clone(), 2, true, false, false);
+    assert_eq!(
+        selection.get_rows().iter().collect::<Vec<_>>(),
+        [false, false, true]
+    );
+    selection.invoke_select(songs.clone(), 0, true, false, false);
+    selection.invoke_add_to_list("Copy".into(), true);
+    assert!(
+        matches!(work.try_recv(), Ok(Job::Playlist(_, PlaylistEdit::Create(_, paths)))
+        if paths.len() == 2 && paths[0] == paths[1])
+    );
     music.invoke_play_songs(songs, 1);
     assert!(
         matches!(work.try_recv(),Ok(Job::Execute(toa_core::ports::inbound::Command::PlayTracks{tracks,start:1})) if tracks[1].path == std::path::Path::new("other.wav"))
@@ -338,7 +469,7 @@ fn playlist_selection_follows_only_committed_creates_and_renames() {
     };
     let (jobs, work) = mpsc::channel();
     let controller = Controller::new(&ui, player, sender.clone(), jobs);
-    let handle = worker::start(controller.player.clone(), work, sender);
+    let handle = worker::start(controller.player.clone(), work, sender, None);
     let music = ui.global::<Music>();
     music.invoke_select_playlist(1);
     let selected = || {
@@ -401,7 +532,7 @@ fn a_queue_can_be_saved_before_starting_playback() {
     };
     let (jobs, work) = mpsc::channel();
     let controller = Controller::new(&ui, player, sender.clone(), jobs);
-    let handle = worker::start(controller.player.clone(), work, sender);
+    let handle = worker::start(controller.player.clone(), work, sender, None);
     let music = ui.global::<Music>();
     assert!(!music.get_has_queue());
     let path = dir.path().join("queued.wav");

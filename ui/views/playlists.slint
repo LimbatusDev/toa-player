@@ -109,6 +109,8 @@ export component PlaylistsView inherits Rectangle {
                 spacing: 12px;
                 CoverRow {
                     horizontal-stretch: 1;
+                    songs: Music.playlist-songs;
+                    order: i;
                     song: song;
                     show-artist: true;
                     art-size: 44px;

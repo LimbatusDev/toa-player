@@ -164,6 +164,8 @@ export component NowPlayingView inherits Rectangle {
                         height: 64px;
                         CoverRow {
                             horizontal-stretch: 1;
+                            songs: Music.up-next;
+                            order: i;
                             song: song;
                             show-artist: true;
                             art-size: 44px;

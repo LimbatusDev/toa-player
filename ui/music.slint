@@ -1,5 +1,8 @@
 // View models populated by the desktop adapter. Indices belong to the current catalog.
-export struct TrackInfo { title: string, artist: string, duration: string }
+export struct TrackInfo {
+    title: string, artist: string, duration: string, genre: string, year: string,
+    file-name: string, path: string, number: string,
+}
 export struct Album { title: string, artist: string, genre: string, year: string, tracks: [TrackInfo] }
 export struct SongRef { album: int, track: int }
 export struct FolderInfo { name: string, path: string, songs: int }
@@ -7,6 +10,44 @@ export enum Action { previous, next, shuffle, repeat, play-album, play-upcoming,
 export enum PlaylistAction { create, rename, delete-list, add-current, add-queue, move-up, move-down, remove }
 export enum SourceAction { choose, scan, add, rescan, open-folder }
 export enum RepeatMode { off, queue, track }
+
+export global Browse {
+    // Both menus use the same six fields. Index zero keeps the catalog
+    // order in Sort, or matches any field in Filter.
+    in-out property <int> sort-field;
+    in-out property <bool> descending;
+    in-out property <int> filter-field;
+    in-out property <string> query;
+    callback update();
+    in property <[SongRef]> songs;
+    in property <string> directory;
+    in property <[FolderInfo]> folders;
+    in property <[SongRef]> files;
+    callback enter(int);
+}
+
+export global Selection {
+    in-out property <int> anchor: -1;
+    in-out property <[bool]> rows;
+    in-out property <[SongRef]> songs;
+    in property <bool> all-liked;
+    in-out property <bool> menu-open;
+    in-out property <length> menu-x;
+    in-out property <length> menu-y;
+    callback select([SongRef], int, bool, bool, bool);
+    callback favorite(bool);
+    callback enqueue();
+    callback add-to-list(string, bool);
+    callback reveal();
+
+    public function clear() {
+        menu-open = false;
+        anchor = -1;
+        rows = [];
+        songs = [];
+    }
+}
+
 export global Music {
     in property <[Album]> albums;
     in property <[image]> artwork;
@@ -30,6 +71,7 @@ export global Music {
     callback github();
     in property <[int]> library-albums;
     in property <[SongRef]> library-songs;
+    in property <[SongRef]> album-songs;
     in property <[SongRef]> results;
     in property <bool> search-pending;
     in property <[int]> recently-played;

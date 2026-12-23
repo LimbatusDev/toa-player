@@ -33,8 +33,9 @@ cargo run
 
 ### Play a track
 
-Choose a music folder during setup or use **Library → Add folder…**. **Rescan**
-updates saved folders. Search by song title, artist or album. To play files
+Choose a music folder during setup or use **Library → Add folder…**. Toa
+checks saved folders at startup and watches for new, changed and deleted
+music files. **Rescan** runs an immediate check. To play files
 directly, drop them or a folder onto the player, or use **Open file…** or
 **Open folder…** in the sidebar.
 
@@ -63,6 +64,21 @@ Turn on **Settings → Playback → Normalize volume** to apply ReplayGain.
 Track tags take priority over album tags. The matching peak limits positive
 gain when available. Untagged audio plays at the selected volume. Toa does
 not analyze or rewrite your files.
+
+### Browse and select songs
+
+In **Library → Songs**, sort or filter by title, artist, album, duration
+(`m:ss`), year or genre. Click the arrow to reverse the order. The filter
+ignores case and accents. **Library → Folders** shows the folders and
+filenames in your music collection, even when tags are missing. Use **Up**
+to return to the parent folder.
+
+Click a song to play it. Ctrl-click (⌘-click on macOS) toggles individual
+rows, and Shift-click selects a range. Right-click a selected row to play
+the selection, add it to the queue or a playlist, or update favorites.
+For one song, **Properties** shows its tags and path, and **Show in folder**
+opens its location in the system file manager. Press Esc to dismiss the
+menu or clear the selection.
 
 ### Playlists
 
