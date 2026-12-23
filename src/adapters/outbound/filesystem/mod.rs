@@ -1,3 +1,5 @@
+pub mod m3u;
+
 use std::{
     collections::HashSet,
     path::{Path, PathBuf},

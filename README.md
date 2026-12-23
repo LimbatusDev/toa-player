@@ -63,6 +63,12 @@ or click a row to start playing from there. To rename the selected list, type
 its new name and choose **Rename**. Editing or deleting a list leaves the
 current queue and audio files intact.
 
+**Import M3U…** reads local UTF-8 .m3u and .m3u8 files, including extended
+playlists. Relative paths resolve from the playlist folder. Toa skips missing
+files, directories, unsupported formats and streaming URLs. An existing list
+with the same name stays intact. **Export M3U…** writes UTF-8 with relative
+paths for songs inside the destination folder and absolute paths elsewhere.
+
 ### Keyboard shortcuts
 
 | Keys | Action |
