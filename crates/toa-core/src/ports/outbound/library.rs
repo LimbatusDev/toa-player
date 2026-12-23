@@ -5,7 +5,7 @@ use std::{
 
 use crate::{
     application::{Checkpoint, Library, Session},
-    domain::{FileStamp, Track},
+    domain::{FileStamp, PlaybackError, ProviderError, StorageError, Track, TrackId},
 };
 
 pub trait MetadataReader: Send + Sync {
@@ -21,6 +21,7 @@ pub struct Discovery {
     pub warning: Option<String>,
 }
 
+/// File discovery is intentionally local. Server catalogs implement `CatalogProvider`.
 pub trait MusicSource: Send + Sync {
     fn discover(&self, paths: &[PathBuf]) -> Discovery;
     fn read(&self, file: &Path) -> Option<Track>;
@@ -32,23 +33,59 @@ pub trait MusicSource: Send + Sync {
     }
 }
 
+/// A full listing may prune missing items. An incomplete listing only upserts.
+#[derive(Default)]
+pub struct CatalogSnapshot {
+    pub tracks: Vec<Track>,
+    pub complete: bool,
+}
+
+pub trait CatalogProvider: Send + Sync {
+    /// Runs on the scan thread. Download/cache playable media here or on a
+    /// provider-owned worker; never access the network on the player's thread.
+    fn catalog(&self) -> Result<CatalogSnapshot, ProviderError>;
+}
+
+pub trait PlaybackResolver: Send + Sync {
+    /// Fast lookup of already prepared media. Paths may change between plays.
+    fn resolve(&self, id: &TrackId) -> Result<PathBuf, PlaybackError>;
+}
+
+pub struct LocalResolver;
+
+impl PlaybackResolver for LocalResolver {
+    fn resolve(&self, id: &TrackId) -> Result<PathBuf, PlaybackError> {
+        id.local_path()
+            .map(Path::to_owned)
+            .ok_or(PlaybackError::Unsupported("Unavailable music source"))
+    }
+}
+
 pub trait MusicStore {
-    fn load(&self) -> Result<(Library, Session), String>;
+    fn load(&self) -> Result<(Library, Session), StorageError>;
     fn update_library(
         &mut self,
         folders: &[PathBuf],
         changed: &[Track],
-        removed: &HashSet<PathBuf>,
-    ) -> Result<(), String>;
-    fn remove_folder(&mut self, folder: &Path, removed: &HashSet<PathBuf>) -> Result<(), String>;
-    fn save_session(&mut self, checkpoint: Checkpoint<'_>) -> Result<(), String>;
+        removed: &HashSet<TrackId>,
+    ) -> Result<(), StorageError>;
+    fn remove_folder(
+        &mut self,
+        folder: &Path,
+        removed: &HashSet<TrackId>,
+    ) -> Result<(), StorageError>;
+    fn save_session(&mut self, checkpoint: Checkpoint<'_>) -> Result<(), StorageError>;
     /// Replace a single list atomically. A missing previous name creates a new list.
     fn write_playlist(
         &mut self,
         previous: Option<&str>,
-        replacement: Option<(&str, &[PathBuf])>,
-    ) -> Result<(), String>;
+        replacement: Option<(&str, &[TrackId])>,
+    ) -> Result<(), StorageError>;
     /// Mark new favorites at the given Unix time, or remove favorites with `None`.
-    fn set_favorites(&mut self, paths: &[PathBuf], marked_at: Option<i64>) -> Result<(), String>;
-    fn set_following(&mut self, artist: &str, following: bool) -> Result<(), String>;
+    fn set_favorites(
+        &mut self,
+        tracks: &[TrackId],
+        marked_at: Option<i64>,
+    ) -> Result<(), StorageError>;
+    fn set_following(&mut self, artist: &str, following: bool) -> Result<(), StorageError>;
 }

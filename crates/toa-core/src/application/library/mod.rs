@@ -1,19 +1,19 @@
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::Arc,
 };
 
-use crate::domain::Track;
+use crate::domain::{Track, TrackId};
 
 #[derive(Clone, Default)]
 pub struct Library {
     pub folders: Vec<PathBuf>,
     pub tracks: Arc<Vec<Track>>,
-    pub recent: Vec<PathBuf>,
-    pub playlists: BTreeMap<String, Arc<Vec<PathBuf>>>,
+    pub recent: Vec<TrackId>,
+    pub playlists: BTreeMap<String, Arc<Vec<TrackId>>>,
     /// Unix seconds when marked as a favorite. Older favorites have no known date.
-    pub favorites: HashMap<PathBuf, Option<i64>>,
+    pub favorites: HashMap<TrackId, Option<i64>>,
     pub following: HashSet<String>,
 }
 
@@ -24,36 +24,42 @@ impl Library {
         }
     }
 
-    pub fn merge(&mut self, tracks: Vec<Track>, rescanned: &[PathBuf]) {
+    pub fn merge(&mut self, mut tracks: Vec<Track>, rescanned: &[PathBuf]) {
+        let mut seen = HashSet::new();
+        tracks.retain(|track| seen.insert(track.id.clone()));
         let removed = self
             .tracks
             .iter()
-            .filter(|track| rescanned.iter().any(|root| track.path.starts_with(root)))
-            .map(|track| track.path.clone())
+            .filter(|track| {
+                track
+                    .local_path()
+                    .is_some_and(|path| rescanned.iter().any(|root| path.starts_with(root)))
+            })
+            .map(|track| track.id.clone())
             .collect();
         self.apply(tracks, removed);
     }
 
-    pub(super) fn apply(&mut self, tracks: Vec<Track>, mut removed: HashSet<PathBuf>) {
+    pub(super) fn apply(&mut self, tracks: Vec<Track>, mut removed: HashSet<TrackId>) {
         if tracks.is_empty() && removed.is_empty() {
             return;
         }
         let existing = Arc::make_mut(&mut self.tracks);
-        removed.extend(tracks.iter().map(|t| t.path.clone()));
-        existing.retain(|track| !removed.contains(&track.path));
+        removed.extend(tracks.iter().map(|t| t.id.clone()));
+        existing.retain(|track| !removed.contains(&track.id));
         existing.extend(tracks);
         self.sort();
     }
 
     pub fn sort(&mut self) {
         Arc::make_mut(&mut self.tracks).sort_by(|a, b| {
-            (a.album_key(), a.number, &a.path).cmp(&(b.album_key(), b.number, &b.path))
+            (a.album_key(), a.number, &a.id).cmp(&(b.album_key(), b.number, &b.id))
         });
     }
 
-    pub fn played(&mut self, path: &Path) {
-        self.recent.retain(|p| p != path);
-        self.recent.insert(0, path.to_owned());
+    pub fn played(&mut self, id: &TrackId) {
+        self.recent.retain(|p| p != id);
+        self.recent.insert(0, id.clone());
         self.recent.truncate(100);
     }
 

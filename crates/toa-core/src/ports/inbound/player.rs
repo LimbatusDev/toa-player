@@ -5,7 +5,10 @@ use std::{
 
 use crate::{
     application::{Library, ScanJob, ScanResult},
-    domain::{Equalizer, PlaybackError, PlaybackStatus, Track},
+    domain::{
+        Equalizer, PlaybackError, PlaybackStatus, PlaylistError, ProviderError, SourceId,
+        StorageError, Track, TrackId,
+    },
 };
 
 #[derive(Debug, PartialEq)]
@@ -35,11 +38,11 @@ pub enum Command {
 }
 
 pub enum PlaylistEdit {
-    Create(String, Vec<PathBuf>),
+    Create(String, Vec<TrackId>),
     Rename(String),
     AddCurrent,
     AddQueue,
-    Append(Vec<PathBuf>),
+    Append(Vec<TrackId>),
     Move { from: usize, to: usize },
     Remove(usize),
     Delete,
@@ -49,6 +52,7 @@ pub enum ScanRequest {
     Open(Vec<PathBuf>),
     Add(Vec<PathBuf>),
     Rescan,
+    Sync(SourceId),
     /// Coalesce filesystem notifications behind explicit imports and rescans.
     Refresh,
 }
@@ -58,13 +62,13 @@ pub trait PlayerControls {
     fn status(&self) -> PlaybackStatus<'_>;
     fn library(&self) -> &Library;
     fn queue(&self) -> &[Track];
-    fn edit_playlist(&mut self, name: &str, edit: PlaylistEdit) -> Result<(), String>;
-    fn toggle_favorite(&mut self) -> Result<(), String>;
-    fn set_favorites(&mut self, paths: Vec<PathBuf>, liked: bool) -> Result<(), String>;
-    fn toggle_following(&mut self, artist: &str) -> Result<(), String>;
-    fn remove_folder(&mut self, folder: &Path) -> Result<(), String>;
-    fn tick(&mut self) -> Result<(), String>;
-    fn shutdown(&mut self) -> Result<(), String>;
+    fn edit_playlist(&mut self, name: &str, edit: PlaylistEdit) -> Result<(), PlaylistError>;
+    fn toggle_favorite(&mut self) -> Result<(), StorageError>;
+    fn set_favorites(&mut self, tracks: Vec<TrackId>, liked: bool) -> Result<(), StorageError>;
+    fn toggle_following(&mut self, artist: &str) -> Result<(), StorageError>;
+    fn remove_folder(&mut self, folder: &Path) -> Result<(), StorageError>;
+    fn tick(&mut self) -> Result<(), StorageError>;
+    fn shutdown(&mut self) -> Result<(), StorageError>;
 
     fn request_scan(&mut self, request: ScanRequest);
     fn take_scan(&mut self) -> Option<ScanJob>;
@@ -74,6 +78,7 @@ pub trait PlayerControls {
 #[derive(Debug)]
 pub enum ScanError {
     Playback(PlaybackError),
-    Storage(String),
+    Storage(StorageError),
+    Provider(SourceId, ProviderError),
     Discovery(String),
 }

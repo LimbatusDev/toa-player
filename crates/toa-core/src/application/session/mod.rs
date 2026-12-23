@@ -1,6 +1,6 @@
-use std::{path::PathBuf, time::Duration};
+use std::time::Duration;
 
-use crate::domain::{Repeat, Track};
+use crate::domain::{Repeat, Track, TrackId};
 
 /// A checkpoint borrows the queue and history only when they need replacing.
 /// `Some` with an empty slice clears a previously persisted list.
@@ -11,7 +11,7 @@ pub struct Checkpoint<'a> {
     pub shuffle: bool,
     pub repeat: Repeat,
     pub queue: Option<(&'a [Track], &'a [usize])>,
-    pub recent: Option<&'a [PathBuf]>,
+    pub recent: Option<&'a [TrackId]>,
 }
 
 #[derive(Clone, Debug)]
