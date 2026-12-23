@@ -19,6 +19,10 @@ pub(super) struct Scans {
 }
 
 impl Scans {
+    pub fn catalogs(&self) -> Vec<(SourceId, String)> {
+        self.sources.catalogs()
+    }
+
     pub fn new(sources: Arc<SourceRegistry>) -> Self {
         Self {
             sources,
@@ -144,7 +148,7 @@ impl ScanJob {
         match self.target {
             Target::Catalog(id) => {
                 let result = self.sources.catalog(&id).and_then(|provider| {
-                    let snapshot = provider.catalog()?;
+                    let snapshot = provider.catalog(&id)?;
                     sync_catalog(&id, snapshot, &self.previous, &mut progress)
                 });
                 result.unwrap_or_else(|error| ScanResult {
@@ -238,16 +242,17 @@ fn sync_catalog(
     let mut result = ScanResult::default();
     let mut seen = HashSet::new();
     let now = super::unix_seconds();
-    let total = snapshot.tracks.len();
-    for (index, mut track) in snapshot.tracks.into_iter().enumerate() {
-        // Reject the entire response if a provider crosses its namespace.
-        if !matches!(&track.id, TrackId::Remote { source, item } if source == id && !item.is_empty())
-        {
-            return Err(ProviderError::InvalidResponse);
-        }
-        if !seen.insert(track.id.clone()) {
-            continue;
-        }
+    let mut tracks = snapshot.tracks;
+    // Validate the full response before showing progress or applying any data.
+    if tracks
+        .iter()
+        .any(|track| !track.id.is_valid() || track.id.source() != Some(id))
+    {
+        return Err(ProviderError::InvalidResponse);
+    }
+    tracks.retain(|track| seen.insert(track.id.clone()));
+    let total = tracks.len();
+    for (index, mut track) in tracks.into_iter().enumerate() {
         let prior = old.remove(&track.id);
         track.added_at = prior.map_or(Some(now), |t| t.added_at);
         progress(&track, index + 1, total);

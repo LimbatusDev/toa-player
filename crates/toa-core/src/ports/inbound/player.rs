@@ -61,6 +61,7 @@ pub enum ScanRequest {
 pub trait PlayerView {
     fn status(&self) -> PlaybackStatus<'_>;
     fn library(&self) -> &Library;
+    fn catalogs(&self) -> Vec<(SourceId, String)>;
     fn queue(&self) -> &[Track];
     fn playback_snapshot(&self) -> PlaybackSnapshot;
 }

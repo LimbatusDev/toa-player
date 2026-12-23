@@ -626,7 +626,11 @@ fn independent_catalogs_reconcile_only_complete_listings_and_resolve_mixed_queue
     struct Server(Mutex<VecDeque<CatalogSnapshot>>);
 
     impl CatalogProvider for Server {
-        fn catalog(&self) -> Result<CatalogSnapshot, ProviderError> {
+        fn name(&self) -> &str {
+            "Music server"
+        }
+
+        fn catalog(&self, _: &SourceId) -> Result<CatalogSnapshot, ProviderError> {
             self.0
                 .lock()
                 .unwrap()
@@ -689,6 +693,13 @@ fn independent_catalogs_reconcile_only_complete_listings_and_resolve_mixed_queue
     )
     .unwrap();
     player.request_scan(ScanRequest::Add(vec![local.clone()]));
+    assert_eq!(
+        player.catalogs(),
+        [
+            (a.clone(), "Music server".to_owned()),
+            (b.clone(), "Music server".to_owned())
+        ]
+    );
     player.request_scan(ScanRequest::Rescan);
     while let Some(job) = player.take_scan() {
         assert!(player.take_scan().is_none());

@@ -18,9 +18,9 @@ impl ToSql for Key<&TrackId> {
         match self.0 {
             TrackId::Local(path) => param.assign_transient_blob(encode(path)),
             TrackId::Remote { source, item } => {
-                if source.0.contains("://") || item.contains("://") {
+                if !self.0.is_valid() {
                     return Err(Error::ToSqlConversionFailure(
-                        "Remote track identifiers must not contain URLs".into(),
+                        "Invalid remote track identifier".into(),
                     ));
                 }
                 let pair = serde_json::to_string(&(&source.0, item))

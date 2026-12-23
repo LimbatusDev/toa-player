@@ -115,6 +115,10 @@ impl<A: AudioOutput, S: MusicStore> PlayerView for Player<A, S> {
         &self.library
     }
 
+    fn catalogs(&self) -> Vec<(crate::domain::SourceId, String)> {
+        self.scans.catalogs()
+    }
+
     fn queue(&self) -> &[Track] {
         self.playback.tracks()
     }

@@ -6,6 +6,7 @@ use crate::{
 };
 
 struct Source {
+    name: String,
     catalog: Arc<dyn CatalogProvider>,
     playback: Arc<dyn PlaybackResolver>,
 }
@@ -30,18 +31,34 @@ impl SourceRegistry {
         id: SourceId,
         provider: impl CatalogProvider + PlaybackResolver + 'static,
     ) -> Result<(), ProviderError> {
-        if id.0.trim().is_empty() {
+        let provider = Arc::new(provider);
+        self.register_parts(id, provider.clone(), provider)
+    }
+
+    /// A separate lookup adapter can share a prepared cache without borrowing
+    /// the network client's connection or waiting for a scan to finish.
+    pub fn register_parts(
+        &mut self,
+        id: SourceId,
+        catalog: Arc<dyn CatalogProvider>,
+        playback: Arc<dyn PlaybackResolver>,
+    ) -> Result<(), ProviderError> {
+        if !id.is_valid() {
             return Err(ProviderError::UnknownSource);
         }
         if self.sources.contains_key(&id) {
             return Err(ProviderError::DuplicateSource);
         }
-        let provider = Arc::new(provider);
+        let name = catalog.name().trim().to_owned();
+        if name.is_empty() {
+            return Err(ProviderError::InvalidResponse);
+        }
         self.sources.insert(
             id,
             Source {
-                catalog: provider.clone(),
-                playback: provider,
+                name,
+                catalog,
+                playback,
             },
         );
         Ok(())
@@ -49,6 +66,13 @@ impl SourceRegistry {
 
     pub fn ids(&self) -> impl Iterator<Item = &SourceId> {
         self.sources.keys()
+    }
+
+    pub fn catalogs(&self) -> Vec<(SourceId, String)> {
+        self.sources
+            .iter()
+            .map(|(id, source)| (id.clone(), source.name.clone()))
+            .collect()
     }
 
     pub(super) fn catalog(&self, id: &SourceId) -> Result<&dyn CatalogProvider, ProviderError> {

@@ -5,7 +5,7 @@ use std::{
 
 use crate::{
     application::{Checkpoint, Library, Session},
-    domain::{FileStamp, PlaybackError, ProviderError, StorageError, Track, TrackId},
+    domain::{FileStamp, PlaybackError, ProviderError, SourceId, StorageError, Track, TrackId},
 };
 
 pub trait MetadataReader: Send + Sync {
@@ -41,9 +41,12 @@ pub struct CatalogSnapshot {
 }
 
 pub trait CatalogProvider: Send + Sync {
+    /// A local, user-facing label for this specific instance.
+    fn name(&self) -> &str;
+
     /// Runs on the scan thread. Download/cache playable media here or on a
     /// provider-owned worker; never access the network on the player's thread.
-    fn catalog(&self) -> Result<CatalogSnapshot, ProviderError>;
+    fn catalog(&self, source: &SourceId) -> Result<CatalogSnapshot, ProviderError>;
 }
 
 pub trait PlaybackResolver: Send + Sync {
