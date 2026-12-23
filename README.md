@@ -43,8 +43,13 @@ Drag the wave to seek. Use the next and plus buttons on a song to play it
 next or append it to the queue. Click the current song to open **Now playing**
 and reorder or remove upcoming songs. The diagonal arrow switches between
 compact and full views. On Linux, Toa exposes playback controls over MPRIS.
-File drops on Linux use X11 or XWayland. On Wayland-only desktops, use the
-file and folder pickers.
+
+On Ubuntu and Fedora, Toa prefers native Wayland even when XWayland is
+available. It uses X11 in X11 sessions and retries with X11 if Wayland
+initialization fails and an X display is available. Both backends accept
+local files and folders dragged from the file manager. A drop during setup
+adds music to the library. After setup it opens the selection for playback.
+The original files stay in place.
 
 On Linux, the tray uses KSNI over D-Bus and needs a desktop that supports
 StatusNotifierItem. Without a tray host, `toa --hidden` opens a visible window

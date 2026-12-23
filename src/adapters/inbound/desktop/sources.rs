@@ -67,6 +67,22 @@ impl Controller {
         }
     }
 
+    pub(super) fn receive_drop(&self, paths: Vec<std::path::PathBuf>) {
+        if paths.is_empty() {
+            return;
+        }
+        let Some(ui) = self.sender.ui.upgrade() else {
+            return;
+        };
+        let nav = ui.global::<Nav>();
+        if nav.get_onboarding_step() >= 0 {
+            nav.set_onboarding_step(2);
+            self.scan(ScanRequest::Add(paths));
+        } else {
+            self.scan(ScanRequest::Open(paths));
+        }
+    }
+
     pub(super) fn bind_sources(
         self: &Rc<Self>,
         ui: &AppWindow,
@@ -143,16 +159,7 @@ impl Controller {
                     let c = c.clone();
                     let batch = dropped.clone();
                     slint::Timer::single_shot(Duration::from_millis(80), move || {
-                        if let Some(ui) = c.sender.ui.upgrade() {
-                            let nav = ui.global::<Nav>();
-                            let paths = batch.take();
-                            if nav.get_onboarding_step() >= 0 {
-                                nav.set_onboarding_step(2);
-                                c.scan(ScanRequest::Add(paths));
-                            } else {
-                                c.scan(ScanRequest::Open(paths));
-                            }
-                        }
+                        c.receive_drop(batch.take());
                     });
                 }
             }

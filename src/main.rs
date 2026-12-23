@@ -15,13 +15,13 @@ use std::{error::Error, fs};
 use toa_core::application::Player;
 
 fn main() -> Result<(), Box<dyn Error>> {
+    let desktop = desktop::Desktop::new()?;
     let data = dirs::data_local_dir()
         .ok_or("No local data directory")?
         .join("toa");
     fs::create_dir_all(&data)?;
     let store = Database::open(&data.join("music.sqlite3"))?;
     let source = LocalFiles(Tags(data.join("covers")));
-    let desktop = desktop::Desktop::new()?;
     let output = RodioOutput::with_device(desktop.audio_output());
     let mut player = Player::load(output, source, store)?;
     player.set_crossfade(desktop.crossfade());

@@ -107,9 +107,10 @@ impl ksni::Tray for Indicator {
 
     fn watcher_offline(&self, _: ksni::OfflineReason) -> bool {
         self.online.store(false, Ordering::Relaxed);
-        let _ = self.sender.ui.upgrade_in_event_loop(|ui| {
+        let sender = self.sender.clone();
+        let _ = self.sender.ui.upgrade_in_event_loop(move |ui| {
             if !ui.window().is_visible() {
-                let _ = ui.show();
+                sender.send(Event::System(SystemCommand::Raise));
             }
         });
         true
