@@ -39,10 +39,23 @@ impl Controller {
                 && !matches!(change, QueueChange::Cursor)
                 && self.catalog.borrow().missing_queue_tracks(queue));
         if rebuild {
-            if library_changed && !library.tracks.is_empty() {
-                let tracks = library.tracks.clone();
-                let sender = self.sender.clone();
-                std::thread::spawn(move || sender.send(Event::Indexed(SearchIndex::build(tracks))));
+            if library_changed {
+                // Replacing the sole strong reference cancels obsolete work,
+                // including when the last library folder disappears.
+                let generation = std::sync::Arc::new(());
+                let current = std::sync::Arc::downgrade(&generation);
+                self.indexing.replace(generation);
+                if !library.tracks.is_empty() {
+                    let tracks = library.tracks.clone();
+                    let sender = self.sender.clone();
+                    std::thread::spawn(move || {
+                        if let Some(index) =
+                            SearchIndex::build_while(tracks, || current.strong_count() != 0)
+                        {
+                            sender.send(Event::Indexed(index));
+                        }
+                    });
+                }
             }
             self.catalog.borrow_mut().rebuild(&ui, library, queue);
             change = QueueChange::Reset;

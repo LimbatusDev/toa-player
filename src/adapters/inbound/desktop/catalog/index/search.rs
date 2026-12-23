@@ -84,9 +84,20 @@ pub struct SearchIndex {
 }
 
 impl SearchIndex {
+    #[cfg(test)]
     pub fn build(tracks: LibraryTracks) -> Self {
-        let fields = tracks.iter().map(IndexedSong::new).collect();
-        Self { tracks, fields }
+        Self::build_while(tracks, || true).unwrap()
+    }
+
+    pub fn build_while(tracks: LibraryTracks, current: impl Fn() -> bool) -> Option<Self> {
+        let mut fields = Vec::with_capacity(tracks.len());
+        for track in tracks.iter() {
+            if !current() {
+                return None;
+            }
+            fields.push(IndexedSong::new(track));
+        }
+        Some(Self { tracks, fields })
     }
 }
 
