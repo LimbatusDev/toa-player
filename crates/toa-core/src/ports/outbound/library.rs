@@ -15,12 +15,25 @@ pub trait MetadataReader: Send + Sync {
 
 #[derive(Default)]
 pub struct Discovery {
+    /// Raw matches from the provider, possibly repeated for overlapping roots.
     pub files: Vec<PathBuf>,
     /// Only complete scans can safely remove missing tracks from the index.
     pub scanned_folders: Vec<PathBuf>,
     /// Keep these roots manageable without pruning their unreadable subtrees.
     pub partial_folders: Vec<PathBuf>,
     pub warning: Option<String>,
+}
+
+impl Discovery {
+    /// Preserve discovery order without copying every path into the set.
+    pub fn unique_files(&self) -> Vec<&Path> {
+        let mut seen = HashSet::with_capacity(self.files.len());
+        self.files
+            .iter()
+            .map(PathBuf::as_path)
+            .filter(|&file| seen.insert(file))
+            .collect()
+    }
 }
 
 /// File discovery is intentionally local. Server catalogs implement `CatalogProvider`.

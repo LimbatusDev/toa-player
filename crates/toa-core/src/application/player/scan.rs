@@ -241,12 +241,9 @@ impl ScanJob {
             }
             Target::Local(paths) => {
                 let source = self.sources.local.as_ref();
-                let mut discovery = source.discover(&paths);
-                // Deduplicate before reading tags and writing the transaction:
-                // providers may return the same file through overlapping roots.
-                let mut seen = HashSet::new();
-                discovery.files.retain(|file| seen.insert(file.clone()));
-                let total = discovery.files.len();
+                let discovery = source.discover(&paths);
+                let files = discovery.unique_files();
+                let total = files.len();
                 let mut previous: HashMap<_, _> = self
                     .previous
                     .iter()
@@ -255,9 +252,9 @@ impl ScanJob {
                 let mut changed = Vec::new();
                 let mut play = Vec::new();
                 let added_at = super::unix_seconds();
-                for (index, file) in discovery.files.into_iter().enumerate() {
-                    let stamp = source.stamp(&file);
-                    let old = previous.remove(file.as_path());
+                for (index, file) in files.into_iter().enumerate() {
+                    let stamp = source.stamp(file);
+                    let old = previous.remove(file);
                     let cached = old.is_some_and(|track| {
                         !track.metadata_pending
                             && stamp.is_some()
@@ -267,8 +264,8 @@ impl ScanJob {
                     let fresh = if cached {
                         None
                     } else {
-                        source.read(&file).map(|mut track| {
-                            track.id = TrackId::Local(file.clone());
+                        source.read(file).map(|mut track| {
+                            track.id = TrackId::Local(file.to_owned());
                             track.stamp = stamp;
                             track
                         })
@@ -281,7 +278,9 @@ impl ScanJob {
                             let mut track = fresh.unwrap_or_else(|| Track {
                                 stamp,
                                 metadata_pending: true,
-                                ..old.cloned().unwrap_or_else(|| Track::from_path(file))
+                                ..old
+                                    .cloned()
+                                    .unwrap_or_else(|| Track::from_path(file.to_owned()))
                             });
                             // A rescan must also preserve an unknown date from an older library.
                             track.added_at = old.map_or(Some(added_at), |t| t.added_at);

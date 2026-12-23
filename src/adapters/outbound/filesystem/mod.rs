@@ -3,7 +3,6 @@ pub mod m3u;
 pub mod watch;
 
 use std::{
-    collections::HashSet,
     path::{Path, PathBuf},
     time::UNIX_EPOCH,
 };
@@ -56,7 +55,6 @@ pub struct LocalFiles<M>(pub M);
 impl<M: MetadataReader> MusicSource for LocalFiles<M> {
     fn discover(&self, paths: &[PathBuf]) -> Discovery {
         let mut found = Discovery::default();
-        let mut seen = HashSet::new();
         for path in paths {
             let mut complete = true;
             for entry in WalkDir::new(path).sort_by_file_name() {
@@ -75,7 +73,7 @@ impl<M: MetadataReader> MusicSource for LocalFiles<M> {
                     continue;
                 }
                 let path = entry.into_path();
-                if supported(&path) && seen.insert(path.clone()) {
+                if supported(&path) {
                     found.files.push(path);
                 }
             }
@@ -138,6 +136,6 @@ fn an_offline_folder_does_not_block_scanning_other_folders() {
     let scan = files.discover(&[root.join("offline"), root.into(), file.clone()]);
     assert!(scan.warning.is_some());
     assert_eq!(scan.scanned_folders, [root]);
-    assert_eq!(scan.files, std::slice::from_ref(&file));
+    assert_eq!(scan.unique_files(), [file.as_path()]);
     assert!(files.read(&file).is_none());
 }
