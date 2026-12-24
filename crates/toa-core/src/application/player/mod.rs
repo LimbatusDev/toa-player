@@ -314,6 +314,26 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
         Ok(())
     }
 
+    fn remove_tracks(&mut self, tracks: Vec<TrackId>, exclude: bool) -> Result<(), StorageError> {
+        let removed: std::collections::HashSet<_> = tracks.into_iter().collect();
+        if removed.is_empty() {
+            return Ok(());
+        }
+        self.store.remove_tracks(&removed, exclude)?;
+        self.library.remove_tracks(&removed, exclude);
+        if self
+            .playback
+            .status()
+            .track
+            .is_some_and(|track| removed.contains(&track.id))
+        {
+            self.capture_progress();
+            self.playback.stop();
+            self.playback_updated();
+        }
+        Ok(())
+    }
+
     fn configure_catalog(
         &mut self,
         id: &SourceId,

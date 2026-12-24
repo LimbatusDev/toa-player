@@ -195,6 +195,14 @@ pub trait MusicStore: PlaylistStore + PreferenceStore + SessionStore {
         folder: &Path,
         removed: &HashSet<TrackId>,
     ) -> Result<(), StorageError>;
+    fn remove_tracks(
+        &mut self,
+        removed: &HashSet<TrackId>,
+        exclude: bool,
+    ) -> Result<(), StorageError> {
+        let _ = (removed, exclude);
+        Ok(())
+    }
 }
 
 pub trait SessionStore {

@@ -2,10 +2,11 @@ import { ListView } from "std-widgets.slint";
 import { Action, Album, Music, PlaylistAction, Selection, TrackInfo } from "../music.slint";
 import { Nav, PlayerPane, Screen } from "../navigation.slint";
 import { Theme } from "../theme.slint";
-import { IconButton, LinkButton, Pressable, ScrollPane, SectionTitle } from "../components/controls.slint";
+import { IconButton, LinkButton, PillButton, Pressable, ScrollPane, SectionTitle } from "../components/controls.slint";
 import { IconName } from "../components/icons.slint";
 
 component MenuItem inherits Pressable {
+    in property <color> text-color: Theme.ink;
     height: 38px;
     border-radius: 7px;
     background: self.hovered ? Theme.surface : transparent;
@@ -14,9 +15,30 @@ component MenuItem inherits Pressable {
         width: parent.width - 24px;
         height: parent.height;
         text: root.label;
-        color: Theme.ink;
+        color: root.text-color;
         vertical-alignment: center;
         overflow: elide;
+    }
+}
+
+component DangerPill inherits Pressable {
+    in property <string> text;
+    label: text;
+    height: 46px;
+    width: row.preferred-width;
+    border-radius: self.height / 2;
+    background: Theme.light ? #C62828 : #D9383A;
+    opacity: self.pressed ? 0.85 : self.hovered ? 0.92 : 1;
+    row := HorizontalLayout {
+        padding-left: 20px;
+        padding-right: 20px;
+        Text {
+            text: root.text;
+            color: #FFFFFF;
+            font-size: 15px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
     }
 }
 
@@ -41,6 +63,8 @@ component Detail inherits HorizontalLayout {
 export component SongMenu inherits FocusScope {
     property <bool> playlists;
     property <bool> properties;
+    property <bool> confirming-delete;
+    property <bool> modal: properties || confirming-delete;
     property <Album> album: Music.albums[Selection.songs[0].album];
     property <TrackInfo> track: album.tracks[Selection.songs[0].track];
     property <bool> single: Selection.songs.length == 1;
@@ -65,7 +89,7 @@ export component SongMenu inherits FocusScope {
         }
         return reject;
     }
-    if root.properties: Rectangle { background: #02041C99; }
+    if root.modal: Rectangle { background: #02041C99; }
     TouchArea {
         clicked => { Selection.menu-open = false; }
         pointer-event(event) => {
@@ -76,11 +100,12 @@ export component SongMenu inherits FocusScope {
         scroll-event(_) => { return accept; }
     }
     Rectangle {
-        width: root.properties ? 540px : root.playlists ? 328px : 286px;
-        height: root.properties ? 400px : root.playlists ? 136px + min(6, Music.playlists.length) * 38px
-            : 216px + root.extra-items * 40px;
-        x: root.properties ? (parent.width - self.width) / 2 : clamp(Selection.menu-x, 10px, parent.width - self.width - 10px);
-        y: root.properties ? (parent.height - self.height) / 2 : clamp(Selection.menu-y, 32px, parent.height - self.height - 10px);
+        width: root.properties ? 540px : root.confirming-delete ? 500px : root.playlists ? 328px : 286px;
+        height: root.properties ? 400px : root.confirming-delete ? 236px
+            : root.playlists ? 136px + min(6, Music.playlists.length) * 38px
+            : 262px + root.extra-items * 40px;
+        x: root.modal ? (parent.width - self.width) / 2 : clamp(Selection.menu-x, 10px, parent.width - self.width - 10px);
+        y: root.modal ? (parent.height - self.height) / 2 : clamp(Selection.menu-y, 32px, parent.height - self.height - 10px);
         border-radius: 14px;
         border-width: 1px;
         border-color: Theme.bed;
@@ -89,7 +114,7 @@ export component SongMenu inherits FocusScope {
         drop-shadow-blur: 24px;
         drop-shadow-offset-y: 8px;
         TouchArea {}
-        if !root.playlists && !root.properties: VerticalLayout {
+        if !root.playlists && !root.modal: VerticalLayout {
             padding: 10px;
             spacing: 2px;
             alignment: start;
@@ -155,6 +180,12 @@ export component SongMenu inherits FocusScope {
             if root.in-queue: MenuItem {
                 label: @tr("NowPlayingView" => "Remove from queue");
                 clicked => { Music.action(Action.remove, Selection.anchor); Selection.clear(); }
+            }
+            Rectangle { height: 1px; background: Theme.line; }
+            MenuItem {
+                label: @tr("Remove from library…");
+                text-color: Theme.light ? #C62828 : #FF6B6B;
+                clicked => { root.confirming-delete = true; }
             }
         }
         if root.playlists: VerticalLayout {
@@ -245,6 +276,61 @@ export component SongMenu inherits FocusScope {
                     Detail { label: @tr("SongFilters" => "Year"); value: root.track.year; }
                     Detail { label: @tr("SongFilters" => "Genre"); value: root.track.genre; }
                     Detail { label: @tr("Location"); value: root.track.path; }
+                }
+            }
+        }
+        if root.confirming-delete: VerticalLayout {
+            padding: 24px;
+            spacing: 12px;
+            HorizontalLayout {
+                SectionTitle {
+                    text: @tr("Remove from library");
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+                IconButton {
+                    label: @tr("Close");
+                    icon: IconName.close;
+                    clicked => { Selection.menu-open = false; }
+                }
+            }
+            Text {
+                text: root.single ? root.track.title : @tr("LibraryView" => "{} selected", Selection.songs.length);
+                color: Theme.ink;
+                font-size: 15px;
+                font-weight: 600;
+                overflow: elide;
+            }
+            Text {
+                text: Selection.has-local-files
+                    ? @tr("You can remove it from your Toa library only, or also move the audio files to the Trash.")
+                    : @tr("This will hide it from your Toa library.");
+                color: Theme.muted;
+                font-size: 14px;
+                wrap: word-wrap;
+                vertical-stretch: 1;
+            }
+            HorizontalLayout {
+                alignment: end;
+                spacing: 10px;
+                PillButton {
+                    ghost: true;
+                    text: @tr("SettingsView" => "Cancel");
+                    clicked => { Selection.menu-open = false; }
+                }
+                PillButton {
+                    text: @tr("Library only");
+                    clicked => {
+                        Selection.remove-from-library(false);
+                        Selection.clear();
+                    }
+                }
+                if Selection.has-local-files: DangerPill {
+                    text: @tr("Move to Trash");
+                    clicked => {
+                        Selection.remove-from-library(true);
+                        Selection.clear();
+                    }
                 }
             }
         }

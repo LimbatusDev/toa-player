@@ -486,6 +486,30 @@ msgctxt "SongMenu"
 msgid "Location"
 msgstr "Ubicación"
 
+msgctxt "SongMenu"
+msgid "Remove from library…"
+msgstr "Eliminar de la biblioteca…"
+
+msgctxt "SongMenu"
+msgid "Remove from library"
+msgstr "Eliminar de la biblioteca"
+
+msgctxt "SongMenu"
+msgid "You can remove it from your Toa library only, or also move the audio files to the Trash."
+msgstr "Puedes quitarla solo de tu biblioteca de Toa o también mover los archivos de audio a la Papelera."
+
+msgctxt "SongMenu"
+msgid "This will hide it from your Toa library."
+msgstr "Esto la ocultará de tu biblioteca de Toa."
+
+msgctxt "SongMenu"
+msgid "Library only"
+msgstr "Solo biblioteca"
+
+msgctxt "SongMenu"
+msgid "Move to Trash"
+msgstr "Mover a la Papelera"
+
 msgctxt "SettingsView"
 msgid "Select individual songs"
 msgstr "Seleccionar canciones sueltas"

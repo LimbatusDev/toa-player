@@ -9,7 +9,7 @@ use adapters::{
     inbound::{SystemCommand, desktop},
     outbound::{
         audio::{RodioOutput, output_devices},
-        filesystem::{FORMATS, LocalFiles, lrc, m3u, reveal, watch::LibraryWatcher},
+        filesystem::{FORMATS, LocalFiles, lrc, m3u, reveal, trash, watch::LibraryWatcher},
         integrations::Integrations,
         metadata::{EmbeddedArtwork, Tags},
         storage::Database,
@@ -31,6 +31,7 @@ fn file_actions() -> FileActions {
         import: m3u::read,
         export: m3u::write,
         reveal,
+        trash,
     }
 }
 

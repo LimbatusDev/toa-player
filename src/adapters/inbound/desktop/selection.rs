@@ -66,15 +66,61 @@ impl Controller {
                 }
             });
         });
+        let c = self.clone();
+        selection.on_remove_from_library(move |delete_files| {
+            let ids = c.selected_ids();
+            if ids.is_empty() {
+                return;
+            }
+            if !delete_files {
+                c.submit(Job::RemoveTracks {
+                    tracks: ids,
+                    exclude: true,
+                });
+                return;
+            }
+            let jobs = c.jobs.clone();
+            let sender = c.sender.clone();
+            std::thread::spawn(move || {
+                let mut trashed = Vec::new();
+                let mut excluded = Vec::new();
+                for id in ids {
+                    match &id {
+                        TrackId::Local(path) => match (files.trash)(path) {
+                            Ok(()) => trashed.push(id),
+                            Err(e) => sender.send(Event::Error(super::DesktopError::File(e))),
+                        },
+                        TrackId::Remote { .. } => excluded.push(id),
+                    }
+                }
+                if !trashed.is_empty() {
+                    let _ = jobs.send(Job::RemoveTracks {
+                        tracks: trashed,
+                        exclude: false,
+                    });
+                }
+                if !excluded.is_empty() {
+                    let _ = jobs.send(Job::RemoveTracks {
+                        tracks: excluded,
+                        exclude: true,
+                    });
+                }
+            });
+        });
     }
 
     fn select_single_song(&self, song: SongRef) {
         let ui = self.ui();
         let selection = ui.global::<Selection>();
-        let liked = self.catalog.borrow().liked(&song);
+        let catalog = self.catalog.borrow();
+        let liked = catalog.liked(&song);
+        let has_local = catalog
+            .track(song.clone())
+            .is_some_and(|track| track.local_path().is_some());
         selection.set_anchor(-1);
         selection.set_rows(ModelRc::default());
         selection.set_all_liked(liked);
+        selection.set_has_local_files(has_local);
         selection.set_songs(model(vec![song]));
     }
 
@@ -83,9 +129,15 @@ impl Controller {
         let selection = ui.global::<Selection>();
         let catalog = self.catalog.borrow();
         let songs = catalog.album_song_refs(album);
+        let has_local = songs.iter().any(|song| {
+            catalog
+                .track(song.clone())
+                .is_some_and(|track| track.local_path().is_some())
+        });
         selection.set_anchor(-1);
         selection.set_rows(ModelRc::default());
         selection.set_all_liked(!songs.is_empty() && songs.iter().all(|song| catalog.liked(song)));
+        selection.set_has_local_files(has_local);
         selection.set_songs(model(songs));
     }
 
@@ -146,7 +198,13 @@ impl Controller {
             .filter_map(|(i, _)| songs.row_data(i))
             .collect();
         let catalog = self.catalog.borrow();
+        let has_local = selected.iter().any(|song| {
+            catalog
+                .track(song.clone())
+                .is_some_and(|track| track.local_path().is_some())
+        });
         selection.set_all_liked(selected.iter().all(|song| catalog.liked(song)));
+        selection.set_has_local_files(has_local);
         selection.set_rows(model(rows));
         selection.set_songs(model(selected));
     }

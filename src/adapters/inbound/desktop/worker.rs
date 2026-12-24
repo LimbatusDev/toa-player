@@ -24,6 +24,7 @@ pub(super) enum Job {
     Favorites(Vec<TrackId>, bool),
     Follow(String),
     RemoveFolder(PathBuf),
+    RemoveTracks { tracks: Vec<TrackId>, exclude: bool },
     Catalog(SourceId, CatalogChange),
     Request(ScanRequest),
     CancelScans,
@@ -116,6 +117,7 @@ pub(super) fn start(
                         | Job::Favorite(_)
                         | Job::Favorites(..)
                         | Job::Follow(_)
+                        | Job::RemoveTracks { .. }
                 ),
                 ..Update::default()
             };
@@ -182,6 +184,9 @@ pub(super) fn start(
                 Job::RemoveFolder(folder) => {
                     player.remove_folder(&folder).map_err(DesktopError::Storage)
                 }
+                Job::RemoveTracks { tracks, exclude } => player
+                    .remove_tracks(tracks, exclude)
+                    .map_err(DesktopError::Storage),
                 Job::Catalog(id, change) => {
                     let Some((_, mut options)) = player
                         .catalog_settings()

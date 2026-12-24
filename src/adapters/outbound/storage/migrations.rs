@@ -6,7 +6,7 @@ use super::{
     storage_error,
 };
 
-const VERSION: i32 = 5;
+const VERSION: i32 = 6;
 
 fn version(db: &Connection) -> Result<i32, StorageError> {
     db.pragma_query_value(None, "user_version", |row| row.get(0))
@@ -24,7 +24,7 @@ pub(super) fn migrate(db: &mut Connection) -> Result<(), StorageError> {
     let prior = version(&tx)?;
     match prior {
         0 => upgrade_unversioned(&tx).map_err(storage_error)?,
-        1..=4 => {}
+        1..=5 => {}
         VERSION => return Ok(()),
         other => {
             return Err(StorageError(format!(
@@ -50,7 +50,8 @@ pub(super) fn migrate(db: &mut Connection) -> Result<(), StorageError> {
     }
     tx.execute_batch(
         "CREATE TABLE IF NOT EXISTS catalogs(
-        source TEXT PRIMARY KEY, name TEXT, enabled INTEGER, timeout_seconds INTEGER);",
+        source TEXT PRIMARY KEY, name TEXT, enabled INTEGER, timeout_seconds INTEGER);
+        CREATE TABLE IF NOT EXISTS excluded(path BLOB PRIMARY KEY);",
     )
     .map_err(storage_error)?;
     tx.pragma_update(None, "user_version", VERSION)

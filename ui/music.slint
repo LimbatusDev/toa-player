@@ -46,6 +46,7 @@ export global Selection {
     in-out property <[bool]> rows;
     in-out property <[SongRef]> songs;
     in property <bool> all-liked;
+    in property <bool> has-local-files;
     in-out property <bool> menu-open;
     in-out property <length> menu-x;
     in-out property <length> menu-y;
@@ -56,6 +57,7 @@ export global Selection {
     callback enqueue();
     callback add-to-list(string, bool);
     callback reveal();
+    callback remove-from-library(bool);
 
     public function clear() {
         menu-open = false;
