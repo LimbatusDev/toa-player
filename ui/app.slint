@@ -55,10 +55,20 @@ export component AppWindow inherits Window {
 
     property <int> visit: Nav.visit;
     property <LibraryTab> library-tab: Nav.library-tab;
+    property <bool> picking-audio: Nav.screen == Screen.library
+        && Nav.library-tab == LibraryTab.youtube && Youtube.picking-title != "";
     property <bool> player-open: Nav.player-open;
     property <bool> artists: Nav.favorite-artists;
     changed visit => { Selection.clear(); }
     changed library-tab => { Selection.clear(); }
+    changed picking-audio => {
+        if !self.picking-audio {
+            // Removing a focused input can skip its focus change notification.
+            Nav.editing = false;
+            if Youtube.picking-title != "" { Youtube.close-picker(); }
+            if keys.enabled && Nav.search-focus == 0 { keys.focus(); }
+        }
+    }
     changed player-open => { Selection.clear(); }
     changed artists => { Selection.clear(); }
 
@@ -171,7 +181,7 @@ export component AppWindow inherits Window {
             if event.text == Key.Escape {
                 if Selection.songs.length > 0 { Selection.clear(); }
                 else if Nav.player-open { Nav.player-open = false; }
-                else if Nav.screen == Screen.library && Nav.library-tab == LibraryTab.youtube && Youtube.picking-title != "" { Youtube.close-picker(); }
+                else if root.picking-audio { Youtube.close-picker(); }
                 else if Nav.screen == Screen.library && Nav.library-tab == LibraryTab.folders && Browse.directory != "" { Browse.enter(-1); }
                 else if Nav.screen != Nav.section { Nav.back(); }
                 else { keys.focus(); }

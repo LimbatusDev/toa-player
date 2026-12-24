@@ -1360,6 +1360,8 @@ fn youtube_is_opt_in_and_uses_the_existing_playback_commands() {
     assert!(youtube.get_picking_title().is_empty());
     assert!(!nav.get_editing());
     assert!(work.try_recv().is_err());
+    press(&ui, " ");
+    assert!(matches!(work.try_recv(), Ok(Job::Execute(Command::Toggle))));
     // An uploader name isn't always the artist. Offer choices by title only.
     youtube.invoke_action(YoutubeAction::Play, "12345678903".into());
     assert_eq!(youtube.get_local_query(), "Río");
