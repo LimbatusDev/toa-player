@@ -168,10 +168,23 @@ export component AboutDialog inherits FocusScope {
                 }
                 InfoRow {
                     label: @tr("Development");
-                    Text {
-                        text: @tr("Manuel Ernesto and Reinier Hernández");
-                        color: Theme.ink;
-                        vertical-alignment: center;
+                    HorizontalLayout {
+                        spacing: 6px;
+                        LinkButton {
+                            text: "Manuel Ernesto";
+                            text-color: Theme.accent;
+                            clicked => { Music.open-url("https://manuelernestog.github.io/"); }
+                        }
+                        Text {
+                            text: @tr("and");
+                            color: Theme.muted;
+                            vertical-alignment: center;
+                        }
+                        LinkButton {
+                            text: "Reinier Hernández";
+                            text-color: Theme.accent;
+                            clicked => { Music.open-url("https://reinierhernandez.com/"); }
+                        }
                     }
                 }
                 InfoRow {

@@ -727,8 +727,8 @@ msgid "Development"
 msgstr "Desarrollo"
 
 msgctxt "AboutDialog"
-msgid "Manuel Ernesto and Reinier Hernández"
-msgstr "Manuel Ernesto y Reinier Hernández"
+msgid "and"
+msgstr "y"
 
 msgctxt "AboutDialog"
 msgid "Open source"
