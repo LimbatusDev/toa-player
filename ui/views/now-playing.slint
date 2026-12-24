@@ -4,7 +4,7 @@ import { ListView } from "std-widgets.slint";
 import { Nav, PlayerPane } from "../navigation.slint";
 import { Album, Music, Action, SongRef } from "../music.slint";
 import { Cover } from "../components/art.slint";
-import { Pressable, IconButton, LinkButton, SectionTitle, TabButton } from "../components/controls.slint";
+import { Pressable, IconButton, LinkButton, PillButton, ScrollBar, SectionTitle, TabButton } from "../components/controls.slint";
 import { IconName } from "../components/icons.slint";
 import { CoverRow } from "../components/songs.slint";
 import { Reveal } from "../components/motion.slint";
@@ -42,14 +42,17 @@ component Lyrics inherits Rectangle {
             padding-bottom: root.height * 0.75;
             for line[i] in Music.lyrics: Pressable {
                 label: line;
-                property <bool> current: i == root.current-line;
+                enabled: Music.lyrics-synced;
+                property <bool> current: Music.lyrics-synced && i == root.current-line;
                 changed current => {
                     if self.current { root.current-offset = self.y; }
                 }
                 changed y => {
                     if self.current { root.current-offset = self.y; }
                 }
-                clicked => { Music.seek-lyric(i); }
+                clicked => {
+                    if Music.lyrics-synced { Music.seek-lyric(i); }
+                }
                 VerticalLayout {
                     padding-top: 8px;
                     padding-bottom: 8px;
@@ -59,7 +62,8 @@ component Lyrics inherits Rectangle {
                         font-weight: 700;
                         letter-spacing: -0.8px;
                         wrap: word-wrap;
-                        color: i == Music.current-lyric ? Theme.accent : Theme.muted;
+                        color: !Music.lyrics-synced ? Theme.ink
+                            : i == Music.current-lyric ? Theme.accent : Theme.muted;
                     }
                 }
             }
@@ -192,17 +196,30 @@ export component NowPlayingView inherits Rectangle {
                     text: @tr("The queue is empty.");
                     color: Theme.muted;
                 }
-                queue := ListView {
+                Rectangle {
                     height: min(256px, max(128px, root.height - 408px), 64px * Music.up-next.length);
-                    horizontal-scrollbar-policy: always-off;
-                    for song[i] in Music.up-next: CoverRow {
-                        width: queue.visible-width;
-                        songs: Music.up-next;
-                        order: i;
-                        song: song;
-                        show-artist: true;
-                        art-size: 44px;
-                        play => { Music.action(Action.play-upcoming, i); }
+                    queue := ListView {
+                        width: parent.width;
+                        height: parent.height;
+                        horizontal-scrollbar-policy: always-off;
+                        vertical-scrollbar-policy: always-off;
+                        for song[i] in Music.up-next: CoverRow {
+                            width: queue.visible-width;
+                            songs: Music.up-next;
+                            order: i;
+                            song: song;
+                            show-artist: true;
+                            art-size: 44px;
+                            play => { Music.action(Action.play-upcoming, i); }
+                        }
+                    }
+                    ScrollBar {
+                        x: parent.width - self.width;
+                        y: 0;
+                        height: parent.height;
+                        viewport-height: queue.content-height;
+                        visible-height: queue.visible-height;
+                        viewport-y <=> queue.content-y;
                     }
                 }
             }
@@ -255,9 +272,22 @@ export component NowPlayingView inherits Rectangle {
             VerticalLayout {
                 horizontal-stretch: 1;
                 padding-top: 52px;
-                if Music.lyrics.length == 0: SectionTitle {
-                    wrap: word-wrap;
-                    text: @tr("Place a matching .lrc file next to the song to see lyrics.");
+                if Music.lyrics.length == 0: VerticalLayout {
+                    alignment: start;
+                    spacing: 18px;
+                    SectionTitle {
+                        wrap: word-wrap;
+                        text: Music.lyrics-status != "" ? Music.lyrics-status
+                            : @tr("Place a matching .lrc file next to the song to see lyrics.");
+                    }
+                    if Music.has-track: HorizontalLayout {
+                        alignment: start;
+                        PillButton {
+                            text: Music.lyrics-loading ? @tr("SearchView" => "Searching…") : @tr("Search lyrics online");
+                            enabled: !Music.lyrics-loading;
+                            clicked => { Music.fetch-lyrics(); }
+                        }
+                    }
                 }
                 if Music.lyrics.length > 0: Lyrics {
                     vertical-stretch: 1;

@@ -1,19 +1,51 @@
 import { Palette } from "std-widgets.slint";
 
 export enum ThemeMode { ink, warm, system }
+export enum ThemePalette { toa, graphite }
+export enum AccentColor { river, coral, emerald, amber, lavender }
 
-// Colours from the Toa design: ink (dark), warm white (light), or as the system.
+// Colours from the Toa design: mode (dark, light, or system), base palette and accent.
 export global Theme {
     in-out property <ThemeMode> mode: ThemeMode.system;
+    in-out property <ThemePalette> palette: ThemePalette.toa;
+    in-out property <AccentColor> accent-color: AccentColor.river;
     callback mode-changed(ThemeMode);
+    callback palette-changed(ThemePalette);
+    callback accent-changed(AccentColor);
+
     out property <bool> light: mode == ThemeMode.warm || (mode == ThemeMode.system && Palette.color-scheme == ColorScheme.light);
-    out property <color> bg: light ? #FFF9EC : #070B40;
-    out property <color> ink: light ? #070B40 : #FFF9EC;
-    out property <color> muted: light ? #5A5D7A : #A8ADCF;
-    out property <color> line: light ? #E8DFCE : #1D2362;
-    out property <color> surface: light ? #F5ECDB : #171D5E;
-    out property <color> bed: light ? #D5D5E0 : #2A3280;
-    out property <color> accent: light ? #0B5EB4 : #0CB6FF;
-    out property <color> water: light ? #0CA2EE : #0CB6FF;
+    property <bool> neutral: palette == ThemePalette.graphite;
+
+    out property <color> bg: neutral
+        ? (light ? #F7F7F9 : #121317)
+        : (light ? #FFF9EC : #070B40);
+    out property <color> ink: neutral
+        ? (light ? #16181F : #F2F3F7)
+        : (light ? #070B40 : #FFF9EC);
+    out property <color> muted: neutral
+        ? (light ? #5E6272 : #9A9EAE)
+        : (light ? #5A5D7A : #A8ADCF);
+    out property <color> line: neutral
+        ? (light ? #E3E5EC : #262832)
+        : (light ? #E8DFCE : #1D2362);
+    out property <color> surface: neutral
+        ? (light ? #ECEEF4 : #1C1E26)
+        : (light ? #F5ECDB : #171D5E);
+    out property <color> bed: neutral
+        ? (light ? #D5D8E2 : #2F3240)
+        : (light ? #D5D5E0 : #2A3280);
+
+    out property <color> accent: accent-color == AccentColor.coral ? (light ? #C9462C : #FF785A)
+        : accent-color == AccentColor.emerald ? (light ? #0E7C5B : #2DD4A0)
+        : accent-color == AccentColor.amber ? (light ? #B36B00 : #F5B841)
+        : accent-color == AccentColor.lavender ? (light ? #6A44C8 : #A98BFF)
+        : (light ? #0B5EB4 : #0CB6FF);
+
+    out property <color> water: accent-color == AccentColor.coral ? (light ? #E55A3E : #FF785A)
+        : accent-color == AccentColor.emerald ? (light ? #149A72 : #2DD4A0)
+        : accent-color == AccentColor.amber ? (light ? #D9860B : #F5B841)
+        : accent-color == AccentColor.lavender ? (light ? #7F5AF0 : #A98BFF)
+        : (light ? #0CA2EE : #0CB6FF);
+
     out property <color> brand: #0CB6FF;
 }

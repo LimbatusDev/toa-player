@@ -107,6 +107,14 @@ impl MusicStore for Database {
     ) -> Result<(), StorageError> {
         self.write(|tx| library::remove_folder(tx, folder, removed))
     }
+
+    fn remove_tracks(
+        &mut self,
+        removed: &HashSet<TrackId>,
+        exclude: bool,
+    ) -> Result<(), StorageError> {
+        self.write(|tx| library::delete_tracks(tx, removed, exclude))
+    }
 }
 
 impl PlaylistStore for Database {

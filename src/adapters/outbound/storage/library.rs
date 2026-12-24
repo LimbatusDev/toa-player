@@ -34,6 +34,10 @@ pub(super) fn read(db: &Connection) -> Result<Library> {
             .prepare("SELECT artist FROM following")?
             .query_map([], |row| row.get(0))?
             .collect::<Result<_>>()?,
+        excluded: db
+            .prepare("SELECT path FROM excluded")?
+            .query_map([], |row| Ok(row.get::<_, Key>(0)?.0))?
+            .collect::<Result<_>>()?,
     };
     library.sort();
     Ok(library)
@@ -134,6 +138,28 @@ pub(super) fn remove_tracks(tx: &Transaction<'_>, removed: &HashSet<TrackId>) ->
     let mut delete = tx.prepare("DELETE FROM tracks WHERE path = ?")?;
     for id in removed {
         delete.execute([Key(id)])?;
+    }
+    Ok(())
+}
+
+pub(super) fn delete_tracks(
+    tx: &Transaction<'_>,
+    removed: &HashSet<TrackId>,
+    exclude: bool,
+) -> Result<()> {
+    remove_tracks(tx, removed)?;
+    let mut delete_fav = tx.prepare("DELETE FROM favorites WHERE path = ?")?;
+    let mut delete_recent = tx.prepare("DELETE FROM recent WHERE path = ?")?;
+    let mut delete_playlist = tx.prepare("DELETE FROM playlist_entries WHERE path = ?")?;
+    let mut insert_excluded = tx.prepare("INSERT OR IGNORE INTO excluded(path) VALUES (?)")?;
+    for id in removed {
+        let key = Key(id);
+        delete_fav.execute([&key])?;
+        delete_recent.execute([&key])?;
+        delete_playlist.execute([&key])?;
+        if exclude {
+            insert_excluded.execute([&key])?;
+        }
     }
     Ok(())
 }

@@ -174,6 +174,18 @@ msgctxt "NowPlayingView"
 msgid "Place a matching .lrc file next to the song to see lyrics."
 msgstr "Guarda un archivo .lrc con el mismo nombre junto a la canción para ver la letra."
 
+msgctxt "NowPlayingView"
+msgid "Search lyrics online"
+msgstr "Buscar letra en línea"
+
+msgctxt "AppWindow"
+msgid "No lyrics found online for this song."
+msgstr "No se encontró la letra en línea para esta canción."
+
+msgctxt "AppWindow"
+msgid "Could not reach the lyrics service. Check your connection and try again."
+msgstr "No se pudo conectar con el servicio de letras. Revisa tu conexión e inténtalo de nuevo."
+
 msgctxt "SearchView"
 msgid "Searching…"
 msgstr "Buscando…"
@@ -331,12 +343,20 @@ msgid "Play"
 msgstr "Reproducir"
 
 msgctxt "AlbumView"
+msgid "Shuffle"
+msgstr "Aleatorio"
+
+msgctxt "AlbumView"
 msgid "Back"
 msgstr "Volver"
 
 msgctxt "AlbumView"
 msgid "Keep listening"
 msgstr "Para seguir escuchando"
+
+msgctxt "AlbumView"
+msgid "Search in album…"
+msgstr "Buscar en el disco…"
 
 msgctxt "ArtistView"
 msgid "Artist image"
@@ -365,6 +385,10 @@ msgstr "Lo más escuchado"
 msgctxt "ArtistView"
 msgid "Discography"
 msgstr "Discografía"
+
+msgctxt "ArtistView"
+msgid "Search in artist…"
+msgstr "Buscar en el artista…"
 
 msgctxt "LibraryView"
 msgid "Library"
@@ -485,6 +509,30 @@ msgstr "N.º de pista"
 msgctxt "SongMenu"
 msgid "Location"
 msgstr "Ubicación"
+
+msgctxt "SongMenu"
+msgid "Remove from library…"
+msgstr "Eliminar de la biblioteca…"
+
+msgctxt "SongMenu"
+msgid "Remove from library"
+msgstr "Eliminar de la biblioteca"
+
+msgctxt "SongMenu"
+msgid "You can remove it from your Toa library only, or also move the audio files to the Trash."
+msgstr "Puedes quitarla solo de tu biblioteca de Toa o también mover los archivos de audio a la Papelera."
+
+msgctxt "SongMenu"
+msgid "This will hide it from your Toa library."
+msgstr "Esto la ocultará de tu biblioteca de Toa."
+
+msgctxt "SongMenu"
+msgid "Library only"
+msgstr "Solo biblioteca"
+
+msgctxt "SongMenu"
+msgid "Move to Trash"
+msgstr "Mover a la Papelera"
 
 msgctxt "SettingsView"
 msgid "Select individual songs"
@@ -703,8 +751,8 @@ msgid "Development"
 msgstr "Desarrollo"
 
 msgctxt "AboutDialog"
-msgid "Manuel Ernesto and Reinier Hernández"
-msgstr "Manuel Ernesto y Reinier Hernández"
+msgid "and"
+msgstr "y"
 
 msgctxt "AboutDialog"
 msgid "Open source"
@@ -777,6 +825,62 @@ msgstr "Tema"
 msgctxt "SettingsView"
 msgid "For the menus, not your music"
 msgstr "El de los menús, no el de tu música"
+
+msgctxt "SettingsView"
+msgid "Dark"
+msgstr "Oscuro"
+
+msgctxt "SettingsView"
+msgid "Neutral carbon"
+msgstr "Carbón neutro"
+
+msgctxt "SettingsView"
+msgid "Clean paper"
+msgstr "Blanco papel"
+
+msgctxt "SettingsView"
+msgid "Palette"
+msgstr "Paleta"
+
+msgctxt "SettingsView"
+msgid "Night blue and warm white"
+msgstr "Azul noche y blanco cálido"
+
+msgctxt "SettingsView"
+msgid "Graphite"
+msgstr "Grafito"
+
+msgctxt "SettingsView"
+msgid "Neutral dark and paper"
+msgstr "Carbón neutro y papel"
+
+msgctxt "SettingsView"
+msgid "Accent color"
+msgstr "Color de acento"
+
+msgctxt "SettingsView"
+msgid "Highlights active songs, controls and the wave"
+msgstr "Resalta la canción activa, los controles y la onda"
+
+msgctxt "SettingsView"
+msgid "River"
+msgstr "Río"
+
+msgctxt "SettingsView"
+msgid "Coral"
+msgstr "Coral"
+
+msgctxt "SettingsView"
+msgid "Emerald"
+msgstr "Esmeralda"
+
+msgctxt "SettingsView"
+msgid "Amber"
+msgstr "Ámbar"
+
+msgctxt "SettingsView"
+msgid "Lavender"
+msgstr "Lavanda"
 
 msgctxt "SettingsView"
 msgid "Coming soon"
@@ -1239,6 +1343,26 @@ msgstr "Exportar M3U…"
 msgctxt "PlaylistsView"
 msgid "Last import skipped {} unavailable or unsupported entries."
 msgstr "La última importación omitió {} entradas no disponibles o incompatibles."
+
+msgctxt "PlaylistsView"
+msgid "New playlist"
+msgstr "Nueva lista"
+
+msgctxt "PlaylistsView"
+msgid "Rename…"
+msgstr "Renombrar…"
+
+msgctxt "PlaylistsView"
+msgid "Delete…"
+msgstr "Eliminar…"
+
+msgctxt "PlaylistsView"
+msgid "Delete playlist"
+msgstr "Eliminar lista"
+
+msgctxt "PlaylistsView"
+msgid "This removes the playlist only; your songs stay in the library."
+msgstr "Esto solo elimina la lista; tus canciones siguen en la biblioteca."
 
 msgctxt "OnboardingView"
 msgid "Choose your sources. You can change them later."

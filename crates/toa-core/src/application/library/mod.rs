@@ -59,12 +59,30 @@ pub struct Library {
     /// Unix seconds when marked as a favorite. Older favorites have no known date.
     pub favorites: HashMap<TrackId, Option<i64>>,
     pub following: HashSet<String>,
+    pub excluded: HashSet<TrackId>,
 }
 
 impl Library {
     pub fn add_folder(&mut self, folder: PathBuf) {
         if !self.folders.contains(&folder) {
             self.folders.push(folder);
+        }
+    }
+
+    pub fn remove_tracks(&mut self, removed: &HashSet<TrackId>, exclude: bool) {
+        if removed.is_empty() {
+            return;
+        }
+        self.apply(Vec::new(), removed.clone());
+        self.favorites.retain(|id, _| !removed.contains(id));
+        self.recent.retain(|id| !removed.contains(id));
+        for list in self.playlists.values_mut() {
+            if list.iter().any(|id| removed.contains(id)) {
+                Arc::make_mut(list).retain(|id| !removed.contains(id));
+            }
+        }
+        if exclude {
+            self.excluded.extend(removed.iter().cloned());
         }
     }
 

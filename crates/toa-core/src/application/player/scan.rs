@@ -99,6 +99,7 @@ impl Scans {
                     context: self.context.clone(),
                     sources: self.sources.clone(),
                     previous: library.tracks.clone(),
+                    excluded: library.excluded.clone(),
                     target,
                     play,
                     automatic,
@@ -178,6 +179,10 @@ impl Scans {
             let kept: HashSet<_> = result.changed.iter().map(|t| &t.id).collect();
             result.renamed.retain(|_, new| kept.contains(new));
         }
+        if !library.excluded.is_empty() {
+            result.changed.retain(|t| !library.excluded.contains(&t.id));
+            result.play.retain(|t| !library.excluded.contains(&t.id));
+        }
         result
     }
 }
@@ -192,6 +197,7 @@ pub struct ScanJob {
     context: ScanContext,
     sources: Arc<SourceRegistry>,
     previous: LibraryTracks,
+    excluded: HashSet<TrackId>,
     target: Target,
     play: bool,
     automatic: bool,
@@ -305,7 +311,14 @@ impl ScanJob {
         match self.target {
             Target::Catalog(id) => {
                 let result = self.sources.fetch(&id, &self.context).and_then(|snapshot| {
-                    sync_catalog(&id, snapshot, &self.previous, &self.context, &mut progress)
+                    sync_catalog(
+                        &id,
+                        snapshot,
+                        &self.previous,
+                        &self.excluded,
+                        &self.context,
+                        &mut progress,
+                    )
                 });
                 result.unwrap_or_else(|error| ScanResult {
                     failure: Some((id, error)),
@@ -319,7 +332,11 @@ impl ScanJob {
                 if self.context.should_stop() {
                     return ScanResult::default();
                 }
-                let files = discovery.unique_files();
+                let files: Vec<_> = discovery
+                    .unique_files()
+                    .into_iter()
+                    .filter(|file| !self.excluded.contains(&TrackId::Local((*file).to_owned())))
+                    .collect();
                 let total = files.len();
                 let mut previous: HashMap<_, _> = self
                     .previous
@@ -404,6 +421,7 @@ fn sync_catalog(
     id: &SourceId,
     snapshot: crate::ports::outbound::CatalogSnapshot,
     previous: &LibraryTracks,
+    excluded: &HashSet<TrackId>,
     context: &ScanContext,
     progress: &mut impl FnMut(&Track, usize, usize),
 ) -> Result<ScanResult, ProviderError> {
@@ -418,6 +436,9 @@ fn sync_catalog(
     for (index, mut track) in snapshot.tracks.into_iter().enumerate() {
         if context.should_stop() {
             return Err(ProviderError::Unavailable);
+        }
+        if excluded.contains(&track.id) {
+            continue;
         }
         let prior = old.remove(&track.id);
         track.added_at = prior.map_or(Some(now), |t| t.added_at);

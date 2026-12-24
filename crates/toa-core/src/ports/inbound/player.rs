@@ -97,6 +97,7 @@ pub trait PlayerControls: PlayerView {
     fn set_favorites(&mut self, tracks: Vec<TrackId>, liked: bool) -> Result<(), StorageError>;
     fn toggle_following(&mut self, artist: &str) -> Result<(), StorageError>;
     fn remove_folder(&mut self, folder: &Path) -> Result<(), StorageError>;
+    fn remove_tracks(&mut self, tracks: Vec<TrackId>, exclude: bool) -> Result<(), StorageError>;
     fn configure_catalog(
         &mut self,
         id: &SourceId,

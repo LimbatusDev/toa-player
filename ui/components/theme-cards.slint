@@ -1,4 +1,4 @@
-import { Theme, ThemeMode } from "../theme.slint";
+import { Theme, ThemeMode, ThemePalette, AccentColor } from "../theme.slint";
 import { Pressable } from "controls.slint";
 import { Motion } from "motion.slint";
 
@@ -23,8 +23,23 @@ export component RadioDot inherits Rectangle {
 // A miniature of the app in one theme, as drawn on the theme cards.
 component ThemePreview inherits Rectangle {
     in property <bool> light;
+    property <bool> neutral: Theme.palette == ThemePalette.graphite;
+    property <color> preview-bg: neutral
+        ? (light ? #F7F7F9 : #121317)
+        : (light ? #FFF9EC : #070B40);
+    property <color> preview-ink: neutral
+        ? (light ? #16181F : #F2F3F7)
+        : (light ? #070B40 : #FFF9EC);
+    property <color> preview-bed: neutral
+        ? (light ? #D5D8E2 : #2F3240)
+        : (light ? #D5D5E0 : #2A3280);
+    property <color> preview-accent: Theme.accent-color == AccentColor.coral ? (light ? #E55A3E : #FF785A)
+        : Theme.accent-color == AccentColor.emerald ? (light ? #149A72 : #2DD4A0)
+        : Theme.accent-color == AccentColor.amber ? (light ? #D9860B : #F5B841)
+        : Theme.accent-color == AccentColor.lavender ? (light ? #7F5AF0 : #A98BFF)
+        : (light ? #0CA2EE : #0CB6FF);
 
-    background: light ? #FFF9EC : #070B40;
+    background: preview-bg;
     clip: true;
 
     VerticalLayout {
@@ -39,17 +54,17 @@ component ThemePreview inherits Rectangle {
                 Rectangle {
                     height: 5px;
                     border-radius: 3px;
-                    background: root.light ? #070B40 : #FFF9EC;
+                    background: root.preview-ink;
                 }
                 Rectangle {
                     height: 5px;
                     border-radius: 3px;
-                    background: root.light ? #D5D5E0 : #2A3280;
+                    background: root.preview-bed;
                 }
                 Rectangle {
                     height: 5px;
                     border-radius: 3px;
-                    background: root.light ? #D5D5E0 : #2A3280;
+                    background: root.preview-bed;
                 }
             }
             HorizontalLayout {
@@ -78,12 +93,12 @@ component ThemePreview inherits Rectangle {
             Rectangle {
                 x: 0;
                 width: parent.width * 0.45;
-                background: root.light ? #0B9CE8 : #0CB6FF;
+                background: root.preview-accent;
             }
             Rectangle {
                 x: parent.width * 0.45;
                 width: parent.width * 0.55;
-                background: root.light ? #D5D5E0 : #2A3280;
+                background: root.preview-bed;
             }
         }
         Rectangle {
@@ -163,6 +178,143 @@ export component ThemeCard inherits Pressable {
                 color: Theme.muted;
                 overflow: elide;
             }
+        }
+    }
+}
+
+export component PaletteCard inherits Pressable {
+    in property <ThemePalette> palette;
+    in property <string> name;
+    in property <string> note;
+    in property <color> dark-swatch;
+    in property <color> light-swatch;
+    property <bool> selected: Theme.palette == palette;
+
+    label: name;
+    height: 76px;
+    border-radius: 14px;
+    border-width: 2px;
+    border-color: selected ? Theme.accent : Theme.line;
+    background: self.hovered ? Theme.surface : transparent;
+    animate border-color, background { duration: Motion.hover; easing: ease-out; }
+    accessible-role: radio-button;
+    accessible-checked: selected;
+    clicked => {
+        Theme.palette = palette;
+        Theme.palette-changed(palette);
+    }
+
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 14px;
+
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 38px;
+                height: 38px;
+                border-radius: 19px;
+                border-width: 1px;
+                border-color: Theme.line;
+                clip: true;
+
+                Rectangle {
+                    x: 0;
+                    y: 0;
+                    width: parent.width / 2;
+                    height: parent.height;
+                    background: root.dark-swatch;
+                }
+                Rectangle {
+                    x: parent.width / 2;
+                    y: 0;
+                    width: parent.width / 2;
+                    height: parent.height;
+                    background: root.light-swatch;
+                }
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Text {
+                text: root.name;
+                font-size: 15px;
+                font-weight: 600;
+                color: Theme.ink;
+            }
+            Text {
+                text: root.note;
+                font-size: 13px;
+                color: Theme.muted;
+                overflow: elide;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            RadioDot {
+                checked: root.selected;
+            }
+        }
+    }
+}
+
+export component AccentSwatch inherits Pressable {
+    in property <AccentColor> accent;
+    in property <string> name;
+    in property <color> swatch;
+    property <bool> selected: Theme.accent-color == accent;
+
+    label: name;
+    width: 72px;
+    height: 70px;
+    border-radius: 12px;
+    background: self.hovered ? Theme.surface : transparent;
+    animate background { duration: Motion.hover; easing: ease-out; }
+    accessible-role: radio-button;
+    accessible-checked: selected;
+    clicked => {
+        Theme.accent-color = accent;
+        Theme.accent-changed(accent);
+    }
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 7px;
+
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 34px;
+                height: 34px;
+                border-radius: 17px;
+                border-width: root.selected ? 2px : 0px;
+                border-color: root.swatch;
+                animate border-width { duration: Motion.hover; easing: ease-out; }
+
+                Rectangle {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    width: root.selected ? 24px : 28px;
+                    height: self.width;
+                    border-radius: self.width / 2;
+                    background: root.swatch;
+                    animate width { duration: Motion.hover; easing: ease-out; }
+                }
+            }
+        }
+
+        Text {
+            text: root.name;
+            font-size: 12px;
+            font-weight: root.selected ? 600 : 500;
+            color: root.selected ? Theme.ink : Theme.muted;
+            horizontal-alignment: center;
+            overflow: elide;
         }
     }
 }

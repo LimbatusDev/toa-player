@@ -301,12 +301,70 @@ impl Catalog {
         music.set_suggestions(album_model(self.index.suggestions(album as usize)));
     }
 
+    pub fn filter_album(&self, music: &Music, album: i32, query: &str) {
+        let Some(current) = self.index.albums.get(album as usize) else {
+            music.set_album_songs(ModelRc::default());
+            return;
+        };
+        let query = normalize(query.trim());
+        let songs: Vec<SongRef> = (0..current.rows.len())
+            .filter(|&row| {
+                if query.is_empty() {
+                    return true;
+                }
+                let track = &current.tracks[current.rows[row]];
+                normalize(&track.title).contains(&query)
+                    || normalize(&track.artist).contains(&query)
+                    || normalize(&track.genre).contains(&query)
+                    || track.year.is_some_and(|y| y.to_string().contains(&query))
+            })
+            .map(|track| SongRef {
+                album,
+                track: track as i32,
+            })
+            .collect();
+        music.set_album_songs(model(songs));
+    }
+
     pub fn artist(&self, music: &Music, artist: &str) {
         let (releases, songs) = self.index.artist(artist);
         music.set_artist_name(artist.into());
         music.set_following(self.index.follows(artist));
+        music.set_artist_cover(releases.first().map_or(-1, |&i| i as i32));
         music.set_artist_songs(song_model(songs));
         music.set_artist_releases(album_model(releases));
+    }
+
+    pub fn filter_artist(&self, music: &Music, query: &str) {
+        let artist = music.get_artist_name();
+        let (releases, songs) = self.index.artist(artist.as_str());
+        let query = normalize(query.trim());
+        if query.is_empty() {
+            music.set_artist_songs(song_model(songs));
+            music.set_artist_releases(album_model(releases));
+            return;
+        }
+        let filtered_songs = songs.into_iter().filter(|&song| {
+            self.index.track(song).is_some_and(|track| {
+                normalize(&track.title).contains(&query)
+                    || normalize(track.album_title()).contains(&query)
+                    || normalize(&track.genre).contains(&query)
+                    || track.year.is_some_and(|y| y.to_string().contains(&query))
+            })
+        });
+        let filtered_releases = releases
+            .into_iter()
+            .filter(|&album_idx| {
+                self.index.albums.get(album_idx).is_some_and(|album| {
+                    let first = album.first();
+                    normalize(first.album_title()).contains(&query)
+                        || normalize(&first.genre).contains(&query)
+                        || first.year.is_some_and(|y| y.to_string().contains(&query))
+                })
+            })
+            .collect();
+        music.set_artist_songs(song_model(filtered_songs));
+        music.set_artist_releases(album_model(filtered_releases));
     }
 }
 

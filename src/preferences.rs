@@ -231,6 +231,73 @@ pub fn save_theme(dir: Option<&Path>, theme: Theme) {
     write(dir, "welcome", name);
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Palette {
+    #[default]
+    Toa,
+    Graphite,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Accent {
+    #[default]
+    River,
+    Coral,
+    Emerald,
+    Amber,
+    Lavender,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct AppearanceSettings {
+    pub palette: Palette,
+    pub accent: Accent,
+}
+
+pub fn load_appearance(dir: Option<&Path>) -> AppearanceSettings {
+    let mut appearance = AppearanceSettings::default();
+    for (key, value) in entries(&read(dir, "appearance").unwrap_or_default()) {
+        match key {
+            "palette" => {
+                appearance.palette = match value {
+                    "graphite" => Palette::Graphite,
+                    _ => Palette::Toa,
+                };
+            }
+            "accent" => {
+                appearance.accent = match value {
+                    "coral" => Accent::Coral,
+                    "emerald" => Accent::Emerald,
+                    "amber" => Accent::Amber,
+                    "lavender" => Accent::Lavender,
+                    _ => Accent::River,
+                };
+            }
+            _ => {}
+        }
+    }
+    appearance
+}
+
+pub fn save_appearance(dir: Option<&Path>, appearance: AppearanceSettings) {
+    let palette = match appearance.palette {
+        Palette::Toa => "toa",
+        Palette::Graphite => "graphite",
+    };
+    let accent = match appearance.accent {
+        Accent::River => "river",
+        Accent::Coral => "coral",
+        Accent::Emerald => "emerald",
+        Accent::Amber => "amber",
+        Accent::Lavender => "lavender",
+    };
+    write(
+        dir,
+        "appearance",
+        &format!("palette={palette}\naccent={accent}\n"),
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

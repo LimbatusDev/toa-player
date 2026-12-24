@@ -3,8 +3,12 @@ use std::{
     time::Duration,
 };
 
-use super::{Event, Music, Sender, catalog::model};
-use slint::SharedString;
+use super::{AppWindow, Event, Music, Sender, catalog::model};
+use crate::adapters::outbound::{
+    filesystem::lrc,
+    lrclib::{self, FetchError, OnlineLyrics},
+};
+use slint::{ComponentHandle, SharedString};
 use toa_core::{
     domain::{Track, TrackId},
     ports::outbound::{Lyrics as Lines, LyricsProvider},
@@ -16,6 +20,7 @@ type Request = (Track, Sender);
 pub(super) struct Lyrics {
     worker: Option<mpsc::Sender<Request>>,
     loading: bool,
+    online_loading: bool,
     pending: Option<Request>,
     track: Option<Track>,
     times: Vec<Duration>,
@@ -49,7 +54,11 @@ impl Lyrics {
         if self.track.as_ref() != track {
             self.track = track.cloned();
             self.times.clear();
+            self.online_loading = false;
             music.set_lyrics(Default::default());
+            music.set_lyrics_synced(true);
+            music.set_lyrics_loading(false);
+            music.set_lyrics_status(Default::default());
             if self.worker.is_some() {
                 self.pending = track.map(|t| (t.clone(), sender.clone()));
                 if !self.loading {
@@ -83,11 +92,94 @@ impl Lyrics {
             .map(|(time, line)| (time, SharedString::from(line)))
             .unzip();
         self.times = times;
+        music.set_lyrics_synced(true);
         music.set_lyrics(model(text));
         self.highlight(music);
     }
 
+    pub fn fetch_online(&mut self, music: &Music, sender: &Sender) {
+        let Some(track) = self.track.clone() else {
+            return;
+        };
+        if self.online_loading {
+            return;
+        }
+        self.online_loading = true;
+        music.set_lyrics_loading(true);
+        music.set_lyrics_status(Default::default());
+        let sender = sender.clone();
+        std::thread::spawn(move || {
+            let outcome = match lrclib::fetch(&track) {
+                Ok(OnlineLyrics::Synced(raw)) => match lrc::parse(&raw) {
+                    Ok(lines) if !lines.is_empty() => {
+                        if let Some(path) = track.local_path() {
+                            let _ = std::fs::write(path.with_extension("lrc"), raw.as_bytes());
+                        }
+                        Ok((lines, true))
+                    }
+                    _ => Err(FetchError::NotFound),
+                },
+                Ok(OnlineLyrics::Plain(raw)) => {
+                    let lines: Lines = raw
+                        .lines()
+                        .map(|line| (Duration::ZERO, line.to_owned()))
+                        .collect();
+                    if lines.is_empty() {
+                        Err(FetchError::NotFound)
+                    } else {
+                        Ok((lines, false))
+                    }
+                }
+                Err(error) => Err(error),
+            };
+            sender.send(Event::OnlineLyrics(track.id, outcome));
+        });
+    }
+
+    pub fn online_loaded(
+        &mut self,
+        ui: &AppWindow,
+        id: TrackId,
+        outcome: Result<(Lines, bool), FetchError>,
+    ) {
+        if self.track.as_ref().map(|t| &t.id) != Some(&id) {
+            return;
+        }
+        self.online_loading = false;
+        let music = ui.global::<Music>();
+        music.set_lyrics_loading(false);
+        match outcome {
+            Ok((lines, synced)) => {
+                let (times, text): (Vec<Duration>, Vec<SharedString>) = lines
+                    .into_iter()
+                    .map(|(time, line)| (time, SharedString::from(line)))
+                    .unzip();
+                self.times = if synced { times } else { Vec::new() };
+                music.set_lyrics_synced(synced);
+                music.set_lyrics_status(Default::default());
+                music.set_lyrics(model(text));
+                if synced {
+                    self.highlight(&music);
+                } else {
+                    music.set_current_lyric(-1);
+                }
+            }
+            Err(FetchError::NotFound) => {
+                music.set_lyrics_status(ui.get_lyrics_not_found());
+            }
+            Err(FetchError::Network) => {
+                music.set_lyrics_status(ui.get_lyrics_network_error());
+            }
+        }
+    }
+
     fn highlight(&self, music: &Music) {
+        if self.times.is_empty() {
+            if music.get_current_lyric() != -1 {
+                music.set_current_lyric(-1);
+            }
+            return;
+        }
         let current = self.times.partition_point(|&time| time <= self.position) as i32 - 1;
         if current != music.get_current_lyric() {
             music.set_current_lyric(current);

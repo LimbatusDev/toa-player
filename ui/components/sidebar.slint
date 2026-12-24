@@ -2,7 +2,7 @@ import { Theme } from "../theme.slint";
 import { Nav, Screen } from "../navigation.slint";
 import { Settings } from "../settings.slint";
 import { Logo } from "brand.slint";
-import { LinkButton, TabButton } from "controls.slint";
+import { TabButton } from "controls.slint";
 
 export component Sidebar inherits Rectangle {
     Rectangle {
@@ -57,13 +57,11 @@ export component Sidebar inherits Rectangle {
                 selected: Nav.section == Screen.settings;
                 clicked => { Nav.go(Screen.settings); }
             }
-            HorizontalLayout {
-                alignment: start;
-                LinkButton {
-                    text: @tr("About Toa");
-                    text-color: Theme.muted;
-                    clicked => { Nav.about-open = true; }
-                }
+            TabButton {
+                text: @tr("About Toa");
+                font-size: 15px;
+                selected: Nav.about-open;
+                clicked => { Nav.about-open = true; }
             }
         }
     }

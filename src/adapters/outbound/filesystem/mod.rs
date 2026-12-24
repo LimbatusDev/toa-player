@@ -50,6 +50,57 @@ pub fn reveal(file: &Path) -> std::io::Result<()> {
     }
 }
 
+pub fn trash(file: &Path) -> std::io::Result<()> {
+    use std::process::Command;
+
+    let file = std::path::absolute(file)?;
+    if file.symlink_metadata().is_err() {
+        return Ok(());
+    }
+    #[cfg(target_os = "macos")]
+    let status = match Command::new("/usr/bin/trash").arg(&file).status() {
+        Ok(status) => status,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Command::new("osascript")
+            .args([
+                "-e",
+                "on run argv",
+                "-e",
+                "tell application \"Finder\" to delete POSIX file (item 1 of argv)",
+                "-e",
+                "end run",
+                "--",
+            ])
+            .arg(&file)
+            .status()?,
+        Err(error) => return Err(error),
+    };
+    #[cfg(target_os = "windows")]
+    let status = Command::new("powershell")
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            "Add-Type -AssemblyName Microsoft.VisualBasic; \
+             [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile(\
+             $args[0], 'OnlyErrorDialogs', 'SendToRecycleBin')",
+        ])
+        .arg(&file)
+        .status()?;
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let status = Command::new("gio")
+        .args(["trash", "--"])
+        .arg(&file)
+        .status()?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(std::io::Error::other(format!(
+            "{}: {status}",
+            file.display()
+        )))
+    }
+}
+
 pub struct LocalFiles<M>(pub M);
 
 impl<M: MetadataReader> MusicSource for LocalFiles<M> {

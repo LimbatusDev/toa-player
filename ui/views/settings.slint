@@ -1,10 +1,10 @@
-import { Theme, ThemeMode } from "../theme.slint";
+import { Theme, ThemeMode, ThemePalette, AccentColor } from "../theme.slint";
 import { Nav, SettingsTab, Screen, LibraryTab } from "../navigation.slint";
 import { Music, SourceAction } from "../music.slint";
 import { Youtube } from "../youtube.slint";
 import { Settings } from "../settings.slint";
 import { Dropdown, Heading, PillButton, Pressable, ScrollPane, TabButton } from "../components/controls.slint";
-import { ThemeCard } from "../components/theme-cards.slint";
+import { AccentSwatch, PaletteCard, ThemeCard } from "../components/theme-cards.slint";
 import { EqualizerGraph } from "../components/equalizer-graph.slint";
 import { Integrations } from "integrations.slint";
 import { Motion } from "../components/motion.slint";
@@ -574,7 +574,7 @@ export component SettingsView inherits ScrollPane {
                     font-weight: 700;
                 }
 
-                Rectangle { height: 18px; }
+                Rectangle { height: 16px; }
 
                 HorizontalLayout {
                     spacing: 16px;
@@ -582,8 +582,8 @@ export component SettingsView inherits ScrollPane {
                     accessible-role: list;
                     accessible-label: @tr("Theme");
                     for choice in [
-                        { mode: ThemeMode.ink, name: @tr("OnboardingView" => "Ink"), note: @tr("OnboardingView" => "Night blue") },
-                        { mode: ThemeMode.warm, name: @tr("OnboardingView" => "Light"), note: @tr("OnboardingView" => "Warm white") },
+                        { mode: ThemeMode.ink, name: @tr("Dark"), note: Theme.palette == ThemePalette.graphite ? @tr("Neutral carbon") : @tr("OnboardingView" => "Night blue") },
+                        { mode: ThemeMode.warm, name: @tr("OnboardingView" => "Light"), note: Theme.palette == ThemePalette.graphite ? @tr("Clean paper") : @tr("OnboardingView" => "Warm white") },
                         { mode: ThemeMode.system, name: @tr("OnboardingView" => "Automatic"), note: @tr("OnboardingView" => "Like your system") },
                     ]: ThemeCard {
                         horizontal-stretch: 1;
@@ -593,21 +593,90 @@ export component SettingsView inherits ScrollPane {
                     }
                 }
 
-                Rectangle { height: 24px; }
+                Rectangle { height: 28px; }
                 Divider { }
+                Rectangle { height: 22px; }
 
-                SettingRow {
-                    title: @tr("AppWindow" => "Language");
-                    subtitle: @tr("For the menus, not your music");
+                Text {
+                    text: @tr("Palette");
+                    color: Theme.ink;
+                    font-size: 16px;
+                    font-weight: 700;
+                }
 
-                    Dropdown {
-                        label: @tr("AppWindow" => "Language");
-                        model: root.languages;
-                        current-index: root.language-index;
-                        selected(index) => {
-                            root.language-index = index;
-                            root.language-changed(index);
-                        }
+                Rectangle { height: 14px; }
+
+                HorizontalLayout {
+                    spacing: 14px;
+                    alignment: stretch;
+                    accessible-role: list;
+                    accessible-label: @tr("Palette");
+                    PaletteCard {
+                        horizontal-stretch: 1;
+                        palette: ThemePalette.toa;
+                        name: "Toa";
+                        note: @tr("Night blue and warm white");
+                        dark-swatch: #070B40;
+                        light-swatch: #FFF9EC;
+                    }
+                    PaletteCard {
+                        horizontal-stretch: 1;
+                        palette: ThemePalette.graphite;
+                        name: @tr("Graphite");
+                        note: @tr("Neutral dark and paper");
+                        dark-swatch: #121317;
+                        light-swatch: #F7F7F9;
+                    }
+                }
+
+                Rectangle { height: 26px; }
+                Divider { }
+                Rectangle { height: 22px; }
+
+                Text {
+                    text: @tr("Accent color");
+                    color: Theme.ink;
+                    font-size: 16px;
+                    font-weight: 700;
+                }
+                Rectangle { height: 4px; }
+                Text {
+                    text: @tr("Highlights active songs, controls and the wave");
+                    color: Theme.muted;
+                    font-size: 14px;
+                }
+
+                Rectangle { height: 14px; }
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: start;
+                    accessible-role: list;
+                    accessible-label: @tr("Accent color");
+                    AccentSwatch {
+                        accent: AccentColor.river;
+                        name: @tr("River");
+                        swatch: Theme.light ? #0B5EB4 : #0CB6FF;
+                    }
+                    AccentSwatch {
+                        accent: AccentColor.coral;
+                        name: @tr("Coral");
+                        swatch: Theme.light ? #C9462C : #FF785A;
+                    }
+                    AccentSwatch {
+                        accent: AccentColor.emerald;
+                        name: @tr("Emerald");
+                        swatch: Theme.light ? #0E7C5B : #2DD4A0;
+                    }
+                    AccentSwatch {
+                        accent: AccentColor.amber;
+                        name: @tr("Amber");
+                        swatch: Theme.light ? #B36B00 : #F5B841;
+                    }
+                    AccentSwatch {
+                        accent: AccentColor.lavender;
+                        name: @tr("Lavender");
+                        swatch: Theme.light ? #6A44C8 : #A98BFF;
                     }
                 }
             }
@@ -705,6 +774,21 @@ export component SettingsView inherits ScrollPane {
 
             if Nav.settings-tab == SettingsTab.general: VerticalLayout {
                 alignment: start;
+
+                SettingRow {
+                    title: @tr("AppWindow" => "Language");
+                    subtitle: @tr("For the menus, not your music");
+
+                    Dropdown {
+                        label: @tr("AppWindow" => "Language");
+                        model: root.languages;
+                        current-index: root.language-index;
+                        selected(index) => {
+                            root.language-index = index;
+                            root.language-changed(index);
+                        }
+                    }
+                }
 
                 SettingRow {
                     title: @tr("Keep playing when closing the window");

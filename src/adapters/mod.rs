@@ -20,4 +20,5 @@ pub struct FileActions {
     pub import: fn(&Path) -> io::Result<ImportedPlaylist>,
     pub export: fn(&Path, &[PathBuf]) -> io::Result<()>,
     pub reveal: fn(&Path) -> io::Result<()>,
+    pub trash: fn(&Path) -> io::Result<()>,
 }
