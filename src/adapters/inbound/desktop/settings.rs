@@ -6,8 +6,8 @@ use toa_core::{
     ports::outbound::AudioCapabilities,
 };
 
-use super::{AccentColor, AppWindow, Settings, ThemeMode, ThemePalette, show_error};
-use crate::preferences::{self, Accent, GeneralSettings, Palette, Theme};
+use super::{AppWindow, Settings, show_error};
+use crate::preferences::{self, GeneralSettings};
 pub use crate::preferences::{
     PlaybackSettings, load_equalizer, load_playback as load, save_equalizer,
 };
@@ -25,68 +25,6 @@ pub const EQ_PRESETS: [[i32; EQ_BANDS]; 6] = [
 pub struct LoadedSettings {
     pub playback: PlaybackSettings,
     pub equalizer: Equalizer,
-}
-
-impl From<Theme> for ThemeMode {
-    fn from(theme: Theme) -> Self {
-        match theme {
-            Theme::Ink => Self::Ink,
-            Theme::Warm => Self::Warm,
-            Theme::System => Self::System,
-        }
-    }
-}
-
-impl From<ThemeMode> for Theme {
-    fn from(mode: ThemeMode) -> Self {
-        match mode {
-            ThemeMode::Ink => Self::Ink,
-            ThemeMode::Warm => Self::Warm,
-            ThemeMode::System => Self::System,
-        }
-    }
-}
-
-impl From<Palette> for ThemePalette {
-    fn from(palette: Palette) -> Self {
-        match palette {
-            Palette::Toa => Self::Toa,
-            Palette::Graphite => Self::Graphite,
-        }
-    }
-}
-
-impl From<ThemePalette> for Palette {
-    fn from(palette: ThemePalette) -> Self {
-        match palette {
-            ThemePalette::Toa => Self::Toa,
-            ThemePalette::Graphite => Self::Graphite,
-        }
-    }
-}
-
-impl From<Accent> for AccentColor {
-    fn from(accent: Accent) -> Self {
-        match accent {
-            Accent::River => Self::River,
-            Accent::Coral => Self::Coral,
-            Accent::Emerald => Self::Emerald,
-            Accent::Amber => Self::Amber,
-            Accent::Lavender => Self::Lavender,
-        }
-    }
-}
-
-impl From<AccentColor> for Accent {
-    fn from(accent: AccentColor) -> Self {
-        match accent {
-            AccentColor::River => Self::River,
-            AccentColor::Coral => Self::Coral,
-            AccentColor::Emerald => Self::Emerald,
-            AccentColor::Amber => Self::Amber,
-            AccentColor::Lavender => Self::Lavender,
-        }
-    }
 }
 
 pub(super) fn matching_preset(bands: &[i32; EQ_BANDS]) -> i32 {

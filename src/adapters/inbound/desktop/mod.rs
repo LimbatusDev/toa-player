@@ -1,3 +1,4 @@
+mod appearance;
 mod artwork;
 mod audio_settings;
 mod browse;
@@ -25,14 +26,14 @@ mod window;
 mod worker;
 
 use std::{
-    cell::{Cell, OnceCell, RefCell},
+    cell::{Cell, RefCell},
     rc::Rc,
     sync::{Arc, mpsc},
     time::Duration,
 };
 
 use crate::adapters::{FileActions, ImportedPlaylist, LookupError, LyricsLookup, LyricsText};
-use slint::{LogicalSize, VecModel, Weak, winit_030::WinitWindowAccessor};
+use slint::{LogicalSize, VecModel, Weak};
 use toa_core::{
     application::PlaybackSnapshot,
     domain::{Equalizer, TrackId},
@@ -143,14 +144,6 @@ impl Controller {
         Some(self.playback.borrow().as_ref()?.status().track?.id.clone())
     }
 
-    fn show(&self, ui: &AppWindow) -> Result<(), slint::PlatformError> {
-        ui.show()?;
-        ui.set_window_shown(true);
-        #[cfg(target_os = "linux")]
-        self.drops.attach(ui, self.sender.clone());
-        Ok(())
-    }
-
     fn handle(&self, event: Event) {
         match event {
             #[cfg(target_os = "linux")]
@@ -193,16 +186,7 @@ impl Controller {
             Event::System(SystemCommand::RefreshLibrary) => {
                 self.submit(Job::Request(ScanRequest::Refresh));
             }
-            Event::System(SystemCommand::Raise) => {
-                tray::set_dock_visible(true);
-                let ui = self.ui();
-                let _ = self.show(&ui);
-                ui.window().set_minimized(false);
-                ui.window()
-                    .with_winit_window(|window| window.focus_window());
-                let logical = ui.window().size().to_logical(ui.window().scale_factor());
-                tray::position_traffic_lights(logical.width, ui.global::<Music>().get_compact());
-            }
+            Event::System(SystemCommand::Raise) => self.raise(),
             Event::System(SystemCommand::Quit) => {
                 let _ = slint::quit_event_loop();
             }
@@ -275,7 +259,7 @@ impl Desktop {
         };
         let loaded = settings::setup(&ui, config.clone(), general, outputs, capabilities);
         if let Some(config) = config {
-            welcome(&ui, config);
+            appearance::setup(&ui, config);
         }
         Ok(Some(Self {
             ui,
@@ -345,69 +329,7 @@ impl Desktop {
                 c.handle(event);
             }
         });
-        let tray = Rc::new(OnceCell::<tray::Tray>::new());
-        let close_tray = Rc::downgrade(&tray);
-        let weak = ui.as_weak();
-        #[cfg(target_os = "linux")]
-        let drops = controller.drops.clone();
-        ui.window().on_close_requested(move || {
-            #[cfg(target_os = "linux")]
-            drops.detach();
-            let Some(ui) = weak.upgrade() else {
-                let _ = slint::quit_event_loop();
-                return slint::CloseRequestResponse::HideWindow;
-            };
-            ui.set_window_shown(false);
-            let settings = ui.global::<Settings>();
-            let available = close_tray
-                .upgrade()
-                .is_some_and(|tray| tray.get().is_some_and(tray::Tray::available));
-            if !settings.get_keep_playing_on_close() || !available {
-                let _ = slint::quit_event_loop();
-            } else if settings.get_hide_from_dock() {
-                tray::set_dock_visible(false);
-            }
-            slint::CloseRequestResponse::HideWindow
-        });
-        if !start_hidden {
-            controller.show(&ui)?;
-            tray::set_app_icon();
-        }
-        // AppKit requires an active main event loop before creating a status item.
-        // A hidden launch must still be reachable when there is no tray host.
-        let init_tray = tray.clone();
-        let tray_sender = controller.sender.clone();
-        slint::spawn_local(async move {
-            if let Some(icon) = tray::Tray::new(tray_sender.clone()).await {
-                let _ = init_tray.set(icon);
-            }
-            let Some(ui) = tray_sender.ui.upgrade() else {
-                return;
-            };
-            if start_hidden && !ui.window().is_visible() {
-                if !init_tray.get().is_some_and(tray::Tray::available) {
-                    tray_sender.send(Event::System(SystemCommand::Raise));
-                } else if ui.global::<Settings>().get_hide_from_dock() {
-                    tray::set_dock_visible(false);
-                }
-            }
-        })
-        .map_err(|e| e.to_string())?;
-        let reopen_sender = controller.sender.clone();
-        let weak_chrome = ui.as_weak();
-        slint::Timer::single_shot(Duration::from_millis(50), move || {
-            if !start_hidden {
-                tray::set_app_icon();
-                if let Some(ui) = weak_chrome.upgrade() {
-                    let logical = ui.window().size().to_logical(ui.window().scale_factor());
-                    tray::position_traffic_lights(
-                        logical.width,
-                        ui.global::<Music>().get_compact(),
-                    );
-                }
-            }
-            tray::install_dock_reopen_handler(reopen_sender.clone());
-        });
+        let tray = controller.start_window(&ui, start_hidden)?;
         let worker = worker::start(player, rx, controller.sender.clone(), watch);
         controller.bind_sources(&ui, formats, folder);
         ui.invoke_pump();
@@ -423,59 +345,6 @@ impl Desktop {
         ui.hide()?;
         result
     }
-}
-
-fn welcome(ui: &AppWindow, config: std::path::PathBuf) {
-    use crate::preferences::{
-        AppearanceSettings, load_appearance, load_theme, save_appearance, save_theme,
-    };
-    let theme = ui.global::<Theme>();
-    if let Some(saved) = load_theme(Some(&config)) {
-        theme.set_mode(saved.into());
-        ui.global::<Nav>().set_onboarding_step(-1);
-    }
-    let appearance = load_appearance(Some(&config));
-    theme.set_palette(appearance.palette.into());
-    theme.set_accent_color(appearance.accent.into());
-
-    let weak = ui.as_weak();
-    let welcome_config = config.clone();
-    ui.global::<Music>().on_welcome_finished(move || {
-        save_theme(
-            Some(&welcome_config),
-            weak.unwrap().global::<Theme>().get_mode().into(),
-        );
-    });
-    let weak = ui.as_weak();
-    let mode_config = config.clone();
-    theme.on_mode_changed(move |mode| {
-        if weak.unwrap().global::<Nav>().get_onboarding_step() < 0 {
-            save_theme(Some(&mode_config), mode.into());
-        }
-    });
-    let weak = ui.as_weak();
-    let palette_config = config.clone();
-    theme.on_palette_changed(move |palette| {
-        let accent = weak.unwrap().global::<Theme>().get_accent_color().into();
-        save_appearance(
-            Some(&palette_config),
-            AppearanceSettings {
-                palette: palette.into(),
-                accent,
-            },
-        );
-    });
-    let weak = ui.as_weak();
-    theme.on_accent_changed(move |accent| {
-        let palette = weak.unwrap().global::<Theme>().get_palette().into();
-        save_appearance(
-            Some(&config),
-            AppearanceSettings {
-                palette,
-                accent: accent.into(),
-            },
-        );
-    });
 }
 
 fn format_time(duration: Duration) -> String {
