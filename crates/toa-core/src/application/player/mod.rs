@@ -20,6 +20,7 @@ use crate::{
         },
         outbound::{
             AudioOutput, CatalogProvider, MusicSource, MusicStore, NowPlaying, PlaybackResolver,
+            StreamOutput,
         },
     },
 };
@@ -90,6 +91,10 @@ impl<A: AudioOutput, S: MusicStore> Player<A, S> {
         self.playback.clear_restored_session();
     }
 
+    pub fn attach_stream(&mut self, source: SourceId, output: impl StreamOutput + 'static) {
+        self.playback.attach_stream(source, Box::new(output));
+    }
+
     /// Explicitly adding an instance also allows reusing a previously removed ID.
     pub fn register_catalog(
         &mut self,
@@ -150,7 +155,8 @@ impl<A: AudioOutput, S: MusicStore> Player<A, S> {
         {
             self.publish(&last);
         }
-        if status.state != PlaybackState::Stopped
+        if !self.playback.streaming()
+            && status.state != PlaybackState::Stopped
             && let Some(track) = status.track
         {
             self.recent_dirty |= self.library.played(&track.id);
@@ -233,6 +239,7 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
             Command::Pause if playback.status().state != PlaybackState::Playing => return Ok(()),
             Command::Play | Command::Pause | Command::Toggle => playback.toggle()?,
             Command::Stop => playback.stop(),
+            Command::DisconnectStream(id) => playback.disconnect_stream(&id),
             Command::Next => playback.next()?,
             Command::Previous => playback.previous()?,
             Command::Seek(position) => result = playback.seek(position),
@@ -261,8 +268,14 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
             }),
             Command::PlayTracks { tracks, start } => playback.play_tracks(tracks, start)?,
             Command::PlayUpcoming(index) => playback.play_upcoming(index)?,
-            Command::Enqueue { track, next } => playback.enqueue(*track, next),
-            Command::AppendQueue(tracks) => playback.append_queue(tracks),
+            Command::Enqueue { track, next } => {
+                playback.check_queue(std::slice::from_ref(&track))?;
+                playback.enqueue(*track, next);
+            }
+            Command::AppendQueue(tracks) => {
+                playback.check_queue(&tracks)?;
+                playback.append_queue(tracks);
+            }
             Command::EditUpcoming { from, to } => playback.edit_upcoming(from, to),
         }
         // A failed seek or device switch may still have observed a transition.
@@ -277,6 +290,11 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
         name: &str,
         edit: PlaylistEdit,
     ) -> Result<Option<String>, PlaylistError> {
+        if self.playback.streaming()
+            && matches!(edit, PlaylistEdit::AddQueue | PlaylistEdit::AddCurrent)
+        {
+            return Ok(None);
+        }
         self.library.edit_playlist(
             &mut self.store,
             name,

@@ -1,5 +1,6 @@
 import { Theme, ThemeMode, ThemePalette, AccentColor } from "../theme.slint";
-import { Nav, SettingsTab } from "../navigation.slint";
+import { Nav, SettingsTab, Screen } from "../navigation.slint";
+import { Spotify } from "../spotify.slint";
 import { Music, SourceAction } from "../music.slint";
 import { Settings } from "../settings.slint";
 import { Dropdown, Heading, PillButton, Pressable, ScrollPane, TabButton } from "../components/controls.slint";
@@ -367,6 +368,18 @@ export component SettingsView inherits ScrollPane {
                     }
                 }
 
+                if Spotify.configured: SettingRow {
+                    title: "Spotify Premium";
+                    subtitle: Spotify.status;
+                    PillButton {
+                        text: Spotify.connected ? @tr("Open library") : @tr("Connect Spotify");
+                        enabled: !Spotify.connecting;
+                        clicked => {
+                            Nav.go(Screen.spotify);
+                            if !Spotify.connected { Spotify.connect(); }
+                        }
+                    }
+                }
                 if Music.catalogs.length > 0: VerticalLayout {
                     padding-top: 24px;
                     Text {

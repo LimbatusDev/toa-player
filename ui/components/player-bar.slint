@@ -1,4 +1,5 @@
 import { Theme } from "../theme.slint";
+import { SpotifyLink } from "../spotify.slint";
 import { Nav, PlayerPane } from "../navigation.slint";
 import { Album, Music, Action, SongRef, RepeatMode } from "../music.slint";
 import { Waves } from "waves.slint";
@@ -175,6 +176,10 @@ export component PlayerBar inherits Rectangle {
             Text { text: root.caption; color: Theme.ink; font-weight: 600; overflow: elide; }
             Text { text: root.elapsed; color: Theme.muted; font-size: 13px; }
         }
+        if Music.streaming: VerticalLayout {
+            alignment: center;
+            SpotifyLink { }
+        }
         VerticalLayout {
             alignment: center;
             HorizontalLayout {
@@ -268,7 +273,7 @@ export component PlayerBar inherits Rectangle {
                     }
                 }
             }
-            VerticalLayout {
+            if !Music.streaming: VerticalLayout {
                 alignment: center;
                 IconButton {
                     label: @tr("Like");
@@ -279,6 +284,10 @@ export component PlayerBar inherits Rectangle {
                     accessible-checked: Music.liked;
                     clicked => { Music.toggle-favorite(); }
                 }
+            }
+            if Music.streaming: VerticalLayout {
+                alignment: center;
+                SpotifyLink { }
             }
         }
 
@@ -302,7 +311,7 @@ export component PlayerBar inherits Rectangle {
                         clicked => { Music.action(Action.compact, 0); }
                     }
                 }
-                if root.width >= 1180px: VerticalLayout {
+                if root.width >= 1180px && !Music.streaming: VerticalLayout {
                     alignment: center;
                     IconButton {
                         label: @tr("Show lyrics");

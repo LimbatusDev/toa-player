@@ -67,6 +67,13 @@ fn profile_is_exclusive_until_the_owner_exits() {
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == "--spotify-probe")
+    {
+        return desktop::spotify_probe();
+    }
     let output = RodioOutput::default();
     let capabilities = output.capabilities();
     let Some(desktop) = desktop::Desktop::new(output_devices, capabilities)? else {
@@ -86,6 +93,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     let spectrum = output.spectrum();
     desktop.bind_spectrum(move |visible| spectrum.frame(visible));
     let mut player = Player::load_with_sources(output, sources, store)?;
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    if let Some(device) = desktop.spotify_output() {
+        player.attach_stream(adapters::outbound::spotify::source(), device);
+    }
     if capabilities.crossfade {
         player.execute(Command::SetCrossfade(desktop.crossfade()))?;
     }

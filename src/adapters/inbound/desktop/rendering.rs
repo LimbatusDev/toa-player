@@ -24,6 +24,15 @@ impl Controller {
         let library = snapshot.library.as_ref();
         let status = snapshot.playback.status();
         let queue = snapshot.playback.tracks();
+        let streaming = status
+            .track
+            .is_some_and(|t| t.id.source().is_some_and(|s| s.0 == "spotify"));
+        let switched = music.get_streaming() != streaming;
+        if switched {
+            music.set_streaming(streaming);
+            ui.global::<Nav>().set_pane(super::PlayerPane::Queue);
+            ui.global::<Selection>().invoke_clear();
+        }
         // Keep the rendered queue shared until the next update. UI callbacks
         // can still target its tracks after the worker has advanced.
         let previous = self
@@ -36,7 +45,8 @@ impl Controller {
             QueueChange::Reset
         };
         let library_changed = !self.catalog.borrow().is_current(library);
-        let rebuild = library_changed
+        let rebuild = switched
+            || library_changed
             || (update.preferences && self.catalog.borrow().missing_playlist_tracks(library))
             || (previous != Some(status.revision)
                 && !matches!(change, QueueChange::Cursor)
@@ -76,9 +86,12 @@ impl Controller {
                 .refresh(&music, library, &self.catalog.borrow());
         }
         let track = status.track;
-        self.lyrics
-            .borrow_mut()
-            .update(&music, &self.sender, track, status.position);
+        self.lyrics.borrow_mut().update(
+            &music,
+            &self.sender,
+            track.filter(|_| !streaming),
+            status.position,
+        );
         let liked = track.is_some_and(|track| library.favorites.contains_key(&track.id));
         music.set_liked(liked);
         let playing = status.state == PlaybackState::Playing;
@@ -121,7 +134,14 @@ impl Controller {
                 ui.set_track(track.title.as_str().into());
                 music.set_now_playing(song);
                 music.set_current_artwork(Artwork::Playing.model(&ui, vec![track.cover.clone()]));
+                #[cfg(any(target_os = "macos", target_os = "windows"))]
+                if streaming && let Some(connection) = self.spotify.get() {
+                    connection.show_track(self, &track.id);
+                }
             }
+        } else if switched {
+            ui.set_track(Default::default());
+            music.set_current_artwork(Default::default());
         }
         self.update_queue(&catalog, status.upcoming, change);
         catalog.recent(&music, library);
