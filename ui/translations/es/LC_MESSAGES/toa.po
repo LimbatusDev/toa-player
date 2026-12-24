@@ -1369,24 +1369,20 @@ msgid "Choose your sources. You can change them later."
 msgstr "Elige tus fuentes de música. Puedes cambiarlas después."
 
 msgctxt "OnboardingView"
-msgid "Search and optional Google sign-in"
-msgstr "Búsqueda y acceso opcional con Google"
+msgid "Catalog only · No streaming"
+msgstr "Solo consulta, sin reproducción"
+
+msgctxt "SettingsView"
+msgid "Browse the catalog and your library. No streaming."
+msgstr "Consulta el catálogo y tu biblioteca. Sin reproducción en línea."
 
 msgctxt "OnboardingView"
 msgid "Continue without a folder"
 msgstr "Continuar sin carpeta"
 
 msgctxt "SettingsView"
-msgid "Sign in to search and browse your library in Toa."
-msgstr "Inicia sesión para buscar música y consultar tu biblioteca en Toa."
-
-msgctxt "SettingsView"
-msgid "Open song links and play linked files."
-msgstr "Abre enlaces de canciones y reproduce archivos vinculados."
-
-msgctxt "SettingsView"
-msgid "Read-only access. Choose what to sync below."
-msgstr "Acceso de solo lectura. Elige qué sincronizar a continuación."
+msgid "Look up song links. No streaming."
+msgstr "Consulta enlaces de canciones. Sin reproducción en línea."
 
 msgctxt "ListenView"
 msgid "Search YouTube Music"
@@ -1397,8 +1393,8 @@ msgid "Song, artist or YouTube Music link"
 msgstr "Canción, artista o enlace de YouTube Music"
 
 msgctxt "YoutubePane"
-msgid "Search YouTube Music or play a linked file."
-msgstr "Busca en YouTube Music o reproduce un archivo vinculado."
+msgid "Search YouTube Music or browse your library."
+msgstr "Busca en YouTube Music o consulta tu biblioteca."
 
 msgctxt "YoutubePane"
 msgid "Search on the web ↗"
@@ -1436,49 +1432,17 @@ msgctxt "YoutubePane"
 msgid "Search results"
 msgstr "Resultados de búsqueda"
 
-msgctxt "VideoRow"
-msgid "Play in Toa"
-msgstr "Reproducir en Toa"
+msgctxt "YoutubePane"
+msgid "Toa can’t stream audio from YouTube."
+msgstr "Toa no puede reproducir audio de YouTube en línea."
+
+msgctxt "YoutubePane"
+msgid "Open in browser"
+msgstr "Abrir en el navegador"
 
 msgctxt "VideoRow"
 msgid "Open in YouTube Music"
 msgstr "Abrir en YouTube Music"
-
-msgctxt "VideoRow"
-msgid "Play in Toa…"
-msgstr "Reproducir en Toa…"
-
-msgctxt "VideoRow"
-msgid "Choose local audio"
-msgstr "Elegir audio local"
-
-msgctxt "YoutubeAudioPicker"
-msgid "Back to YouTube Music"
-msgstr "Volver a YouTube Music"
-
-msgctxt "YoutubeAudioPicker"
-msgid "Choose audio file…"
-msgstr "Elegir archivo de audio…"
-
-msgctxt "YoutubeAudioPicker"
-msgid "YouTube search provides song details only. Choose a recording from your library or open an audio file."
-msgstr "La búsqueda de YouTube solo proporciona datos de la canción. Elige una copia de tu biblioteca o abre un archivo de audio."
-
-msgctxt "YoutubeAudioPicker"
-msgid "Search your local library"
-msgstr "Buscar en tu biblioteca local"
-
-msgctxt "YoutubeAudioPicker"
-msgid "No matching local files. Try another title or artist."
-msgstr "No se encontraron archivos locales. Prueba con otro título o artista."
-
-msgctxt "VideoRow"
-msgid "Local copy"
-msgstr "Copia local"
-
-msgctxt "VideoRow"
-msgid "Link file and play…"
-msgstr "Vincular y reproducir archivo…"
 
 msgctxt "YoutubePane"
 msgid "Link file…"

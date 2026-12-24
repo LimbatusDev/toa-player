@@ -44,14 +44,14 @@ fn item(entry: &Collection) -> YoutubeCollection {
     }
 }
 
-fn show(view: &Youtube, provider: &YouTubeMusic, library: &Account, tab: Tab, id: &str) {
+fn show(view: &Youtube, library: &Account, tab: Tab, id: &str) {
     view.set_tab(tab);
     view.set_songs(Default::default());
     view.set_thumbnails(Default::default());
     view.set_collections(Default::default());
     view.set_status(YoutubeStatus::Library);
     match tab {
-        Tab::Likes => rows(view, provider, library.likes.items.clone()),
+        Tab::Likes => rows(view, library.likes.items.clone(), None),
         Tab::Playlists | Tab::Subscriptions => {
             let entries = if tab == Tab::Playlists {
                 &library.playlists
@@ -62,24 +62,21 @@ fn show(view: &Youtube, provider: &YouTubeMusic, library: &Account, tab: Tab, id
         }
         Tab::Playlist => {
             let Some(entry) = library.playlists.items.iter().find(|p| p.id == id) else {
-                return show(view, provider, library, Tab::Playlists, "");
+                return show(view, library, Tab::Playlists, "");
             };
             view.set_playlist(item(entry));
             if let Some((key, songs)) = &library.opened
                 && key == id
             {
-                rows(view, provider, songs.items.clone());
+                rows(view, songs.items.clone(), None);
             }
         }
-        Tab::Linked => view.invoke_reset(),
+        Tab::Search | Tab::Linked => view.invoke_reset(),
     }
 }
 
 fn clear(view: &Youtube) {
-    if view.get_connected()
-        || view.get_tab() != Tab::Linked
-        || view.get_status() == YoutubeStatus::Searching
-    {
+    if view.get_connected() || view.get_status() == YoutubeStatus::Searching {
         view.invoke_reset();
     }
     view.set_connected(false);
@@ -169,10 +166,15 @@ pub(super) fn bind(
             return;
         }
         view.invoke_reset();
-        if tab != Tab::Linked
-            && let Some(account) = cache.lock().unwrap().as_ref()
-        {
-            show(&view, &links, account, tab, &id);
+        if tab == Tab::Linked {
+            super::linked(&view, &links);
+        } else if let Some(account) = cache.lock().unwrap().as_ref() {
+            let tab = if tab == Tab::Search {
+                visible_tab(tab, account)
+            } else {
+                tab
+            };
+            show(&view, account, tab, &id);
         }
         if view.get_tab() == Tab::Playlist {
             view.invoke_account(Action::Playlist);
@@ -221,7 +223,6 @@ pub(super) fn bind(
                     }
                     let result = service.search(&query, signed_in, &current);
                     let searches = searches.clone();
-                    let links = links.clone();
                     let cache = cache.clone();
                     let _ = weak.upgrade_in_event_loop(move |ui| {
                         let view = ui.global::<Youtube>();
@@ -230,7 +231,7 @@ pub(super) fn bind(
                         }
                         match result {
                             Ok(songs) => {
-                                rows(&view, &links, songs);
+                                rows(&view, songs, None);
                                 view.set_status(YoutubeStatus::Results);
                             }
                             Err(SearchError::Expired) => {
@@ -267,7 +268,6 @@ pub(super) fn bind(
             let result = service.run(request, &current);
             let token = token.clone();
             let cache = cache.clone();
-            let links = links.clone();
             let _ = weak.upgrade_in_event_loop(move |ui| {
                 let view = ui.global::<Youtube>();
                 if !view.get_active() || token.load(Ordering::Acquire) != version {
@@ -280,12 +280,10 @@ pub(super) fn bind(
                         if !browsing {
                             view.set_options(view.get_sections());
                         }
-                        if view.get_query().is_empty() && (initial || view.get_tab() != Tab::Linked)
-                        {
+                        if view.get_query().is_empty() && view.get_tab() != Tab::Linked {
                             let tab = if initial { Tab::Likes } else { view.get_tab() };
                             show(
                                 &view,
-                                &links,
                                 &account,
                                 visible_tab(tab, &account),
                                 &view.get_playlist().id,
@@ -374,8 +372,6 @@ mod tests {
     #[test]
     fn connected_library_shows_the_selected_channel_and_clears_private_views_on_sign_out() {
         let ui = test_window();
-        let dir = tempfile::tempdir().unwrap();
-        let provider = YouTubeMusic::new(dir.path());
         let view = ui.global::<Youtube>();
         let nav = ui.global::<Nav>();
         view.set_active(true);
@@ -387,8 +383,7 @@ mod tests {
             timeout: 120,
         }]));
         let weak = ui.as_weak();
-        let links = provider.clone();
-        view.on_reset(move || super::super::linked(&weak.unwrap().global::<Youtube>(), &links));
+        view.on_reset(move || super::super::clear_results(&weak.unwrap().global::<Youtube>()));
         let mut account = Account::default();
         account.channel.title = "Mi canal".into();
         account.avatar = vec![255; 48 * 48 * 4];
@@ -415,10 +410,10 @@ mod tests {
         assert_eq!(view.get_avatar().size().width, 48);
         nav.invoke_go(Screen::Library);
         nav.set_library_tab(LibraryTab::Youtube);
-        show(&view, &provider, &account, Tab::Likes, "");
+        show(&view, &account, Tab::Likes, "");
         ui.window().take_snapshot().unwrap();
         assert_eq!(view.get_songs().row_data(0).unwrap().title, "Río");
-        show(&view, &provider, &account, Tab::Playlists, "");
+        show(&view, &account, Tab::Playlists, "");
         ui.window().take_snapshot().unwrap();
         assert_eq!(view.get_collections().row_data(0).unwrap().title, "Privada");
         assert_eq!(view.get_songs().row_count(), 0);

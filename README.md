@@ -111,8 +111,9 @@ minimize the window or leave the spectrum view.
 
 ### YouTube Music
 
-Enable **YouTube Music** during setup or in **Settings → Sources**. It starts
-off. In **Library → YouTube Music**, search for a song or artist, or paste a
+Toa can browse YouTube Music’s catalog and your library. It does not stream
+or download YouTube audio. Enable **YouTube Music** during setup or in
+**Settings → Sources**. In **Library → YouTube Music**, search for a song or artist, or paste a
 watch link. When signed in, Toa searches music videos via the YouTube Data
 API. When signed out, **Search on the web ↗** opens YouTube Music in your
 browser. A pasted link sends only the video ID to YouTube oEmbed. Startup,
@@ -143,23 +144,16 @@ account and retains the session. **Sign out** removes the local account cache
 and credentials and requests revocation at Google. If offline, remove access
 in [your Google Account](https://myaccount.google.com/permissions).
 
-#### Playback and linked files
+#### Catalog and linked files
 
-Click **Play in Toa** to play a linked file or a **Local copy** from a
-music folder you added. Toa suggests a local copy only when the artist
-and title identify a single library track. It never saves these matches as
-links. If there is no unique match, **Play in Toa…** lets you select a
-recording from your library or open your own file for one-time playback.
-This search stays local. Toa does not stream or download YouTube audio.
-
-Under **…**, choose **Link file and play…** to select your own file or
-**Link file…** to save it for later. Linked files take precedence over
-matches. **Play next** and **Add to queue** use the same local audio.
-**… → Open in YouTube Music** opens the result in your browser.
+Search results, likes and playlists stay separate from local playback.
+The external link icon opens the selected item in your browser.
 When you browse videos, Toa loads visible thumbnails from YouTube's image
 server without Google credentials. Images are kept in memory for that view.
 
-Clear the search or select **Linked files** to manage linked songs.
+Existing associations are available under **Linked files**, where you can
+play or queue those files. This tab appears only if there are saved links.
+To add an association, paste a song URL, search, then use **… → Link file…**.
 **Unlink** keeps the audio file. Links (metadata, video IDs and local paths)
 live in `youtube-music.json` beside the library database. Signing out keeps
 these links. Disabling the source keeps links and cached catalog entries but

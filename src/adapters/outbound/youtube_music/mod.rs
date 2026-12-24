@@ -118,6 +118,11 @@ impl YouTubeMusic {
             .ok_or(ProviderError::Unavailable)
     }
 
+    pub fn has_links(&self) -> bool {
+        // Keep the management view reachable if the links file is unreadable.
+        !self.snapshot().is_ok_and(|links| links.is_empty())
+    }
+
     pub fn linked_songs(&self) -> Result<Vec<Song>, ProviderError> {
         Ok(self
             .snapshot()?

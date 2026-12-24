@@ -115,20 +115,6 @@ impl Index {
         self.fields.len() < self.tracks.len()
     }
 
-    pub fn local_recordings(&self) -> impl Iterator<Item = (&str, &str, &Track)> {
-        self.tracks
-            .iter()
-            .zip(&self.fields)
-            .filter_map(|(track, index)| {
-                track.local_path()?;
-                Some((
-                    index.field(Field::Artist).trim(),
-                    index.field(Field::Title).trim(),
-                    track,
-                ))
-            })
-    }
-
     pub fn search(&self, query: &str) -> impl Iterator<Item = Song> {
         self.rows.iter().filter_map(move |&(row, song)| {
             self.fields

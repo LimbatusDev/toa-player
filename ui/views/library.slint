@@ -1,5 +1,5 @@
 import { Youtube } from "../youtube.slint";
-import { YoutubePane, YoutubeAudioPicker } from "youtube.slint";
+import { YoutubePane } from "youtube.slint";
 import { Nav, LibraryTab, Screen } from "../navigation.slint";
 import { Action, Album, Browse, GroupInfo, Music, Selection } from "../music.slint";
 import { Theme } from "../theme.slint";
@@ -434,15 +434,7 @@ export component LibraryView inherits Rectangle {
                 clicked => { Nav.library-tab = LibraryTab.youtube; }
             }
         }
-        if Nav.library-tab == LibraryTab.youtube: Rectangle {
-            vertical-stretch: 1;
-            // Keep the result list at its scroll position while choosing audio.
-            Rectangle {
-                visible: Youtube.picking-title == "";
-                YoutubePane { }
-            }
-            if Youtube.picking-title != "": YoutubeAudioPicker { }
-        }
+        if Nav.library-tab == LibraryTab.youtube: YoutubePane { vertical-stretch: 1; }
         if Nav.library-tab != LibraryTab.youtube: HorizontalLayout {
             padding-left: 40px;
             padding-right: 40px;

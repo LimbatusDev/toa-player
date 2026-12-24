@@ -1203,14 +1203,10 @@ fn a_queue_can_be_saved_before_starting_playback() {
 }
 
 #[test]
-fn youtube_is_opt_in_and_uses_the_existing_playback_commands() {
-    use super::{LibraryTab, SettingsTab, Youtube, YoutubeAction, YoutubeSong, YoutubeStatus};
+fn youtube_is_opt_in_and_only_plays_files_from_the_linked_files_tab() {
+    use super::{LibraryTab, SettingsTab, Youtube, YoutubeAction, YoutubeStatus, YoutubeTab};
     use crate::adapters::outbound::youtube_music::{Song, YouTubeMusic};
-    use toa_core::{
-        application::{Library, SourceRegistry},
-        domain::Track,
-        ports::inbound::Command,
-    };
+    use toa_core::{application::SourceRegistry, ports::inbound::Command};
 
     let ui = test_window();
     let dir = tempfile::tempdir().unwrap();
@@ -1257,7 +1253,8 @@ fn youtube_is_opt_in_and_uses_the_existing_playback_commands() {
     assert!(!music.get_can_rescan());
     youtube.set_query("private local query".into());
     youtube.invoke_search();
-    assert_eq!(youtube.get_status(), YoutubeStatus::Linked);
+    assert_eq!(youtube.get_status(), YoutubeStatus::Idle);
+    assert!(!youtube.get_has_links());
     assert_eq!(youtube.get_songs().row_count(), 0);
     let mut options = player.catalog_settings().pop().unwrap().1;
     options.enabled = true;
@@ -1267,7 +1264,9 @@ fn youtube_is_opt_in_and_uses_the_existing_playback_commands() {
     Controller::show_catalogs(&ui, player.catalog_settings());
     assert!(youtube.get_active());
     assert!(youtube.get_query().is_empty());
-    assert_eq!(youtube.get_songs().row_count(), 1);
+    assert!(youtube.get_has_links());
+    assert_eq!(youtube.get_tab(), YoutubeTab::Search);
+    assert_eq!(youtube.get_songs().row_count(), 0);
 
     slint::select_bundled_translation("es").unwrap();
     nav.set_onboarding_step(1);
@@ -1286,6 +1285,26 @@ fn youtube_is_opt_in_and_uses_the_existing_playback_commands() {
     nav.set_library_tab(LibraryTab::Youtube);
     ui.window().take_snapshot().unwrap();
 
+    // The same video can appear in Google results and in the saved links.
+    // Only an explicit visit to Linked files makes local playback available.
+    youtube.set_query("Duo".into());
+    youtube.set_status(YoutubeStatus::Results);
+    super::youtube::rows(&youtube, vec![song.clone()], None);
+    ui.window().take_snapshot().unwrap();
+    assert!(youtube.get_songs().row_data(0).unwrap().file.is_empty());
+    for action in [
+        YoutubeAction::Play,
+        YoutubeAction::Next,
+        YoutubeAction::Enqueue,
+    ] {
+        youtube.invoke_action(action, song.id.as_str().into());
+        assert!(work.try_recv().is_err());
+    }
+    assert_eq!(youtube.get_status(), YoutubeStatus::Results);
+    youtube.invoke_browse(YoutubeTab::Linked, Default::default());
+    ui.window().take_snapshot().unwrap();
+    assert!(youtube.get_query().is_empty());
+    assert_eq!(youtube.get_songs().row_data(0).unwrap().file, "song.flac");
     youtube.invoke_action(YoutubeAction::Play, song.id.as_str().into());
     assert!(
         matches!(work.try_recv(),Ok(Job::Execute(Command::PlayTracks { tracks, start:0 })) if tracks == [song.track()])
@@ -1296,57 +1315,10 @@ fn youtube_is_opt_in_and_uses_the_existing_playback_commands() {
             matches!(work.try_recv(),Ok(Job::Execute(Command::Enqueue{track,next})) if *track==song.track() && next==expected)
         );
     }
-    // Search results may play a unique local match without persisting a link.
-    let local = Track {
-        artist: "Dúo".into(),
-        title: "Río".into(),
-        ..Track::from_path(dir.path().join("local.flac"))
-    };
-    let index = |tracks: Vec<Track>| {
-        let library = Library {
-            tracks: tracks.into(),
-            ..Default::default()
-        };
-        controller.catalog.borrow_mut().rebuild(&ui, &library, &[]);
-        controller.handle(super::Event::Indexed(super::SearchIndex::build(
-            library.tracks,
-        )));
-    };
-    index(vec![local.clone(), song.track()]);
-    let result = |video: &str, title: &str| YoutubeSong {
-        video_id: video.into(),
-        title: title.into(),
-        artist: "Duo".into(),
-        ..Default::default()
-    };
-    youtube.set_status(YoutubeStatus::Results);
-    youtube.set_songs(super::catalog::model(vec![
-        result("12345678901", "DUO - Río (OFFICIAL VIDEO)"),
-        result("12345678902", "Duo - Río (Live)"),
-        YoutubeSong {
-            artist: "Record label".into(),
-            ..result("12345678903", "Dúo - Río (Official Music Video)")
-        },
-    ]));
-    youtube.invoke_prepare_rows();
-    assert!(youtube.get_songs().row_data(0).unwrap().local_copy);
-    assert!(!youtube.get_songs().row_data(1).unwrap().local_copy);
-    youtube.invoke_action(YoutubeAction::Play, "12345678901".into());
-    assert!(
-        matches!(work.try_recv(), Ok(Job::Execute(Command::PlayTracks {tracks, start: 0})) if tracks == [local.clone()])
-    );
-    let second = Track {
-        title: local.title.clone(),
-        artist: local.artist.clone(),
-        ..Track::from_path(dir.path().join("other.flac"))
-    };
-    index(vec![local.clone(), second, song.track()]);
-    assert!(!youtube.get_songs().row_data(0).unwrap().local_copy);
     youtube.set_query("Duo".into());
-    youtube.invoke_action(YoutubeAction::Play, "12345678901".into());
-    assert!(work.try_recv().is_err());
-    assert_eq!(youtube.get_picking_title(), "DUO - Río (OFFICIAL VIDEO)");
-    assert_eq!(youtube.get_local_songs().row_count(), 2);
+    youtube.invoke_edited();
+    assert_eq!(youtube.get_tab(), YoutubeTab::Search);
+    assert_eq!(youtube.get_songs().row_count(), 0);
     ui.window()
         .dispatch_event(WindowEvent::WindowActiveChanged(true));
     ui.window().take_snapshot().unwrap();
@@ -1357,39 +1329,10 @@ fn youtube_is_opt_in_and_uses_the_existing_playback_commands() {
     press(&ui, Key::Escape);
     slint::platform::update_timers_and_animations();
     ui.window().take_snapshot().unwrap();
-    assert!(youtube.get_picking_title().is_empty());
     assert!(!nav.get_editing());
     assert!(work.try_recv().is_err());
     press(&ui, " ");
     assert!(matches!(work.try_recv(), Ok(Job::Execute(Command::Toggle))));
-    // An uploader name isn't always the artist. Offer choices by title only.
-    youtube.invoke_action(YoutubeAction::Play, "12345678903".into());
-    assert_eq!(youtube.get_local_query(), "Río");
-    assert_eq!(youtube.get_local_songs().row_count(), 2);
-    youtube.set_local_query("another artist".into());
-    youtube.invoke_filter_local();
-    assert_eq!(youtube.get_local_songs().row_count(), 0);
-    youtube.set_local_query("Duo Río".into());
-    youtube.invoke_filter_local();
-    assert_eq!(youtube.get_local_songs().row_count(), 2);
-    ui.window().take_snapshot().unwrap();
-    mock_elapsed_time(Duration::from_millis(800));
-    slint::platform::update_timers_and_animations();
-    ui.window().take_snapshot().unwrap();
-    // Choosing a recording plays only that local track and preserves the web query.
-    let position = slint::LogicalPosition::new(400., 283.);
-    let button = slint::platform::PointerEventButton::Left;
-    ui.window()
-        .dispatch_event(WindowEvent::PointerMoved { position });
-    ui.window()
-        .dispatch_event(WindowEvent::PointerPressed { position, button });
-    ui.window()
-        .dispatch_event(WindowEvent::PointerReleased { position, button });
-    assert!(
-        matches!(work.try_recv(), Ok(Job::Execute(Command::PlayTracks { tracks, start: 0 })) if tracks == [local])
-    );
-    assert!(youtube.get_picking_title().is_empty());
-    assert_eq!(youtube.get_local_songs().row_count(), 0);
     assert_eq!(youtube.get_query(), "Duo");
     youtube.set_status(YoutubeStatus::Searching);
     youtube.set_query("stale".into());
@@ -1397,7 +1340,8 @@ fn youtube_is_opt_in_and_uses_the_existing_playback_commands() {
     player.configure_catalog(&id, Some(options)).unwrap();
     Controller::show_catalogs(&ui, player.catalog_settings());
     assert_eq!(nav.get_library_tab(), LibraryTab::Songs);
-    assert_eq!(youtube.get_status(), YoutubeStatus::Linked);
+    assert_eq!(youtube.get_status(), YoutubeStatus::Idle);
+    assert!(!youtube.get_has_links());
     assert!(youtube.get_query().is_empty());
     assert_eq!(youtube.get_songs().row_count(), 0);
     youtube.invoke_action(YoutubeAction::Play, song.id.into());
