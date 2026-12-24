@@ -61,7 +61,8 @@ impl Controller {
                 }
             }
             self.catalog.borrow_mut().rebuild(&ui, library, queue);
-            if library_changed && library.tracks.is_empty() {
+            if library_changed {
+                // Drop stale matches and picker rows while the new index builds.
                 ui.global::<super::Youtube>().invoke_match_local();
             }
             change = QueueChange::Reset;

@@ -1,4 +1,5 @@
 import { Theme } from "theme.slint";
+import { Youtube } from "youtube.slint";
 export { Youtube, YoutubeSong, YoutubeAction, YoutubeStatus, YoutubeTab, YoutubeCollection, YoutubeOptions, YoutubeAccountAction, YoutubeAccountStatus } from "youtube.slint";
 export { Theme, ThemeMode, ThemePalette, AccentColor } from "theme.slint";
 import { Action, Browse, Music, Selection, SourceAction } from "music.slint";
@@ -170,6 +171,7 @@ export component AppWindow inherits Window {
             if event.text == Key.Escape {
                 if Selection.songs.length > 0 { Selection.clear(); }
                 else if Nav.player-open { Nav.player-open = false; }
+                else if Nav.screen == Screen.library && Nav.library-tab == LibraryTab.youtube && Youtube.picking-title != "" { Youtube.close-picker(); }
                 else if Nav.screen == Screen.library && Nav.library-tab == LibraryTab.folders && Browse.directory != "" { Browse.enter(-1); }
                 else if Nav.screen != Nav.section { Nav.back(); }
                 else { keys.focus(); }

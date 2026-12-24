@@ -1323,6 +1323,10 @@ fn youtube_is_opt_in_and_uses_the_existing_playback_commands() {
     youtube.set_songs(super::catalog::model(vec![
         result("12345678901", "DUO - Río (OFFICIAL VIDEO)"),
         result("12345678902", "Duo - Río (Live)"),
+        YoutubeSong {
+            artist: "Record label".into(),
+            ..result("12345678903", "Dúo - Río (Official Music Video)")
+        },
     ]));
     youtube.invoke_prepare_rows();
     assert!(youtube.get_songs().row_data(0).unwrap().local_copy);
@@ -1336,10 +1340,55 @@ fn youtube_is_opt_in_and_uses_the_existing_playback_commands() {
         artist: local.artist.clone(),
         ..Track::from_path(dir.path().join("other.flac"))
     };
-    index(vec![local, second]);
+    index(vec![local.clone(), second, song.track()]);
     assert!(!youtube.get_songs().row_data(0).unwrap().local_copy);
+    youtube.set_query("Duo".into());
     youtube.invoke_action(YoutubeAction::Play, "12345678901".into());
     assert!(work.try_recv().is_err());
+    assert_eq!(youtube.get_picking_title(), "DUO - Río (OFFICIAL VIDEO)");
+    assert_eq!(youtube.get_local_songs().row_count(), 2);
+    ui.window()
+        .dispatch_event(WindowEvent::WindowActiveChanged(true));
+    ui.window().take_snapshot().unwrap();
+    nav.set_search_focus(1);
+    slint::platform::update_timers_and_animations();
+    ui.window().take_snapshot().unwrap();
+    assert!(nav.get_editing());
+    press(&ui, Key::Escape);
+    slint::platform::update_timers_and_animations();
+    ui.window().take_snapshot().unwrap();
+    assert!(youtube.get_picking_title().is_empty());
+    assert!(!nav.get_editing());
+    assert!(work.try_recv().is_err());
+    // An uploader name isn't always the artist. Offer choices by title only.
+    youtube.invoke_action(YoutubeAction::Play, "12345678903".into());
+    assert_eq!(youtube.get_local_query(), "Río");
+    assert_eq!(youtube.get_local_songs().row_count(), 2);
+    youtube.set_local_query("another artist".into());
+    youtube.invoke_filter_local();
+    assert_eq!(youtube.get_local_songs().row_count(), 0);
+    youtube.set_local_query("Duo Río".into());
+    youtube.invoke_filter_local();
+    assert_eq!(youtube.get_local_songs().row_count(), 2);
+    ui.window().take_snapshot().unwrap();
+    mock_elapsed_time(Duration::from_millis(800));
+    slint::platform::update_timers_and_animations();
+    ui.window().take_snapshot().unwrap();
+    // Choosing a recording plays only that local track and preserves the web query.
+    let position = slint::LogicalPosition::new(400., 283.);
+    let button = slint::platform::PointerEventButton::Left;
+    ui.window()
+        .dispatch_event(WindowEvent::PointerMoved { position });
+    ui.window()
+        .dispatch_event(WindowEvent::PointerPressed { position, button });
+    ui.window()
+        .dispatch_event(WindowEvent::PointerReleased { position, button });
+    assert!(
+        matches!(work.try_recv(), Ok(Job::Execute(Command::PlayTracks { tracks, start: 0 })) if tracks == [local])
+    );
+    assert!(youtube.get_picking_title().is_empty());
+    assert_eq!(youtube.get_local_songs().row_count(), 0);
+    assert_eq!(youtube.get_query(), "Duo");
     youtube.set_status(YoutubeStatus::Searching);
     youtube.set_query("stale".into());
     options.enabled = false;

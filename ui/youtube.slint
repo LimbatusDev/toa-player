@@ -1,3 +1,5 @@
+import { SongRef } from "music.slint";
+
 export struct YoutubeSong {
     video-id: string,
     title: string,
@@ -26,6 +28,16 @@ export global Youtube {
     in property <YoutubeStatus> status;
     in property <[YoutubeSong]> songs;
     in property <[image]> thumbnails;
+    in-out property <string> picking-title;
+    in-out property <string> local-query;
+    in property <[SongRef]> local-songs;
+    callback filter-local();
+    callback open-audio();
+    public function close-picker() {
+        picking-title = "";
+        local-query = "";
+        filter-local();
+    }
     in property <bool> saving;
     out property <bool> busy: saving || status == YoutubeStatus.searching;
     in property <YoutubeTab> tab;

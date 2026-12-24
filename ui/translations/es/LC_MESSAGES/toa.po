@@ -1445,8 +1445,32 @@ msgid "Open in YouTube Music"
 msgstr "Abrir en YouTube Music"
 
 msgctxt "VideoRow"
-msgid "Open ↗"
-msgstr "Abrir ↗"
+msgid "Play in Toa…"
+msgstr "Reproducir en Toa…"
+
+msgctxt "VideoRow"
+msgid "Choose local audio"
+msgstr "Elegir audio local"
+
+msgctxt "YoutubeAudioPicker"
+msgid "Back to YouTube Music"
+msgstr "Volver a YouTube Music"
+
+msgctxt "YoutubeAudioPicker"
+msgid "Choose audio file…"
+msgstr "Elegir archivo de audio…"
+
+msgctxt "YoutubeAudioPicker"
+msgid "YouTube search provides song details only. Choose a recording from your library or open an audio file."
+msgstr "La búsqueda de YouTube solo proporciona datos de la canción. Elige una copia de tu biblioteca o abre un archivo de audio."
+
+msgctxt "YoutubeAudioPicker"
+msgid "Search your local library"
+msgstr "Buscar en tu biblioteca local"
+
+msgctxt "YoutubeAudioPicker"
+msgid "No matching local files. Try another title or artist."
+msgstr "No se encontraron archivos locales. Prueba con otro título o artista."
 
 msgctxt "VideoRow"
 msgid "Local copy"

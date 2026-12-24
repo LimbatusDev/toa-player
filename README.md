@@ -148,12 +148,14 @@ in [your Google Account](https://myaccount.google.com/permissions).
 Click **Play in Toa** to play a linked file or a **Local copy** from a
 music folder you added. Toa suggests a local copy only when the artist
 and title identify a single library track. It never saves these matches as
-links. **Open ↗** opens the song in YouTube Music in your browser.
-Toa does not stream or download YouTube audio.
+links. If there is no unique match, **Play in Toa…** lets you select a
+recording from your library or open your own file for one-time playback.
+This search stays local. Toa does not stream or download YouTube audio.
 
 Under **…**, choose **Link file and play…** to select your own file or
 **Link file…** to save it for later. Linked files take precedence over
 matches. **Play next** and **Add to queue** use the same local audio.
+**… → Open in YouTube Music** opens the result in your browser.
 When you browse videos, Toa loads visible thumbnails from YouTube's image
 server without Google credentials. Images are kept in memory for that view.
 

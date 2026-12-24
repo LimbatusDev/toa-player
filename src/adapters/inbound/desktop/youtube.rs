@@ -2,6 +2,7 @@ mod account;
 
 use std::{
     collections::HashMap,
+    path::PathBuf,
     rc::Rc,
     sync::{
         Arc,
@@ -15,7 +16,7 @@ use slint::{ComponentHandle, Model};
 use toa_core::{
     application::CatalogOptions,
     domain::{SourceId, Track},
-    ports::inbound::Command,
+    ports::inbound::{Command, ScanRequest},
 };
 
 use super::{
@@ -95,6 +96,25 @@ fn song(row: YoutubeSong) -> Song {
     }
 }
 
+fn choose_audio(ui: &AppWindow, formats: &[&str]) -> Option<PathBuf> {
+    FileDialog::new()
+        .set_title(ui.get_file_dialog_title().as_str())
+        .add_filter(ui.get_audio_filter().as_str(), formats)
+        .pick_file()
+}
+
+// A label may have uploaded "Artist - Title (Video)". This is only a
+// suggestion for the editable search, never a key for automatic playback.
+fn suggested_title(title: &str) -> &str {
+    let title = title.split_once(" - ").map_or(title, |(_, song)| song);
+    title
+        .split(['(', '['])
+        .next()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(title)
+}
+
 // Match only unambiguous recordings from folders the listener already added.
 // Keep live/remix/version labels intact. Never persist an inferred link.
 fn recording(row: &YoutubeSong) -> (String, String) {
@@ -143,9 +163,46 @@ impl Controller {
     ) {
         let view = ui.global::<Youtube>();
         let c = self.clone();
+        view.on_filter_local(move || {
+            let ui = c.ui();
+            let view = ui.global::<Youtube>();
+            if view.get_picking_title().is_empty() || !view.get_active() {
+                view.set_local_songs(Default::default());
+                return;
+            }
+            let query = normalize(view.get_local_query().trim());
+            let words: Vec<_> = query.split_whitespace().collect();
+            let catalog = c.catalog.borrow();
+            let songs = catalog
+                .local_recordings()
+                .filter(|(artist, title, _)| {
+                    words
+                        .iter()
+                        .all(|word| artist.contains(word) || title.contains(word))
+                })
+                .filter_map(|(_, _, track)| catalog.song(track))
+                .collect();
+            view.set_local_songs(model(songs));
+        });
+        let c = self.clone();
+        view.on_open_audio(move || {
+            let ui = c.ui();
+            let view = ui.global::<Youtube>();
+            if view.get_active()
+                && !view.get_picking_title().is_empty()
+                && let Some(path) = choose_audio(&ui, formats)
+            {
+                view.invoke_close_picker();
+                c.scan(ScanRequest::Open(vec![path]));
+            }
+        });
+        let c = self.clone();
         view.on_match_local(move || {
             let ui = c.ui();
             let view = ui.global::<Youtube>();
+            if !view.get_picking_title().is_empty() {
+                view.invoke_filter_local();
+            }
             let songs = view.get_songs();
             if !view.get_active()
                 || songs.row_count() == 0
@@ -185,6 +242,7 @@ impl Controller {
             let ui = weak.unwrap();
             let view = ui.global::<Youtube>();
             view.set_query(Default::default());
+            view.invoke_close_picker();
             linked(&view, &links);
         });
         view.invoke_reset();
@@ -251,6 +309,12 @@ impl Controller {
             let Some(row) = view.get_songs().iter().find(|row| row.video_id == id) else {
                 return;
             };
+            if action == YoutubeAction::Play && !row.local_copy && row.file.is_empty() {
+                view.set_local_query(suggested_title(&row.title).into());
+                view.set_picking_title(row.title);
+                view.invoke_filter_local();
+                return;
+            }
             let local = row.local_copy.then(|| recording(&row));
             let selected = song(row);
             match action {
@@ -263,11 +327,7 @@ impl Controller {
                 }
                 YoutubeAction::Link | YoutubeAction::LinkAndPlay | YoutubeAction::Unlink => {
                     let path = if action != YoutubeAction::Unlink {
-                        let Some(path) = FileDialog::new()
-                            .set_title(ui.get_file_dialog_title().as_str())
-                            .add_filter(ui.get_audio_filter().as_str(), formats)
-                            .pick_file()
-                        else {
+                        let Some(path) = choose_audio(&ui, formats) else {
                             return;
                         };
                         Some(path)
