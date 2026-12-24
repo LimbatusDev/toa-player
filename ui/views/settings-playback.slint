@@ -1,0 +1,215 @@
+import { Theme } from "../theme.slint";
+import { Settings } from "../settings.slint";
+import { Dropdown } from "../components/controls.slint";
+import { Divider, SettingRow, ToggleSwitch } from "../components/settings-controls.slint";
+
+component CrossfadePreview inherits VerticalLayout {
+    in property <int> seconds;
+    property <float> overlap: clamp(seconds / 12.0, 0.0, 1.0);
+
+    spacing: 8px;
+
+    Rectangle {
+        height: 82px;
+        clip: true;
+
+        // Ending song wave (left, cyan) fading out toward the right.
+        Path {
+            x: 0px;
+            y: 0px;
+            width: parent.width * (0.48 + 0.24 * root.overlap);
+            height: parent.height;
+            viewbox-width: 500;
+            viewbox-height: 100;
+            fit: fill;
+            fill: Theme.water;
+            commands: "M 0 100 L 0 8 C 60 22 105 56 165 56 C 225 56 260 12 318 12 C 375 12 420 96 500 100 Z";
+        }
+
+        // Starting song wave (right, muted indigo) fading in from the left.
+        Path {
+            x: parent.width * (0.52 - 0.24 * root.overlap);
+            y: 0px;
+            width: parent.width * (0.48 + 0.24 * root.overlap);
+            height: parent.height;
+            viewbox-width: 500;
+            viewbox-height: 100;
+            fit: fill;
+            fill: Theme.bed;
+            opacity: 0.78;
+            commands: "M 0 100 C 80 96 125 12 182 12 C 240 12 275 56 335 56 C 395 56 440 22 500 8 L 500 100 Z";
+        }
+    }
+
+    HorizontalLayout {
+        Text {
+            text: @tr("Ending");
+            color: Theme.muted;
+            font-size: 13px;
+        }
+        Rectangle { horizontal-stretch: 1; }
+        Text {
+            text: @tr("Starting");
+            color: Theme.muted;
+            font-size: 13px;
+            horizontal-alignment: right;
+        }
+    }
+}
+
+component CrossfadeSlider inherits Rectangle {
+    in property <string> label;
+    in-out property <int> value;
+    callback changed(int);
+    property <float> ratio: clamp(value / 12.0, 0.0, 1.0);
+
+    height: 32px;
+    accessible-role: slider;
+    accessible-label: label;
+    accessible-value: value;
+    accessible-value-minimum: 0;
+    accessible-value-maximum: 12;
+    accessible-value-step: 1;
+    accessible-action-increment => { set(value + 1); }
+    accessible-action-decrement => { set(value - 1); }
+
+    function set(v: int) {
+        if clamp(v, 0, 12) != value {
+            value = clamp(v, 0, 12);
+            changed(value);
+        }
+    }
+
+    Rectangle {
+        y: (parent.height - self.height) / 2;
+        height: 5px;
+        border-radius: 2.5px;
+        background: Theme.bed;
+    }
+
+    Rectangle {
+        x: 0;
+        y: (parent.height - self.height) / 2;
+        width: parent.width * root.ratio;
+        height: 5px;
+        border-radius: 2.5px;
+        background: Theme.accent;
+    }
+
+    Rectangle {
+        x: (parent.width - self.width) * root.ratio;
+        y: (parent.height - self.height) / 2;
+        width: 16px;
+        height: 16px;
+        border-radius: 8px;
+        background: Theme.accent;
+    }
+
+    TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down {
+                root.set(round(clamp(self.mouse-x / self.width, 0, 1) * 12));
+            }
+        }
+        moved => {
+            if self.pressed {
+                root.set(round(clamp(self.mouse-x / self.width, 0, 1) * 12));
+            }
+        }
+    }
+}
+
+export component PlaybackSettings inherits VerticalLayout {
+    alignment: start;
+
+    if Settings.supports-crossfade: VerticalLayout {
+        HorizontalLayout {
+            spacing: 16px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 4px;
+                Text {
+                    text: @tr("SettingsView" => "Crossfade between songs");
+                    color: Theme.ink;
+                    font-size: 15px;
+                    font-weight: 600;
+                }
+                Text {
+                    text: @tr("SettingsView" => "Local files only");
+                    color: Theme.muted;
+                    font-size: 14px;
+                }
+            }
+            Text {
+                text: Settings.crossfade == 0
+                    ? @tr("SettingsView" => "Off")
+                    : @tr("SettingsView" => "{n} second" | "{n} seconds" % Settings.crossfade);
+                color: Theme.ink;
+                font-size: 15px;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+        }
+
+        Rectangle { height: 20px; }
+
+        CrossfadePreview {
+            seconds: Settings.crossfade;
+        }
+
+        Rectangle { height: 6px; }
+
+        CrossfadeSlider {
+            label: @tr("SettingsView" => "Crossfade between songs");
+            value <=> Settings.crossfade;
+            changed(seconds) => {
+                Settings.playback-changed();
+                Settings.crossfade-changed(seconds);
+            }
+        }
+
+        Rectangle { height: 14px; }
+        Divider { }
+    }
+
+    if Settings.supports-normalization: SettingRow {
+        title: @tr("SettingsView" => "Normalize volume");
+        subtitle: @tr("SettingsView" => "Use ReplayGain track or album tags");
+
+        ToggleSwitch {
+            label: @tr("SettingsView" => "Normalize volume");
+            checked <=> Settings.normalize-volume;
+            toggled(enabled) => {
+                Settings.normalization-changed(enabled);
+                Settings.playback-changed();
+            }
+        }
+    }
+
+    SettingRow {
+        title: @tr("SettingsView" => "Resume where you left off");
+        subtitle: @tr("SettingsView" => "Return to the last song when opening Toa");
+
+        ToggleSwitch {
+            label: @tr("SettingsView" => "Resume where you left off");
+            checked <=> Settings.resume-on-start;
+            toggled(_) => { Settings.playback-changed(); }
+        }
+    }
+
+    if Settings.supports-device-selection: SettingRow {
+        title: @tr("SettingsView" => "Audio output");
+        subtitle: Settings.audio-output-unavailable
+            ? @tr("SettingsView" => "Reconnect this device or choose another output")
+            : @tr("SettingsView" => "Where the music plays");
+
+        Dropdown {
+            label: @tr("SettingsView" => "Audio output");
+            model: Settings.audio-outputs;
+            // The worker confirms the selection once the new stream is ready.
+            current-index: Settings.audio-output-index;
+            selected(index) => { Settings.audio-output-changed(index); }
+        }
+    }
+}

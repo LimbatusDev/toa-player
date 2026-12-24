@@ -25,7 +25,8 @@ fn keyboard_window() -> (AppWindow, Rc<Cell<usize>>) {
     ui.global::<Nav>().set_onboarding_step(-1);
     let toggles = Rc::new(Cell::new(0));
     let count = toggles.clone();
-    ui.on_toggle_playback(move || count.set(count.get() + 1));
+    ui.global::<Music>()
+        .on_toggle_playback(move || count.set(count.get() + 1));
     ui.show().unwrap();
     ui.window()
         .dispatch_event(WindowEvent::WindowActiveChanged(true));
@@ -237,15 +238,15 @@ fn spectrum_updates_only_during_visible_playback() {
         slint::platform::update_timers_and_animations();
         assert_eq!(last_frame.take(), active.then_some(true));
     };
-    ui.set_playing(true);
+    ui.global::<Music>().set_playing(true);
     ui.set_volume(0.75);
     ui.show().unwrap();
     ui.set_window_shown(true);
     nav.invoke_toggle_pane(PlayerPane::Spectrum);
     check(true);
-    ui.set_playing(false);
+    ui.global::<Music>().set_playing(false);
     check(false);
-    ui.set_playing(true);
+    ui.global::<Music>().set_playing(true);
     check(true);
     ui.set_volume(0.);
     check(false);

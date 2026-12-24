@@ -64,8 +64,6 @@ export component AppWindow inherits Window {
     // Set from Cargo.toml by the desktop adapter.
     in property <string> version;
     in property <string> track;
-    in property <bool> playing;
-    changed playing => { Music.playing = root.playing; }
     in property <bool> window-shown;
     in property <bool> near-end;
     property <float> restore-volume: 0.75;
@@ -90,7 +88,6 @@ export component AppWindow inherits Window {
     out property <string> lyrics-network-error: @tr("Could not reach the lyrics service. Check your connection and try again.");
     out property <string> system-audio-output: @tr("SettingsView" => "System default");
     callback open-file();
-    callback toggle-playback();
     callback stop();
     callback volume-changed(float);
     callback language-changed(int);
@@ -131,7 +128,7 @@ export component AppWindow inherits Window {
 
     Timer {
         interval: root.near-end ? 40ms : 250ms;
-        running: root.playing;
+        running: Music.playing;
         triggered => { root.tick(); }
     }
 
@@ -148,7 +145,7 @@ export component AppWindow inherits Window {
         triggered => { Settings.refresh-outputs(); }
     }
 
-    property <bool> spectrum-active: Settings.supports-spectrum && root.playing && root.volume > 0
+    property <bool> spectrum-active: Settings.supports-spectrum && Music.playing && root.volume > 0
         && root.window-shown && !root.minimized && !Music.compact
         && Nav.player-open && Nav.pane == PlayerPane.spectrum
         && !Nav.about-open && Nav.onboarding-step < 0;
@@ -222,7 +219,7 @@ export component AppWindow inherits Window {
                 return reject;
             }
             if Nav.editing && !Nav.player-open && !Music.compact { return reject; }
-            if event.text == Key.Space { root.toggle-playback(); }
+            if event.text == Key.Space { Music.toggle-playback(); }
             else if event.text == Key.LeftArrow { Music.skip(-5); }
             else if event.text == Key.RightArrow { Music.skip(5); }
             else if event.text == Key.UpArrow { root.volume-changed(min(1, root.volume + 0.05)); }
@@ -281,10 +278,8 @@ export component AppWindow inherits Window {
         player := PlayerBar {
             y: parent.height - self.height;
             track: root.track;
-            playing: root.playing;
             elapsed: root.elapsed;
             volume <=> root.volume;
-            toggle-playback => { root.toggle-playback(); }
             volume-changed(value) => { root.volume-changed(value); }
             toggle-mute => { root.toggle-mute(); }
         }

@@ -1,0 +1,92 @@
+import { Theme } from "../theme.slint";
+import { Pressable } from "controls.slint";
+
+export component MenuItem inherits Pressable {
+    in property <color> text-color: Theme.ink;
+    height: 38px;
+    border-radius: 7px;
+    background: self.hovered ? Theme.surface : transparent;
+    Text {
+        x: 12px;
+        width: parent.width - 24px;
+        height: parent.height;
+        text: root.label;
+        color: root.text-color;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
+export component DangerPill inherits Pressable {
+    in property <string> text;
+    in property <length> side-padding: 20px;
+    label: text;
+    height: 46px;
+    width: row.preferred-width;
+    border-radius: self.height / 2;
+    background: Theme.light ? #C62828 : #D9383A;
+    opacity: self.pressed ? 0.85 : self.hovered ? 0.92 : 1;
+    row := HorizontalLayout {
+        padding-left: root.side-padding;
+        padding-right: root.side-padding;
+        Text {
+            text: root.text;
+            color: #FFFFFF;
+            font-size: 15px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component MenuOverlay inherits FocusScope {
+    in property <bool> dim;
+    callback dismiss();
+    init => { root.focus(); }
+    key-pressed(event) => {
+        if event.text == Key.Escape {
+            root.dismiss();
+            return accept;
+        }
+        return reject;
+    }
+    if root.dim: Rectangle { background: #02041C99; }
+    TouchArea {
+        clicked => { root.dismiss(); }
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.up && event.button == PointerEventButton.right {
+                root.dismiss();
+            }
+        }
+        scroll-event(_) => { return accept; }
+    }
+    @children
+}
+
+export component MenuPanel inherits Rectangle {
+    border-radius: 14px;
+    border-width: 1px;
+    border-color: Theme.bed;
+    background: Theme.bg;
+    drop-shadow-color: #00000038;
+    drop-shadow-blur: 24px;
+    drop-shadow-offset-y: 8px;
+    TouchArea {}
+    @children
+}
+
+export component MenuHeader inherits Rectangle {
+    in property <string> title;
+    height: 36px;
+    Text {
+        x: 12px;
+        width: parent.width - 24px;
+        height: parent.height;
+        color: Theme.muted;
+        vertical-alignment: center;
+        font-size: 14px;
+        font-weight: 600;
+        overflow: elide;
+        text: root.title;
+    }
+}

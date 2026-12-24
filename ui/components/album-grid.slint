@@ -1,0 +1,109 @@
+import { Theme } from "../theme.slint";
+import { Nav } from "../navigation.slint";
+import { Action, Album, Music } from "../music.slint";
+import { Cover } from "art.slint";
+import { Pressable, IconButton } from "controls.slint";
+import { Icon, IconName } from "icons.slint";
+import { Arrive } from "motion.slint";
+
+export component AlbumCard inherits Pressable {
+    in property <int> index;
+    in property <length> title-size: 15px;
+    in property <length> text-gap: 10px;
+    // Place in the grid's wave; later cards arrive a moment later.
+    in property <int> order;
+    in property <bool> animate-in: true;
+    property <Album> album: Music.albums[index];
+    property <bool> card-hovered: self.hovered || play-btn.hovered;
+    // Rises into place as it arrives, and lifts a little under the pointer.
+    property <length> settle: animate-in ? (1 - arrive.progress) * 18px : 0px;
+    property <length> lift: self.card-hovered ? -4px : 0;
+    animate lift { duration: 240ms; easing: ease-out-quad; }
+
+    label: album.title;
+    clicked => { Nav.open-album(index); }
+
+    Cover {
+        x: 0;
+        y: root.settle + root.lift;
+        width: parent.width;
+        height: parent.width;
+        art: Music.artwork[root.index];
+    }
+
+    play-btn := IconButton {
+        x: parent.width - self.width - 10px;
+        y: root.settle + root.lift + parent.width - self.height - 10px;
+        size: 38px;
+        icon-size: 16px;
+        fill: self.hovered ? #070B40CC : #070B4088;
+        icon-color: #FFFFFF;
+        icon: IconName.play;
+        label: @tr("AlbumView" => "Play");
+        visible: root.card-hovered;
+        clicked => { Music.action(Action.play-album, root.index); }
+    }
+
+    Text {
+        x: 0;
+        y: root.settle + parent.width + root.text-gap;
+        width: parent.width;
+        text: album.title;
+        font-size: root.title-size;
+        font-weight: 600;
+        color: Theme.ink;
+        overflow: elide;
+    }
+
+    Text {
+        x: 0;
+        y: root.settle + parent.width + root.text-gap + root.title-size * 1.35;
+        width: parent.width;
+        text: album.artist;
+        color: Theme.muted;
+        overflow: elide;
+    }
+
+    arrive := Arrive {
+        enabled: root.animate-in;
+        y: -4px;
+        height: parent.height + 26px;
+        order: root.order;
+    }
+}
+
+// Album cards in as many columns of at least `min-cell` as fit `available`.
+export component AlbumGrid inherits Rectangle {
+    in property <[int]> albums;
+    in property <int> limit: albums.length;
+    in property <int> offset;
+    in property <bool> animate-in: true;
+    property <int> count: max(0, min(albums.length - offset, limit));
+    in property <length> available;
+    in property <length> min-cell: 150px;
+    in property <int> fixed-columns;
+    in property <length> column-gap: 20px;
+    in property <length> row-gap: 24px;
+    in property <length> title-size: 15px;
+    in property <length> text-gap: 10px;
+    property <int> columns: fixed-columns > 0 ? fixed-columns : max(1, floor((available + column-gap) / (min-cell + column-gap)));
+    property <length> cell: (available - (columns - 1) * column-gap) / columns;
+    property <length> card-height: cell + text-gap + title-size * 1.35 + 21px;
+    property <int> rows: ceil(count / columns);
+
+    width: available;
+    height: rows * card-height + max(0, rows - 1) * row-gap;
+
+    for i in root.count: AlbumCard {
+        x: mod(i, root.columns) * (root.cell + root.column-gap);
+        y: floor(i / root.columns) * (root.card-height + root.row-gap);
+        width: root.cell;
+        height: root.card-height;
+        index: root.albums[root.offset + i];
+        animate-in: root.animate-in;
+        // Diagonal wave: from the top-left corner outwards.
+        order: mod(i, root.columns) + floor(i / root.columns);
+        title-size: root.title-size;
+        text-gap: root.text-gap;
+    }
+}

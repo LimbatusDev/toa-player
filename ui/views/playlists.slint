@@ -5,43 +5,7 @@ import { Theme } from "../theme.slint";
 import { Heading, IconButton, PillButton, Pressable, ScrollBar, SectionTitle } from "../components/controls.slint";
 import { IconName } from "../components/icons.slint";
 import { CoverRow, MoreButton } from "../components/songs.slint";
-
-component PlaylistMenuItem inherits Pressable {
-    in property <color> text-color: Theme.ink;
-    height: 38px;
-    border-radius: 7px;
-    background: self.hovered ? Theme.surface : transparent;
-    Text {
-        x: 12px;
-        width: parent.width - 24px;
-        height: parent.height;
-        text: root.label;
-        color: root.text-color;
-        vertical-alignment: center;
-        overflow: elide;
-    }
-}
-
-component DangerPill inherits Pressable {
-    in property <string> text;
-    label: text;
-    height: 46px;
-    width: row.preferred-width;
-    border-radius: self.height / 2;
-    background: Theme.light ? #C62828 : #D9383A;
-    opacity: self.pressed ? 0.85 : self.hovered ? 0.92 : 1;
-    row := HorizontalLayout {
-        padding-left: 22px;
-        padding-right: 22px;
-        Text {
-            text: root.text;
-            color: #FFFFFF;
-            font-size: 15px;
-            font-weight: 600;
-            vertical-alignment: center;
-        }
-    }
-}
+import { DangerPill, MenuHeader, MenuItem, MenuOverlay, MenuPanel } from "../components/menus.slint";
 
 component PlaylistRow inherits Pressable {
     in property <string> name;
@@ -323,64 +287,27 @@ export component PlaylistsView inherits Rectangle {
     }
 
     // Context menu for playlists (••• or right-click)
-    if root.menu-open: FocusScope {
-        init => { self.focus(); }
-        key-pressed(event) => {
-            if event.text == Key.Escape {
-                root.menu-open = false;
-                return accept;
-            }
-            return reject;
-        }
-        TouchArea {
-            clicked => { root.menu-open = false; }
-            pointer-event(event) => {
-                if event.kind == PointerEventKind.up && event.button == PointerEventButton.right {
-                    root.menu-open = false;
-                }
-            }
-            scroll-event(_) => { return accept; }
-        }
-        Rectangle {
+    if root.menu-open: MenuOverlay {
+        dismiss => { root.menu-open = false; }
+        MenuPanel {
             width: 240px;
             height: (Music.playlist-songs.length > 0 ? 222px : 182px);
             x: clamp(root.menu-x, 10px, parent.width - self.width - 10px);
             y: clamp(root.menu-y, 10px, parent.height - self.height - 10px);
-            border-radius: 14px;
-            border-width: 1px;
-            border-color: Theme.bed;
-            background: Theme.bg;
-            drop-shadow-color: #00000038;
-            drop-shadow-blur: 24px;
-            drop-shadow-offset-y: 8px;
-            TouchArea {}
             VerticalLayout {
                 padding: 10px;
                 spacing: 2px;
                 alignment: start;
-                Rectangle {
-                    height: 36px;
-                    Text {
-                        x: 12px;
-                        width: parent.width - 24px;
-                        height: parent.height;
-                        color: Theme.muted;
-                        vertical-alignment: center;
-                        font-size: 14px;
-                        font-weight: 600;
-                        overflow: elide;
-                        text: root.current-name;
-                    }
-                }
+                MenuHeader { title: root.current-name; }
                 Rectangle { height: 1px; background: Theme.line; }
-                if Music.playlist-songs.length > 0: PlaylistMenuItem {
+                if Music.playlist-songs.length > 0: MenuItem {
                     label: @tr("Play");
                     clicked => {
                         root.menu-open = false;
                         Music.play-songs(Music.playlist-songs, 0);
                     }
                 }
-                PlaylistMenuItem {
+                MenuItem {
                     label: @tr("Rename…");
                     clicked => {
                         root.menu-open = false;
@@ -388,7 +315,7 @@ export component PlaylistsView inherits Rectangle {
                         root.renaming = true;
                     }
                 }
-                PlaylistMenuItem {
+                MenuItem {
                     label: @tr("Export M3U…");
                     clicked => {
                         root.menu-open = false;
@@ -396,7 +323,7 @@ export component PlaylistsView inherits Rectangle {
                     }
                 }
                 Rectangle { height: 1px; background: Theme.line; }
-                PlaylistMenuItem {
+                MenuItem {
                     label: @tr("Delete…");
                     text-color: Theme.light ? #C62828 : #FF6B6B;
                     clicked => {
@@ -409,33 +336,14 @@ export component PlaylistsView inherits Rectangle {
     }
 
     // Modals: New playlist, Rename playlist, Delete playlist confirmation
-    if root.modal-open: FocusScope {
-        init => { self.focus(); }
-        key-pressed(event) => {
-            if event.text == Key.Escape {
-                root.close-overlays();
-                return accept;
-            }
-            return reject;
-        }
-        Rectangle { background: #02041C99; }
-        TouchArea {
-            clicked => { root.close-overlays(); }
-            scroll-event(_) => { return accept; }
-        }
-        Rectangle {
+    if root.modal-open: MenuOverlay {
+        dim: true;
+        dismiss => { root.close-overlays(); }
+        MenuPanel {
             width: 440px;
             height: root.confirming-delete ? 220px : 210px;
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
-            border-radius: 14px;
-            border-width: 1px;
-            border-color: Theme.bed;
-            background: Theme.bg;
-            drop-shadow-color: #00000038;
-            drop-shadow-blur: 24px;
-            drop-shadow-offset-y: 8px;
-            TouchArea {}
 
             if root.creating || root.renaming: VerticalLayout {
                 padding: 24px;
@@ -552,6 +460,7 @@ export component PlaylistsView inherits Rectangle {
                         clicked => { root.close-overlays(); }
                     }
                     DangerPill {
+                        side-padding: 22px;
                         text: @tr("Delete");
                         clicked => {
                             Music.edit-playlist(PlaylistAction.delete-list, "", 0);

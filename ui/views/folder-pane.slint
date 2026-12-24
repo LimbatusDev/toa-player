@@ -1,0 +1,105 @@
+import { Browse, Music } from "../music.slint";
+import { Theme } from "../theme.slint";
+import { LinkButton, Pressable, ScrollBar } from "../components/controls.slint";
+import { ListView } from "std-widgets.slint";
+import { CoverRow } from "../components/songs.slint";
+
+export component FolderPane inherits VerticalLayout {
+    padding-left: 40px;
+    padding-right: 40px;
+    padding-bottom: 24px;
+    if Browse.directory != "": HorizontalLayout {
+        vertical-stretch: 0;
+        spacing: 16px;
+        LinkButton {
+            text: "↑  " + @tr("Up");
+            clicked => { Browse.enter(-1); }
+        }
+        Text {
+            text: Browse.directory;
+            color: Theme.muted;
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+    if Browse.folders.length + Browse.files.length == 0: Text {
+        text: Browse.query != "" ? @tr("LibraryView" => "No results found") : @tr("No music in this folder.");
+        color: Theme.muted;
+        vertical-alignment: top;
+    }
+    // Recreate the viewport at the top on each directory change.
+    for _ in [Browse.directory]: Rectangle {
+        vertical-stretch: 1;
+        entries := ListView {
+            width: parent.width;
+            height: parent.height;
+            horizontal-scrollbar-policy: always-off;
+            vertical-scrollbar-policy: always-off;
+            for i in Browse.folders.length + Browse.files.length: Rectangle {
+                width: entries.visible-width;
+                height: 64px;
+                if i < Browse.folders.length: Pressable {
+                    label: Browse.folders[i].path;
+                    background: self.hovered ? Theme.surface : transparent;
+                    clicked => { Browse.enter(i); }
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        spacing: 16px;
+                        VerticalLayout {
+                            alignment: center;
+                            Path {
+                                width: 26px;
+                                height: 26px;
+                                viewbox-width: 24;
+                                viewbox-height: 24;
+                                fill: transparent;
+                                stroke: Theme.accent;
+                                stroke-width: 1.8px;
+                                stroke-line-join: round;
+                                commands: "M 2 5 Q 2 4 3 4 H 9 L 12 7 H 21 Q 22 7 22 8 V 19 Q 22 20 21 20 H 3 Q 2 20 2 19 Z";
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            Text {
+                                text: Browse.folders[i].name;
+                                font-weight: 600;
+                                color: Theme.ink;
+                                overflow: elide;
+                            }
+                            if Browse.directory == "": Text {
+                                text: Browse.folders[i].path;
+                                font-size: 13px;
+                                color: Theme.muted;
+                                overflow: elide;
+                            }
+                        }
+                        Text {
+                            text: @tr("ListenView" => "{n} song" | "{n} songs" % Browse.folders[i].songs);
+                            color: Theme.muted;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+                if i >= Browse.folders.length: CoverRow {
+                    songs: Browse.files;
+                    order: i - Browse.folders.length;
+                    show-artist: true;
+                    show-filename: true;
+                    play => { Music.play-songs(Browse.files, self.order); }
+                }
+            }
+        }
+        ScrollBar {
+            x: parent.width - self.width;
+            y: 0;
+            height: parent.height;
+            viewport-height: entries.content-height;
+            visible-height: entries.visible-height;
+            viewport-y <=> entries.content-y;
+        }
+    }
+}

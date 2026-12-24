@@ -99,8 +99,6 @@ component SeekWave inherits Rectangle {
 }
 
 component Transport inherits HorizontalLayout {
-    in property <bool> playing;
-    callback toggle-playback();
     spacing: Music.compact ? 0px : 14px;
     VerticalLayout {
         alignment: center;
@@ -114,13 +112,13 @@ component Transport inherits HorizontalLayout {
     VerticalLayout {
         alignment: center;
         IconButton {
-            label: root.playing ? @tr("AppWindow" => "Pause") : @tr("AppWindow" => "Play");
-            icon: root.playing ? IconName.pause : IconName.play-large;
+            label: Music.playing ? @tr("AppWindow" => "Pause") : @tr("AppWindow" => "Play");
+            icon: Music.playing ? IconName.pause : IconName.play-large;
             size: Music.compact ? 44px : 52px;
             icon-size: Music.compact ? 20px : 22px;
             fill: Theme.accent;
             icon-color: Theme.bg;
-            clicked => { root.toggle-playback(); }
+            clicked => { Music.toggle-playback(); }
         }
     }
     VerticalLayout {
@@ -137,10 +135,8 @@ component Transport inherits HorizontalLayout {
 // The bottom player: what's playing, transport controls, and volume.
 export component PlayerBar inherits Rectangle {
     in property <string> track;
-    in property <bool> playing;
     in property <string> elapsed;
     in-out property <float> volume;
-    callback toggle-playback();
     callback volume-changed(float);
     callback toggle-mute();
 
@@ -178,10 +174,7 @@ export component PlayerBar inherits Rectangle {
         VerticalLayout {
             alignment: center;
             HorizontalLayout {
-                Transport {
-                    playing: root.playing;
-                    toggle-playback => { root.toggle-playback(); }
-                }
+                Transport {}
                 VerticalLayout {
                     alignment: center;
                     IconButton {
@@ -212,10 +205,7 @@ export component PlayerBar inherits Rectangle {
                     clicked => { Music.action(Action.shuffle, 0); }
                 }
             }
-            Transport {
-                playing: root.playing;
-                toggle-playback => { root.toggle-playback(); }
-            }
+            Transport {}
             VerticalLayout {
                 alignment: center;
                 IconButton {

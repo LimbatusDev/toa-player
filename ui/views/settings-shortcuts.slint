@@ -1,0 +1,140 @@
+import { Theme } from "../theme.slint";
+import { Settings } from "../settings.slint";
+import { Divider, SettingRow, ToggleSwitch } from "../components/settings-controls.slint";
+
+component KeyCap inherits Rectangle {
+    in property <string> text;
+
+    min-width: 32px;
+    height: 32px;
+    border-radius: 7px;
+    background: Theme.surface;
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        Text {
+            text: root.text;
+            color: Theme.ink;
+            font-size: 13px;
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component ShortcutRow inherits VerticalLayout {
+    in property <string> title;
+
+    HorizontalLayout {
+        padding-top: 14px;
+        padding-bottom: 14px;
+        spacing: 24px;
+        Text {
+            text: root.title;
+            color: Theme.ink;
+            font-size: 15px;
+            font-weight: 600;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: center;
+            @children
+        }
+    }
+    Divider { }
+}
+
+export component ShortcutSettings inherits VerticalLayout {
+    alignment: start;
+    property <string> cmd: Settings.is-macos ? "⌘" : "Ctrl";
+
+    Text {
+        text: @tr("SettingsView" => "In Toa");
+        color: Theme.ink;
+        font-size: 18px;
+        font-weight: 700;
+    }
+
+    Rectangle { height: 8px; }
+
+    ShortcutRow {
+        title: @tr("SettingsView" => "Play or pause");
+        KeyCap { text: @tr("SettingsView" => "Space"); }
+    }
+
+    ShortcutRow {
+        title: @tr("SettingsView" => "Next song");
+        KeyCap { text: cmd; }
+        KeyCap { text: "→"; }
+    }
+
+    ShortcutRow {
+        title: @tr("SettingsView" => "Previous song");
+        KeyCap { text: cmd; }
+        KeyCap { text: "←"; }
+    }
+
+    ShortcutRow {
+        title: @tr("SettingsView" => "Volume up or down");
+        KeyCap { text: cmd; }
+        KeyCap { text: "↑"; }
+        KeyCap { text: "↓"; }
+    }
+
+    ShortcutRow {
+        title: @tr("SettingsView" => "Search");
+        KeyCap { text: cmd; }
+        KeyCap { text: "F"; }
+    }
+
+    ShortcutRow {
+        title: @tr("SettingsView" => "Select individual songs");
+        KeyCap { text: cmd; }
+        KeyCap { text: @tr("SettingsView" => "Click"); }
+    }
+
+    ShortcutRow {
+        title: @tr("SettingsView" => "Select a range of songs");
+        KeyCap { text: "⇧"; }
+        KeyCap { text: @tr("SettingsView" => "Click"); }
+    }
+
+    ShortcutRow {
+        title: @tr("SettingsView" => "Song menu");
+        KeyCap { text: @tr("SettingsView" => "Right-click"); }
+    }
+
+    ShortcutRow {
+        title: @tr("SettingsView" => "Show lyrics");
+        KeyCap { text: cmd; }
+        KeyCap { text: "L"; }
+    }
+
+    ShortcutRow {
+        title: @tr("SettingsView" => "Open mini player");
+        KeyCap { text: cmd; }
+        KeyCap { text: "⇧"; }
+        KeyCap { text: "M"; }
+    }
+
+    ShortcutRow {
+        title: @tr("SettingsView" => "Open settings");
+        KeyCap { text: cmd; }
+        KeyCap { text: ","; }
+    }
+
+    SettingRow {
+        title: @tr("SettingsView" => "Media keys");
+        subtitle: @tr("SettingsView" => "Work even when Toa is in the background");
+
+        ToggleSwitch {
+            label: @tr("SettingsView" => "Media keys");
+            checked <=> Settings.media-keys;
+            toggled(_) => { Settings.shortcuts-changed(); }
+        }
+    }
+}

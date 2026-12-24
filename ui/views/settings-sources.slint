@@ -1,0 +1,99 @@
+import { Theme } from "../theme.slint";
+import { Music, SourceAction } from "../music.slint";
+import { Dropdown, PillButton } from "../components/controls.slint";
+import { Divider, SettingRow } from "../components/settings-controls.slint";
+
+export component SourceSettings inherits VerticalLayout {
+    alignment: start;
+
+    Text {
+        text: @tr("SettingsView" => "This computer");
+        color: Theme.ink;
+        font-size: 18px;
+        font-weight: 700;
+    }
+
+    Rectangle { height: 6px; }
+
+    for folder[i] in Music.folders: SettingRow {
+        title: folder.name;
+        subtitle: @tr("SettingsView" => "{n} song" | "{n} songs" % folder.songs);
+
+        PillButton {
+            text: @tr("SettingsView" => "Remove");
+            height: 38px;
+            clicked => { Music.remove-folder(i); }
+        }
+    }
+
+    if Music.folders.length == 0: VerticalLayout {
+        padding-top: 16px;
+        padding-bottom: 16px;
+        Text {
+            text: @tr("SettingsView" => "No folders added yet.");
+            color: Theme.muted;
+            font-size: 14px;
+        }
+        Rectangle { height: 16px; }
+        Divider { }
+    }
+
+    HorizontalLayout {
+        padding-top: 20px;
+        spacing: 12px;
+        alignment: start;
+        PillButton {
+            text: @tr("SettingsView" => "Add folder");
+            primary: true;
+            clicked => { Music.source(SourceAction.add); }
+        }
+        PillButton {
+            text: Music.scanning
+                ? (Music.scan-songs > 0 ? @tr("SettingsView" => "Scanning… {n} song" | "Scanning… {n} songs" % Music.scan-songs) : @tr("SettingsView" => "Scanning…"))
+                : @tr("SettingsView" => "Rescan");
+            enabled: Music.can-rescan && !Music.scanning;
+            clicked => { Music.source(SourceAction.rescan); }
+        }
+        if Music.scanning: PillButton {
+            text: @tr("SettingsView" => "Cancel");
+            clicked => { Music.cancel-scan(); }
+        }
+    }
+
+    if Music.catalogs.length > 0: VerticalLayout {
+        padding-top: 24px;
+        Text {
+            text: @tr("SettingsView" => "Music catalogs");
+            color: Theme.ink;
+            font-size: 18px;
+            font-weight: 700;
+        }
+        for catalog in Music.catalogs: SettingRow {
+            title: catalog.name;
+            subtitle: catalog.active ? @tr("SettingsView" => "Sync timeout") : @tr("SettingsView" => "Disabled");
+            HorizontalLayout {
+                spacing: 8px;
+                if catalog.active: Dropdown {
+                    label: @tr("SettingsView" => "Sync timeout");
+                    property <int> preset: catalog.timeout == 30 ? 0 : catalog.timeout == 120 ? 1 : catalog.timeout == 600 ? 2 : 3;
+                    model: preset == 3 ? ["30 s", "120 s", "600 s", catalog.timeout + " s"] : ["30 s", "120 s", "600 s"];
+                    current-index: preset;
+                    selected(i) => { if i != 3 { Music.catalog-timeout(catalog.source, i == 0 ? 30 : i == 2 ? 600 : 120); } }
+                }
+                if catalog.active: PillButton {
+                    text: @tr("SettingsView" => "Sync");
+                    enabled: !Music.scanning;
+                    clicked => { Music.sync-catalog(catalog.source); }
+                }
+                if !catalog.active: PillButton {
+                    text: @tr("SettingsView" => "Remove");
+                    clicked => { Music.remove-catalog(catalog.source); }
+                }
+                PillButton {
+                    text: catalog.active ? @tr("SettingsView" => "Disable") : @tr("SettingsView" => "Enable");
+                    clicked => { Music.enable-catalog(catalog.source, !catalog.active); }
+                }
+            }
+        }
+    }
+}

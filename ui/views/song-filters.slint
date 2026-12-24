@@ -1,0 +1,104 @@
+import { Nav, Screen } from "../navigation.slint";
+import { Album, Browse, Music } from "../music.slint";
+import { Theme } from "../theme.slint";
+import { Dropdown, IconButton, LinkButton } from "../components/controls.slint";
+import { IconName } from "../components/icons.slint";
+import { SongTable } from "../components/songs.slint";
+
+export component SongFilters inherits HorizontalLayout {
+    in property <length> sidebar-width: 240px;
+    property <int> focus-request: Nav.search-focus;
+    init => {
+        if Nav.search-focus > 0 {
+            filter.focus();
+            Nav.search-focus = 0;
+        }
+    }
+    changed focus-request => {
+        if self.focus-request > 0 {
+            filter.focus();
+            Nav.search-focus = 0;
+        }
+    }
+    spacing: 49px;
+    padding-left: 40px;
+    padding-right: 40px;
+    padding-bottom: 8px;
+    vertical-stretch: 0;
+    Rectangle {
+        width: root.sidebar-width;
+        height: 44px;
+        horizontal-stretch: 0;
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: @tr("Sort by");
+                color: Theme.muted;
+                vertical-alignment: center;
+            }
+            Dropdown {
+                horizontal-stretch: 1;
+                label: @tr("Sort by");
+                model: [@tr("Default"), @tr("Title"), @tr("SongTable" => "Artist"), @tr("SongTable" => "Album"),
+                        @tr("SongTable" => "Duration"), @tr("Year"), @tr("Genre")];
+                current-index: Browse.sort-field;
+                selected(index) => { Browse.sort-field = index; Browse.update(); }
+            }
+            LinkButton {
+                text: Browse.descending ? "↓" : "↑";
+                font-size: 22px;
+                label: Browse.descending ? @tr("Sort ascending") : @tr("Sort descending");
+                clicked => { Browse.descending = !Browse.descending; Browse.update(); }
+            }
+        }
+    }
+    HorizontalLayout {
+        horizontal-stretch: 1;
+        spacing: 10px;
+        Dropdown {
+            width: 182px;
+            label: @tr("Filter by");
+            model: [@tr("All fields"), @tr("Title"), @tr("SongTable" => "Artist"), @tr("SongTable" => "Album"),
+                    @tr("SongTable" => "Duration"), @tr("Year"), @tr("Genre")];
+            current-index: Browse.filter-field;
+            selected(index) => { Browse.filter-field = index; Browse.update(); }
+        }
+        Rectangle {
+            height: 40px;
+            horizontal-stretch: 1;
+            border-radius: 10px;
+            border-width: filter.has-focus ? 2px : 1px;
+            border-color: filter.has-focus ? Theme.accent : Theme.line;
+            Text {
+                x: 14px;
+                width: parent.width - 28px;
+                height: parent.height;
+                color: Theme.muted;
+                vertical-alignment: center;
+                text: Browse.query == "" ? @tr("Search…") : "";
+                overflow: elide;
+            }
+            filter := TextInput {
+                x: 14px;
+                width: parent.width - 52px;
+                height: parent.height;
+                color: Theme.ink;
+                vertical-alignment: center;
+                text <=> Browse.query;
+                enabled: Nav.screen == Screen.library && !Nav.player-open && !Nav.about-open && !Music.compact;
+                changed has-focus => { Nav.editing = self.has-focus; }
+                single-line: true;
+                accessible-label: @tr("Search…");
+                edited => { Browse.update(); }
+            }
+            if Browse.query != "": IconButton {
+                x: parent.width - self.width;
+                size: 40px;
+                icon-size: 17px;
+                icon: IconName.close;
+                label: @tr("Clear search");
+                clicked => { Browse.query = ""; Browse.update(); filter.focus(); }
+            }
+        }
+    }
+}

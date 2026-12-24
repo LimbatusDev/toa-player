@@ -2,45 +2,9 @@ import { ListView } from "std-widgets.slint";
 import { Action, Album, Music, PlaylistAction, Selection, TrackInfo } from "../music.slint";
 import { Nav, PlayerPane, Screen } from "../navigation.slint";
 import { Theme } from "../theme.slint";
-import { IconButton, LinkButton, PillButton, Pressable, ScrollBar, ScrollPane, SectionTitle } from "../components/controls.slint";
+import { IconButton, LinkButton, PillButton, ScrollBar, ScrollPane, SectionTitle } from "../components/controls.slint";
 import { IconName } from "../components/icons.slint";
-
-component MenuItem inherits Pressable {
-    in property <color> text-color: Theme.ink;
-    height: 38px;
-    border-radius: 7px;
-    background: self.hovered ? Theme.surface : transparent;
-    Text {
-        x: 12px;
-        width: parent.width - 24px;
-        height: parent.height;
-        text: root.label;
-        color: root.text-color;
-        vertical-alignment: center;
-        overflow: elide;
-    }
-}
-
-component DangerPill inherits Pressable {
-    in property <string> text;
-    label: text;
-    height: 46px;
-    width: row.preferred-width;
-    border-radius: self.height / 2;
-    background: Theme.light ? #C62828 : #D9383A;
-    opacity: self.pressed ? 0.85 : self.hovered ? 0.92 : 1;
-    row := HorizontalLayout {
-        padding-left: 20px;
-        padding-right: 20px;
-        Text {
-            text: root.text;
-            color: #FFFFFF;
-            font-size: 15px;
-            font-weight: 600;
-            vertical-alignment: center;
-        }
-    }
-}
+import { DangerPill, MenuHeader, MenuItem, MenuOverlay, MenuPanel } from "../components/menus.slint";
 
 component Detail inherits HorizontalLayout {
     in property <string> label;
@@ -60,7 +24,7 @@ component Detail inherits HorizontalLayout {
     }
 }
 
-export component SongMenu inherits FocusScope {
+export component SongMenu inherits MenuOverlay {
     property <bool> playlists;
     property <bool> properties;
     property <bool> confirming-delete;
@@ -82,57 +46,20 @@ export component SongMenu inherits FocusScope {
         + (can-move-up ? 1 : 0)
         + (can-move-down ? 1 : 0);
 
-    init => { root.focus(); }
-    key-pressed(event) => {
-        if event.text == Key.Escape {
-            Selection.menu-open = false;
-            return accept;
-        }
-        return reject;
-    }
-    if root.modal: Rectangle { background: #02041C99; }
-    TouchArea {
-        clicked => { Selection.menu-open = false; }
-        pointer-event(event) => {
-            if event.kind == PointerEventKind.up && event.button == PointerEventButton.right {
-                Selection.menu-open = false;
-            }
-        }
-        scroll-event(_) => { return accept; }
-    }
-    Rectangle {
+    dim: root.modal;
+    dismiss => { Selection.menu-open = false; }
+    MenuPanel {
         width: root.properties ? 540px : root.confirming-delete ? 500px : root.playlists ? 328px : 286px;
         height: root.properties ? 400px : root.confirming-delete ? 236px
             : root.playlists ? 136px + min(6, Music.playlists.length) * 38px
             : 262px + root.extra-items * 40px;
         x: root.modal ? (parent.width - self.width) / 2 : clamp(Selection.menu-x, 10px, parent.width - self.width - 10px);
         y: root.modal ? (parent.height - self.height) / 2 : clamp(Selection.menu-y, 32px, parent.height - self.height - 10px);
-        border-radius: 14px;
-        border-width: 1px;
-        border-color: Theme.bed;
-        background: Theme.bg;
-        drop-shadow-color: #00000038;
-        drop-shadow-blur: 24px;
-        drop-shadow-offset-y: 8px;
-        TouchArea {}
         if !root.playlists && !root.modal: VerticalLayout {
             padding: 10px;
             spacing: 2px;
             alignment: start;
-            Rectangle {
-                height: 36px;
-                Text {
-                    x: 12px;
-                    width: parent.width - 24px;
-                    height: parent.height;
-                    color: Theme.muted;
-                    vertical-alignment: center;
-                    font-size: 14px;
-                    font-weight: 600;
-                    overflow: elide;
-                    text: root.single ? root.track.title : @tr("LibraryView" => "{} selected", Selection.songs.length);
-                }
-            }
+            MenuHeader { title: root.single ? root.track.title : @tr("LibraryView" => "{} selected", Selection.songs.length); }
             Rectangle { height: 1px; background: Theme.line; }
             MenuItem {
                 label: @tr("PlaylistsView" => "Play");

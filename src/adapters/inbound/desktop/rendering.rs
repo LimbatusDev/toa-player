@@ -75,9 +75,7 @@ impl Controller {
             .update(&music, &self.sender, track, status.position);
         let liked = track.is_some_and(|track| library.favorites.contains_key(&track.id));
         music.set_liked(liked);
-        let playing = status.state == PlaybackState::Playing;
-        ui.set_playing(playing);
-        music.set_playing(playing);
+        music.set_playing(status.state == PlaybackState::Playing);
         ui.set_can_stop(status.state != PlaybackState::Stopped);
         ui.set_volume(status.volume);
         music.set_shuffle(status.shuffle);
