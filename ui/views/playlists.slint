@@ -1,115 +1,538 @@
-import { ComboBox, LineEdit, ListView } from "std-widgets.slint";
+import { ListView } from "std-widgets.slint";
 import { Music, PlaylistAction } from "../music.slint";
-import { Heading, LinkButton, PillButton, SectionTitle } from "../components/controls.slint";
-import { CoverRow } from "../components/songs.slint";
+import { Nav } from "../navigation.slint";
+import { Theme } from "../theme.slint";
+import { Heading, IconButton, PillButton, Pressable, SectionTitle } from "../components/controls.slint";
+import { IconName } from "../components/icons.slint";
+import { CoverRow, MoreButton } from "../components/songs.slint";
+
+component PlaylistMenuItem inherits Pressable {
+    in property <color> text-color: Theme.ink;
+    height: 38px;
+    border-radius: 7px;
+    background: self.hovered ? Theme.surface : transparent;
+    Text {
+        x: 12px;
+        width: parent.width - 24px;
+        height: parent.height;
+        text: root.label;
+        color: root.text-color;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
+component DangerPill inherits Pressable {
+    in property <string> text;
+    label: text;
+    height: 46px;
+    width: row.preferred-width;
+    border-radius: self.height / 2;
+    background: Theme.light ? #C62828 : #D9383A;
+    opacity: self.pressed ? 0.85 : self.hovered ? 0.92 : 1;
+    row := HorizontalLayout {
+        padding-left: 22px;
+        padding-right: 22px;
+        Text {
+            text: root.text;
+            color: #FFFFFF;
+            font-size: 15px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component PlaylistRow inherits Pressable {
+    in property <string> name;
+    in property <int> count;
+    in property <bool> selected;
+    callback open-menu(length, length);
+
+    height: 56px;
+    border-radius: 8px;
+    label: name;
+    background: selected ? Theme.bed : (self.hovered || more-btn.hovered) ? Theme.surface : transparent;
+    pointer-clicked(toggle, range, menu, x, y) => {
+        if menu {
+            root.open-menu(x, y);
+            return true;
+        }
+        return false;
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 6px;
+        spacing: 8px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            Text {
+                text: root.name;
+                font-size: 15px;
+                font-weight: root.selected ? 700 : 500;
+                color: root.selected ? Theme.accent : Theme.ink;
+                overflow: elide;
+            }
+            Text {
+                text: @tr("ListenView" => "{n} song" | "{n} songs" % root.count);
+                font-size: 12px;
+                color: Theme.muted;
+                overflow: elide;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            more-btn := MoreButton {
+                visible: root.hovered || root.selected || self.hovered;
+                open-menu(x, y) => { root.open-menu(x, y); }
+            }
+        }
+    }
+}
 
 export component PlaylistsView inherits Rectangle {
-    property <bool> has-list: Music.playlist-index >= 0;
-    property <bool> confirming: false;
+    property <bool> has-list: Music.playlist-index >= 0 && Music.playlist-index < Music.playlists.length;
+    property <string> current-name: has-list ? Music.playlists[Music.playlist-index] : "";
+    property <length> sidebar-width: min(280px, max(240px, root.width * 0.25));
+
+    property <bool> menu-open;
+    property <length> menu-x;
+    property <length> menu-y;
+    property <bool> creating;
+    property <bool> renaming;
+    property <bool> confirming-delete;
+    property <string> draft-name;
+    property <bool> modal-open: creating || renaming || confirming-delete;
+
+    function close-overlays() {
+        root.menu-open = false;
+        root.creating = false;
+        root.renaming = false;
+        root.confirming-delete = false;
+        Nav.editing = false;
+    }
+
+    function open-playlist-menu(index: int, abs-x: length, abs-y: length) {
+        if index != Music.playlist-index {
+            Music.select-playlist(index);
+        }
+        root.menu-x = abs-x - root.absolute-position.x;
+        root.menu-y = abs-y - root.absolute-position.y;
+        root.menu-open = true;
+    }
+
     VerticalLayout {
-        padding: 32px;
-        spacing: 14px;
+        padding-top: 36px;
         HorizontalLayout {
+            padding-left: 40px;
+            padding-right: 40px;
+            padding-bottom: 16px;
+            vertical-stretch: 0;
+            spacing: 12px;
             Heading {
                 text: @tr("Sidebar" => "Playlists");
+                vertical-alignment: center;
                 horizontal-stretch: 1;
             }
-            LinkButton {
-                text: @tr("Import M3U…");
-                clicked => { root.confirming = false; Music.import-playlist(); }
-            }
-            Rectangle { width: 20px; }
-            if root.has-list: LinkButton {
-                text: @tr("Export M3U…");
-                clicked => { Music.export-playlist(); }
-            }
-        }
-        if Music.skipped-entries > 0: SectionTitle {
-            text: @tr("Last import skipped {} unavailable or unsupported entries.", Music.skipped-entries);
-            wrap: word-wrap;
-        }
-        HorizontalLayout {
-            spacing: 12px;
-            name := LineEdit {
-                placeholder-text: @tr("Playlist name");
-                horizontal-stretch: 1;
-            }
-            PillButton {
-                text: @tr("Create");
-                enabled: name.text != "";
-                clicked => {
-                    Music.edit-playlist(PlaylistAction.create, name.text, 0);
-                    name.text = "";
-                    root.confirming = false;
+            VerticalLayout {
+                alignment: center;
+                PillButton {
+                    text: @tr("Import M3U…");
+                    clicked => {
+                        root.close-overlays();
+                        Music.import-playlist();
+                    }
                 }
             }
-            if root.has-list: PillButton {
-                text: @tr("Rename");
-                enabled: name.text != "";
-                clicked => {
-                    Music.edit-playlist(PlaylistAction.rename, name.text, 0);
-                    name.text = "";
-                    root.confirming = false;
+            VerticalLayout {
+                alignment: center;
+                PillButton {
+                    primary: true;
+                    text: @tr("New playlist");
+                    clicked => {
+                        root.close-overlays();
+                        root.draft-name = "";
+                        root.creating = true;
+                    }
                 }
             }
         }
-        if root.has-list: HorizontalLayout {
-            spacing: 12px;
-            ComboBox {
-                horizontal-stretch: 1;
-                model: Music.playlists;
-                current-index: Music.playlist-index;
-                selected(value) => {
-                    root.confirming = false;
-                    Music.select-playlist(self.current-index);
-                }
-            }
-            PillButton {
-                text: root.confirming ? @tr("Confirm deletion") : @tr("Delete");
-                clicked => {
-                    if root.confirming { Music.edit-playlist(PlaylistAction.delete-list, "", 0); }
-                    root.confirming = !root.confirming;
-                }
+
+        if Music.skipped-entries > 0: HorizontalLayout {
+            padding-left: 40px;
+            padding-right: 40px;
+            padding-bottom: 12px;
+            vertical-stretch: 0;
+            Text {
+                text: @tr("Last import skipped {} unavailable or unsupported entries.", Music.skipped-entries);
+                color: Theme.muted;
+                wrap: word-wrap;
             }
         }
-        if root.has-list: HorizontalLayout {
-            spacing: 12px;
-            alignment: start;
-            PillButton {
-                text: @tr("Play");
-                enabled: Music.playlist-songs.length > 0;
-                primary: true;
-                with-play-icon: true;
-                clicked => { Music.play-songs(Music.playlist-songs, 0); }
-            }
-            PillButton {
-                text: @tr("Add song");
-                enabled: Music.has-track;
-                clicked => { Music.edit-playlist(PlaylistAction.add-current, "", 0); }
-            }
-            PillButton {
-                text: @tr("Add queue");
-                enabled: Music.has-queue;
-                clicked => { Music.edit-playlist(PlaylistAction.add-queue, "", 0); }
-            }
-        }
-        if Music.playlist-songs.length == 0: SectionTitle {
+
+        if Music.playlists.length == 0: VerticalLayout {
             vertical-stretch: 1;
-            vertical-alignment: top;
-            wrap: word-wrap;
-            text: root.has-list ? @tr("Add the current song or the entire queue.") : @tr("Create a playlist to save songs here.");
+            alignment: center;
+            spacing: 16px;
+            Text {
+                text: @tr("Create a playlist to save songs here.");
+                color: Theme.muted;
+                font-size: 16px;
+                horizontal-alignment: center;
+            }
+            HorizontalLayout {
+                alignment: center;
+                PillButton {
+                    primary: true;
+                    text: @tr("New playlist");
+                    clicked => {
+                        root.draft-name = "";
+                        root.creating = true;
+                    }
+                }
+            }
         }
-        if Music.playlist-songs.length > 0: rows := ListView {
+
+        if Music.playlists.length > 0: HorizontalLayout {
             vertical-stretch: 1;
-            horizontal-scrollbar-policy: always-off;
-            for song[i] in Music.playlist-songs: CoverRow {
-                width: rows.visible-width;
-                songs: Music.playlist-songs;
-                order: i;
-                song: song;
-                show-artist: true;
-                art-size: 44px;
-                play => { Music.play-songs(Music.playlist-songs, i); }
+            padding-left: 40px;
+            padding-right: 40px;
+            padding-bottom: 24px;
+            spacing: 24px;
+
+            list := ListView {
+                width: root.sidebar-width;
+                horizontal-scrollbar-policy: always-off;
+                for playlist[i] in Music.playlists: PlaylistRow {
+                    width: list.visible-width;
+                    name: playlist;
+                    count: i < Music.playlist-counts.length ? Music.playlist-counts[i] : 0;
+                    selected: i == Music.playlist-index;
+                    clicked => { Music.select-playlist(i); }
+                    double-clicked => { Music.play-playlist(i); }
+                    open-menu(x, y) => { root.open-playlist-menu(i, x, y); }
+                }
+            }
+
+            Rectangle {
+                width: 1px;
+                background: Theme.line;
+            }
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 14px;
+                if root.has-list: HorizontalLayout {
+                    vertical-stretch: 0;
+                    spacing: 12px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: 2px;
+                        Text {
+                            text: root.current-name;
+                            font-size: 24px;
+                            font-weight: 700;
+                            color: Theme.ink;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: @tr("ListenView" => "{n} song" | "{n} songs" % Music.playlist-songs.length);
+                            color: Theme.muted;
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        MoreButton {
+                            open-menu(x, y) => { root.open-playlist-menu(Music.playlist-index, x, y); }
+                        }
+                    }
+                }
+                if root.has-list: HorizontalLayout {
+                    vertical-stretch: 0;
+                    spacing: 10px;
+                    alignment: start;
+                    PillButton {
+                        text: @tr("Play");
+                        enabled: Music.playlist-songs.length > 0;
+                        primary: true;
+                        with-play-icon: true;
+                        clicked => { Music.play-songs(Music.playlist-songs, 0); }
+                    }
+                    PillButton {
+                        text: @tr("Add song");
+                        enabled: Music.has-track;
+                        clicked => { Music.edit-playlist(PlaylistAction.add-current, "", 0); }
+                    }
+                    PillButton {
+                        text: @tr("Add queue");
+                        enabled: Music.has-queue;
+                        clicked => { Music.edit-playlist(PlaylistAction.add-queue, "", 0); }
+                    }
+                }
+                if root.has-list && Music.playlist-songs.length == 0: Text {
+                    vertical-stretch: 1;
+                    text: @tr("Add the current song or the entire queue.");
+                    color: Theme.muted;
+                    vertical-alignment: top;
+                    wrap: word-wrap;
+                }
+                if root.has-list && Music.playlist-songs.length > 0: rows := ListView {
+                    vertical-stretch: 1;
+                    horizontal-scrollbar-policy: always-off;
+                    for song[i] in Music.playlist-songs: CoverRow {
+                        width: rows.visible-width;
+                        songs: Music.playlist-songs;
+                        order: i;
+                        song: song;
+                        show-artist: true;
+                        art-size: 44px;
+                        play => { Music.play-songs(Music.playlist-songs, i); }
+                    }
+                }
+            }
+        }
+    }
+
+    // Context menu for playlists (••• or right-click)
+    if root.menu-open: FocusScope {
+        init => { self.focus(); }
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                root.menu-open = false;
+                return accept;
+            }
+            return reject;
+        }
+        TouchArea {
+            clicked => { root.menu-open = false; }
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.up && event.button == PointerEventButton.right {
+                    root.menu-open = false;
+                }
+            }
+            scroll-event(_) => { return accept; }
+        }
+        Rectangle {
+            width: 240px;
+            height: (Music.playlist-songs.length > 0 ? 222px : 182px);
+            x: clamp(root.menu-x, 10px, parent.width - self.width - 10px);
+            y: clamp(root.menu-y, 10px, parent.height - self.height - 10px);
+            border-radius: 14px;
+            border-width: 1px;
+            border-color: Theme.bed;
+            background: Theme.bg;
+            drop-shadow-color: #00000038;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
+            TouchArea {}
+            VerticalLayout {
+                padding: 10px;
+                spacing: 2px;
+                alignment: start;
+                Rectangle {
+                    height: 36px;
+                    Text {
+                        x: 12px;
+                        width: parent.width - 24px;
+                        height: parent.height;
+                        color: Theme.muted;
+                        vertical-alignment: center;
+                        font-size: 14px;
+                        font-weight: 600;
+                        overflow: elide;
+                        text: root.current-name;
+                    }
+                }
+                Rectangle { height: 1px; background: Theme.line; }
+                if Music.playlist-songs.length > 0: PlaylistMenuItem {
+                    label: @tr("Play");
+                    clicked => {
+                        root.menu-open = false;
+                        Music.play-songs(Music.playlist-songs, 0);
+                    }
+                }
+                PlaylistMenuItem {
+                    label: @tr("Rename…");
+                    clicked => {
+                        root.menu-open = false;
+                        root.draft-name = root.current-name;
+                        root.renaming = true;
+                    }
+                }
+                PlaylistMenuItem {
+                    label: @tr("Export M3U…");
+                    clicked => {
+                        root.menu-open = false;
+                        Music.export-playlist();
+                    }
+                }
+                Rectangle { height: 1px; background: Theme.line; }
+                PlaylistMenuItem {
+                    label: @tr("Delete…");
+                    text-color: Theme.light ? #C62828 : #FF6B6B;
+                    clicked => {
+                        root.menu-open = false;
+                        root.confirming-delete = true;
+                    }
+                }
+            }
+        }
+    }
+
+    // Modals: New playlist, Rename playlist, Delete playlist confirmation
+    if root.modal-open: FocusScope {
+        init => { self.focus(); }
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                root.close-overlays();
+                return accept;
+            }
+            return reject;
+        }
+        Rectangle { background: #02041C99; }
+        TouchArea {
+            clicked => { root.close-overlays(); }
+            scroll-event(_) => { return accept; }
+        }
+        Rectangle {
+            width: 440px;
+            height: root.confirming-delete ? 220px : 210px;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: 14px;
+            border-width: 1px;
+            border-color: Theme.bed;
+            background: Theme.bg;
+            drop-shadow-color: #00000038;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
+            TouchArea {}
+
+            if root.creating || root.renaming: VerticalLayout {
+                padding: 24px;
+                spacing: 16px;
+                HorizontalLayout {
+                    SectionTitle {
+                        text: root.creating ? @tr("New playlist") : @tr("Rename");
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                    }
+                    IconButton {
+                        label: @tr("SongMenu" => "Close");
+                        icon: IconName.close;
+                        clicked => { root.close-overlays(); }
+                    }
+                }
+                Rectangle {
+                    height: 44px;
+                    border-radius: 10px;
+                    background: Theme.surface;
+                    border-width: dialog-input.has-focus ? 2px : 1px;
+                    border-color: dialog-input.has-focus ? Theme.accent : Theme.line;
+                    Text {
+                        x: 14px;
+                        width: parent.width - 28px;
+                        height: parent.height;
+                        visible: root.draft-name == "";
+                        color: Theme.muted;
+                        text: @tr("Playlist name");
+                        vertical-alignment: center;
+                    }
+                    dialog-input := TextInput {
+                        x: 14px;
+                        width: parent.width - 28px;
+                        height: parent.height;
+                        single-line: true;
+                        color: Theme.ink;
+                        vertical-alignment: center;
+                        text <=> root.draft-name;
+                        accessible-label: @tr("Playlist name");
+                        init => { self.focus(); }
+                        changed has-focus => { Nav.editing = self.has-focus; }
+                        accepted => {
+                            if root.draft-name != "" {
+                                if root.creating {
+                                    Music.edit-playlist(PlaylistAction.create, root.draft-name, 0);
+                                } else {
+                                    Music.edit-playlist(PlaylistAction.rename, root.draft-name, 0);
+                                }
+                                root.close-overlays();
+                            }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 10px;
+                    PillButton {
+                        ghost: true;
+                        text: @tr("SettingsView" => "Cancel");
+                        clicked => { root.close-overlays(); }
+                    }
+                    PillButton {
+                        primary: true;
+                        enabled: root.draft-name != "";
+                        text: root.creating ? @tr("Create") : @tr("Rename");
+                        clicked => {
+                            if root.creating {
+                                Music.edit-playlist(PlaylistAction.create, root.draft-name, 0);
+                            } else {
+                                Music.edit-playlist(PlaylistAction.rename, root.draft-name, 0);
+                            }
+                            root.close-overlays();
+                        }
+                    }
+                }
+            }
+
+            if root.confirming-delete: VerticalLayout {
+                padding: 24px;
+                spacing: 12px;
+                HorizontalLayout {
+                    SectionTitle {
+                        text: @tr("Delete playlist");
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                    }
+                    IconButton {
+                        label: @tr("SongMenu" => "Close");
+                        icon: IconName.close;
+                        clicked => { root.close-overlays(); }
+                    }
+                }
+                Text {
+                    text: root.current-name;
+                    color: Theme.ink;
+                    font-size: 15px;
+                    font-weight: 600;
+                    overflow: elide;
+                }
+                Text {
+                    text: @tr("This removes the playlist only; your songs stay in the library.");
+                    color: Theme.muted;
+                    font-size: 14px;
+                    wrap: word-wrap;
+                    vertical-stretch: 1;
+                }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 10px;
+                    PillButton {
+                        ghost: true;
+                        text: @tr("SettingsView" => "Cancel");
+                        clicked => { root.close-overlays(); }
+                    }
+                    DangerPill {
+                        text: @tr("Delete");
+                        clicked => {
+                            Music.edit-playlist(PlaylistAction.delete-list, "", 0);
+                            root.close-overlays();
+                        }
+                    }
+                }
             }
         }
     }

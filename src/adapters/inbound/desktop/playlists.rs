@@ -4,7 +4,7 @@ use slint::{ComponentHandle, SharedString};
 use toa_core::{
     application::Library,
     domain::TrackId,
-    ports::inbound::{PlaylistEdit, ScanRequest},
+    ports::inbound::{Command, PlaylistEdit, ScanRequest},
 };
 
 use super::{AppWindow, Catalog, Controller, Event, Job, Music, PlaylistAction, catalog::model};
@@ -45,6 +45,17 @@ impl Playlists {
             self.lists
                 .iter()
                 .map(|(name, _)| SharedString::from(name))
+                .collect(),
+        ));
+        music.set_playlist_counts(model(
+            self.lists
+                .iter()
+                .map(|(_, paths)| {
+                    paths
+                        .iter()
+                        .filter(|path| catalog.playlist_song(path).is_some())
+                        .count() as i32
+                })
                 .collect(),
         ));
         self.select(index, music, catalog);
@@ -116,6 +127,29 @@ impl Controller {
                 &c.ui().global::<Music>(),
                 &c.catalog.borrow(),
             );
+        });
+        let c = self.clone();
+        music.on_play_playlist(move |i| {
+            c.ui().global::<super::Selection>().invoke_clear();
+            let ui = c.ui();
+            let music = ui.global::<Music>();
+            let catalog = c.catalog.borrow();
+            c.playlists.borrow_mut().select(i as usize, &music, &catalog);
+            let tracks: Vec<_> = c
+                .playlists
+                .borrow()
+                .selected()
+                .map(|(_, paths)| {
+                    paths
+                        .iter()
+                        .filter_map(|id| catalog.playlist_song(id).and_then(|s| catalog.track(s)))
+                        .cloned()
+                        .collect()
+                })
+                .unwrap_or_default();
+            if !tracks.is_empty() {
+                c.execute(Command::PlayTracks { tracks, start: 0 });
+            }
         });
         let c = self.clone();
         music.on_edit_playlist(move |action, title, index| {

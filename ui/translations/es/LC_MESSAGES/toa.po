@@ -1263,3 +1263,23 @@ msgstr "Exportar M3U…"
 msgctxt "PlaylistsView"
 msgid "Last import skipped {} unavailable or unsupported entries."
 msgstr "La última importación omitió {} entradas no disponibles o incompatibles."
+
+msgctxt "PlaylistsView"
+msgid "New playlist"
+msgstr "Nueva lista"
+
+msgctxt "PlaylistsView"
+msgid "Rename…"
+msgstr "Renombrar…"
+
+msgctxt "PlaylistsView"
+msgid "Delete…"
+msgstr "Eliminar…"
+
+msgctxt "PlaylistsView"
+msgid "Delete playlist"
+msgstr "Eliminar lista"
+
+msgctxt "PlaylistsView"
+msgid "This removes the playlist only; your songs stay in the library."
+msgstr "Esto solo elimina la lista; tus canciones siguen en la biblioteca."
