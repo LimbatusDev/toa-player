@@ -148,8 +148,8 @@ export global Music {
     callback search(string);
     callback show-artist(string);
     callback show-album(int);
-    callback filter-album(int, string);
-    callback filter-artist(string);
+    in-out property <string> detail-query;
+    callback filter-detail();
     callback play-songs([SongRef], int);
     callback shuffle-songs([SongRef]);
     callback play-from(SongRef);

@@ -266,6 +266,57 @@ fn typing_in_search_does_not_trigger_playback_shortcuts() {
 }
 
 #[test]
+fn detail_search_survives_a_catalog_refresh_but_resets_on_navigation() {
+    use toa_core::{application::Library, domain::Track};
+
+    let (ui, _) = keyboard_window();
+    let dir = tempfile::tempdir().unwrap();
+    let (controller, _work, _rx) = test_controller(&ui, &test_player(dir.path()));
+    let library = |titles: [&str; 2]| Library {
+        tracks: titles
+            .map(|title| Track {
+                artist: "Ana".into(),
+                album: "Color".into(),
+                ..Track::from_path(format!("Music/{title}.wav").into())
+            })
+            .to_vec()
+            .into(),
+        ..Default::default()
+    };
+    let nav = ui.global::<Nav>();
+    let music = ui.global::<Music>();
+    let refresh = |titles| {
+        controller
+            .catalog
+            .borrow_mut()
+            .rebuild(&ui, &library(titles), &[])
+    };
+    let search = || {
+        ui.window().take_snapshot().unwrap();
+        nav.set_search_focus(1);
+        slint::platform::update_timers_and_animations();
+        press(&ui, "z");
+    };
+    refresh(["Azul", "Rojo"]);
+    nav.invoke_open_album(0);
+    search();
+    assert_eq!(music.get_album_songs().row_count(), 1);
+    refresh(["Rojo", "Azul"]);
+    assert_eq!(music.get_album_songs().row_count(), 1);
+    assert_eq!(music.get_album_songs().row_data(0).unwrap().track, 1);
+
+    nav.invoke_open_artist("Ana".into());
+    assert_eq!(music.get_artist_songs().row_count(), 2);
+    search();
+    assert_eq!(music.get_artist_songs().row_count(), 1);
+    refresh(["Azul", "Rojo"]);
+    assert_eq!(music.get_artist_songs().row_count(), 1);
+    assert_eq!(music.get_artist_songs().row_data(0).unwrap().track, 0);
+    nav.invoke_back();
+    assert_eq!(music.get_album_songs().row_count(), 2);
+}
+
+#[test]
 fn followed_artists_survive_navigation_back_to_favorites() {
     let ui = test_window();
     let dir = tempfile::tempdir().unwrap();

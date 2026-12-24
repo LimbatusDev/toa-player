@@ -8,16 +8,12 @@ import { DetailHeader } from "../components/detail-header.slint";
 import { CoverRow, ReleaseRow } from "../components/songs.slint";
 
 export component ArtistView inherits Rectangle {
-    property <string> query;
-
     VerticalLayout {
         DetailHeader {
             placeholder: @tr("Search in artist…");
-            query <=> root.query;
             search-enabled: Nav.screen == Screen.artist && !Nav.player-open && !Nav.about-open && !Music.compact;
             show-more: Music.artist-songs.length > 0;
             back => { Nav.back(); }
-            query-changed(text) => { Music.filter-artist(text); }
             open-menu(x, y) => {
                 Selection.select-songs(Music.artist-songs);
                 Selection.open-menu(x, y);
@@ -102,7 +98,7 @@ export component ArtistView inherits Rectangle {
                         text: @tr("Songs");
                     }
                     Rectangle { height: 6px; }
-                    if Music.artist-songs.length == 0 && root.query != "": Text {
+                    if Music.artist-songs.length == 0 && Music.detail-query != "": Text {
                         text: @tr("SearchView" => "No songs found");
                         color: Theme.muted;
                         height: 58px;
@@ -140,7 +136,7 @@ export component ArtistView inherits Rectangle {
                         text: @tr("Discography");
                     }
                     Rectangle { height: 6px; }
-                    if Music.artist-releases.length == 0 && root.query != "": Text {
+                    if Music.artist-releases.length == 0 && Music.detail-query != "": Text {
                         text: @tr("LibraryView" => "No results found");
                         color: Theme.muted;
                         height: 58px;

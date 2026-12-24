@@ -12,15 +12,12 @@ export component AlbumView inherits Rectangle {
     property <length> art-size: min(380px, pane.content-width * 0.4);
     property <length> gap: root.width < 900px ? 32px : 64px;
     property <length> list-width: pane.content-width - art-size - gap;
-    property <string> query;
 
     VerticalLayout {
         DetailHeader {
             placeholder: @tr("Search in album…");
-            query <=> root.query;
             search-enabled: Nav.screen == Screen.album && !Nav.player-open && !Nav.about-open && !Music.compact;
             back => { Nav.back(); }
-            query-changed(text) => { Music.filter-album(Nav.album, text); }
             open-menu(x, y) => {
                 Selection.select-album(Nav.album);
                 Selection.open-menu(x, y);
@@ -87,7 +84,7 @@ export component AlbumView inherits Rectangle {
                 VerticalLayout {
                     width: root.list-width;
                     alignment: start;
-                    if Music.album-songs.length == 0 && root.query != "": Text {
+                    if Music.album-songs.length == 0 && Music.detail-query != "": Text {
                         text: @tr("SearchView" => "No songs found");
                         color: Theme.muted;
                         height: 58px;

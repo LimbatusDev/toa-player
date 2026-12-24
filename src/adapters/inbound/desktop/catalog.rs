@@ -35,7 +35,7 @@ pub(super) struct Catalog {
     selected_artist: String,
     selected_genre: String,
     // Detail searches only need the open artist's rows from this catalog revision.
-    artist: Option<Artist>,
+    artist: Artist,
 }
 
 pub(super) struct AlbumSelection {
@@ -198,9 +198,11 @@ impl Catalog {
         }
         let album = album.unwrap_or(0);
         nav.set_album(album);
-        self.suggestions(&music, album);
-        if self.artist.is_some() {
-            self.artist(&music, music.get_artist_name().as_str());
+        self.artist = Artist::default();
+        match nav.get_screen() {
+            Screen::Album => self.suggestions(&music, album),
+            Screen::Artist => self.artist(&music, music.get_artist_name().as_str()),
+            _ => {}
         }
     }
 
@@ -319,12 +321,14 @@ impl Catalog {
     }
 
     pub fn suggestions(&self, music: &Music, album: i32) {
-        self.filter_album(music, album, "");
+        self.filter_album(music, album);
         music.set_suggestions(album_model(self.index.suggestions(album as usize)));
     }
 
-    pub fn filter_album(&self, music: &Music, album: i32, query: &str) {
-        music.set_album_songs(model(self.album_song_refs(album, query)));
+    pub fn filter_album(&self, music: &Music, album: i32) {
+        music.set_album_songs(model(
+            self.album_song_refs(album, &music.get_detail_query()),
+        ));
     }
 
     pub fn artist(&mut self, music: &Music, artist: &str) {
@@ -332,20 +336,21 @@ impl Catalog {
         music.set_artist_name(artist.into());
         music.set_following(self.index.follows(artist));
         music.set_artist_cover(rows.releases.first().map_or(-1, |&i| i as i32));
-        self.artist = Some(rows);
-        self.filter_artist(music, "");
+        self.artist = rows;
+        self.filter_artist(music);
     }
 
-    pub fn filter_artist(&self, music: &Music, query: &str) {
-        let Some(artist) = &self.artist else { return };
-        let query = normalize(query.trim());
+    pub fn filter_artist(&self, music: &Music) {
+        let query = normalize(music.get_detail_query().trim());
         let fields = [Field::Title, Field::Album, Field::Genre, Field::Year];
-        let songs = artist
+        let songs = self
+            .artist
             .songs
             .iter()
             .copied()
             .filter(|&song| self.index.matches_detail(song, &query, &fields));
-        let releases = artist
+        let releases = self
+            .artist
             .releases
             .iter()
             .copied()
@@ -413,12 +418,15 @@ fn library_renders_only_visible_artwork_and_filters_normalized_fields() {
     nav.invoke_open_artist("José".into());
     ui.window().take_snapshot().unwrap();
     assert!((1..30).contains(&requested.borrow().len()));
-    catalog.filter_artist(&music, " RIO-999 ");
+    music.set_detail_query(" RIO-999 ".into());
+    catalog.filter_artist(&music);
     assert_eq!(music.get_artist_songs().row_count(), 1);
     assert_eq!(music.get_artist_releases().row_count(), 0);
-    catalog.filter_artist(&music, "Disco 999");
+    music.set_detail_query("Disco 999".into());
+    catalog.filter_artist(&music);
     assert_eq!(music.get_artist_releases().row_data(0), Some(999));
-    catalog.filter_artist(&music, "");
+    music.set_detail_query("".into());
+    catalog.filter_artist(&music);
     assert_eq!(music.get_artist_songs().row_count(), 1000);
 }
 

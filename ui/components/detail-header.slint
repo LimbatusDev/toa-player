@@ -1,5 +1,6 @@
 import { Theme } from "../theme.slint";
 import { Nav } from "../navigation.slint";
+import { Music } from "../music.slint";
 import { Pressable, IconButton } from "controls.slint";
 import { Icon, IconName } from "icons.slint";
 import { Motion } from "motion.slint";
@@ -20,9 +21,7 @@ export component DetailHeader inherits HorizontalLayout {
     in property <string> placeholder: @tr("SongFilters" => "Search…");
     in property <bool> search-enabled: true;
     in property <bool> show-more: true;
-    in-out property <string> query;
     callback back();
-    callback query-changed(string);
     callback open-menu(length, length);
 
     property <int> focus-request: Nav.search-focus;
@@ -95,26 +94,26 @@ export component DetailHeader inherits HorizontalLayout {
             color: Theme.muted;
             font-size: 14px;
             vertical-alignment: center;
-            text: root.query == "" ? root.placeholder : "";
+            text: Music.detail-query == "" ? root.placeholder : "";
             overflow: elide;
         }
 
         search-input := TextInput {
             x: 34px;
-            width: parent.width - (root.query != "" ? 68px : 44px);
+            width: parent.width - (Music.detail-query != "" ? 68px : 44px);
             height: parent.height;
             color: Theme.ink;
             font-size: 14px;
             vertical-alignment: center;
-            text <=> root.query;
+            text <=> Music.detail-query;
             enabled: root.search-enabled;
             changed has-focus => { Nav.editing = self.has-focus; }
             single-line: true;
             accessible-label: root.placeholder;
-            edited => { root.query-changed(self.text); }
+            edited => { Music.filter-detail(); }
         }
 
-        if root.query != "": IconButton {
+        if Music.detail-query != "": IconButton {
             x: parent.width - self.width - 2px;
             y: (parent.height - self.height) / 2;
             size: 32px;
@@ -122,8 +121,8 @@ export component DetailHeader inherits HorizontalLayout {
             icon: IconName.close;
             label: @tr("SongFilters" => "Clear search");
             clicked => {
-                root.query = "";
-                root.query-changed("");
+                Music.detail-query = "";
+                Music.filter-detail();
                 search-input.focus();
             }
         }

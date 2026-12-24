@@ -1,4 +1,6 @@
-use super::{AppWindow, Browse, Controller, Music, Selection, show_error, worker::Job};
+use super::{
+    AppWindow, Browse, Controller, Music, Nav, Screen, Selection, show_error, worker::Job,
+};
 use slint::ComponentHandle;
 use std::{rc::Rc, time::Duration};
 use toa_core::ports::inbound::Command;
@@ -99,29 +101,30 @@ impl Controller {
         });
         let c = self.clone();
         music.on_show_album(move |index| {
-            c.catalog
-                .borrow()
-                .suggestions(&c.ui().global::<Music>(), index);
-        });
-        let c = self.clone();
-        music.on_filter_album(move |index, query| {
-            c.ui().global::<Selection>().invoke_clear();
-            c.catalog
-                .borrow()
-                .filter_album(&c.ui().global::<Music>(), index, query.as_str());
+            let ui = c.ui();
+            let music = ui.global::<Music>();
+            music.set_detail_query(Default::default());
+            c.catalog.borrow().suggestions(&music, index);
         });
         let c = self.clone();
         music.on_show_artist(move |artist| {
-            c.catalog
-                .borrow_mut()
-                .artist(&c.ui().global::<Music>(), artist.as_str());
+            let ui = c.ui();
+            let music = ui.global::<Music>();
+            music.set_detail_query(Default::default());
+            c.catalog.borrow_mut().artist(&music, artist.as_str());
         });
         let c = self.clone();
-        music.on_filter_artist(move |query| {
-            c.ui().global::<Selection>().invoke_clear();
-            c.catalog
-                .borrow()
-                .filter_artist(&c.ui().global::<Music>(), query.as_str());
+        music.on_filter_detail(move || {
+            let ui = c.ui();
+            ui.global::<Selection>().invoke_clear();
+            let nav = ui.global::<Nav>();
+            let music = ui.global::<Music>();
+            let catalog = c.catalog.borrow();
+            match nav.get_screen() {
+                Screen::Album => catalog.filter_album(&music, nav.get_album()),
+                Screen::Artist => catalog.filter_artist(&music),
+                _ => {}
+            }
         });
     }
 }
