@@ -177,6 +177,18 @@ fn song_rows_select_ranges_and_apply_actions_in_visible_order_without_playing() 
 }
 
 #[test]
+fn compact_window_fits_the_player_bar_and_optional_titlebar() {
+    let standard = test_window();
+    let mac = AppWindow::new().unwrap();
+    mac.global::<super::Settings>().set_is_macos(true);
+    for (ui, height) in [(standard, 128), (mac, 156)] {
+        ui.global::<Music>().set_compact(true);
+        ui.show().unwrap();
+        assert_eq!(ui.window().size(), slint::PhysicalSize::new(480, height));
+    }
+}
+
+#[test]
 fn space_controls_playback_on_startup_and_after_closing_a_dialog() {
     let (ui, toggles) = keyboard_window();
     let nav = ui.global::<Nav>();
