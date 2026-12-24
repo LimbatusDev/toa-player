@@ -227,8 +227,11 @@ export component IconButton inherits Pressable {
     width: size;
     height: size;
     border-radius: size / 2;
-    background: active ? Theme.surface : fill;
-    opacity: self.pressed ? 0.8 : 1;
+    background: fill != transparent ? fill
+        : active && self.hovered && self.enabled ? Theme.line
+        : active || (self.hovered && self.enabled) ? Theme.surface
+        : transparent;
+    opacity: self.pressed ? 0.8 : fill != transparent && self.hovered && self.enabled ? 0.9 : 1;
     animate background, opacity { duration: Motion.hover; easing: ease-out; }
     accessible-checked: active;
 

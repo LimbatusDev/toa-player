@@ -1,6 +1,6 @@
 import { Theme } from "../theme.slint";
 
-export enum IconName { play, play-large, pause, previous, next, search, close, heart, shuffle, repeat, lyrics, queue, volume, add }
+export enum IconName { play, play-large, pause, previous, next, search, close, heart, shuffle, repeat, lyrics, queue, volume, volume-muted, compact, expand, add }
 
 // Icons from the design, drawn in a 24 x 24 box.
 export component Icon inherits Path {
@@ -35,5 +35,8 @@ export component Icon inherits Path {
         : name == IconName.lyrics ? "M 4 5 H 20 V 16.5 H 11.5 L 7 20.5 V 16.5 H 4 Z M 8 9.2 H 16 M 8 12.6 H 13"
         : name == IconName.queue ? "M 4 6 H 20 M 4 12 H 20 M 4 18 H 13"
         : name == IconName.volume ? "M 4 9.5 V 14.5 H 7.5 L 12 18.5 V 5.5 L 7.5 9.5 Z M 15.5 9 A 4.2 4.2 0 0 1 15.5 15 M 18.3 6.2 A 8.2 8.2 0 0 1 18.3 17.8"
+        : name == IconName.volume-muted ? "M 4 9.5 V 14.5 H 7.5 L 12 18.5 V 5.5 L 7.5 9.5 Z M 16 9.5 L 21 14.5 M 21 9.5 L 16 14.5"
+        : name == IconName.compact ? "M 18 6 L 6 18 M 14 18 H 6 V 10"
+        : name == IconName.expand ? "M 6 18 L 18 6 M 10 6 H 18 V 14"
         : "M 12 5 V 19 M 5 12 H 19";
 }

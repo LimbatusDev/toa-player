@@ -3,8 +3,8 @@ import { Nav, PlayerPane } from "../navigation.slint";
 import { Album, Music, Action, SongRef, RepeatMode } from "../music.slint";
 import { Waves } from "waves.slint";
 import { Cover } from "art.slint";
-import { Icon, IconName } from "icons.slint";
-import { IconButton, Pressable, VolumeSlider, LinkButton } from "controls.slint";
+import { IconName } from "icons.slint";
+import { IconButton, Pressable, VolumeSlider } from "controls.slint";
 
 // The water-current seek strip: the played part fills with water.
 component SeekWave inherits Rectangle {
@@ -138,6 +138,7 @@ export component PlayerBar inherits Rectangle {
     in-out property <float> volume;
     callback toggle-playback();
     callback volume-changed(float);
+    callback toggle-mute();
 
     property <SongRef> now: Music.now-playing;
     property <Album> album: Music.albums[now.album];
@@ -177,11 +178,13 @@ export component PlayerBar inherits Rectangle {
                     playing: root.playing;
                     toggle-playback => { root.toggle-playback(); }
                 }
-                LinkButton {
-                    text: "↗";
-                    label: @tr("Full player");
-                    font-size: 22px;
-                    clicked => { Music.action(Action.compact, 0); }
+                VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        label: @tr("Full player");
+                        icon: IconName.expand;
+                        clicked => { Music.action(Action.compact, 0); }
+                    }
                 }
             }
         }
@@ -276,9 +279,9 @@ export component PlayerBar inherits Rectangle {
         }
 
         HorizontalLayout {
-            x: controls.x + controls.width + (root.width < 1120px ? 8px : 24px);
-            width: parent.width - self.x - (root.width < 1120px ? 12px : 32px);
-            spacing: root.width < 1120px ? 4px : 12px;
+            x: controls.x + controls.width + (root.width < 1180px ? 8px : 24px);
+            width: parent.width - self.x - (root.width < 1180px ? 12px : 32px);
+            spacing: root.width < 1180px ? 4px : 10px;
             alignment: end;
             Text {
                 text: root.elapsed;
@@ -286,17 +289,16 @@ export component PlayerBar inherits Rectangle {
                 vertical-alignment: center;
             }
             HorizontalLayout {
-                spacing: 6px;
+                spacing: 4px;
                 VerticalLayout {
                     alignment: center;
-                    LinkButton {
-                        text: "↙";
+                    IconButton {
                         label: @tr("Compact player");
-                        font-size: 22px;
+                        icon: IconName.compact;
                         clicked => { Music.action(Action.compact, 0); }
                     }
                 }
-                if root.width >= 1120px: VerticalLayout {
+                if root.width >= 1180px: VerticalLayout {
                     alignment: center;
                     IconButton {
                         label: @tr("Show lyrics");
@@ -317,17 +319,20 @@ export component PlayerBar inherits Rectangle {
                 }
             }
             HorizontalLayout {
-                spacing: 10px;
+                spacing: 4px;
                 VerticalLayout {
                     alignment: center;
-                    Icon {
-                        name: IconName.volume;
+                    IconButton {
+                        label: root.volume > 0 ? @tr("Mute") : @tr("Unmute");
+                        icon: root.volume > 0 ? IconName.volume : IconName.volume-muted;
+                        active: root.volume <= 0;
+                        clicked => { root.toggle-mute(); }
                     }
                 }
                 VerticalLayout {
                     alignment: center;
                     VolumeSlider {
-                        width: root.width < 1120px ? 76px : 110px;
+                        width: root.width < 1180px ? 76px : 110px;
                         label: @tr("AppWindow" => "Volume");
                         value <=> root.volume;
                         changed(value) => { root.volume-changed(value); }

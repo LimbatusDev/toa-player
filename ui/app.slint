@@ -80,6 +80,15 @@ export component AppWindow inherits Window {
     callback drag-window();
     callback layout-window();
 
+    function toggle-mute() {
+        if root.volume > 0 {
+            root.restore-volume = root.volume;
+            root.volume-changed(0);
+        } else {
+            root.volume-changed(root.restore-volume);
+        }
+    }
+
     pure public function seek-error(reason: string) -> string {
         return @tr("Could not seek: {}", reason);
     }
@@ -193,12 +202,8 @@ export component AppWindow inherits Window {
             else if event.text == Key.RightArrow { Music.skip(5); }
             else if event.text == Key.UpArrow { root.volume-changed(min(1, root.volume + 0.05)); }
             else if event.text == Key.DownArrow { root.volume-changed(max(0, root.volume - 0.05)); }
-            else if event.text == "m" || event.text == "M" {
-                if root.volume > 0 {
-                    root.restore-volume = root.volume;
-                    root.volume-changed(0);
-                } else { root.volume-changed(root.restore-volume); }
-            } else { return reject; }
+            else if event.text == "m" || event.text == "M" { root.toggle-mute(); }
+            else { return reject; }
             return accept;
         }
         Rectangle {
@@ -260,6 +265,7 @@ export component AppWindow inherits Window {
             volume <=> root.volume;
             toggle-playback => { root.toggle-playback(); }
             volume-changed(value) => { root.volume-changed(value); }
+            toggle-mute => { root.toggle-mute(); }
         }
     }
 

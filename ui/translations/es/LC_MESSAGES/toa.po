@@ -262,6 +262,14 @@ msgctxt "PlayerBar"
 msgid "Show queue"
 msgstr "Ver la cola"
 
+msgctxt "PlayerBar"
+msgid "Mute"
+msgstr "Silenciar"
+
+msgctxt "PlayerBar"
+msgid "Unmute"
+msgstr "Activar sonido"
+
 msgctxt "Sidebar"
 msgid "Sections"
 msgstr "Secciones"
