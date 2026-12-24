@@ -1602,3 +1602,88 @@ fn independent_catalogs_reconcile_only_complete_listings_and_resolve_mixed_queue
     assert_eq!(session.tracks[1].id, item(&a).id);
     assert_eq!(session.tracks[2].id, item(&b).id);
 }
+
+#[test]
+fn youtube_links_survive_restart_and_share_the_queue_without_replacing_audio_on_failure() {
+    use crate::adapters::outbound::youtube_music::{Song, YouTubeMusic};
+    use toa_core::{application::SourceRegistry, domain::Track, ports::outbound::PlaybackResolver};
+    let dir = tempfile::tempdir().unwrap();
+    let id = YouTubeMusic::id();
+    let file = dir.path().join("audio.flac");
+    fs::write(&file, []).unwrap();
+    let song = Song {
+        id: "abc-def_G12".into(),
+        title: "Río".into(),
+        artist: "Duo".into(),
+        album: "Mar".into(),
+    };
+    let remote = song.track();
+    let local = Track::from_path(file.clone());
+    let load = || {
+        let provider = YouTubeMusic::new(dir.path());
+        let mut sources = SourceRegistry::new(LocalFiles(cached_tags(dir.path().into())));
+        sources.register(id.clone(), provider.clone()).unwrap();
+        let output = Output::default();
+        let state = output.state.clone();
+        let player = Player::load_with_sources(
+            output,
+            sources,
+            Database::open(&dir.path().join("music.sqlite3")).unwrap(),
+        )
+        .unwrap();
+        (player, provider, state)
+    };
+    let (mut player, provider, _) = load();
+    player.request_scan(ScanRequest::Rescan);
+    assert!(player.take_scan().is_none());
+    let mut options = player.catalog_settings().pop().unwrap().1;
+    assert!(!options.enabled);
+    options.enabled = true;
+    player
+        .configure_catalog(&id, Some(options.clone()))
+        .unwrap();
+    provider.set_file(song.clone(), Some(file.clone())).unwrap();
+    player.request_scan(ScanRequest::Sync(id.clone()));
+    let result = player.take_scan().unwrap().run(|_, _, _| {});
+    player.finish_scan(result).unwrap();
+    drop(player);
+    let (mut player, provider, state) = load();
+    assert!(player.catalog_settings()[0].1.enabled);
+    assert_eq!(player.library().tracks[0].id, remote.id);
+    assert_eq!(provider.resolve(&remote.id).unwrap(), file);
+    assert!(provider.resolve(&local.id).is_err());
+    player
+        .execute(Command::PlayTracks {
+            tracks: vec![local.clone(), remote.clone(), local.clone()],
+            start: 0,
+        })
+        .unwrap();
+    state.set(PlaybackState::Stopped);
+    player.tick().unwrap();
+    assert_eq!(player.status().track, Some(&remote));
+    player.execute(Command::Pause).unwrap();
+    assert_eq!(state.get(), PlaybackState::Paused);
+    player
+        .execute(Command::Seek(Duration::from_secs(2)))
+        .unwrap();
+    assert_eq!(player.status().position, Duration::from_secs(2));
+    player.execute(Command::Play).unwrap();
+    player.execute(Command::Next).unwrap();
+    assert_eq!(player.status().track, Some(&local));
+    options.enabled = false;
+    player.configure_catalog(&id, Some(options)).unwrap();
+    let play = Command::PlayTracks {
+        tracks: vec![remote.clone()],
+        start: 0,
+    };
+    assert!(matches!(
+        player.execute(play),
+        Err(PlaybackError::SourceUnavailable)
+    ));
+    assert_eq!(player.status().track, Some(&local));
+    assert_eq!(state.get(), PlaybackState::Playing);
+    assert!(!load().0.catalog_settings()[0].1.enabled);
+    provider.set_file(song, None).unwrap();
+    assert!(file.exists());
+    assert!(load().1.resolve(&remote.id).is_err());
+}

@@ -109,6 +109,25 @@ crossfade and volume. Below 140 Hz, it uses a longer sample window to
 distinguish nearby bass tones. Analysis stops when you pause, mute Toa,
 minimize the window or leave the spectrum view.
 
+### YouTube Music
+
+Enable **YouTube Music** during setup or in **Settings → Sources**. It starts
+off. Go to **Library → YouTube Music** and submit a song or artist, or paste
+a YouTube Music watch link. Local searches, startup and rescans never send
+queries. Song search uses an unofficial public metadata endpoint, which may
+change or be unavailable in your region. A pasted link sends only the video
+ID to YouTube oEmbed. The channel name may differ from the artist.
+
+**YouTube Music ↗** opens the selected song in your browser. To play it
+inside Toa, choose **Link file…** and select your own audio file. The play,
+next and plus buttons use that file in the regular queue, including offline.
+Toa does not stream or download YouTube audio. It needs no Google credentials.
+
+Clear the search to manage linked songs. **Unlink** keeps the audio file.
+Links (metadata, video IDs and local paths) live in `youtube-music.json`
+beside the library database. Disabling the source keeps links and cached
+catalog entries but blocks new playback through the provider.
+
 ### Optional integrations
 
 Open **Settings → Integrations** and choose **Set up** for each service

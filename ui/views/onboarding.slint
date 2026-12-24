@@ -1,4 +1,5 @@
 import { Theme, ThemeMode } from "../theme.slint";
+import { Youtube } from "../youtube.slint";
 import { Nav } from "../navigation.slint";
 import { Music, SourceAction } from "../music.slint";
 import { Waves } from "../components/waves.slint";
@@ -304,8 +305,8 @@ export component OnboardingView inherits Rectangle {
                 text: @tr("Where does your music come from?");
             }
             Rectangle { height: 18px; }
-            Lead { text: @tr("Choose a music folder. You can add more later."); }
-            Rectangle { height: 30px; }
+            Lead { text: Youtube.source == "" ? @tr("Choose a music folder. You can add more later.") : @tr("Choose your sources. You can change them later."); }
+            Rectangle { height: root.small ? 14px : 24px; }
             Pressable {
                 label: @tr("Change folder");
                 height: 78px;
@@ -335,10 +336,45 @@ export component OnboardingView inherits Rectangle {
                     }
                 }
             }
-            Rectangle { height: 28px; }
+            if Youtube.source != "": Rectangle { height: 12px; }
+            if Youtube.source != "": Pressable {
+                label: "YouTube Music";
+                accessible-role: switch;
+                accessible-checked: Youtube.active;
+                height: 78px;
+                border-radius: 14px;
+                border-width: 2px;
+                border-color: self.hovered || Youtube.active ? Theme.accent : Theme.line;
+                animate border-color { duration: Motion.hover; easing: ease-out; }
+                clicked => { Music.enable-catalog(Youtube.source, !Youtube.active); }
+                HorizontalLayout {
+                    padding-left: 20px;
+                    padding-right: 20px;
+                    spacing: 16px;
+                    VerticalLayout {
+                        alignment: center;
+                        SourceIcon { commands: "M 22 12 A 10 10 0 1 1 2 12 A 10 10 0 1 1 22 12 M 10 8 L 16 12 L 10 16 Z"; }
+                    }
+                    SourceText {
+                        horizontal-stretch: 1;
+                        name: "YouTube Music";
+                        note: @tr("Online song search");
+                    }
+                    Text {
+                        text: Youtube.active ? @tr("SettingsView" => "Disable") : @tr("SettingsView" => "Enable");
+                        color: Theme.accent;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+            Rectangle { height: root.small ? 14px : 24px; }
             StepActions {
                 text: @tr("Continue");
-                next => { Nav.start-scan(); }
+                next => {
+                    if Youtube.active && Music.folder == "" { Nav.skip-folder(); }
+                    else { Nav.start-scan(); }
+                }
             }
         }
         if root.step == 2: VerticalLayout {
@@ -380,6 +416,14 @@ export component OnboardingView inherits Rectangle {
             CoverSlots {
                 size: root.art-width;
                 show-found: root.step == 2;
+            }
+            if root.step == 1 && Youtube.active && Music.folder != "": HorizontalLayout {
+                padding-top: 12px;
+                alignment: center;
+                TabButton {
+                    text: @tr("Continue without a folder");
+                    clicked => { Nav.skip-folder(); }
+                }
             }
         }
     }

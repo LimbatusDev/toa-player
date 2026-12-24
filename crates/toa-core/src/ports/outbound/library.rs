@@ -132,6 +132,11 @@ pub trait CatalogProvider: Send + Sync {
     /// A local, user-facing label for this specific instance.
     fn name(&self) -> &str;
 
+    /// Used only when no saved choice exists for this instance.
+    fn enabled_by_default(&self) -> bool {
+        true
+    }
+
     /// Runs on the scan thread. Download/cache playable media here or on a
     /// provider-owned worker; never access the network on the player's thread.
     fn catalog(&self, source: &SourceId) -> Result<CatalogSnapshot, ProviderError>;

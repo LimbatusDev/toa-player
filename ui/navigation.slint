@@ -3,7 +3,7 @@ import { Music, SourceAction } from "music.slint";
 export enum Screen { listen, library, album, artist, favorites, playlists, settings }
 export enum SettingsTab { sources, playback, equalizer, appearance, shortcuts, general, integrations }
 export enum PlayerPane { queue, lyrics, spectrum }
-export enum LibraryTab { albums, artists, genres, songs, folders }
+export enum LibraryTab { albums, artists, genres, songs, folders, youtube }
 
 export global Nav {
     in-out property <Screen> screen: Screen.listen;
@@ -27,6 +27,12 @@ export global Nav {
 
     // Welcome flow: steps 0-3, or -1 once the app is showing.
     in-out property <int> onboarding-step: 0;
+    property <bool> skipped-folder;
+
+    public function skip-folder() {
+        skipped-folder = true;
+        onboarding-step = 3;
+    }
 
     public function go(target: Screen) {
         screen = target;
@@ -68,7 +74,8 @@ export global Nav {
     }
 
     public function onboarding-back() {
-        onboarding-step -= 1;
+        onboarding-step = onboarding-step == 3 && skipped-folder ? 1 : onboarding-step - 1;
+        skipped-folder = false;
     }
 
     public function finish-onboarding() {
@@ -79,6 +86,7 @@ export global Nav {
 
     public function replay-onboarding() {
         about-open = false;
+        skipped-folder = false;
         onboarding-step = 0;
     }
 }

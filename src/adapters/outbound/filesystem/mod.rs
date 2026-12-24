@@ -15,7 +15,7 @@ use walkdir::WalkDir;
 
 pub const FORMATS: &[&str] = &["mp3", "flac", "wav", "m4a", "aac", "ogg"];
 
-fn supported(path: &Path) -> bool {
+pub(super) fn supported(path: &Path) -> bool {
     path.extension()
         .and_then(|ext| ext.to_str())
         .is_some_and(|ext| {

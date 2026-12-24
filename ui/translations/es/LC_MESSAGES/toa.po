@@ -1239,3 +1239,63 @@ msgstr "Exportar M3U…"
 msgctxt "PlaylistsView"
 msgid "Last import skipped {} unavailable or unsupported entries."
 msgstr "La última importación omitió {} entradas no disponibles o incompatibles."
+
+msgctxt "OnboardingView"
+msgid "Choose your sources. You can change them later."
+msgstr "Elige tus fuentes de música. Puedes cambiarlas después."
+
+msgctxt "OnboardingView"
+msgid "Online song search"
+msgstr "Búsqueda en línea"
+
+msgctxt "OnboardingView"
+msgid "Continue without a folder"
+msgstr "Continuar sin carpeta"
+
+msgctxt "SettingsView"
+msgid "Search online in Library. Link your own files for playback in Toa."
+msgstr "Busca en línea desde la biblioteca. Vincula tus archivos para reproducirlos en Toa."
+
+msgctxt "ListenView"
+msgid "Search YouTube Music"
+msgstr "Buscar en YouTube Music"
+
+msgctxt "YoutubePane"
+msgid "Song, artist or YouTube Music link"
+msgstr "Canción, artista o enlace de YouTube Music"
+
+msgctxt "YoutubePane"
+msgid "Search YouTube Music or play a linked file. Only submitted searches go online."
+msgstr "Busca en YouTube Music o reproduce un archivo vinculado. Solo se envían las búsquedas que confirmes."
+
+msgctxt "YoutubePane"
+msgid "YouTube Music is unavailable. Check your connection and try again."
+msgstr "YouTube Music no está disponible. Revisa la conexión e inténtalo de nuevo."
+
+msgctxt "YoutubePane"
+msgid "YouTube Music is unavailable in this region. Try a song link."
+msgstr "YouTube Music no está disponible en esta región. Prueba con el enlace de una canción."
+
+msgctxt "YoutubePane"
+msgid "Could not read YouTube Music results. Try a song link."
+msgstr "No se pudieron leer los resultados de YouTube Music. Prueba con el enlace de una canción."
+
+msgctxt "YoutubePane"
+msgid "Enter a YouTube Music song link or a search term."
+msgstr "Escribe lo que quieres buscar o pega el enlace de una canción de YouTube Music."
+
+msgctxt "YoutubePane"
+msgid "Could not access the linked file. Check the file and try again."
+msgstr "No se pudo acceder al archivo vinculado. Revisa el archivo e inténtalo de nuevo."
+
+msgctxt "YoutubePane"
+msgid "Open a song in YouTube Music or link your own audio file to play it in Toa."
+msgstr "Abre la canción en YouTube Music o vincula tu archivo de audio para reproducirlo en Toa."
+
+msgctxt "YoutubePane"
+msgid "Link file…"
+msgstr "Vincular archivo…"
+
+msgctxt "YoutubePane"
+msgid "Unlink"
+msgstr "Desvincular"

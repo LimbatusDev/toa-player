@@ -164,7 +164,7 @@ component SongRow inherits SelectableRow {
     property <Album> album: Music.albums[song.album];
     property <bool> current: Playing.is-current(song);
     property <TrackInfo> info: album.tracks[song.track];
-    property <bool> details: info.genre != "" || info.year != "";
+    property <bool> details: info.provider != "" || info.genre != "" || info.year != "";
 
     child-hovered: cover-play.hovered || artist-link.hovered || album-link.hovered || more-btn.hovered;
     label: info.title;
@@ -198,7 +198,7 @@ component SongRow inherits SelectableRow {
         x: 66px;
         y: 32px;
         width: parent.width * 0.42 - 74px;
-        text: info.genre + (info.genre != "" && info.year != "" ? " · " : "") + info.year;
+        text: info.provider != "" ? info.provider : info.genre + (info.genre != "" && info.year != "" ? " · " : "") + info.year;
         color: Theme.muted;
         font-size: 13px;
         overflow: elide;
@@ -518,7 +518,7 @@ export component CoverRow inherits SelectableRow {
                 overflow: elide;
             }
             if show-artist: Text {
-                text: (root.show-filename ? info.title + (info.artist != "" ? " · " : "") : "") + info.artist;
+                text: (root.show-filename ? info.title + (info.artist != "" ? " · " : "") : "") + info.artist + (info.provider == "" ? "" : " · " + info.provider);
                 color: Theme.muted;
                 overflow: elide;
             }

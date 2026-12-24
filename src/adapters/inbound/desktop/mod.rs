@@ -23,6 +23,7 @@ mod tests;
 mod tray;
 mod window;
 mod worker;
+mod youtube;
 
 use std::{
     cell::{Cell, OnceCell, RefCell},
@@ -319,6 +320,7 @@ impl Desktop {
         watch: impl FnMut(&[std::path::PathBuf]) + Send + 'static,
         files: FileActions,
         lyrics: Arc<dyn LyricsProvider>,
+        youtube: crate::adapters::outbound::youtube_music::YouTubeMusic,
     ) -> Result<(), slint::PlatformError> {
         let Self {
             ui,
@@ -408,6 +410,7 @@ impl Desktop {
         });
         let worker = worker::start(player, rx, controller.sender.clone(), watch);
         controller.bind_sources(&ui, formats, folder);
+        controller.bind_youtube(&ui, youtube, formats);
         ui.invoke_pump();
         let result = slint::run_event_loop_until_quit();
         controller.flush_equalizer();

@@ -13,6 +13,7 @@ use adapters::{
         integrations::Integrations,
         metadata::{EmbeddedArtwork, Tags},
         storage::Database,
+        youtube_music::YouTubeMusic,
     },
 };
 use std::{error::Error, fs, sync::Arc};
@@ -79,7 +80,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     let store = Database::open(&data.join("music.sqlite3"))?;
     let artwork = ArtworkChain::default().local(EmbeddedArtwork(data.join("covers")));
     let readers = MetadataChain::default().local(Tags(artwork));
-    let sources = SourceRegistry::new(LocalFiles(readers));
+    let mut sources = SourceRegistry::new(LocalFiles(readers));
+    let youtube = YouTubeMusic::new(&data);
+    sources.register(YouTubeMusic::id(), youtube.clone())?;
     let lyrics = LyricsChain::default().local(lrc::Sidecar);
     let output = output.with_device(desktop.audio_output());
     let spectrum = output.spectrum();
@@ -112,6 +115,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         move |folders| watcher.set_folders(folders),
         file_actions(),
         Arc::new(lyrics),
+        youtube,
     )?;
     Ok(())
 }

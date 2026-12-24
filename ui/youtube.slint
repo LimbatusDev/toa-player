@@ -1,0 +1,24 @@
+export struct YoutubeSong {
+    video-id: string,
+    title: string,
+    artist: string,
+    album: string,
+    file: string,
+}
+
+export enum YoutubeAction { open, link, unlink, play, next, enqueue }
+export enum YoutubeStatus { linked, searching, results, unavailable, limited, invalid, bad-link, region, file-error }
+
+export global Youtube {
+    in property <string> source;
+    in property <bool> active;
+    in-out property <string> query;
+    in property <YoutubeStatus> status;
+    in property <[YoutubeSong]> songs;
+    in property <bool> saving;
+    out property <bool> busy: saving || status == YoutubeStatus.searching;
+    callback reset();
+    callback edited();
+    callback search();
+    callback action(YoutubeAction, string);
+}

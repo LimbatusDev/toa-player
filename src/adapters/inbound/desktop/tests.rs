@@ -1189,3 +1189,105 @@ fn a_queue_can_be_saved_before_starting_playback() {
     );
     assert!(player.status().track.is_none());
 }
+
+#[test]
+fn youtube_is_opt_in_and_uses_the_existing_playback_commands() {
+    use super::{LibraryTab, SettingsTab, Youtube, YoutubeAction, YoutubeStatus};
+    use crate::adapters::outbound::youtube_music::{Song, YouTubeMusic};
+    use toa_core::{application::SourceRegistry, ports::inbound::Command};
+
+    let ui = test_window();
+    let dir = tempfile::tempdir().unwrap();
+    let provider = YouTubeMusic::new(dir.path());
+    let file = dir.path().join("song.flac");
+    std::fs::write(&file, []).unwrap();
+    let song = Song {
+        id: "abc-def_G12".into(),
+        title: "Río".into(),
+        artist: "Duo".into(),
+        album: "Mar".into(),
+    };
+    provider.set_file(song.clone(), Some(file)).unwrap();
+    let mut sources = SourceRegistry::new(LocalFiles(cached_tags(dir.path().into())));
+    let id = YouTubeMusic::id();
+    sources.register(id.clone(), provider.clone()).unwrap();
+    let mut player = Player::load_with_sources(
+        RodioOutput::default(),
+        sources,
+        Database::open(&dir.path().join("music.sqlite3")).unwrap(),
+    )
+    .unwrap();
+    let (events, _rx) = mpsc::channel();
+    let (jobs, work) = mpsc::channel();
+    let controller = Controller::new(
+        &ui,
+        &player,
+        Sender {
+            ui: ui.as_weak(),
+            events,
+        },
+        jobs,
+        crate::file_actions(),
+        Default::default(),
+    );
+    controller.bind_youtube(&ui, provider, crate::FORMATS);
+
+    let nav = ui.global::<Nav>();
+    let youtube = ui.global::<Youtube>();
+    let music = ui.global::<Music>();
+    assert!(!youtube.get_active());
+    assert_eq!(youtube.get_source(), id.0.as_str());
+    assert!(!music.get_can_rescan());
+    youtube.set_query("private local query".into());
+    youtube.invoke_search();
+    assert_eq!(youtube.get_status(), YoutubeStatus::Linked);
+    assert_eq!(youtube.get_songs().row_count(), 0);
+    let mut options = player.catalog_settings().pop().unwrap().1;
+    options.enabled = true;
+    player
+        .configure_catalog(&id, Some(options.clone()))
+        .unwrap();
+    Controller::show_catalogs(&ui, player.catalog_settings());
+    assert!(youtube.get_active());
+    assert!(youtube.get_query().is_empty());
+    assert_eq!(youtube.get_songs().row_count(), 1);
+
+    slint::select_bundled_translation("es").unwrap();
+    nav.set_onboarding_step(1);
+    ui.show().unwrap();
+    ui.window().set_size(slint::LogicalSize::new(960., 640.));
+    ui.window().take_snapshot().unwrap();
+    nav.invoke_skip_folder();
+    assert_eq!(nav.get_onboarding_step(), 3);
+    nav.invoke_onboarding_back();
+    assert_eq!(nav.get_onboarding_step(), 1);
+    nav.set_onboarding_step(-1);
+    nav.invoke_go(Screen::Settings);
+    nav.set_settings_tab(SettingsTab::Sources);
+    ui.window().take_snapshot().unwrap();
+    nav.invoke_go(Screen::Library);
+    nav.set_library_tab(LibraryTab::Youtube);
+    ui.window().take_snapshot().unwrap();
+
+    youtube.invoke_action(YoutubeAction::Play, song.id.as_str().into());
+    assert!(
+        matches!(work.try_recv(),Ok(Job::Execute(Command::PlayTracks { tracks, start:0 })) if tracks == [song.track()])
+    );
+    for (action, expected) in [(YoutubeAction::Next, true), (YoutubeAction::Enqueue, false)] {
+        youtube.invoke_action(action, song.id.as_str().into());
+        assert!(
+            matches!(work.try_recv(),Ok(Job::Execute(Command::Enqueue{track,next})) if *track==song.track() && next==expected)
+        );
+    }
+    youtube.set_status(YoutubeStatus::Searching);
+    youtube.set_query("stale".into());
+    options.enabled = false;
+    player.configure_catalog(&id, Some(options)).unwrap();
+    Controller::show_catalogs(&ui, player.catalog_settings());
+    assert_eq!(nav.get_library_tab(), LibraryTab::Songs);
+    assert_eq!(youtube.get_status(), YoutubeStatus::Linked);
+    assert!(youtube.get_query().is_empty());
+    assert_eq!(youtube.get_songs().row_count(), 0);
+    youtube.invoke_action(YoutubeAction::Play, song.id.into());
+    assert!(work.try_recv().is_err());
+}

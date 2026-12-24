@@ -69,6 +69,12 @@ fn info(track: &Track) -> TrackInfo {
     let path = track.local_path();
     TrackInfo {
         title: track.title.as_str().into(),
+        provider: match track.id.source() {
+            Some(id) if id.0 == crate::adapters::outbound::youtube_music::SOURCE => {
+                "YouTube Music".into()
+            }
+            _ => Default::default(),
+        },
         artist: track.artist.as_str().into(),
         year: track.year.map(|y| y.to_string()).unwrap_or_default().into(),
         genre: track.genre.as_str().into(),
@@ -228,7 +234,10 @@ impl Catalog {
             .get(index as usize)
             .map(|album| {
                 (0..album.rows.len() as i32)
-                    .map(|track| SongRef { album: index, track })
+                    .map(|track| SongRef {
+                        album: index,
+                        track,
+                    })
                     .collect()
             })
             .unwrap_or_default()
