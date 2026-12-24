@@ -195,45 +195,14 @@ export component NowPlayingView inherits Rectangle {
                 queue := ListView {
                     height: min(256px, max(128px, root.height - 408px), 64px * Music.up-next.length);
                     horizontal-scrollbar-policy: always-off;
-                    for song[i] in Music.up-next: HorizontalLayout {
+                    for song[i] in Music.up-next: CoverRow {
                         width: queue.visible-width;
-                        height: 64px;
-                        CoverRow {
-                            horizontal-stretch: 1;
-                            songs: Music.up-next;
-                            order: i;
-                            song: song;
-                            show-artist: true;
-                            art-size: 44px;
-                            clicked => { Music.action(Action.play-upcoming, i); }
-                        }
-                        VerticalLayout {
-                            alignment: center;
-                            HorizontalLayout {
-                                LinkButton {
-                                    text: "↑";
-                                    label: @tr("Move up");
-                                    font-size: 21px;
-                                    enabled: i > 0;
-                                    opacity: self.enabled ? 1 : 0.3;
-                                    clicked => { Music.action(Action.move-up, i); }
-                                }
-                                Rectangle { width: 12px; }
-                                LinkButton {
-                                    text: "↓";
-                                    label: @tr("Move down");
-                                    font-size: 21px;
-                                    enabled: i + 1 < Music.up-next.length;
-                                    opacity: self.enabled ? 1 : 0.3;
-                                    clicked => { Music.action(Action.move-down, i); }
-                                }
-                                IconButton {
-                                    label: @tr("Remove from queue");
-                                    icon: IconName.close;
-                                    clicked => { Music.action(Action.remove, i); }
-                                }
-                            }
-                        }
+                        songs: Music.up-next;
+                        order: i;
+                        song: song;
+                        show-artist: true;
+                        art-size: 44px;
+                        play => { Music.action(Action.play-upcoming, i); }
                     }
                 }
             }

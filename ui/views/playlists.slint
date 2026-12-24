@@ -1,8 +1,7 @@
 import { ComboBox, LineEdit, ListView } from "std-widgets.slint";
 import { Music, PlaylistAction } from "../music.slint";
-import { Heading, IconButton, LinkButton, PillButton, SectionTitle } from "../components/controls.slint";
+import { Heading, LinkButton, PillButton, SectionTitle } from "../components/controls.slint";
 import { CoverRow } from "../components/songs.slint";
-import { IconName } from "../components/icons.slint";
 
 export component PlaylistsView inherits Rectangle {
     property <bool> has-list: Music.playlist-index >= 0;
@@ -103,40 +102,14 @@ export component PlaylistsView inherits Rectangle {
         if Music.playlist-songs.length > 0: rows := ListView {
             vertical-stretch: 1;
             horizontal-scrollbar-policy: always-off;
-            for song[i] in Music.playlist-songs: HorizontalLayout {
+            for song[i] in Music.playlist-songs: CoverRow {
                 width: rows.visible-width;
-                height: 64px;
-                spacing: 12px;
-                CoverRow {
-                    horizontal-stretch: 1;
-                    songs: Music.playlist-songs;
-                    order: i;
-                    song: song;
-                    show-artist: true;
-                    art-size: 44px;
-                    clicked => { Music.play-songs(Music.playlist-songs, i); }
-                }
-                LinkButton {
-                    text: "↑";
-                    label: @tr("NowPlayingView" => "Move up");
-                    enabled: i > 0;
-                    opacity: self.enabled ? 1 : 0.3;
-                    font-size: 21px;
-                    clicked => { Music.edit-playlist(PlaylistAction.move-up, "", i); }
-                }
-                LinkButton {
-                    text: "↓";
-                    label: @tr("NowPlayingView" => "Move down");
-                    enabled: i + 1 < Music.playlist-songs.length;
-                    opacity: self.enabled ? 1 : 0.3;
-                    font-size: 21px;
-                    clicked => { Music.edit-playlist(PlaylistAction.move-down, "", i); }
-                }
-                IconButton {
-                    label: @tr("Remove from playlist");
-                    icon: IconName.close;
-                    clicked => { Music.edit-playlist(PlaylistAction.remove, "", i); }
-                }
+                songs: Music.playlist-songs;
+                order: i;
+                song: song;
+                show-artist: true;
+                art-size: 44px;
+                play => { Music.play-songs(Music.playlist-songs, i); }
             }
         }
     }

@@ -49,6 +49,7 @@ export component AppWindow inherits Window {
     in property <string> version;
     in property <string> track;
     in property <bool> playing;
+    changed playing => { Music.playing = root.playing; }
     in property <bool> window-shown;
     in property <bool> near-end;
     property <float> restore-volume: 0.75;

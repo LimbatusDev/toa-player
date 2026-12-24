@@ -86,6 +86,10 @@ msgctxt "QueueButtons"
 msgid "Add to queue"
 msgstr "Añadir a la cola"
 
+msgctxt "MoreButton"
+msgid "More options"
+msgstr "Más opciones"
+
 msgctxt "Sidebar"
 msgid "Open folder…"
 msgstr "Abrir carpeta…"

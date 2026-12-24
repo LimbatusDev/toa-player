@@ -85,7 +85,7 @@ export component ArtistView inherits Rectangle {
                         songs: Music.artist-songs;
                         order: i;
                         song: song;
-                        clicked => { Music.play-songs(Music.artist-songs, i); }
+                        play => { Music.play-songs(Music.artist-songs, i); }
                     }
                 }
             }

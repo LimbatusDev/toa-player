@@ -9,6 +9,7 @@ export component Pressable inherits Rectangle {
     out property <bool> hovered: touch.has-hover;
     out property <bool> pressed: touch.pressed;
     callback clicked();
+    callback double-clicked();
     // Song rows and their nested controls can consume a modified or secondary click.
     callback pointer-clicked(bool, bool, bool, length, length) -> bool;
 
@@ -52,6 +53,9 @@ export component Pressable inherits Rectangle {
             if !root.pointer-clicked(self.toggle, self.range, false, 0px, 0px) {
                 root.clicked();
             }
+        }
+        double-clicked => {
+            root.double-clicked();
         }
     }
 
@@ -220,6 +224,7 @@ export component IconButton inherits Pressable {
     in property <length> icon-size: 20px;
     in property <color> icon-color: Theme.ink;
     in property <color> fill: transparent;
+    in property <color> hover-fill: Theme.surface;
     in property <bool> active;
     in property <bool> icon-filled;
     in property <float> weight: 2;
@@ -229,7 +234,8 @@ export component IconButton inherits Pressable {
     border-radius: size / 2;
     background: fill != transparent ? fill
         : active && self.hovered && self.enabled ? Theme.line
-        : active || (self.hovered && self.enabled) ? Theme.surface
+        : active ? Theme.surface
+        : self.hovered && self.enabled ? hover-fill
         : transparent;
     opacity: self.pressed ? 0.8 : fill != transparent && self.hovered && self.enabled ? 0.9 : 1;
     animate background, opacity { duration: Motion.hover; easing: ease-out; }

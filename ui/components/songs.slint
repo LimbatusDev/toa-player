@@ -13,26 +13,108 @@ export global Playing {
     }
 }
 
-component QueueButtons inherits HorizontalLayout {
-    in property <SongRef> song;
+component RowPlaySlot inherits Rectangle {
+    in property <bool> current;
+    in property <bool> row-hovered;
+    in property <int> track-number;
+    out property <bool> hovered: btn.hovered;
+    callback play();
     callback pointer-clicked(bool, bool, bool, length, length) -> bool;
-    width: 64px;
+
+    property <bool> show-button: row-hovered || btn.hovered;
+    property <bool> playing-here: current && Music.playing;
+
+    width: 32px;
     height: 32px;
-    IconButton {
-        label: @tr("Play next");
-        icon: IconName.next;
-        size: 32px;
-        icon-size: 16px;
-        pointer-clicked(t, r, menu, x, y) => { return root.pointer-clicked(t, r, menu, x, y); }
-        clicked => { Music.enqueue(root.song, true); }
+
+    if track-number > 0 && !root.show-button: Text {
+        width: parent.width;
+        height: parent.height;
+        text: root.track-number;
+        color: root.current ? Theme.accent : Theme.muted;
+        horizontal-alignment: center;
+        vertical-alignment: center;
     }
-    IconButton {
-        label: @tr("Add to queue");
-        icon: IconName.add;
+
+    btn := IconButton {
+        width: parent.width;
+        height: parent.height;
         size: 32px;
-        icon-size: 16px;
+        icon-size: 14px;
+        hover-fill: Theme.line;
+        label: root.playing-here ? @tr("AppWindow" => "Pause") : @tr("AppWindow" => "Play");
+        icon: root.playing-here ? IconName.pause : IconName.play;
+        icon-color: root.current ? Theme.accent : Theme.ink;
+        visible: root.show-button;
         pointer-clicked(t, r, menu, x, y) => { return root.pointer-clicked(t, r, menu, x, y); }
-        clicked => { Music.enqueue(root.song, false); }
+        clicked => {
+            if root.current {
+                Music.toggle-playback();
+            } else {
+                root.play();
+            }
+        }
+    }
+}
+
+component CoverPlay inherits Rectangle {
+    in property <image> art;
+    in property <bool> current;
+    in property <bool> row-hovered;
+    out property <bool> hovered: btn.hovered;
+    callback play();
+    callback pointer-clicked(bool, bool, bool, length, length) -> bool;
+
+    property <bool> show-button: row-hovered || btn.hovered;
+    property <bool> playing-here: current && Music.playing;
+
+    border-radius: 4px;
+    clip: true;
+
+    Cover {
+        width: parent.width;
+        height: parent.height;
+        border-radius: 4px;
+        art: root.art;
+    }
+
+    if root.show-button: Rectangle {
+        width: parent.width;
+        height: parent.height;
+        border-radius: 4px;
+        background: #070B4099;
+    }
+
+    btn := IconButton {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        size: min(parent.width, parent.height);
+        icon-size: 16px;
+        hover-fill: transparent;
+        label: root.playing-here ? @tr("AppWindow" => "Pause") : @tr("AppWindow" => "Play");
+        icon: root.playing-here ? IconName.pause : IconName.play;
+        icon-color: #FFF9EC;
+        visible: root.show-button;
+        pointer-clicked(t, r, menu, x, y) => { return root.pointer-clicked(t, r, menu, x, y); }
+        clicked => {
+            if root.current {
+                Music.toggle-playback();
+            } else {
+                root.play();
+            }
+        }
+    }
+}
+
+component MoreButton inherits IconButton {
+    callback open-menu(length, length);
+    label: @tr("More options");
+    icon: IconName.more;
+    hover-fill: Theme.line;
+    size: 32px;
+    icon-size: 18px;
+    clicked => {
+        root.open-menu(self.absolute-position.x + self.width, self.absolute-position.y + self.height);
     }
 }
 
@@ -55,9 +137,10 @@ component ListRow inherits Pressable {
 
 component SelectableRow inherits ListRow {
     in property <[SongRef]> songs;
+    in property <bool> child-hovered;
     property <bool> selected: self.order < Selection.rows.length && Selection.rows[self.order];
     accessible-checked: selected;
-    background: selected ? Theme.bed : self.hovered ? Theme.surface : transparent;
+    background: selected ? Theme.bed : (self.hovered || child-hovered) ? Theme.surface : transparent;
     pointer-clicked(toggle, range, menu, x, y) => {
         Selection.select(songs, self.order, toggle, range, menu);
         if menu && Selection.songs.length > 0 {
@@ -77,20 +160,26 @@ component SelectableRow inherits ListRow {
 
 component SongRow inherits SelectableRow {
     in property <SongRef> song;
+    callback play();
     property <Album> album: Music.albums[song.album];
     property <bool> current: Playing.is-current(song);
     property <TrackInfo> info: album.tracks[song.track];
     property <bool> details: info.genre != "" || info.year != "";
 
+    child-hovered: cover-play.hovered || artist-link.hovered || album-link.hovered || more-btn.hovered;
     label: info.title;
+    double-clicked => { root.play(); }
 
-    Cover {
+    cover-play := CoverPlay {
         x: 8px;
         y: (parent.height - self.height) / 2;
         width: 42px;
         height: 42px;
-        border-radius: 4px;
         art: Music.artwork[song.album];
+        current: root.current;
+        row-hovered: root.hovered || root.child-hovered;
+        pointer-clicked(t, r, menu, x, y) => { return (t || r || menu) && root.pointer-clicked(t, r, menu, x, y); }
+        play => { root.play(); }
     }
 
     Text {
@@ -115,7 +204,7 @@ component SongRow inherits SelectableRow {
         overflow: elide;
     }
 
-    LinkButton {
+    artist-link := LinkButton {
         x: parent.width * 0.42 + 8px;
         y: (parent.height - self.height) / 2;
         limit: parent.width * 0.25 - 16px;
@@ -124,30 +213,30 @@ component SongRow inherits SelectableRow {
         clicked => { Nav.open-artist(self.text); }
     }
 
-    LinkButton {
+    album-link := LinkButton {
         x: parent.width * 0.67 + 8px;
         y: (parent.height - self.height) / 2;
-        limit: parent.width * 0.23 - 80px;
+        limit: parent.width * 0.23 - 56px;
         text: album.title;
         pointer-clicked(t, r, menu, x, y) => { return (t || r || menu) && root.pointer-clicked(t, r, menu, x, y); }
         clicked => { Nav.open-album(song.album); }
     }
 
-    QueueButtons {
-        x: parent.width * 0.9 - self.width;
-        y: (parent.height - self.height) / 2;
-        song: root.song;
-        pointer-clicked(t, r, menu, x, y) => { return (t || r || menu) && root.pointer-clicked(t, r, menu, x, y); }
-    }
-
     Text {
-        x: parent.width * 0.9;
-        width: parent.width * 0.1 - 8px;
+        x: parent.width * 0.9 - 40px;
+        width: parent.width * 0.1 - 4px;
         height: parent.height;
         text: info.duration;
         color: Theme.muted;
         horizontal-alignment: right;
         vertical-alignment: center;
+    }
+
+    more-btn := MoreButton {
+        x: parent.width - self.width - 4px;
+        y: (parent.height - self.height) / 2;
+        pointer-clicked(t, r, menu, x, y) => { return (t || r || menu) && root.pointer-clicked(t, r, menu, x, y); }
+        open-menu(x, y) => { root.pointer-clicked(false, false, true, x, y); }
     }
 }
 
@@ -185,8 +274,8 @@ export component SongTable inherits VerticalLayout {
             vertical-alignment: center;
         }
         Text {
-            x: parent.width * 0.9;
-            width: parent.width * 0.1 - 8px;
+            x: parent.width * 0.9 - 40px;
+            width: parent.width * 0.1 - 4px;
             height: parent.height;
             text: @tr("Duration");
             font-size: 14px;
@@ -210,7 +299,7 @@ export component SongTable inherits VerticalLayout {
             songs: root.songs;
             order: i;
             song: song;
-            clicked => { Music.play-songs(root.songs, i); }
+            play => { Music.play-songs(root.songs, i); }
         }
     }
 }
@@ -311,18 +400,23 @@ export component TrackRow inherits SelectableRow {
     property <bool> current: Playing.is-current(song);
     property <TrackInfo> info: Music.albums[song.album].tracks[song.track];
 
+    child-hovered: play-slot.hovered || more-btn.hovered;
     label: info.title;
-    clicked => { Music.play-from(root.song); }
+    double-clicked => { Music.play-from(root.song); }
 
     HorizontalLayout {
-        padding-left: 8px;
+        padding-left: 4px;
         padding-right: 8px;
-        spacing: 18px;
-        Text {
-            width: 20px;
-            text: song.track + 1;
-            color: current ? Theme.accent : Theme.muted;
-            vertical-alignment: center;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            play-slot := RowPlaySlot {
+                current: root.current;
+                row-hovered: root.hovered || root.child-hovered;
+                track-number: song.track + 1;
+                pointer-clicked(t, r, menu, x, y) => { return (t || r || menu) && root.pointer-clicked(t, r, menu, x, y); }
+                play => { Music.play-from(root.song); }
+            }
         }
         Text {
             horizontal-stretch: 1;
@@ -333,43 +427,49 @@ export component TrackRow inherits SelectableRow {
             vertical-alignment: center;
             overflow: elide;
         }
-        VerticalLayout {
-            alignment: center;
-            QueueButtons {
-                song: root.song;
-                pointer-clicked(t, r, menu, x, y) => { return (t || r || menu) && root.pointer-clicked(t, r, menu, x, y); }
-            }
-        }
         Text {
             text: info.duration;
             color: Theme.muted;
             vertical-alignment: center;
         }
+        VerticalLayout {
+            alignment: center;
+            more-btn := MoreButton {
+                pointer-clicked(t, r, menu, x, y) => { return (t || r || menu) && root.pointer-clicked(t, r, menu, x, y); }
+                open-menu(x, y) => { root.pointer-clicked(false, false, true, x, y); }
+            }
+        }
     }
 }
 
-// Row with a small cover: an artist's top songs and the queue.
+// Row with a small cover: an artist's top songs, playlists, folders and the queue.
 export component CoverRow inherits SelectableRow {
     in property <SongRef> song: self.songs[self.order];
     in property <bool> show-artist;
     in property <bool> show-filename;
     in property <length> art-size: 42px;
+    callback play();
     property <bool> current: Playing.is-current(song);
     property <TrackInfo> info: Music.albums[song.album].tracks[song.track];
 
+    child-hovered: cover-play.hovered || more-btn.hovered;
     label: show-filename ? info.file-name : info.title;
     height: show-artist ? 64px : 58px;
+    double-clicked => { root.play(); }
 
     HorizontalLayout {
-        padding-right: 8px;
-        spacing: 16px;
+        padding-right: 4px;
+        spacing: 12px;
         VerticalLayout {
             alignment: center;
-            Cover {
+            cover-play := CoverPlay {
                 width: root.art-size;
                 height: root.art-size;
-                border-radius: 4px;
                 art: Music.artwork[song.album];
+                current: root.current;
+                row-hovered: root.hovered || root.child-hovered;
+                pointer-clicked(t, r, menu, x, y) => { return (t || r || menu) && root.pointer-clicked(t, r, menu, x, y); }
+                play => { root.play(); }
             }
         }
         VerticalLayout {
@@ -392,6 +492,13 @@ export component CoverRow inherits SelectableRow {
             text: info.duration;
             color: Theme.muted;
             vertical-alignment: center;
+        }
+        VerticalLayout {
+            alignment: center;
+            more-btn := MoreButton {
+                pointer-clicked(t, r, menu, x, y) => { return (t || r || menu) && root.pointer-clicked(t, r, menu, x, y); }
+                open-menu(x, y) => { root.pointer-clicked(false, false, true, x, y); }
+            }
         }
     }
 }

@@ -158,7 +158,7 @@ component FolderPane inherits VerticalLayout {
                 order: i - Browse.folders.length;
                 show-artist: true;
                 show-filename: true;
-                clicked => { Music.play-songs(Browse.files, self.order); }
+                play => { Music.play-songs(Browse.files, self.order); }
             }
         }
     }
