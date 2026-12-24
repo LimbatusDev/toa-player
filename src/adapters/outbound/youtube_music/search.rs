@@ -18,8 +18,7 @@ pub enum SearchError {
     Account(super::AccountError),
 }
 
-// Keep URL-like input out of both text search and the browser fallback,
-// including invalid or scheme-relative links.
+// Keep URL-like input out of text search, including invalid and scheme-relative links.
 pub fn is_link(query: &str) -> bool {
     query.contains("://") || query.trim_start().starts_with("//")
 }

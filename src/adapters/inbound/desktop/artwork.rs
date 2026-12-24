@@ -56,6 +56,7 @@ impl Artwork {
 
 struct Entry {
     row: usize,
+    waiting: Vec<usize>,
     request: Arc<()>,
     image: Image,
 }
@@ -81,8 +82,16 @@ impl Model for Covers {
             return Some(Image::default());
         };
         let mut cache = self.cache.borrow_mut();
-        if let Some(index) = cache.iter().position(|item| item.row == row) {
-            let entry = cache.remove(index).unwrap();
+        // Repeated videos in a playlist share the request and decoded image.
+        if let Some(index) = cache.iter().position(|item| {
+            item.row == row
+                || matches!((cover, &self.covers[item.row]),
+                    (Source::Video(url), Some(Source::Video(other))) if url == other)
+        }) {
+            let mut entry = cache.remove(index).unwrap();
+            if entry.row != row && entry.image.size().width == 0 && !entry.waiting.contains(&row) {
+                entry.waiting.push(row);
+            }
             let image = entry.image.clone();
             cache.push_front(entry);
             return Some(image);
@@ -96,6 +105,7 @@ impl Model for Covers {
         let _ = worker.send((Arc::downgrade(&request), cover.clone()));
         cache.push_front(Entry {
             row,
+            waiting: Vec::new(),
             request,
             image: Image::default(),
         });
@@ -159,8 +169,12 @@ fn start(ui: slint::Weak<AppWindow>, target: Artwork) -> mpsc::Sender<(Weak<()>,
                 if let Some(entry) = cache.iter_mut().find(|e| Arc::ptr_eq(&request, &e.request)) {
                     entry.image = Image::from_rgba8(pixels);
                     let row = entry.row;
+                    let waiting = std::mem::take(&mut entry.waiting);
                     drop(cache);
                     model.notify.row_changed(row);
+                    for other in waiting {
+                        model.notify.row_changed(other);
+                    }
                 }
             });
         }
@@ -185,6 +199,20 @@ fn decode(cover: &Cover, thumbnail: bool) -> Option<SharedPixelBuffer<Rgba8Pixel
         data.width(),
         data.height(),
     ))
+}
+
+#[test]
+fn repeated_youtube_thumbnails_share_one_pending_request() {
+    let ui = super::tests::test_window();
+    let images = Artwork::videos(&ui, ["a", "b", "a"].into_iter().map(str::to_owned));
+    let covers = images.as_any().downcast_ref::<Covers>().unwrap();
+    let (tx, rx) = mpsc::channel();
+    covers.worker.set(tx).unwrap();
+    for i in [0, 1, 2, 2] {
+        images.row_data(i).unwrap();
+    }
+    assert_eq!(rx.try_iter().count(), 2);
+    assert_eq!(covers.cache.borrow().front().unwrap().waiting, [2]);
 }
 
 #[test]

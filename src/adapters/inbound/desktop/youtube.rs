@@ -1,4 +1,5 @@
 mod account;
+mod recordings;
 
 use std::{
     rc::Rc,
@@ -14,8 +15,8 @@ use slint::{ComponentHandle, Model};
 use toa_core::{application::CatalogOptions, domain::SourceId, ports::inbound::Command};
 
 use super::{
-    AppWindow, Controller, LibraryTab, Music, Nav, Youtube, YoutubeAccountAction, YoutubeAction,
-    YoutubeSong, YoutubeStatus, YoutubeTab, artwork::Artwork, catalog::model, show_error,
+    AppWindow, Controller, LibraryTab, Music, Nav, SearchScope, Youtube, YoutubeAccountAction,
+    YoutubeAction, YoutubeSong, YoutubeStatus, YoutubeTab, catalog::model, show_error,
 };
 use crate::adapters::outbound::youtube_music::{Song, YouTubeMusic, is_link};
 
@@ -34,30 +35,31 @@ pub(super) fn configure(ui: &AppWindow, catalogs: &[(SourceId, CatalogOptions)])
         view.invoke_reset();
         view.invoke_account(YoutubeAccountAction::Restore);
         let nav = ui.global::<Nav>();
+        if !active {
+            nav.set_search_scope(SearchScope::All);
+        }
         if !active && nav.get_library_tab() == LibraryTab::Youtube {
             nav.set_library_tab(LibraryTab::Songs);
         }
     }
 }
 
-pub(super) fn rows(view: &Youtube, songs: Vec<Song>, links: Option<&YouTubeMusic>) {
+pub(super) fn rows(view: &Youtube, songs: Vec<Song>) {
     view.set_songs(model(
         songs
             .into_iter()
             .map(|song| YoutubeSong {
-                file: links
-                    .and_then(|provider| provider.linked_file(&song.id))
-                    .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
-                    .unwrap_or_default()
-                    .into(),
                 video_id: song.id.into(),
                 title: song.title.into(),
                 artist: song.artist.into(),
                 album: song.album.into(),
                 thumbnail: song.thumbnail.into(),
+                version: -1,
+                ..Default::default()
             })
             .collect(),
     ));
+    view.set_playable_count(0);
     view.invoke_prepare_rows();
 }
 
@@ -66,7 +68,8 @@ fn clear_results(view: &Youtube) {
     view.set_collections(Default::default());
     view.set_playlist(Default::default());
     view.set_songs(Default::default());
-    view.set_thumbnails(Default::default());
+    view.set_playable_count(0);
+    view.invoke_prepare_rows();
     view.set_status(YoutubeStatus::Idle);
 }
 
@@ -75,7 +78,7 @@ fn linked(view: &Youtube, provider: &YouTubeMusic) {
     view.set_status(YoutubeStatus::Library);
     match provider.linked_songs() {
         Ok(songs) if songs.is_empty() => clear_results(view),
-        Ok(songs) => rows(view, songs, Some(provider)),
+        Ok(songs) => rows(view, songs),
         Err(_) => view.set_status(YoutubeStatus::FileError),
     }
 }
@@ -98,14 +101,7 @@ impl Controller {
         formats: &'static [&'static str],
     ) {
         let view = ui.global::<Youtube>();
-        let weak = ui.as_weak();
-        view.on_prepare_rows(move || {
-            let ui = weak.unwrap();
-            let view = ui.global::<Youtube>();
-            let songs = view.get_songs();
-            let urls = songs.iter().map(|row| row.thumbnail.to_string());
-            view.set_thumbnails(Artwork::videos(&ui, urls));
-        });
+        recordings::bind(self, ui, &provider);
         // Clearing the query or switching this source off invalidates the result,
         // even if it is re-enabled before the HTTP request finishes.
         let generation = Arc::new(AtomicU64::new(0));
@@ -122,7 +118,6 @@ impl Controller {
         });
         view.invoke_reset();
         let submit = account::bind(ui, &provider, generation.clone());
-        view.on_is_link(|query| is_link(&query));
         let cancel = generation.clone();
         let weak = ui.as_weak();
         view.on_edited(move || {
@@ -149,11 +144,8 @@ impl Controller {
                 return;
             }
             if !view.get_connected() && !is_link(&query) {
-                let mut url = url::Url::parse("https://music.youtube.com/search").unwrap();
-                url.query_pairs_mut().append_pair("q", &query);
-                if let Err(error) = webbrowser::open(url.as_str()) {
-                    show_error(error.to_string());
-                }
+                clear_results(&view);
+                view.set_status(YoutubeStatus::SignIn);
                 return;
             }
             clear_results(&view);
@@ -177,26 +169,19 @@ impl Controller {
             let Some(row) = view.get_songs().iter().find(|row| row.video_id == id) else {
                 return;
             };
-            // An online result must never implicitly open a file dialog or play
-            // a local track, even when it shares an ID with a saved association.
-            let in_files = view.get_tab() == YoutubeTab::Linked;
-            if action == YoutubeAction::Link {
-                if view.get_status() != YoutubeStatus::Results || !is_link(&view.get_query()) {
-                    return;
-                }
-            } else if action != YoutubeAction::Open && !in_files {
-                return;
-            }
-            let selected = song(row);
             match action {
                 YoutubeAction::Open => {
-                    if let Some(url) = selected.web_url()
+                    if let Some(url) = song(row).web_url()
                         && let Err(error) = webbrowser::open(&url)
                     {
                         show_error(error.to_string());
                     }
                 }
                 YoutubeAction::Link | YoutubeAction::Unlink => {
+                    if (action == YoutubeAction::Link) != row.file.is_empty() {
+                        return;
+                    }
+                    let selected = song(row);
                     let path = if action == YoutubeAction::Link {
                         let Some(path) = FileDialog::new()
                             .set_title(ui.get_file_dialog_title().as_str())
@@ -227,17 +212,18 @@ impl Controller {
                             view.set_has_links(links.has_links());
                             if view.get_tab() == YoutubeTab::Linked {
                                 linked(&view, &links);
+                            } else {
+                                view.invoke_match_songs();
                             }
                             ui.global::<Music>().invoke_sync_catalog(view.get_source());
                         });
                     });
                 }
                 YoutubeAction::Play | YoutubeAction::Next | YoutubeAction::Enqueue => {
-                    if provider.linked_file(&selected.id).is_none() {
-                        view.set_status(YoutubeStatus::FileError);
+                    let Some(track) = recordings::track(&row, &c.catalog.borrow(), &provider)
+                    else {
                         return;
-                    }
-                    let track = selected.track();
+                    };
                     c.execute(if action == YoutubeAction::Play {
                         Command::PlayTracks {
                             tracks: vec![track],

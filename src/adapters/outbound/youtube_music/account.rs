@@ -1,4 +1,9 @@
-use std::{fs, io, path::PathBuf, time::Duration};
+use std::{
+    collections::VecDeque,
+    fs, io,
+    path::PathBuf,
+    time::{Duration, Instant},
+};
 
 use chrono::Utc;
 use keyring::Entry;
@@ -14,6 +19,13 @@ use crate::preferences;
 
 const CACHE: &str = "youtube-account.json";
 const MAX_AGE: i64 = 30 * 24 * 60 * 60;
+const SEARCH_TTL: Duration = Duration::from_secs(120);
+
+struct CachedSearch {
+    query: String,
+    created: Instant,
+    songs: Vec<Song>,
+}
 
 pub enum AccountRequest {
     Restore,
@@ -50,6 +62,7 @@ pub struct AccountService {
     agent: Agent,
     entry: Option<Entry>,
     access: Option<String>,
+    searches: VecDeque<CachedSearch>,
 }
 
 impl YouTubeMusic {
@@ -64,6 +77,7 @@ impl YouTubeMusic {
                 .into(),
             entry: None,
             access: None,
+            searches: VecDeque::new(),
         }
     }
 }
@@ -110,9 +124,41 @@ impl AccountService {
         signed_in: bool,
         current: &dyn Fn() -> bool,
     ) -> std::result::Result<Vec<Song>, SearchError> {
-        if !signed_in || is_link(query) {
-            return search(&self.agent, query, None, current);
+        let query = query.trim();
+        if query.is_empty() || !current() {
+            return Ok(Vec::new());
         }
+        let link = is_link(query);
+        if !signed_in && !link {
+            return Err(SearchError::SignIn);
+        }
+        self.searches
+            .retain(|entry| entry.created.elapsed() < SEARCH_TTL);
+        if let Some(entry) = self.searches.iter().find(|entry| entry.query == query) {
+            return Ok(entry.songs.clone());
+        }
+        let songs = if link {
+            search(&self.agent, query, None, current)?
+        } else {
+            self.search_account(query, current)?
+        };
+        // Keep successful lookups in memory only, scoped to this account worker.
+        if current() {
+            self.searches.push_front(CachedSearch {
+                query: query.to_owned(),
+                created: Instant::now(),
+                songs: songs.clone(),
+            });
+            self.searches.truncate(8);
+        }
+        Ok(songs)
+    }
+
+    fn search_account(
+        &mut self,
+        query: &str,
+        current: &dyn Fn() -> bool,
+    ) -> std::result::Result<Vec<Song>, SearchError> {
         let mut result = search(&self.agent, query, self.access.as_deref(), current);
         if matches!(result, Err(SearchError::SignIn | SearchError::Expired)) && current() {
             self.access = None;
@@ -135,6 +181,7 @@ impl AccountService {
     }
 
     fn forget(&mut self, revoke: bool) -> Result<()> {
+        self.searches.clear();
         self.access = None;
         // A null marker survives a locked keyring or a crash. On startup
         // retry local deletion without ever restoring the old account.
@@ -191,6 +238,12 @@ impl AccountService {
         request: AccountRequest,
         current: &dyn Fn() -> bool,
     ) -> Result<Option<Account>> {
+        if matches!(
+            request,
+            AccountRequest::Connect(_) | AccountRequest::Restore
+        ) {
+            self.searches.clear();
+        }
         if matches!(request, AccountRequest::Disconnect) {
             self.forget(true)?;
             return Ok(None);
@@ -379,6 +432,44 @@ mod tests {
         );
         service.search("Band", true, &|| true).unwrap();
         assert_eq!(count.load(Ordering::Relaxed), 5);
+    }
+
+    #[test]
+    fn search_cache_respects_cancellation_expiry_and_account_boundaries() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut service = signed_in(dir.path());
+        service.access = Some("access".into());
+        service.agent = mock(|_| {
+            (
+                200,
+                json!({"items":[{
+                    "id":{"videoId":"abc-def_G12"},
+                    "snippet":{"title":"Río","channelTitle":"Duo"}
+                }]}),
+            )
+        });
+        let results = service.search("Duo", true, &|| true).unwrap();
+        assert_eq!(results.len(), 1);
+        service.agent = mock(|_| (503, Value::Null));
+        assert_eq!(service.search(" Duo ", true, &|| true).unwrap(), results);
+        assert!(service.search("Duo", true, &|| false).unwrap().is_empty());
+        assert_eq!(
+            service.search("Duo", false, &|| true),
+            Err(SearchError::SignIn)
+        );
+        service.searches[0].created -= SEARCH_TTL;
+        assert_eq!(
+            service.search("Duo", true, &|| true),
+            Err(SearchError::Unavailable)
+        );
+        assert!(service.searches.is_empty());
+        service.agent = mock(|_| (200, json!({"items":[]})));
+        for i in 0..12 {
+            service.search(&i.to_string(), true, &|| true).unwrap();
+        }
+        assert_eq!(service.searches.len(), 8);
+        service.run(AccountRequest::Restore, &|| true).unwrap();
+        assert!(service.searches.is_empty());
     }
 
     #[test]

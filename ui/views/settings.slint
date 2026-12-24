@@ -381,8 +381,8 @@ export component SettingsView inherits ScrollPane {
                         property <bool> youtube: catalog.source == Youtube.source;
                         title: catalog.name;
                         subtitle: self.youtube && (Youtube.connected || Youtube.configured)
-                            ? @tr("Browse the catalog and your library. No streaming.")
-                            : self.youtube ? @tr("Look up song links. No streaming.")
+                            ? @tr("Search YouTube Music and play matching files from your library.")
+                            : self.youtube ? @tr("Look up song links and play matching files from your library.")
                             : catalog.active ? @tr("Sync timeout") : @tr("Disabled");
                         HorizontalLayout {
                             spacing: 8px;

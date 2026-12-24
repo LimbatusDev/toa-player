@@ -111,13 +111,17 @@ minimize the window or leave the spectrum view.
 
 ### YouTube Music
 
-Toa can browse YouTube Music’s catalog and your library. It does not stream
-or download YouTube audio. Enable **YouTube Music** during setup or in
-**Settings → Sources**. In **Library → YouTube Music**, search for a song or artist, or paste a
-watch link. When signed in, Toa searches music videos via the YouTube Data
-API. When signed out, **Search on the web ↗** opens YouTube Music in your
-browser. A pasted link sends only the video ID to YouTube oEmbed. Startup,
-local searches and library rescans do not contact YouTube.
+Enable **YouTube Music** during setup or in **Settings → Sources**. In
+**Search**, choose **All**, **My library** or **YouTube Music**. Local results
+update as you type. In All or YouTube Music, press Enter or click **Search
+YouTube Music** to submit a query. **My library** keeps the query on your device.
+
+Sign in to search music videos via the YouTube Data API, or paste a watch
+link even when signed out. For a link, Toa sends only the video ID to YouTube
+oEmbed. Successful searches are cached in memory for up to two minutes
+(eight most recent queries). Startup, local searches and library rescans do
+not contact YouTube. The audio comes from your own files; Toa does not
+stream or download YouTube audio.
 
 #### Connect a Google account (optional)
 
@@ -146,14 +150,26 @@ in [your Google Account](https://myaccount.google.com/permissions).
 
 #### Catalog and linked files
 
-Search results, likes and playlists stay separate from local playback.
-The external link icon opens the selected item in your browser.
+Search results, likes and playlist entries show where the audio comes from:
+
+- **Linked file** uses the recording you previously chose for this video.
+- **In library** plays a matching artist and title from your music folders.
+  Toa ignores case, accents and common official video labels. It retains
+  version labels such as live and remix. If several files match, use
+  **Choose version** to select one for the current results. If a rescan
+  removes your selection, choose a replacement before playing it again.
+- **Catalog only** has no match. The external link opens the item in your
+  browser. Use **… → Link file…** to associate one of your own files.
+
+Press Play on a row or **Play available** to queue all resolved recordings
+in order, including repeats. The **…** menu also supports playing next,
+adding to the queue, and saving library songs to Toa favorites and playlists.
+Automatic matches use the existing library track and never save a link.
 When you browse videos, Toa loads visible thumbnails from YouTube's image
 server without Google credentials. Images are kept in memory for that view.
 
 Existing associations are available under **Linked files**, where you can
 play or queue those files. This tab appears only if there are saved links.
-To add an association, paste a song URL, search, then use **… → Link file…**.
 **Unlink** keeps the audio file. Links (metadata, video IDs and local paths)
 live in `youtube-music.json` beside the library database. Signing out keeps
 these links. Disabling the source keeps links and cached catalog entries but

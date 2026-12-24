@@ -48,6 +48,8 @@ export global Selection {
     in property <bool> all-liked;
     in property <bool> has-local-files;
     in-out property <bool> menu-open;
+    in-out property <bool> playlist-picker;
+    changed menu-open => { if !menu-open { playlist-picker = false; } }
     in-out property <length> menu-x;
     in-out property <length> menu-y;
     callback select([SongRef], int, bool, bool, bool);

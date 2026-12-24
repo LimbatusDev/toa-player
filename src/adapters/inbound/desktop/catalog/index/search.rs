@@ -115,6 +115,19 @@ impl Index {
         self.fields.len() < self.tracks.len()
     }
 
+    // Use the deduplicated library rows, excluding queue and playlist placeholders.
+    pub fn local_recordings(&self) -> impl Iterator<Item = (&str, &str, Song)> {
+        self.rows.iter().filter_map(|&(row, song)| {
+            self.tracks[row].local_path()?;
+            let fields = self.fields.get(row)?;
+            Some((
+                fields.field(Field::Artist).trim(),
+                fields.field(Field::Title).trim(),
+                song,
+            ))
+        })
+    }
+
     pub fn search(&self, query: &str) -> impl Iterator<Item = Song> {
         self.rows.iter().filter_map(move |&(row, song)| {
             self.fields

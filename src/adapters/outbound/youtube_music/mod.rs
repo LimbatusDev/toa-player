@@ -135,6 +135,10 @@ impl YouTubeMusic {
         self.snapshot().ok()?.get(id).map(|link| link.path.clone())
     }
 
+    pub fn linked_track(&self, id: &str) -> Option<Track> {
+        self.snapshot().ok()?.get(id).map(|link| link.song.track())
+    }
+
     /// Single writer on the desktop's provider worker. Publish only after the
     /// atomic file replacement succeeds, without holding a lock during I/O.
     pub fn set_file(&self, mut song: Song, path: Option<PathBuf>) -> io::Result<()> {

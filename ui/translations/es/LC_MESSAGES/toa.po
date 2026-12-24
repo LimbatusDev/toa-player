@@ -1369,20 +1369,20 @@ msgid "Choose your sources. You can change them later."
 msgstr "Elige tus fuentes de música. Puedes cambiarlas después."
 
 msgctxt "OnboardingView"
-msgid "Catalog only · No streaming"
-msgstr "Solo consulta, sin reproducción"
+msgid "Search the catalog · Play your files"
+msgstr "Busca en el catálogo · Reproduce tus archivos"
 
 msgctxt "SettingsView"
-msgid "Browse the catalog and your library. No streaming."
-msgstr "Consulta el catálogo y tu biblioteca. Sin reproducción en línea."
+msgid "Search YouTube Music and play matching files from your library."
+msgstr "Busca en YouTube Music y reproduce las canciones que tengas en tu biblioteca."
 
 msgctxt "OnboardingView"
 msgid "Continue without a folder"
 msgstr "Continuar sin carpeta"
 
 msgctxt "SettingsView"
-msgid "Look up song links. No streaming."
-msgstr "Consulta enlaces de canciones. Sin reproducción en línea."
+msgid "Look up song links and play matching files from your library."
+msgstr "Pega enlaces de canciones y reproduce las que tengas en tu biblioteca."
 
 msgctxt "ListenView"
 msgid "Search YouTube Music"
@@ -1396,13 +1396,25 @@ msgctxt "YoutubePane"
 msgid "Search YouTube Music or browse your library."
 msgstr "Busca en YouTube Music o consulta tu biblioteca."
 
-msgctxt "YoutubePane"
-msgid "Search on the web ↗"
-msgstr "Buscar en la web ↗"
+msgctxt "SearchView"
+msgid "All"
+msgstr "Todo"
 
-msgctxt "YoutubePane"
-msgid "Text searches open in your browser. Paste a song link to see it here."
-msgstr "Las búsquedas se abren en el navegador. Pega el enlace de una canción para verla aquí."
+msgctxt "SearchView"
+msgid "My library"
+msgstr "Mi biblioteca"
+
+msgctxt "SearchView"
+msgid "Press Enter to search YouTube Music."
+msgstr "Pulsa Intro para buscar en YouTube Music."
+
+msgctxt "SearchView"
+msgid "Paste a song link, or sign in to search YouTube Music."
+msgstr "Pega un enlace de canción o inicia sesión para buscar en YouTube Music."
+
+msgctxt "SearchView"
+msgid "Paste a YouTube Music song link to look it up."
+msgstr "Pega un enlace de YouTube Music para buscar la canción."
 
 msgctxt "YoutubePane"
 msgid "YouTube Music is unavailable. Check your connection and try again."
@@ -1432,9 +1444,33 @@ msgctxt "YoutubePane"
 msgid "Search results"
 msgstr "Resultados de búsqueda"
 
-msgctxt "YoutubePane"
-msgid "Toa can’t stream audio from YouTube."
-msgstr "Toa no puede reproducir audio de YouTube en línea."
+msgctxt "VideoResults"
+msgid "Play available ({})"
+msgstr "Reproducir disponibles ({})"
+
+msgctxt "VideoRow"
+msgid "Choose version"
+msgstr "Elegir versión"
+
+msgctxt "VideoRow"
+msgid "Change version"
+msgstr "Cambiar versión"
+
+msgctxt "VideoRow"
+msgid "Linked file"
+msgstr "Archivo vinculado"
+
+msgctxt "VideoRow"
+msgid "In library"
+msgstr "En tu biblioteca"
+
+msgctxt "VideoRow"
+msgid "Catalog only"
+msgstr "Solo catálogo"
+
+msgctxt "VideoRow"
+msgid "Play from your library"
+msgstr "Reproducir desde tu biblioteca"
 
 msgctxt "YoutubePane"
 msgid "Open in browser"

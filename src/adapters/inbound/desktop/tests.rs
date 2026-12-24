@@ -258,10 +258,14 @@ fn spectrum_updates_only_during_visible_playback() {
 
 #[test]
 fn typing_in_search_does_not_trigger_playback_shortcuts() {
-    use super::{Browse, LibraryTab};
+    use super::{SearchScope, Youtube};
     let (ui, toggles) = keyboard_window();
     let nav = ui.global::<Nav>();
-    let browse = ui.global::<Browse>();
+    let youtube = ui.global::<Youtube>();
+    youtube.set_active(true);
+    let submitted = Rc::new(Cell::new(0));
+    let count = submitted.clone();
+    youtube.on_search(move || count.set(count.get() + 1));
     ui.set_volume(0.5);
     ui.on_volume_changed(|_| panic!("Typing must not mute the player"));
     ui.window().dispatch_event(WindowEvent::KeyPressed {
@@ -272,16 +276,25 @@ fn typing_in_search_does_not_trigger_playback_shortcuts() {
         text: Key::Control.into(),
     });
     ui.window().take_snapshot().unwrap();
-    assert_eq!(nav.get_screen(), Screen::Library);
-    assert_eq!(nav.get_library_tab(), LibraryTab::Songs);
+    assert_eq!(nav.get_screen(), Screen::Search);
+    nav.set_search_scope(SearchScope::Library);
     press(&ui, "m");
     press(&ui, " ");
-    assert_eq!(browse.get_query(), "m ");
+    press(&ui, Key::Return);
+    assert_eq!(nav.get_query(), "m ");
+    assert!(youtube.get_query().is_empty());
+    assert_eq!(submitted.get(), 0);
+    nav.set_search_scope(SearchScope::All);
+    press(&ui, "a");
+    assert_eq!(submitted.get(), 0);
+    press(&ui, Key::Return);
+    assert_eq!(youtube.get_query(), "m a");
+    assert_eq!(submitted.get(), 1);
     assert_eq!(toggles.get(), 0);
     nav.set_player_open(true);
     ui.window().take_snapshot().unwrap();
     press(&ui, " ");
-    assert_eq!(browse.get_query(), "m ");
+    assert_eq!(nav.get_query(), "m a");
     assert_eq!(toggles.get(), 1);
     press(&ui, Key::Escape);
     assert!(!nav.get_player_open());
@@ -1203,7 +1216,230 @@ fn a_queue_can_be_saved_before_starting_playback() {
 }
 
 #[test]
-fn youtube_is_opt_in_and_only_plays_files_from_the_linked_files_tab() {
+fn youtube_search_resolves_versions_and_saves_a_mixed_queue_with_library_ids() {
+    use super::{
+        Event, SearchIndex, SearchScope, Selection, Youtube, YoutubeAction, YoutubeStatus,
+    };
+    use crate::adapters::outbound::youtube_music::{Song, YouTubeMusic};
+    use slint::platform::PointerEventButton;
+    use toa_core::{
+        application::SourceRegistry,
+        domain::Track,
+        ports::{inbound::Command, outbound::MusicStore},
+    };
+
+    let ui = test_window();
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("music.sqlite3");
+    let mut store = Database::open(&db).unwrap();
+    let tracks: Vec<_> = ["Río", "Sol", "Sol", "Sol (Live)"]
+        .into_iter()
+        .enumerate()
+        .map(|(i, title)| Track {
+            title: title.into(),
+            artist: "Dúo".into(),
+            album: if i == 2 {
+                "Grandes éxitos"
+            } else {
+                "Paisajes"
+            }
+            .into(),
+            duration: Some(Duration::from_secs(155)),
+            ..Track::from_path(dir.path().join(format!("{i}.flac")))
+        })
+        .collect();
+    store
+        .update_library(
+            &[dir.path().to_owned()],
+            &tracks,
+            &Default::default(),
+            &Default::default(),
+        )
+        .unwrap();
+    let provider = YouTubeMusic::new(dir.path());
+    let song = |title: &str, i: usize| Song {
+        title: title.into(),
+        artist: "Duo".into(),
+        id: format!("{i:011}"),
+        album: String::new(),
+        thumbnail: String::new(),
+    };
+    let linked = song("Luna", 1);
+    let file = dir.path().join("linked.flac");
+    std::fs::write(&file, []).unwrap();
+    provider.set_file(linked.clone(), Some(file)).unwrap();
+    let mut sources = SourceRegistry::new(LocalFiles(cached_tags(dir.path().into())));
+    let source = YouTubeMusic::id();
+    sources.register(source.clone(), provider.clone()).unwrap();
+    let mut player = Player::load_with_sources(EndedOutput, sources, store).unwrap();
+    let mut options = player.catalog_settings().pop().unwrap().1;
+    options.enabled = true;
+    player.configure_catalog(&source, Some(options)).unwrap();
+    player.request_scan(ScanRequest::Sync(source));
+    let result = player.take_scan().unwrap().run(|_, _, _| {});
+    player.finish_scan(result).unwrap();
+
+    let (events, rx) = mpsc::channel();
+    let sender = Sender {
+        ui: ui.as_weak(),
+        events,
+    };
+    let (jobs, work) = mpsc::channel();
+    let controller = Controller::new(
+        &ui,
+        &player,
+        sender.clone(),
+        jobs,
+        crate::file_actions(),
+        Default::default(),
+    );
+    controller.bind_youtube(&ui, provider.clone(), crate::FORMATS);
+    let nav = ui.global::<Nav>();
+    let view = ui.global::<Youtube>();
+    let music = ui.global::<Music>();
+    nav.set_onboarding_step(-1);
+    nav.invoke_go(Screen::Search);
+    slint::select_bundled_translation("es").unwrap();
+    ui.show().unwrap();
+    ui.window().set_size(slint::LogicalSize::new(960., 640.));
+    ui.window()
+        .dispatch_event(WindowEvent::WindowActiveChanged(true));
+    ui.window().take_snapshot().unwrap();
+    nav.set_query("duo".into());
+    music.invoke_search(nav.get_query());
+    view.set_account_status(super::YoutubeAccountStatus::Idle);
+    view.set_query(nav.get_query());
+    view.invoke_search();
+    assert_eq!(view.get_status(), YoutubeStatus::SignIn);
+    view.set_connected(true);
+    view.set_status(YoutubeStatus::Results);
+    let unique = song("DUO - Rio (Official Video)", 2);
+    let ambiguous = song("Sol", 3);
+    let absent = song("Sol (Remix)", 4);
+    super::youtube::rows(
+        &view,
+        vec![
+            unique.clone(),
+            absent.clone(),
+            linked.clone(),
+            ambiguous.clone(),
+            unique.clone(),
+        ],
+    );
+    // Results can arrive before the background library index.
+    assert_eq!(view.get_playable_count(), 1);
+    controller.handle(Event::Indexed(SearchIndex::build(
+        player.library().tracks.clone(),
+    )));
+    mock_elapsed_time(Duration::from_millis(800));
+    slint::platform::update_timers_and_animations();
+    ui.window().take_snapshot().unwrap();
+    assert_eq!(music.get_results().row_count(), 5);
+    assert_eq!(view.get_playable_count(), 3);
+    let rows = view.get_songs();
+    assert_eq!(rows.row_data(3).unwrap().versions.row_count(), 2);
+    assert_eq!(rows.row_data(3).unwrap().version, -1);
+    assert_eq!(rows.row_data(1).unwrap().versions.row_count(), 0);
+    view.invoke_action(YoutubeAction::Play, ambiguous.id.as_str().into());
+    view.invoke_action(YoutubeAction::Next, absent.id.into());
+    view.invoke_choose_version(ambiguous.id.as_str().into(), 99);
+    assert!(work.try_recv().is_err());
+    nav.set_search_scope(SearchScope::Youtube);
+    let choice = rows
+        .row_data(3)
+        .unwrap()
+        .versions
+        .iter()
+        .position(|song| controller.catalog.borrow().track(song).unwrap().album == "Grandes éxitos")
+        .unwrap();
+    view.invoke_choose_version(ambiguous.id.into(), choice as i32);
+    assert_eq!(view.get_playable_count(), 4);
+    ui.window().take_snapshot().unwrap();
+    mock_elapsed_time(Duration::from_millis(400));
+    slint::platform::update_timers_and_animations();
+    ui.window().take_snapshot().unwrap();
+    // A late index from a different library cannot reset the chosen version.
+    controller.handle(Event::Indexed(SearchIndex::build(Default::default())));
+    assert_eq!(view.get_playable_count(), 4);
+    let click = |x, y| {
+        let position = slint::LogicalPosition::new(x, y);
+        let button = PointerEventButton::Left;
+        ui.window()
+            .dispatch_event(WindowEvent::PointerMoved { position });
+        ui.window()
+            .dispatch_event(WindowEvent::PointerPressed { position, button });
+        ui.window()
+            .dispatch_event(WindowEvent::PointerReleased { position, button });
+    };
+    click(832., 279.); // Play the first video's local recording.
+    assert!(
+        matches!(work.try_recv(), Ok(Job::Execute(Command::PlayTracks { tracks: chosen, start: 0 }))
+        if chosen.len() == 1 && chosen[0].id == tracks[0].id)
+    );
+
+    let selection = ui.global::<Selection>();
+    selection.invoke_select_song(rows.row_data(0).unwrap().versions.row_data(0).unwrap());
+    selection.invoke_favorite(true);
+    selection.invoke_add_to_list("Mix".into(), true);
+    click(790., 216.); // Play available.
+    controller.submit(Job::Tick);
+    let handle = worker::start(player, work, sender, |_| {});
+    controller.submit(Job::Shutdown);
+    handle.join().unwrap();
+    for event in rx.try_iter() {
+        controller.handle(event);
+    }
+    let (library, session) = Database::open(&db).unwrap().load().unwrap();
+    assert!(library.favorites.contains_key(&tracks[0].id));
+    assert_eq!(
+        library.playlists["Mix"].as_slice(),
+        std::slice::from_ref(&tracks[0].id)
+    );
+    assert_eq!(session.current, Some(1));
+    assert_eq!(
+        session
+            .tracks
+            .iter()
+            .map(|t| t.id.clone())
+            .collect::<Vec<_>>(),
+        [
+            tracks[0].id.clone(),
+            linked.track().id,
+            tracks[2].id.clone(),
+            tracks[0].id.clone()
+        ]
+    );
+    assert!(provider.linked_file(&unique.id).is_none());
+
+    // A rescan can renumber albums or remove a selected version. Do not
+    // substitute the one remaining copy without another explicit choice.
+    let rescan = |tracks: Vec<Track>| {
+        let library = toa_core::application::Library {
+            tracks: tracks.into(),
+            ..Default::default()
+        };
+        controller.catalog.borrow_mut().rebuild(&ui, &library, &[]);
+        view.invoke_match_songs();
+        controller.handle(Event::Indexed(SearchIndex::build(library.tracks)));
+        view.get_songs().row_data(3).unwrap()
+    };
+    let moved = rescan(tracks.clone());
+    assert!(moved.version >= 0);
+    let selected = moved.versions.row_data(moved.version as usize).unwrap();
+    assert_eq!(
+        controller.catalog.borrow().track(selected).unwrap().id,
+        tracks[2].id
+    );
+    let removed = rescan(tracks[..2].to_vec());
+    assert_eq!(removed.versions.row_count(), 1);
+    assert_eq!(removed.version, -1);
+    assert_eq!(view.get_playable_count(), 3);
+    view.invoke_choose_version(removed.video_id, 0);
+    assert_eq!(view.get_playable_count(), 4);
+}
+
+#[test]
+fn youtube_is_opt_in_and_plays_only_available_recordings_on_explicit_actions() {
     use super::{LibraryTab, SettingsTab, Youtube, YoutubeAction, YoutubeStatus, YoutubeTab};
     use crate::adapters::outbound::youtube_music::{Song, YouTubeMusic};
     use toa_core::{application::SourceRegistry, ports::inbound::Command};
@@ -1285,21 +1521,30 @@ fn youtube_is_opt_in_and_only_plays_files_from_the_linked_files_tab() {
     nav.set_library_tab(LibraryTab::Youtube);
     ui.window().take_snapshot().unwrap();
 
-    // The same video can appear in Google results and in the saved links.
-    // Only an explicit visit to Linked files makes local playback available.
+    // Browsing never plays audio. The saved link takes precedence over online metadata.
     youtube.set_query("Duo".into());
     youtube.set_status(YoutubeStatus::Results);
-    super::youtube::rows(&youtube, vec![song.clone()], None);
+    let mut online = song.clone();
+    online.title = "Different online title".into();
+    let mut missing = song.clone();
+    missing.id = "98765432101".into();
+    super::youtube::rows(&youtube, vec![online, missing.clone()]);
     ui.window().take_snapshot().unwrap();
-    assert!(youtube.get_songs().row_data(0).unwrap().file.is_empty());
+    assert_eq!(youtube.get_songs().row_data(0).unwrap().file, "song.flac");
+    assert_eq!(youtube.get_playable_count(), 1);
+    assert!(work.try_recv().is_err());
     for action in [
         YoutubeAction::Play,
         YoutubeAction::Next,
         YoutubeAction::Enqueue,
     ] {
-        youtube.invoke_action(action, song.id.as_str().into());
+        youtube.invoke_action(action, missing.id.as_str().into());
         assert!(work.try_recv().is_err());
     }
+    youtube.invoke_action(YoutubeAction::Play, song.id.as_str().into());
+    assert!(
+        matches!(work.try_recv(),Ok(Job::Execute(Command::PlayTracks { tracks, start:0 })) if tracks == [song.track()])
+    );
     assert_eq!(youtube.get_status(), YoutubeStatus::Results);
     youtube.invoke_browse(YoutubeTab::Linked, Default::default());
     ui.window().take_snapshot().unwrap();
@@ -1345,5 +1590,7 @@ fn youtube_is_opt_in_and_only_plays_files_from_the_linked_files_tab() {
     assert!(youtube.get_query().is_empty());
     assert_eq!(youtube.get_songs().row_count(), 0);
     youtube.invoke_action(YoutubeAction::Play, song.id.into());
+    youtube.invoke_play_available();
+    assert_eq!(youtube.get_playable_count(), 0);
     assert!(work.try_recv().is_err());
 }

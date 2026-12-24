@@ -3,13 +3,14 @@ export { Youtube, YoutubeSong, YoutubeAction, YoutubeStatus, YoutubeTab, Youtube
 export { Theme, ThemeMode, ThemePalette, AccentColor } from "theme.slint";
 import { Action, Browse, Music, Selection, SourceAction } from "music.slint";
 export { Music, Browse, Selection, Action, PlaylistAction, SourceAction, SongRef, Album, TrackInfo, FolderInfo, GroupInfo, CatalogInfo, RepeatMode } from "music.slint";
-export { Nav, Screen, SettingsTab, LibraryTab, PlayerPane } from "navigation.slint";
+export { Nav, Screen, SearchScope, SettingsTab, LibraryTab, PlayerPane } from "navigation.slint";
 import { Nav, PlayerPane, Screen, SettingsTab, LibraryTab } from "navigation.slint";
 export { Settings, LinkInfo, LinkStatus } from "settings.slint";
 import { Settings } from "settings.slint";
 import { Sidebar } from "components/sidebar.slint";
 import { PlayerBar } from "components/player-bar.slint";
 import { ListenView } from "views/listen.slint";
+import { SearchView } from "views/search.slint";
 import { LibraryView } from "views/library.slint";
 import { PlaylistsView } from "views/playlists.slint";
 import { FavoritesView } from "views/favorites.slint";
@@ -194,9 +195,8 @@ export component AppWindow inherits Window {
                 }
                 if (event.text == "f" || event.text == "F") && !Music.compact {
                     Nav.search-focus += 1;
-                    if Nav.screen != Screen.library && Nav.screen != Screen.album && Nav.screen != Screen.artist {
-                        Nav.library-tab = LibraryTab.songs;
-                        Nav.go(Screen.library);
+                    if Nav.screen != Screen.search && Nav.screen != Screen.library && Nav.screen != Screen.album && Nav.screen != Screen.artist {
+                        Nav.go(Screen.search);
                     } else {
                         Nav.player-open = false;
                     }
@@ -252,6 +252,7 @@ export component AppWindow inherits Window {
                         if keys.enabled && Nav.search-focus == 0 { keys.focus(); }
                     }
                     if Nav.screen == Screen.listen: ListenView { }
+                    if Nav.screen == Screen.search: SearchView { }
                     if Nav.screen == Screen.library: LibraryView { }
                     if Nav.screen == Screen.playlists: PlaylistsView { }
                     if Nav.screen == Screen.favorites: FavoritesView { }

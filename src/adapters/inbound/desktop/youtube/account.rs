@@ -47,11 +47,12 @@ fn item(entry: &Collection) -> YoutubeCollection {
 fn show(view: &Youtube, library: &Account, tab: Tab, id: &str) {
     view.set_tab(tab);
     view.set_songs(Default::default());
+    view.set_playable_count(0);
     view.set_thumbnails(Default::default());
     view.set_collections(Default::default());
     view.set_status(YoutubeStatus::Library);
     match tab {
-        Tab::Likes => rows(view, library.likes.items.clone(), None),
+        Tab::Likes => rows(view, library.likes.items.clone()),
         Tab::Playlists | Tab::Subscriptions => {
             let entries = if tab == Tab::Playlists {
                 &library.playlists
@@ -68,7 +69,7 @@ fn show(view: &Youtube, library: &Account, tab: Tab, id: &str) {
             if let Some((key, songs)) = &library.opened
                 && key == id
             {
-                rows(view, songs.items.clone(), None);
+                rows(view, songs.items.clone());
             }
         }
         Tab::Search | Tab::Linked => view.invoke_reset(),
@@ -93,6 +94,9 @@ fn clear(view: &Youtube) {
 
 fn profile(view: &Youtube, account: &Account) {
     view.set_connected(true);
+    if view.get_status() == YoutubeStatus::SignIn {
+        view.set_status(YoutubeStatus::Idle);
+    }
     view.set_channel(account.channel.title.as_str().into());
     view.set_sections(YoutubeOptions {
         likes: account.options.likes,
@@ -231,7 +235,7 @@ pub(super) fn bind(
                         }
                         match result {
                             Ok(songs) => {
-                                rows(&view, songs, None);
+                                rows(&view, songs);
                                 view.set_status(YoutubeStatus::Results);
                             }
                             Err(SearchError::Expired) => {
