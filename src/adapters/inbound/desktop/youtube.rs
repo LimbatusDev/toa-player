@@ -1,3 +1,5 @@
+mod account;
+
 use std::{
     cell::OnceCell,
     rc::Rc,
@@ -14,8 +16,8 @@ use slint::{ComponentHandle, Model};
 use toa_core::{application::CatalogOptions, domain::SourceId, ports::inbound::Command};
 
 use super::{
-    AppWindow, Controller, LibraryTab, Music, Nav, Youtube, YoutubeAction, YoutubeSong,
-    YoutubeStatus, catalog::model, show_error,
+    AppWindow, Controller, LibraryTab, Music, Nav, Youtube, YoutubeAccountAction, YoutubeAction,
+    YoutubeSong, YoutubeStatus, YoutubeTab, catalog::model, show_error,
 };
 use crate::adapters::outbound::youtube_music::{self, SearchError, Song, YouTubeMusic};
 
@@ -32,6 +34,7 @@ pub(super) fn configure(ui: &AppWindow, catalogs: &[(SourceId, CatalogOptions)])
     if view.get_active() != active {
         view.set_active(active);
         view.invoke_reset();
+        view.invoke_account(YoutubeAccountAction::Restore);
         let nav = ui.global::<Nav>();
         if !active && nav.get_library_tab() == LibraryTab::Youtube {
             nav.set_library_tab(LibraryTab::Songs);
@@ -59,6 +62,9 @@ fn rows(view: &Youtube, provider: &YouTubeMusic, songs: Vec<Song>) {
 }
 
 fn linked(view: &Youtube, provider: &YouTubeMusic) {
+    view.set_tab(YoutubeTab::Linked);
+    view.set_collections(Default::default());
+    view.set_playlist(Default::default());
     view.set_songs(Default::default());
     view.set_status(YoutubeStatus::Linked);
     if view.get_active() {
@@ -110,6 +116,7 @@ impl Controller {
             linked(&view, &links);
         });
         view.invoke_reset();
+        account::bind(ui, &provider);
         let cancel = generation.clone();
         let weak = ui.as_weak();
         view.on_edited(move || {
@@ -119,6 +126,9 @@ impl Controller {
                 view.invoke_reset();
             } else if view.get_status() != YoutubeStatus::Linked {
                 cancel.fetch_add(1, Ordering::Release);
+                view.set_tab(YoutubeTab::Linked);
+                view.set_collections(Default::default());
+                view.set_playlist(Default::default());
                 view.set_status(YoutubeStatus::Linked);
                 view.set_songs(Default::default());
             }
@@ -140,6 +150,7 @@ impl Controller {
                 return;
             }
             view.set_songs(Default::default());
+            view.set_tab(YoutubeTab::Linked);
             view.set_status(YoutubeStatus::Searching);
             let tx = worker.get_or_init(|| {
                 let (tx, rx) = mpsc::channel::<(u64, String)>();
@@ -227,12 +238,16 @@ impl Controller {
                                 view.set_status(YoutubeStatus::FileError);
                                 return;
                             }
-                            if view.get_status() == YoutubeStatus::Linked {
+                            if view.get_tab() == YoutubeTab::Linked && view.get_query().is_empty() {
                                 linked(&view, &links);
                             } else {
                                 let songs = view.get_songs().iter().map(song).collect();
                                 rows(&view, &links, songs);
-                                view.set_status(YoutubeStatus::Results);
+                                view.set_status(if view.get_tab() == YoutubeTab::Linked {
+                                    YoutubeStatus::Results
+                                } else {
+                                    YoutubeStatus::Library
+                                });
                             }
                             ui.global::<Music>().invoke_sync_catalog(view.get_source());
                         });

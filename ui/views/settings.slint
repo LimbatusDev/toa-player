@@ -1,7 +1,8 @@
 import { Theme, ThemeMode, ThemePalette, AccentColor } from "../theme.slint";
 import { Nav, SettingsTab, Screen, LibraryTab } from "../navigation.slint";
 import { Music, SourceAction } from "../music.slint";
-import { Youtube } from "../youtube.slint";
+import { Youtube, YoutubeAccountStatus } from "../youtube.slint";
+import { YoutubeAccount } from "youtube.slint";
 import { Settings } from "../settings.slint";
 import { Dropdown, Heading, PillButton, Pressable, ScrollPane, TabButton } from "../components/controls.slint";
 import { AccentSwatch, PaletteCard, ThemeCard } from "../components/theme-cards.slint";
@@ -379,12 +380,13 @@ export component SettingsView inherits ScrollPane {
                     for catalog in Music.catalogs: SettingRow {
                         property <bool> youtube: catalog.source == Youtube.source;
                         title: catalog.name;
-                        subtitle: self.youtube ? @tr("Search online in Library. Link your own files for playback in Toa.")
+                        subtitle: self.youtube && Youtube.connected ? @tr("Read-only access. Choose what to sync below.")
+                            : self.youtube ? @tr("Search without an account or sign in to see your library.")
                             : catalog.active ? @tr("Sync timeout") : @tr("Disabled");
                         HorizontalLayout {
                             spacing: 8px;
                             if catalog.active && catalog.source == Youtube.source: PillButton {
-                                text: @tr("Search");
+                                text: @tr("LibraryView" => "Library");
                                 clicked => { Nav.library-tab = LibraryTab.youtube; Nav.go(Screen.library); }
                             }
                             if catalog.active && catalog.source != Youtube.source: Dropdown {
@@ -405,10 +407,12 @@ export component SettingsView inherits ScrollPane {
                             }
                             PillButton {
                                 text: catalog.active ? @tr("Disable") : @tr("Enable");
+                                enabled: catalog.source != Youtube.source || Youtube.account-status != YoutubeAccountStatus.disconnecting;
                                 clicked => { Music.enable-catalog(catalog.source, !catalog.active); }
                             }
                         }
                     }
+                    if Youtube.active: YoutubeAccount { }
                 }
             }
 

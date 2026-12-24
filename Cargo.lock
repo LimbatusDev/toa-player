@@ -5843,6 +5843,7 @@ checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 name = "toa"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "chrono",
  "crossbeam-queue",
  "dirs",
@@ -5860,6 +5861,7 @@ dependencies = [
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
  "rfd",
+ "ring",
  "rodio",
  "rusqlite",
  "rustfft",

@@ -1369,16 +1369,20 @@ msgid "Choose your sources. You can change them later."
 msgstr "Elige tus fuentes de música. Puedes cambiarlas después."
 
 msgctxt "OnboardingView"
-msgid "Online song search"
-msgstr "Búsqueda en línea"
+msgid "Search and optional Google sign-in"
+msgstr "Búsqueda y acceso opcional con Google"
 
 msgctxt "OnboardingView"
 msgid "Continue without a folder"
 msgstr "Continuar sin carpeta"
 
 msgctxt "SettingsView"
-msgid "Search online in Library. Link your own files for playback in Toa."
-msgstr "Busca en línea desde la biblioteca. Vincula tus archivos para reproducirlos en Toa."
+msgid "Search without an account or sign in to see your library."
+msgstr "Busca sin cuenta o inicia sesión para ver tu biblioteca."
+
+msgctxt "SettingsView"
+msgid "Read-only access. Choose what to sync below."
+msgstr "Acceso de solo lectura. Elige qué sincronizar a continuación."
 
 msgctxt "ListenView"
 msgid "Search YouTube Music"
@@ -1389,8 +1393,8 @@ msgid "Song, artist or YouTube Music link"
 msgstr "Canción, artista o enlace de YouTube Music"
 
 msgctxt "YoutubePane"
-msgid "Search YouTube Music or play a linked file. Only submitted searches go online."
-msgstr "Busca en YouTube Music o reproduce un archivo vinculado. Solo se envían las búsquedas que confirmes."
+msgid "Search YouTube Music or play a linked file."
+msgstr "Busca en YouTube Music o reproduce un archivo vinculado."
 
 msgctxt "YoutubePane"
 msgid "YouTube Music is unavailable. Check your connection and try again."
@@ -1423,3 +1427,135 @@ msgstr "Vincular archivo…"
 msgctxt "YoutubePane"
 msgid "Unlink"
 msgstr "Desvincular"
+
+msgctxt "YoutubeAccount"
+msgid "YouTube account"
+msgstr "Cuenta de YouTube"
+
+msgctxt "YoutubeAccount"
+msgid "Sync to refresh your library."
+msgstr "Sincroniza para actualizar la biblioteca."
+
+msgctxt "YoutubeAccount"
+msgid "Last sync: {}"
+msgstr "Última sincronización: {}"
+
+msgctxt "YoutubeAccount"
+msgid "Read your liked videos, playlists and subscriptions. Toa won’t change your account."
+msgstr "Consulta tus «Me gusta», listas y suscripciones. Toa solo tendrá acceso de lectura."
+
+msgctxt "YoutubeAccount"
+msgid "First sign-in: enable YouTube Data API v3 in Google Cloud and choose your Desktop app OAuth JSON when prompted."
+msgstr "Primer acceso: activa YouTube Data API v3 en Google Cloud y elige el archivo JSON de OAuth para aplicaciones de escritorio cuando se te solicite."
+
+msgctxt "YoutubeAccount"
+msgid "Sign in with Google"
+msgstr "Iniciar sesión con Google"
+
+msgctxt "YoutubeAccount"
+msgid "Sync now"
+msgstr "Sincronizar ahora"
+
+msgctxt "YoutubeAccount"
+msgid "Retry"
+msgstr "Reintentar"
+
+msgctxt "YoutubeAccount"
+msgid "Sign out"
+msgstr "Cerrar sesión"
+
+msgctxt "YoutubeAccount"
+msgid "Manage Google access ↗"
+msgstr "Gestionar el acceso en Google ↗"
+
+msgctxt "YoutubePane"
+msgid "Liked videos"
+msgstr "Me gusta"
+
+msgctxt "YoutubePane"
+msgid "Playlists"
+msgstr "Listas"
+
+msgctxt "YoutubePane"
+msgid "Subscriptions"
+msgstr "Suscripciones"
+
+msgctxt "YoutubePane"
+msgid "Linked files"
+msgstr "Archivos vinculados"
+
+msgctxt "YoutubePane"
+msgid "Account"
+msgstr "Cuenta"
+
+msgctxt "YoutubePane"
+msgid "Sign in with Google"
+msgstr "Iniciar sesión con Google"
+
+msgctxt "YoutubePane"
+msgid "No items to show for this channel."
+msgstr "No hay elementos para mostrar en este canal."
+
+msgctxt "YoutubePane"
+msgid "View tracks"
+msgstr "Ver canciones"
+
+msgctxt "Youtube"
+msgid "Finish signing in with Google in your browser."
+msgstr "Termina de iniciar sesión con Google en el navegador."
+
+msgctxt "Youtube"
+msgid "Syncing YouTube library…"
+msgstr "Sincronizando la biblioteca de YouTube…"
+
+msgctxt "Youtube"
+msgid "Signing out…"
+msgstr "Cerrando sesión…"
+
+msgctxt "Youtube"
+msgid "Choose the OAuth JSON for a Google Desktop app."
+msgstr "Elige el archivo JSON de OAuth de Google para una aplicación de escritorio."
+
+msgctxt "Youtube"
+msgid "Could not open the browser or receive the sign-in response."
+msgstr "No se pudo abrir el navegador o recibir la respuesta de inicio de sesión."
+
+msgctxt "Youtube"
+msgid "Access denied. Check YouTube Data API v3 and the read-only permission."
+msgstr "Acceso denegado. Comprueba YouTube Data API v3 y el permiso de lectura."
+
+msgctxt "Youtube"
+msgid "Sign-in timed out. Try again."
+msgstr "Se agotó el tiempo para iniciar sesión. Vuelve a intentarlo."
+
+msgctxt "Youtube"
+msgid "Access expired. Sign in again."
+msgstr "El acceso ha caducado. Vuelve a iniciar sesión."
+
+msgctxt "Youtube"
+msgid "Google did not return a YouTube channel. Try another account."
+msgstr "Google no devolvió ningún canal de YouTube. Prueba con otra cuenta."
+
+msgctxt "Youtube"
+msgid "Could not reach Google. Check your connection and try again."
+msgstr "No se pudo conectar con Google. Revisa la conexión e inténtalo de nuevo."
+
+msgctxt "Youtube"
+msgid "YouTube request limit reached. Try again later."
+msgstr "Se alcanzó el límite de solicitudes de YouTube. Inténtalo más tarde."
+
+msgctxt "Youtube"
+msgid "Could not read your YouTube library."
+msgstr "No se pudo leer tu biblioteca de YouTube."
+
+msgctxt "Youtube"
+msgid "Unlock the system keyring and try again."
+msgstr "Desbloquea el llavero del sistema e inténtalo de nuevo."
+
+msgctxt "Youtube"
+msgid "Could not update account data on this device."
+msgstr "No se pudieron actualizar los datos de la cuenta en este dispositivo."
+
+msgctxt "Youtube"
+msgid "Signed out on this device. Remove access in your Google Account."
+msgstr "Se cerró la sesión en este dispositivo. Revoca el acceso desde tu cuenta de Google."

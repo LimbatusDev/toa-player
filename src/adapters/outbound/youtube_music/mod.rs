@@ -1,5 +1,8 @@
-//! Only metadata goes over the wire. Playback resolves an explicit association
-//! with the listener's own file, never a path or media URL from a response.
+//! Account metadata stays separate from the local catalog. Playback resolves
+//! an explicit file association, never a path or media URL from a response.
+mod account;
+mod auth;
+mod library;
 mod search;
 
 use std::{
@@ -17,6 +20,9 @@ use toa_core::{
 
 use super::filesystem::supported;
 
+pub use account::{AccountError, AccountRequest};
+pub use auth::client_configured;
+pub use library::{Account, Collection, SyncOptions};
 pub use search::{SearchError, search};
 
 pub const SOURCE: &str = "youtube-music";

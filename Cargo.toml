@@ -13,6 +13,7 @@ description = "Toa desktop music player"
 
 [dependencies]
 toa-core = { path = "crates/toa-core" }
+base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 crossbeam-queue = "0.3"
 discord-rich-presence = "1.2"
@@ -23,6 +24,7 @@ lofty = "0.26"
 md5 = "0.8"
 notify = "8.2"
 rfd = "0.18"
+ring = "0.17"
 rusqlite = { version = "0.44", features = ["bundled"] }
 rustfft = "6.4"
 serde = { version = "1", features = ["derive"] }

@@ -1,0 +1,485 @@
+use std::{fs, io, path::PathBuf, time::Duration};
+
+use chrono::Utc;
+use keyring::Entry;
+use ureq::Agent;
+
+use super::{
+    Account, SyncOptions, YouTubeMusic,
+    auth::{Client, Grant},
+    library::Api,
+};
+use crate::preferences;
+
+const CACHE: &str = "youtube-account.json";
+const MAX_AGE: i64 = 30 * 24 * 60 * 60;
+
+pub enum AccountRequest {
+    Restore,
+    Connect(Option<PathBuf>, SyncOptions),
+    Sync(SyncOptions),
+    Playlist(String),
+    Disconnect,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum AccountError {
+    Configuration,
+    Browser,
+    Denied,
+    Timeout,
+    Expired,
+    NoChannel,
+    Unavailable,
+    Limited,
+    Invalid,
+    Keyring,
+    Storage,
+    Cancelled,
+    RevokeFailed,
+}
+
+use AccountError as Error;
+pub(super) type Result<T> = std::result::Result<T, Error>;
+
+/// Owned by a single account worker. Neither the player nor a catalog scan
+/// can trigger a request with the user's credentials.
+pub struct AccountService {
+    directory: PathBuf,
+    agent: Agent,
+    entry: Option<Entry>,
+    access: Option<String>,
+}
+
+impl YouTubeMusic {
+    pub fn account_service(&self) -> AccountService {
+        AccountService {
+            directory: self.directory.clone(),
+            agent: Agent::config_builder()
+                .timeout_global(Some(Duration::from_secs(15)))
+                .max_redirects(0)
+                .http_status_as_error(false)
+                .build()
+                .into(),
+            entry: None,
+            access: None,
+        }
+    }
+}
+
+impl AccountService {
+    fn entry(&mut self) -> Result<&Entry> {
+        if self.entry.is_none() {
+            self.entry =
+                Some(Entry::new("org.toa.player", "youtube-music").map_err(|_| Error::Keyring)?);
+        }
+        self.entry.as_ref().ok_or(Error::Keyring)
+    }
+
+    fn grant(&mut self) -> Result<Grant> {
+        let data = self.entry()?.get_password().map_err(|e| match e {
+            keyring::Error::NoEntry => Error::Expired,
+            _ => Error::Keyring,
+        })?;
+        serde_json::from_str(&data).map_err(|_| Error::Expired)
+    }
+
+    fn save_grant(&mut self, grant: &Grant) -> Result<()> {
+        let data = serde_json::to_string(grant).map_err(|_| Error::Keyring)?;
+        self.entry()?
+            .set_password(&data)
+            .map_err(|_| Error::Keyring)
+    }
+
+    fn store(&self, account: &Account) -> Result<()> {
+        let data = serde_json::to_vec(account).map_err(|_| Error::Storage)?;
+        preferences::save(&self.directory, CACHE, &data).map_err(|_| Error::Storage)
+    }
+
+    fn forget(&mut self, revoke: bool) -> Result<()> {
+        self.access = None;
+        // A null marker survives a locked keyring or a crash. On startup
+        // retry local deletion without ever restoring the old account.
+        preferences::save(&self.directory, CACHE, b"null").map_err(|_| Error::Storage)?;
+        let grant = revoke.then(|| self.grant());
+        match self.entry()?.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => {}
+            Err(_) => return Err(Error::Keyring),
+        }
+        fs::remove_file(self.directory.join(CACHE)).map_err(|_| Error::Storage)?;
+        if let Some(grant) = grant {
+            let grant = grant.map_err(|_| Error::RevokeFailed)?;
+            let response = self
+                .agent
+                .post("https://oauth2.googleapis.com/revoke")
+                .send_form([("token", grant.refresh_token)])
+                .map_err(|_| Error::RevokeFailed)?;
+            if !response.status().is_success() {
+                return Err(Error::RevokeFailed);
+            }
+        }
+        Ok(())
+    }
+
+    fn restore(&mut self) -> Result<Option<(Account, Grant)>> {
+        let data = match fs::read(self.directory.join(CACHE)) {
+            Ok(data) => data,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(_) => return Err(Error::Storage),
+        };
+        let Some(mut account) =
+            serde_json::from_slice::<Option<Account>>(&data).map_err(|_| Error::Storage)?
+        else {
+            self.forget(false)?;
+            return Ok(None);
+        };
+        let grant = self.grant()?;
+        if account.channel.id.is_empty() || account.channel.id != grant.channel {
+            return Err(Error::Expired);
+        }
+        if !(0..MAX_AGE).contains(&Utc::now().timestamp().saturating_sub(account.synced)) {
+            account = Account {
+                options: account.options,
+                ..Default::default()
+            };
+            account.channel.id.clone_from(&grant.channel);
+            self.store(&account)?;
+        }
+        Ok(Some((account, grant)))
+    }
+
+    pub fn run(
+        &mut self,
+        request: AccountRequest,
+        current: &dyn Fn() -> bool,
+    ) -> Result<Option<Account>> {
+        if matches!(request, AccountRequest::Disconnect) {
+            self.forget(true)?;
+            return Ok(None);
+        }
+        if !current() {
+            return Err(Error::Cancelled);
+        }
+        let result = self.load(request, current);
+        if matches!(result, Err(Error::Expired)) && current() {
+            self.forget(false)?;
+        }
+        result
+    }
+
+    fn load(
+        &mut self,
+        request: AccountRequest,
+        current: &dyn Fn() -> bool,
+    ) -> Result<Option<Account>> {
+        if let AccountRequest::Connect(path, options) = request {
+            let client = Client::load(path.as_deref())?;
+            let token = client.authorize(&self.agent, current)?;
+            let refresh_token = token
+                .refresh_token
+                .filter(|v| !v.is_empty())
+                .ok_or(Error::Denied)?;
+            let api = Api {
+                agent: &self.agent,
+                access: &token.access_token,
+                current,
+            };
+            let account = api.sync(Account::default(), options)?;
+            if !current() {
+                return Err(Error::Cancelled);
+            }
+            self.save_grant(&Grant {
+                client,
+                refresh_token,
+                channel: account.channel.id.clone(),
+            })?;
+            if !current() {
+                self.forget(false)?;
+                return Err(Error::Cancelled);
+            }
+            if let Err(e) = self.store(&account) {
+                self.forget(false)?;
+                return Err(e);
+            }
+            if !current() {
+                self.forget(false)?;
+                return Err(Error::Cancelled);
+            }
+            self.access = Some(token.access_token);
+            return Ok(Some(account));
+        }
+        if matches!(request, AccountRequest::Restore) {
+            self.access = None;
+            return Ok(self.restore()?.map(|(account, _)| account));
+        }
+        // On 401 discard the in-memory access token and retry once. Re-read
+        // the last complete snapshot rather than merging a partial response.
+        let had_token = self.access.is_some();
+        for attempt in 0..=1 {
+            let (account, mut grant) = self.restore()?.ok_or(Error::Expired)?;
+            if !current() {
+                return Err(Error::Cancelled);
+            }
+            if self.access.is_none() {
+                let token = grant.client.refresh(&self.agent, &grant.refresh_token)?;
+                if let Some(new) = token.refresh_token {
+                    grant.refresh_token = new;
+                    self.save_grant(&grant)?;
+                }
+                self.access = Some(token.access_token);
+            }
+            let api = Api {
+                agent: &self.agent,
+                access: self.access.as_deref().unwrap(),
+                current,
+            };
+            let result = match &request {
+                AccountRequest::Playlist(id) => api.playlist(account, id),
+                AccountRequest::Sync(options) => api.sync(account, *options),
+                _ => unreachable!(),
+            };
+            if !current() {
+                return Err(Error::Cancelled);
+            }
+            if matches!(result, Err(Error::Expired)) && had_token && attempt == 0 {
+                self.access = None;
+                continue;
+            }
+            let updated = result?;
+            self.store(&updated)?;
+            return Ok(Some(updated));
+        }
+        Err(Error::Expired)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::{Value, json};
+    use ureq::{
+        Body, SendBody,
+        http::{Request, Response},
+        middleware::MiddlewareNext,
+    };
+
+    fn mock(handler: impl Fn(Request<SendBody>) -> (u16, Value) + Send + Sync + 'static) -> Agent {
+        Agent::config_builder()
+            .http_status_as_error(false)
+            .middleware(move |request: Request<SendBody>, _: MiddlewareNext| {
+                let (status, data) = handler(request);
+                Ok(Response::builder()
+                    .status(status)
+                    .body(Body::builder().data(data.to_string()))
+                    .unwrap())
+            })
+            .build()
+            .into()
+    }
+
+    fn signed_in(path: &std::path::Path) -> AccountService {
+        let mut service = YouTubeMusic::new(path).account_service();
+        let mock_entry = Box::<keyring::mock::MockCredential>::default();
+        service.entry = Some(Entry::new_with_credential(mock_entry));
+        let grant = serde_json::from_value(json!({
+            "client":{"client_id":"test.apps.googleusercontent.com","client_secret":"app-secret"},
+            "refresh_token":"private-refresh",
+            "channel":"UC1"
+        }))
+        .unwrap();
+        service.save_grant(&grant).unwrap();
+        let mut account = Account::default();
+        account.channel.id = "UC1".into();
+        account.synced = Utc::now().timestamp();
+        service.store(&account).unwrap();
+        service.agent = mock(|_| panic!("unexpected network request"));
+        service
+    }
+
+    #[test]
+    fn expired_token_refreshes_once_and_sync_keeps_private_metadata_out_of_the_catalog() {
+        use toa_core::ports::outbound::CatalogProvider;
+
+        let dir = tempfile::tempdir().unwrap();
+        let mut service = signed_in(dir.path());
+        service.access = Some("old".into());
+        service.agent = mock(|req| {
+            let uri = req.uri();
+            if uri.path() == "/token" {
+                assert_eq!(uri.host(), Some("oauth2.googleapis.com"));
+                return (
+                    200,
+                    json!({"access_token":"private-access","refresh_token":"rotated"}),
+                );
+            }
+            assert_eq!(uri.host(), Some("www.googleapis.com"));
+            assert!(!uri.query().unwrap().contains("private-access"));
+            if req.headers()["authorization"] == "Bearer old" {
+                return (401, json!({}));
+            }
+            assert_eq!(req.headers()["authorization"], "Bearer private-access");
+            let query = uri.query().unwrap();
+            let page = match uri.path() {
+                "/youtube/v3/channels" => {
+                    json!({"items":[{"id":"UC1","snippet":{"title":"My channel","thumbnails":{"default":{"url":"https://other.invalid/photo"}}}}]})
+                }
+                "/youtube/v3/videos" if query.contains("pageToken=next") => {
+                    json!({"items":[{"id":"12345678901","snippet":{"title":"Two","channelTitle":"Duo"}}]})
+                }
+                "/youtube/v3/videos" => {
+                    assert!(query.contains("myRating=like"));
+                    json!({"nextPageToken":"next","items":[{"id":"abc-def_G12","snippet":{"title":"One","channelTitle":"Duo - Topic"}}]})
+                }
+                "/youtube/v3/playlists" if req.headers().contains_key("If-None-Match") => {
+                    assert_eq!(req.headers()["If-None-Match"], "\"stable\"");
+                    return (304, Value::Null);
+                }
+                "/youtube/v3/playlists" => {
+                    json!({"etag":"stable","items":[{"id":"PL1","snippet":{"title":"Mix"}}]})
+                }
+                "/youtube/v3/subscriptions" => {
+                    json!({"items":[{"snippet":{"title":"Band","resourceId":{"channelId":"UC2"}}}]})
+                }
+                "/youtube/v3/playlistItems" => {
+                    assert!(query.contains("playlistId=PL1"));
+                    json!({"items":[{"snippet":{"title":"Song","resourceId":{"videoId":"abc-def_G12"},"videoOwnerChannelTitle":"Duo"}},{"snippet":{"title":"Deleted video"}}]})
+                }
+                _ => panic!("unexpected endpoint"),
+            };
+            (200, page)
+        });
+        let account = service
+            .run(AccountRequest::Sync(SyncOptions::default()), &|| true)
+            .unwrap()
+            .unwrap();
+        assert_eq!(account.channel.title, "My channel");
+        assert_eq!(account.likes.items.len(), 2);
+        assert_eq!(account.likes.items[0].artist, "Duo");
+        assert_eq!(account.subscriptions.items[0].id, "UC2");
+        assert_eq!(service.grant().unwrap().refresh_token, "rotated");
+        let options = SyncOptions {
+            likes: false,
+            ..SyncOptions::default()
+        };
+        let account = service
+            .run(AccountRequest::Sync(options), &|| true)
+            .unwrap()
+            .unwrap();
+        assert!(account.likes.items.is_empty());
+        assert_eq!(account.playlists.items[0].title, "Mix");
+        let account = service
+            .run(AccountRequest::Playlist("PL1".into()), &|| true)
+            .unwrap()
+            .unwrap();
+        assert_eq!(account.opened.unwrap().1.items.len(), 1);
+        let data = fs::read_to_string(dir.path().join(CACHE)).unwrap();
+        for secret in ["rotated", "app-secret", "private-access", "private-refresh"] {
+            assert!(!data.contains(secret));
+        }
+        let catalog = YouTubeMusic::new(dir.path())
+            .catalog(&YouTubeMusic::id())
+            .unwrap();
+        assert!(catalog.tracks.is_empty());
+    }
+
+    #[test]
+    fn failed_or_cancelled_sync_preserves_the_cache_and_offline_sign_out_removes_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut service = signed_in(dir.path());
+        let old = fs::read(dir.path().join(CACHE)).unwrap();
+        assert!(
+            service
+                .run(AccountRequest::Restore, &|| true)
+                .unwrap()
+                .is_some()
+        );
+        let sync = || AccountRequest::Sync(SyncOptions::default());
+        assert!(matches!(
+            service.run(sync(), &|| false),
+            Err(Error::Cancelled)
+        ));
+        service.access = Some("token".into());
+        service.agent = mock(|req| match req.uri().path() {
+            "/youtube/v3/channels" => (
+                200,
+                json!({"items":[{"id":"UC1","snippet":{"title":"Changed"}}]}),
+            ),
+            "/youtube/v3/videos" => (429, Value::Null),
+            "/revoke" => (503, Value::Null),
+            _ => panic!("unexpected request"),
+        });
+        assert!(matches!(service.run(sync(), &|| true), Err(Error::Limited)));
+        assert_eq!(fs::read(dir.path().join(CACHE)).unwrap(), old);
+        assert!(matches!(
+            service.run(AccountRequest::Disconnect, &|| true),
+            Err(Error::RevokeFailed)
+        ));
+        assert!(
+            service
+                .run(AccountRequest::Restore, &|| true)
+                .unwrap()
+                .is_none()
+        );
+        assert!(matches!(service.grant(), Err(Error::Expired)));
+    }
+
+    #[test]
+    fn old_metadata_expires_offline_and_an_interrupted_sign_out_is_completed() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut service = signed_in(dir.path());
+        let mut old = service.restore().unwrap().unwrap().0;
+        old.channel.title = "Private name".into();
+        old.synced -= MAX_AGE;
+        old.options.likes = false;
+        service.store(&old).unwrap();
+        let restored = service
+            .run(AccountRequest::Restore, &|| true)
+            .unwrap()
+            .unwrap();
+        assert!(restored.channel.title.is_empty());
+        assert!(!restored.options.likes);
+        assert_eq!(restored.synced, 0);
+        assert!(
+            !fs::read_to_string(dir.path().join(CACHE))
+                .unwrap()
+                .contains("Private name")
+        );
+
+        // A previous run closed after clearing local metadata, before
+        // the system keyring unlocked. No remote calls on restart.
+        fs::write(dir.path().join(CACHE), "null").unwrap();
+        assert!(
+            service
+                .run(AccountRequest::Restore, &|| true)
+                .unwrap()
+                .is_none()
+        );
+        assert!(matches!(service.grant(), Err(Error::Expired)));
+        assert!(!dir.path().join(CACHE).exists());
+    }
+
+    #[test]
+    fn a_different_channel_or_revoked_grant_never_restores_old_data() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut service = signed_in(dir.path());
+        let mut grant = service.grant().unwrap();
+        grant.channel = "UC2".into();
+        service.save_grant(&grant).unwrap();
+        assert!(matches!(
+            service.run(AccountRequest::Restore, &|| true),
+            Err(Error::Expired)
+        ));
+        assert!(!dir.path().join(CACHE).exists());
+
+        let mut service = signed_in(dir.path());
+        service.agent = mock(|req| {
+            assert_eq!(req.uri().path(), "/token");
+            (400, json!({"error":"invalid_grant"}))
+        });
+        assert!(matches!(
+            service.run(AccountRequest::Sync(SyncOptions::default()), &|| true),
+            Err(Error::Expired)
+        ));
+        assert!(!dir.path().join(CACHE).exists());
+    }
+}

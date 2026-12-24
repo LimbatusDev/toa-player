@@ -112,21 +112,55 @@ minimize the window or leave the spectrum view.
 ### YouTube Music
 
 Enable **YouTube Music** during setup or in **Settings → Sources**. It starts
-off. Go to **Library → YouTube Music** and submit a song or artist, or paste
-a YouTube Music watch link. Local searches, startup and rescans never send
-queries. Song search uses an unofficial public metadata endpoint, which may
-change or be unavailable in your region. A pasted link sends only the video
-ID to YouTube oEmbed. The channel name may differ from the artist.
+off. In **Library → YouTube Music**, search for a song or artist, or paste a
+watch link. Search works without signing in. It uses an unofficial public
+metadata endpoint, which may change or be unavailable in your region. A pasted
+link sends only the video ID to YouTube oEmbed. Neither receives your Google
+credentials. Startup, local searches and library rescans do not contact YouTube.
+
+#### Connect a Google account (optional)
+
+1. In [Google Cloud](https://console.cloud.google.com/apis/credentials),
+   enable **YouTube Data API v3**, configure the OAuth consent screen, and
+   create an **OAuth client ID → Desktop app**. If the app is in testing,
+   add your Google account as a test user. Download the client JSON and keep
+   it private. Toa also accepts `TOA_GOOGLE_CLIENT_ID` and
+   `TOA_GOOGLE_CLIENT_SECRET` together in its runtime environment.
+2. In **Settings → Sources → YouTube Music**, select the sections to sync
+   and click **Sign in with Google**. Choose the desktop client JSON if
+   prompted. Select the account/channel in your browser and grant read-only
+   access (`youtube.readonly`). The browser returns to Toa via a temporary
+   listener on `127.0.0.1`. Toa never asks for a password or browser cookies.
+3. Open **Library → YouTube Music** to browse **Liked videos**, your own
+   **Playlists**, and **Subscriptions**. Choose **View tracks** to fetch a
+   playlist. In Sources, **Sync now** refreshes your selection and removes
+   deselected sections from the cache. To change accounts, sign out first.
+
+These lists come from the YouTube Data API and can include non-music videos
+and channels. The channel name may differ from the artist. Google limits
+`videos.list` ratings to 1,000 videos. Music-specific recommendations, saved
+albums, listening history, personal uploads and player settings aren't synced.
+
+Toa keeps the refresh token and desktop client credentials in the system
+keyring. The channel, picture, selected lists and last opened playlist are
+cached locally in `youtube-account.json`. On restore, cached content older
+than 30 days is cleared until you sync again. Disabling the source hides the
+account and retains the session. **Sign out** removes the local account cache
+and credentials and requests revocation at Google. If offline, remove access
+in [your Google Account](https://myaccount.google.com/permissions).
+
+#### Playback and linked files
 
 **YouTube Music ↗** opens the selected song in your browser. To play it
 inside Toa, choose **Link file…** and select your own audio file. The play,
 next and plus buttons use that file in the regular queue, including offline.
-Toa does not stream or download YouTube audio. It needs no Google credentials.
+Toa does not stream or download YouTube audio.
 
-Clear the search to manage linked songs. **Unlink** keeps the audio file.
-Links (metadata, video IDs and local paths) live in `youtube-music.json`
-beside the library database. Disabling the source keeps links and cached
-catalog entries but blocks new playback through the provider.
+Clear the search or select **Linked files** to manage linked songs.
+**Unlink** keeps the audio file. Links (metadata, video IDs and local paths)
+live in `youtube-music.json` beside the library database. Signing out keeps
+these links. Disabling the source keeps links and cached catalog entries but
+blocks new playback through the provider.
 
 ### Optional integrations
 
