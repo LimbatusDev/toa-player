@@ -5,7 +5,8 @@ import { Cover } from "../components/art.slint";
 import { IconButton, LinkButton, Pressable, ScrollBar, ScrollPane } from "../components/controls.slint";
 import { IconName } from "../components/icons.slint";
 import { ListView } from "std-widgets.slint";
-import { MoreButton, TrackRow } from "../components/songs.slint";
+import { MoreButton } from "../components/detail-header.slint";
+import { TrackRow } from "../components/songs.slint";
 
 component AlbumSection inherits VerticalLayout {
     in property <int> album-index;
@@ -66,11 +67,7 @@ component AlbumSection inherits VerticalLayout {
             MoreButton {
                 open-menu(x, y) => {
                     Selection.select-album(root.album-index);
-                    if Selection.songs.length > 0 {
-                        Selection.menu-x = x;
-                        Selection.menu-y = y;
-                        Selection.menu-open = true;
-                    }
+                    Selection.open-menu(x, y);
                 }
             }
         }

@@ -1,0 +1,142 @@
+import { ListView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Nav } from "../navigation.slint";
+import { Album, Music, SongRef } from "../music.slint";
+import { LinkButton, ScrollBar } from "controls.slint";
+import { MoreButton } from "detail-header.slint";
+import { CoverPlay, SelectableRow } from "songs.slint";
+
+component SongRow inherits SelectableRow {
+    callback play();
+    property <Album> album: Music.albums[root.song.album];
+    property <bool> details: root.info.genre != "" || root.info.year != "";
+
+    child-hovered: cover-play.hovered || artist-link.hovered || album-link.hovered || more-btn.hovered;
+    label: root.info.title;
+    double-clicked => { root.play(); }
+
+    cover-play := CoverPlay {
+        x: 8px;
+        y: (parent.height - self.height) / 2;
+        width: 42px;
+        height: 42px;
+        art: Music.artwork[root.song.album];
+        current: root.current;
+        row-hovered: root.hovered || root.child-hovered;
+        pointer-clicked(t, r, menu, x, y) => { return (t || r || menu) && root.pointer-clicked(t, r, menu, x, y); }
+        play => { root.play(); }
+    }
+
+    Text {
+        x: 66px;
+        width: parent.width * 0.42 - 74px;
+        y: 0;
+        height: root.details ? 37px : parent.height;
+        text: root.info.title;
+        font-size: 16px;
+        font-weight: root.current ? 700 : 500;
+        color: root.current ? Theme.accent : Theme.ink;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    if root.details: Text {
+        x: 66px;
+        y: 32px;
+        width: parent.width * 0.42 - 74px;
+        text: root.info.genre + (root.info.genre != "" && root.info.year != "" ? " · " : "") + root.info.year;
+        color: Theme.muted;
+        font-size: 13px;
+        overflow: elide;
+    }
+
+    artist-link := LinkButton {
+        x: parent.width * 0.42 + 8px;
+        y: (parent.height - self.height) / 2;
+        limit: parent.width * 0.25 - 16px;
+        text: root.info.artist;
+        pointer-clicked(t, r, menu, x, y) => { return (t || r || menu) && root.pointer-clicked(t, r, menu, x, y); }
+        clicked => { Nav.open-artist(self.text); }
+    }
+
+    album-link := LinkButton {
+        x: parent.width * 0.67 + 8px;
+        y: (parent.height - self.height) / 2;
+        limit: parent.width * 0.23 - 56px;
+        text: album.title;
+        pointer-clicked(t, r, menu, x, y) => { return (t || r || menu) && root.pointer-clicked(t, r, menu, x, y); }
+        clicked => { Nav.open-album(root.song.album); }
+    }
+
+    Text {
+        x: parent.width * 0.9 - 40px;
+        width: parent.width * 0.1 - 4px;
+        height: parent.height;
+        text: root.info.duration;
+        color: Theme.muted;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+
+    more-btn := MoreButton {
+        x: parent.width - self.width - 4px;
+        y: (parent.height - self.height) / 2;
+        pointer-clicked(t, r, menu, x, y) => { return (t || r || menu) && root.pointer-clicked(t, r, menu, x, y); }
+        open-menu(x, y) => { root.pointer-clicked(false, false, true, x, y); }
+    }
+}
+
+component ColumnHeading inherits Text {
+    height: 36px;
+    font-size: 14px;
+    font-weight: 500;
+    color: Theme.muted;
+    vertical-alignment: center;
+}
+
+// Song, artist, album and duration columns.
+export component SongTable inherits VerticalLayout {
+    in property <[SongRef]> songs;
+
+    Rectangle {
+        height: 36px;
+        ColumnHeading { x: 66px; text: @tr("Song"); }
+        ColumnHeading { x: parent.width * 0.42 + 8px; text: @tr("Artist"); }
+        ColumnHeading { x: parent.width * 0.67 + 8px; text: @tr("Album"); }
+        ColumnHeading {
+            x: parent.width * 0.9 - 40px;
+            width: parent.width * 0.1 - 4px;
+            horizontal-alignment: right;
+            text: @tr("Duration");
+        }
+        Rectangle {
+            y: parent.height - 1px;
+            height: 1px;
+            background: Theme.line;
+        }
+    }
+
+    Rectangle {
+        vertical-stretch: 1;
+        rows := ListView {
+            width: parent.width;
+            height: parent.height;
+            horizontal-scrollbar-policy: always-off;
+            vertical-scrollbar-policy: always-off;
+            for song[i] in root.songs: SongRow {
+                width: rows.visible-width;
+                songs: root.songs;
+                order: i;
+                song: song;
+                play => { Music.play-songs(root.songs, i); }
+            }
+        }
+        ScrollBar {
+            x: parent.width - self.width;
+            y: 0;
+            height: parent.height;
+            viewport-height: rows.content-height;
+            visible-height: rows.visible-height;
+            viewport-y <=> rows.content-y;
+        }
+    }
+}

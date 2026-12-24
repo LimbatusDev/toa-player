@@ -1,13 +1,16 @@
 import { Nav, Screen } from "../navigation.slint";
-import { Album, Browse, Music } from "../music.slint";
+import { Browse, Music } from "../music.slint";
 import { Theme } from "../theme.slint";
 import { Dropdown, IconButton, LinkButton } from "../components/controls.slint";
 import { IconName } from "../components/icons.slint";
-import { SongTable } from "../components/songs.slint";
 
 export component SongFilters inherits HorizontalLayout {
     in property <length> sidebar-width: 240px;
     property <int> focus-request: Nav.search-focus;
+    pure function fields(first: string) -> [string] {
+        return [first, @tr("Title"), @tr("SongTable" => "Artist"), @tr("SongTable" => "Album"),
+                @tr("SongTable" => "Duration"), @tr("Year"), @tr("Genre")];
+    }
     init => {
         if Nav.search-focus > 0 {
             filter.focus();
@@ -39,8 +42,7 @@ export component SongFilters inherits HorizontalLayout {
             Dropdown {
                 horizontal-stretch: 1;
                 label: @tr("Sort by");
-                model: [@tr("Default"), @tr("Title"), @tr("SongTable" => "Artist"), @tr("SongTable" => "Album"),
-                        @tr("SongTable" => "Duration"), @tr("Year"), @tr("Genre")];
+                model: root.fields(@tr("Default"));
                 current-index: Browse.sort-field;
                 selected(index) => { Browse.sort-field = index; Browse.update(); }
             }
@@ -58,8 +60,7 @@ export component SongFilters inherits HorizontalLayout {
         Dropdown {
             width: 182px;
             label: @tr("Filter by");
-            model: [@tr("All fields"), @tr("Title"), @tr("SongTable" => "Artist"), @tr("SongTable" => "Album"),
-                    @tr("SongTable" => "Duration"), @tr("Year"), @tr("Genre")];
+            model: root.fields(@tr("All fields"));
             current-index: Browse.filter-field;
             selected(index) => { Browse.filter-field = index; Browse.update(); }
         }

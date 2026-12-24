@@ -3,7 +3,9 @@ import { Nav, Screen } from "../navigation.slint";
 import { Album, Music, Action, Selection } from "../music.slint";
 import { Cover } from "../components/art.slint";
 import { LinkButton, PillButton, ScrollPane, SectionTitle } from "../components/controls.slint";
-import { AlbumGrid, DetailHeader, TrackRow } from "../components/songs.slint";
+import { AlbumGrid } from "../components/album-grid.slint";
+import { DetailHeader } from "../components/detail-header.slint";
+import { TrackRow } from "../components/songs.slint";
 
 export component AlbumView inherits Rectangle {
     property <Album> album: Music.albums[Nav.album];
@@ -21,11 +23,7 @@ export component AlbumView inherits Rectangle {
             query-changed(text) => { Music.filter-album(Nav.album, text); }
             open-menu(x, y) => {
                 Selection.select-album(Nav.album);
-                if Selection.songs.length > 0 {
-                    Selection.menu-x = x;
-                    Selection.menu-y = y;
-                    Selection.menu-open = true;
-                }
+                Selection.open-menu(x, y);
             }
         }
 

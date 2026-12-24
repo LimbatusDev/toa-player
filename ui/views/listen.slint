@@ -3,7 +3,7 @@ import { Nav } from "../navigation.slint";
 import { Album, Music, Action, SourceAction } from "../music.slint";
 import { Cover } from "../components/art.slint";
 import { Heading, PillButton, Pressable, ScrollPane, SectionTitle } from "../components/controls.slint";
-import { AlbumGrid } from "../components/songs.slint";
+import { AlbumGrid } from "../components/album-grid.slint";
 
 export component ListenView inherits Rectangle {
     property <int> index: Music.recently-played.length > 0 ? Music.recently-played[0] : 0;

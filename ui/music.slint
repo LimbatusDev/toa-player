@@ -56,6 +56,14 @@ export global Selection {
     callback reveal();
     callback remove-from-library(bool);
 
+    public function open-menu(x: length, y: length) {
+        if songs.length > 0 {
+            menu-x = x;
+            menu-y = y;
+            menu-open = true;
+        }
+    }
+
     public function clear() {
         menu-open = false;
         anchor = -1;

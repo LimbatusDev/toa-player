@@ -4,7 +4,8 @@ import { Music, Selection } from "../music.slint";
 import { Cover } from "../components/art.slint";
 import { ListView } from "std-widgets.slint";
 import { PillButton, ScrollBar, SectionTitle } from "../components/controls.slint";
-import { CoverRow, DetailHeader, ReleaseRow } from "../components/songs.slint";
+import { DetailHeader } from "../components/detail-header.slint";
+import { CoverRow, ReleaseRow } from "../components/songs.slint";
 
 export component ArtistView inherits Rectangle {
     property <string> query;
@@ -19,11 +20,7 @@ export component ArtistView inherits Rectangle {
             query-changed(text) => { Music.filter-artist(text); }
             open-menu(x, y) => {
                 Selection.select-songs(Music.artist-songs);
-                if Selection.songs.length > 0 {
-                    Selection.menu-x = x;
-                    Selection.menu-y = y;
-                    Selection.menu-open = true;
-                }
+                Selection.open-menu(x, y);
             }
         }
 
