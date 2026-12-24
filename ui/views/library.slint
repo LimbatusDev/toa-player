@@ -8,6 +8,7 @@ import { ListView } from "std-widgets.slint";
 import { AlbumGrid, CoverRow, MoreButton, SongTable, TrackRow } from "../components/songs.slint";
 
 component SongFilters inherits HorizontalLayout {
+    in property <length> sidebar-width: 240px;
     property <int> focus-request: Nav.search-focus;
     init => {
         if Nav.search-focus > 0 {
@@ -21,74 +22,85 @@ component SongFilters inherits HorizontalLayout {
             Nav.search-focus = 0;
         }
     }
-    spacing: 10px;
+    spacing: 49px;
     padding-left: 40px;
     padding-right: 40px;
     padding-bottom: 8px;
     vertical-stretch: 0;
-    Text {
-        text: @tr("Sort by");
-        color: Theme.muted;
-        vertical-alignment: center;
-    }
-    Dropdown {
-        width: 134px;
-        label: @tr("Sort by");
-        model: [@tr("Default"), @tr("Title"), @tr("SongTable" => "Artist"), @tr("SongTable" => "Album"),
-                @tr("SongTable" => "Duration"), @tr("Year"), @tr("Genre")];
-        current-index: Browse.sort-field;
-        selected(index) => { Browse.sort-field = index; Browse.update(); }
-    }
-    LinkButton {
-        text: Browse.descending ? "↓" : "↑";
-        font-size: 22px;
-        label: Browse.descending ? @tr("Sort ascending") : @tr("Sort descending");
-        clicked => { Browse.descending = !Browse.descending; Browse.update(); }
-    }
-    Rectangle { width: 8px; }
-    Dropdown {
-        width: 182px;
-        label: @tr("Filter by");
-        model: [@tr("All fields"), @tr("Title"), @tr("SongTable" => "Artist"), @tr("SongTable" => "Album"),
-                @tr("SongTable" => "Duration"), @tr("Year"), @tr("Genre")];
-        current-index: Browse.filter-field;
-        selected(index) => { Browse.filter-field = index; Browse.update(); }
-    }
     Rectangle {
-        height: 40px;
+        width: root.sidebar-width;
+        height: 44px;
+        horizontal-stretch: 0;
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: @tr("Sort by");
+                color: Theme.muted;
+                vertical-alignment: center;
+            }
+            Dropdown {
+                horizontal-stretch: 1;
+                label: @tr("Sort by");
+                model: [@tr("Default"), @tr("Title"), @tr("SongTable" => "Artist"), @tr("SongTable" => "Album"),
+                        @tr("SongTable" => "Duration"), @tr("Year"), @tr("Genre")];
+                current-index: Browse.sort-field;
+                selected(index) => { Browse.sort-field = index; Browse.update(); }
+            }
+            LinkButton {
+                text: Browse.descending ? "↓" : "↑";
+                font-size: 22px;
+                label: Browse.descending ? @tr("Sort ascending") : @tr("Sort descending");
+                clicked => { Browse.descending = !Browse.descending; Browse.update(); }
+            }
+        }
+    }
+    HorizontalLayout {
         horizontal-stretch: 1;
-        border-radius: 10px;
-        border-width: filter.has-focus ? 2px : 1px;
-        border-color: filter.has-focus ? Theme.accent : Theme.line;
-        Text {
-            x: 14px;
-            width: parent.width - 28px;
-            height: parent.height;
-            color: Theme.muted;
-            vertical-alignment: center;
-            text: Browse.query == "" ? @tr("Search…") : "";
-            overflow: elide;
+        spacing: 10px;
+        Dropdown {
+            width: 182px;
+            label: @tr("Filter by");
+            model: [@tr("All fields"), @tr("Title"), @tr("SongTable" => "Artist"), @tr("SongTable" => "Album"),
+                    @tr("SongTable" => "Duration"), @tr("Year"), @tr("Genre")];
+            current-index: Browse.filter-field;
+            selected(index) => { Browse.filter-field = index; Browse.update(); }
         }
-        filter := TextInput {
-            x: 14px;
-            width: parent.width - 52px;
-            height: parent.height;
-            color: Theme.ink;
-            vertical-alignment: center;
-            text <=> Browse.query;
-            enabled: Nav.screen == Screen.library && !Nav.player-open && !Nav.about-open && !Music.compact;
-            changed has-focus => { Nav.editing = self.has-focus; }
-            single-line: true;
-            accessible-label: @tr("Search…");
-            edited => { Browse.update(); }
-        }
-        if Browse.query != "": IconButton {
-            x: parent.width - self.width;
-            size: 40px;
-            icon-size: 17px;
-            icon: IconName.close;
-            label: @tr("Clear search");
-            clicked => { Browse.query = ""; Browse.update(); filter.focus(); }
+        Rectangle {
+            height: 40px;
+            horizontal-stretch: 1;
+            border-radius: 10px;
+            border-width: filter.has-focus ? 2px : 1px;
+            border-color: filter.has-focus ? Theme.accent : Theme.line;
+            Text {
+                x: 14px;
+                width: parent.width - 28px;
+                height: parent.height;
+                color: Theme.muted;
+                vertical-alignment: center;
+                text: Browse.query == "" ? @tr("Search…") : "";
+                overflow: elide;
+            }
+            filter := TextInput {
+                x: 14px;
+                width: parent.width - 52px;
+                height: parent.height;
+                color: Theme.ink;
+                vertical-alignment: center;
+                text <=> Browse.query;
+                enabled: Nav.screen == Screen.library && !Nav.player-open && !Nav.about-open && !Music.compact;
+                changed has-focus => { Nav.editing = self.has-focus; }
+                single-line: true;
+                accessible-label: @tr("Search…");
+                edited => { Browse.update(); }
+            }
+            if Browse.query != "": IconButton {
+                x: parent.width - self.width;
+                size: 40px;
+                icon-size: 17px;
+                icon: IconName.close;
+                label: @tr("Clear search");
+                clicked => { Browse.query = ""; Browse.update(); filter.focus(); }
+            }
         }
     }
 }
@@ -263,6 +275,7 @@ component GroupPane inherits Rectangle {
     in property <int> selected-index;
     in property <[int]> albums;
     in property <bool> show-art: true;
+    in property <length> sidebar-width: 240px;
     in property <string> empty-text;
     callback selected(int);
     callback play-group(int);
@@ -281,7 +294,7 @@ component GroupPane inherits Rectangle {
         spacing: 24px;
 
         list := ListView {
-            width: min(280px, max(210px, root.width * 0.25));
+            width: root.sidebar-width;
             horizontal-scrollbar-policy: always-off;
             for group[i] in root.groups: Pressable {
                 width: list.visible-width;
@@ -349,6 +362,7 @@ component GroupPane inherits Rectangle {
 }
 
 export component LibraryView inherits Rectangle {
+    property <length> sidebar-width: min(280px, max(240px, root.width * 0.25));
     VerticalLayout {
         padding-top: 36px;
         HorizontalLayout {
@@ -409,7 +423,7 @@ export component LibraryView inherits Rectangle {
                 clicked => { Music.cancel-scan(); }
             }
         }
-        SongFilters {}
+        SongFilters { sidebar-width: root.sidebar-width; }
         if Nav.library-tab == LibraryTab.albums && Browse.albums.length == 0 && Browse.query != "": Text {
             text: @tr("No results found");
             color: Theme.muted;
@@ -446,6 +460,7 @@ export component LibraryView inherits Rectangle {
             selected-index: Browse.artist-index;
             albums: Browse.artist-albums;
             show-art: true;
+            sidebar-width: root.sidebar-width;
             empty-text: @tr("No artists found");
             selected(index) => { Browse.select-artist(index); }
             play-group(index) => { Browse.play-artist(index); }
@@ -456,6 +471,7 @@ export component LibraryView inherits Rectangle {
             selected-index: Browse.genre-index;
             albums: Browse.genre-albums;
             show-art: false;
+            sidebar-width: root.sidebar-width;
             empty-text: @tr("No genres found");
             selected(index) => { Browse.select-genre(index); }
             play-group(index) => { Browse.play-genre(index); }
