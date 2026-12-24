@@ -1,4 +1,4 @@
-import { Nav, LibraryTab } from "../navigation.slint";
+import { Nav, LibraryTab, Screen } from "../navigation.slint";
 import { Browse, Music, SourceAction, Selection } from "../music.slint";
 import { Theme } from "../theme.slint";
 import { Dropdown, Heading, IconButton, TabButton, LinkButton, Pressable } from "../components/controls.slint";
@@ -7,6 +7,19 @@ import { ListView } from "std-widgets.slint";
 import { AlbumGrid, CoverRow, SongTable } from "../components/songs.slint";
 
 component SongFilters inherits HorizontalLayout {
+    property <int> focus-request: Nav.search-focus;
+    init => {
+        if Nav.search-focus > 0 {
+            filter.focus();
+            Nav.search-focus = 0;
+        }
+    }
+    changed focus-request => {
+        if self.focus-request > 0 {
+            filter.focus();
+            Nav.search-focus = 0;
+        }
+    }
     spacing: 10px;
     padding-left: 40px;
     padding-right: 40px;
@@ -62,6 +75,8 @@ component SongFilters inherits HorizontalLayout {
             color: Theme.ink;
             vertical-alignment: center;
             text <=> Browse.query;
+            enabled: Nav.screen == Screen.library && Nav.library-tab == LibraryTab.songs && !Nav.player-open && !Nav.about-open && !Music.compact;
+            changed has-focus => { Nav.editing = self.has-focus; }
             single-line: true;
             accessible-label: @tr("Filter songs…");
             edited => { Browse.update(); }

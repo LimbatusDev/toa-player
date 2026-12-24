@@ -246,8 +246,10 @@ fn spectrum_updates_only_during_visible_playback() {
 
 #[test]
 fn typing_in_search_does_not_trigger_playback_shortcuts() {
+    use super::{Browse, LibraryTab};
     let (ui, toggles) = keyboard_window();
     let nav = ui.global::<Nav>();
+    let browse = ui.global::<Browse>();
     ui.set_volume(0.5);
     ui.on_volume_changed(|_| panic!("Typing must not mute the player"));
     ui.window().dispatch_event(WindowEvent::KeyPressed {
@@ -258,15 +260,16 @@ fn typing_in_search_does_not_trigger_playback_shortcuts() {
         text: Key::Control.into(),
     });
     ui.window().take_snapshot().unwrap();
-    assert_eq!(nav.get_screen(), Screen::Search);
+    assert_eq!(nav.get_screen(), Screen::Library);
+    assert_eq!(nav.get_library_tab(), LibraryTab::Songs);
     press(&ui, "m");
     press(&ui, " ");
-    assert_eq!(nav.get_query(), "m ");
+    assert_eq!(browse.get_query(), "m ");
     assert_eq!(toggles.get(), 0);
     nav.set_player_open(true);
     ui.window().take_snapshot().unwrap();
     press(&ui, " ");
-    assert_eq!(nav.get_query(), "m ");
+    assert_eq!(browse.get_query(), "m ");
     assert_eq!(toggles.get(), 1);
     press(&ui, Key::Escape);
     assert!(!nav.get_player_open());
