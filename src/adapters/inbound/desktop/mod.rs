@@ -424,11 +424,18 @@ impl Desktop {
 }
 
 fn welcome(ui: &AppWindow, config: std::path::PathBuf) {
-    use crate::preferences::{load_theme, save_theme};
-    if let Some(theme) = load_theme(Some(&config)) {
-        ui.global::<Theme>().set_mode(theme.into());
+    use crate::preferences::{
+        AppearanceSettings, load_appearance, load_theme, save_appearance, save_theme,
+    };
+    let theme = ui.global::<Theme>();
+    if let Some(saved) = load_theme(Some(&config)) {
+        theme.set_mode(saved.into());
         ui.global::<Nav>().set_onboarding_step(-1);
     }
+    let appearance = load_appearance(Some(&config));
+    theme.set_palette(appearance.palette.into());
+    theme.set_accent_color(appearance.accent.into());
+
     let weak = ui.as_weak();
     let welcome_config = config.clone();
     ui.global::<Music>().on_welcome_finished(move || {
@@ -438,10 +445,34 @@ fn welcome(ui: &AppWindow, config: std::path::PathBuf) {
         );
     });
     let weak = ui.as_weak();
-    ui.global::<Theme>().on_mode_changed(move |mode| {
+    let mode_config = config.clone();
+    theme.on_mode_changed(move |mode| {
         if weak.unwrap().global::<Nav>().get_onboarding_step() < 0 {
-            save_theme(Some(&config), mode.into());
+            save_theme(Some(&mode_config), mode.into());
         }
+    });
+    let weak = ui.as_weak();
+    let palette_config = config.clone();
+    theme.on_palette_changed(move |palette| {
+        let accent = weak.unwrap().global::<Theme>().get_accent_color().into();
+        save_appearance(
+            Some(&palette_config),
+            AppearanceSettings {
+                palette: palette.into(),
+                accent,
+            },
+        );
+    });
+    let weak = ui.as_weak();
+    theme.on_accent_changed(move |accent| {
+        let palette = weak.unwrap().global::<Theme>().get_palette().into();
+        save_appearance(
+            Some(&config),
+            AppearanceSettings {
+                palette,
+                accent: accent.into(),
+            },
+        );
     });
 }
 

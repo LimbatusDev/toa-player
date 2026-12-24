@@ -815,6 +815,62 @@ msgid "For the menus, not your music"
 msgstr "El de los menús, no el de tu música"
 
 msgctxt "SettingsView"
+msgid "Dark"
+msgstr "Oscuro"
+
+msgctxt "SettingsView"
+msgid "Neutral carbon"
+msgstr "Carbón neutro"
+
+msgctxt "SettingsView"
+msgid "Clean paper"
+msgstr "Blanco papel"
+
+msgctxt "SettingsView"
+msgid "Palette"
+msgstr "Paleta"
+
+msgctxt "SettingsView"
+msgid "Night blue and warm white"
+msgstr "Azul noche y blanco cálido"
+
+msgctxt "SettingsView"
+msgid "Graphite"
+msgstr "Grafito"
+
+msgctxt "SettingsView"
+msgid "Neutral dark and paper"
+msgstr "Carbón neutro y papel"
+
+msgctxt "SettingsView"
+msgid "Accent color"
+msgstr "Color de acento"
+
+msgctxt "SettingsView"
+msgid "Highlights active songs, controls and the wave"
+msgstr "Resalta la canción activa, los controles y la onda"
+
+msgctxt "SettingsView"
+msgid "River"
+msgstr "Río"
+
+msgctxt "SettingsView"
+msgid "Coral"
+msgstr "Coral"
+
+msgctxt "SettingsView"
+msgid "Emerald"
+msgstr "Esmeralda"
+
+msgctxt "SettingsView"
+msgid "Amber"
+msgstr "Ámbar"
+
+msgctxt "SettingsView"
+msgid "Lavender"
+msgstr "Lavanda"
+
+msgctxt "SettingsView"
 msgid "Coming soon"
 msgstr "Próximamente"
 
