@@ -493,27 +493,16 @@ export component LibraryView inherits Rectangle {
                 viewport-y <=> pane.content-y;
             }
         }
-        if Nav.library-tab == LibraryTab.artists: GroupPane {
+        if Nav.library-tab == LibraryTab.artists || Nav.library-tab == LibraryTab.genres: GroupPane {
             vertical-stretch: 1;
-            groups: Browse.artists;
-            selected-index: Browse.artist-index;
-            albums: Browse.artist-albums;
-            show-art: true;
+            groups: Browse.groups;
+            selected-index: Browse.group-index;
+            albums: Browse.group-albums;
+            show-art: Nav.library-tab == LibraryTab.artists;
             sidebar-width: root.sidebar-width;
-            empty-text: @tr("No artists found");
-            selected(index) => { Browse.select-artist(index); }
-            play-group(index) => { Browse.play-artist(index); }
-        }
-        if Nav.library-tab == LibraryTab.genres: GroupPane {
-            vertical-stretch: 1;
-            groups: Browse.genres;
-            selected-index: Browse.genre-index;
-            albums: Browse.genre-albums;
-            show-art: false;
-            sidebar-width: root.sidebar-width;
-            empty-text: @tr("No genres found");
-            selected(index) => { Browse.select-genre(index); }
-            play-group(index) => { Browse.play-genre(index); }
+            empty-text: self.show-art ? @tr("No artists found") : @tr("No genres found");
+            selected(index) => { Browse.select-group(index); }
+            play-group(index) => { Browse.play-group(index); }
         }
         if Nav.library-tab == LibraryTab.songs && Browse.songs.length == 0 && Browse.query != "": Text {
             text: @tr("SearchView" => "No songs found");

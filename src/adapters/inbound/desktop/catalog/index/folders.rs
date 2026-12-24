@@ -1,5 +1,5 @@
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashMap},
     path::{Path, PathBuf},
 };
 
@@ -13,16 +13,31 @@ impl Index {
     }
 
     pub(super) fn roots(&self, folders: &[PathBuf]) -> Vec<(PathBuf, usize)> {
-        folders
+        let mut counts: Vec<_> = folders.iter().cloned().map(|p| (p, 0)).collect();
+        if folders.is_empty() {
+            return counts;
+        }
+        if let [root] = folders {
+            counts[0].1 = self
+                .local_files()
+                .filter(|(path, _)| path.starts_with(root))
+                .count();
+            return counts;
+        }
+        // A nested watched directory contributes to each watched ancestor.
+        let roots: HashMap<_, _> = folders
             .iter()
-            .map(|root| {
-                let songs = self
-                    .local_files()
-                    .filter(|(path, _)| path.starts_with(root))
-                    .count();
-                (root.clone(), songs)
-            })
-            .collect()
+            .enumerate()
+            .map(|(i, p)| (p.as_path(), i))
+            .collect();
+        for (path, _) in self.local_files() {
+            for parent in path.ancestors() {
+                if let Some(&i) = roots.get(parent) {
+                    counts[i].1 += 1;
+                }
+            }
+        }
+        counts
     }
 }
 
@@ -73,15 +88,24 @@ impl Folders {
                 }
             }
         } else {
-            folders.extend(index.folders.iter().cloned());
-            // Files opened individually have no saved root.
-            for (path, _) in index.local_files() {
-                if !index.folders.iter().any(|(root, _)| path.starts_with(root))
-                    && let Some(parent) = path.parent()
-                {
-                    *folders.entry(parent.to_owned()).or_default() += 1;
-                }
-            }
+            // Cache untracked parents only if the user opens the folder browser.
+            self.children = index
+                .folder_roots
+                .get_or_init(|| {
+                    let roots: std::collections::HashSet<_> =
+                        index.folders.iter().map(|(p, _)| p.as_path()).collect();
+                    folders.extend(index.folders.iter().cloned());
+                    for (path, _) in index.local_files() {
+                        if let Some(parent) = path.parent()
+                            && !parent.ancestors().any(|p| roots.contains(p))
+                        {
+                            *folders.entry(parent.to_owned()).or_default() += 1;
+                        }
+                    }
+                    folders.into_iter().collect()
+                })
+                .clone();
+            return Vec::new();
         }
         self.children = folders.into_iter().collect();
         files.sort_by_key(|&(path, _)| path);

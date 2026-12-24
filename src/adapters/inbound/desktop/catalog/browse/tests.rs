@@ -1,0 +1,206 @@
+use super::super::{SearchIndex, test_window};
+use super::*;
+use slint::Model;
+
+#[test]
+#[ignore = "manual timing of UI models on 100,000 synthetic tracks"]
+fn browse_timings() {
+    use std::time::Instant;
+    use toa_core::application::Library;
+    let ui = test_window();
+    let library = Library {
+        tracks: (0..100_000)
+            .map(|i| Track {
+                title: format!("Canción {i}"),
+                artist: format!("Artist {}", i / 100),
+                album: format!("Album {}", i / 10),
+                genre: format!("Género {}", i % 40),
+                year: Some(2000 + i % 20),
+                duration: Some(Duration::from_secs(180)),
+                ..Track::from_path(format!("Music/{i}.flac").into())
+            })
+            .collect::<Vec<_>>()
+            .into(),
+        folders: vec!["Music".into()],
+        ..Default::default()
+    };
+    let mut catalog = Catalog::default();
+    catalog.rebuild(&ui, &library, &[]);
+    catalog.indexed(
+        &ui.global::<Music>(),
+        SearchIndex::build(library.tracks.clone()),
+    );
+    for tab in [
+        LibraryTab::Songs,
+        LibraryTab::Albums,
+        LibraryTab::Artists,
+        LibraryTab::Genres,
+        LibraryTab::Folders,
+    ] {
+        ui.global::<Nav>().set_library_tab(tab);
+        let mut elapsed = Vec::new();
+        for i in 0..10 {
+            ui.global::<Browse>()
+                .set_query(format!("cancion {i}99").into());
+            let now = Instant::now();
+            catalog.update_browse(&ui);
+            if i != 0 {
+                elapsed.push(now.elapsed());
+            }
+        }
+        elapsed.sort();
+        eprintln!("{tab:?}: median {:?}", elapsed[4]);
+    }
+}
+
+#[test]
+fn only_active_tab_refreshes_and_groups_keep_their_selections() {
+    use toa_core::application::Library;
+    let ui = test_window();
+    let nav = ui.global::<Nav>();
+    let browse = ui.global::<Browse>();
+    let library = Library {
+        tracks: ["Ana", "José"]
+            .map(|artist| Track {
+                artist: artist.into(),
+                genre: "Jazz".into(),
+                year: Some(2023),
+                ..Track::from_path(format!("Music/{artist}.flac").into())
+            })
+            .to_vec()
+            .into(),
+        ..Default::default()
+    };
+    let mut catalog = Catalog::default();
+    catalog.rebuild(&ui, &library, &[]);
+    let albums = browse.get_albums();
+    nav.set_library_tab(LibraryTab::Artists);
+    catalog.update_browse(&ui);
+    catalog.select_group(&ui, 1);
+    assert_eq!(catalog.group_tracks(1)[0].artist, "José");
+    nav.set_library_tab(LibraryTab::Genres);
+    browse.set_query("jose".into());
+    browse.set_filter_field(2);
+    catalog.update_browse(&ui);
+    assert_eq!(browse.get_group_albums().row_count(), 1);
+    assert_eq!(browse.get_albums(), albums);
+    assert_eq!(browse.get_songs().row_count(), 0);
+    catalog.indexed(
+        &ui.global::<Music>(),
+        SearchIndex::build(library.tracks.clone()),
+    );
+    nav.set_library_tab(LibraryTab::Songs);
+    catalog.update_browse(&ui);
+    assert_eq!(browse.get_songs().row_count(), 1);
+    nav.set_library_tab(LibraryTab::Artists);
+    browse.set_query("2023".into());
+    browse.set_filter_field(5);
+    catalog.update_browse(&ui);
+    assert_eq!(browse.get_group_index(), 1);
+    assert_eq!(browse.get_groups().row_count(), 2);
+}
+
+#[test]
+fn song_filters_and_sorting_use_track_tags_and_keep_catalog_indices() {
+    use toa_core::application::Library;
+
+    let ui = test_window();
+    ui.global::<Nav>().set_library_tab(LibraryTab::Songs);
+    let library = Library {
+        tracks: vec![
+            Track {
+                title: "Mar".into(),
+                artist: "Ana".into(),
+                album: "Azul".into(),
+                year: Some(2024),
+                genre: "Rock".into(),
+                duration: Some(Duration::from_secs(620)),
+                ..Track::from_path("Music/1.mp3".into())
+            },
+            Track {
+                title: "Árbol".into(),
+                artist: "José".into(),
+                album: "Verde".into(),
+                year: Some(1998),
+                genre: "Electrónica".into(),
+                duration: Some(Duration::from_secs(180)),
+                ..Track::from_path("Music/2.mp3".into())
+            },
+        ]
+        .into(),
+        ..Default::default()
+    };
+    let mut catalog = Catalog::default();
+    catalog.rebuild(&ui, &library, &[]);
+    catalog.indexed(
+        &ui.global::<Music>(),
+        SearchIndex::build(library.tracks.clone()),
+    );
+    let browse = ui.global::<Browse>();
+    let original = ui.global::<Music>().get_library_songs();
+    let second = original.row_data(1);
+    for (field, query, first) in [
+        (1, "arbol", 1),
+        (2, "JOSE", 0),
+        (3, "verde", 0),
+        (4, "3:00", 1),
+        (5, "1998", 1),
+        (6, "electronica", 1),
+    ] {
+        browse.set_sort_field(field);
+        browse.set_descending(false);
+        browse.set_query("".into());
+        catalog.update_browse(&ui);
+        assert_eq!(browse.get_songs().row_data(0), original.row_data(first));
+        browse.set_descending(true);
+        catalog.update_browse(&ui);
+        assert_eq!(browse.get_songs().row_data(1), original.row_data(first));
+        browse.set_filter_field(field);
+        browse.set_query(query.into());
+        catalog.update_browse(&ui);
+        assert_eq!(browse.get_songs().row_count(), 1);
+        assert_eq!(browse.get_songs().row_data(0), second);
+    }
+    assert_eq!(ui.global::<Music>().get_results(), original);
+}
+
+#[test]
+fn folder_browser_distinguishes_equal_names_and_recovers_after_removal() {
+    use toa_core::application::Library;
+    let ui = test_window();
+    ui.global::<Nav>().set_library_tab(LibraryTab::Folders);
+    let mut library = Library {
+        folders: vec!["A/Music".into(), "B/Music".into()],
+        tracks: ["A/Music/x.wav", "B/Music/x.wav", "B/Music/Live/y.wav"]
+            .map(|file| Track::from_path(file.into()))
+            .to_vec()
+            .into(),
+        ..Default::default()
+    };
+    let mut catalog = Catalog::default();
+    catalog.rebuild(&ui, &library, &[]);
+    let browse = ui.global::<Browse>();
+    assert_eq!(browse.get_folders().row_count(), 2);
+    catalog.enter(&ui, 1);
+    assert_eq!(browse.get_directory(), "B/Music");
+    assert_eq!(browse.get_folders().row_data(0).unwrap().name, "Live");
+    assert_eq!(browse.get_files().row_count(), 1);
+    catalog.enter(&ui, 0);
+    assert_eq!(
+        browse.get_files().row_data(0),
+        catalog.song(&library.tracks[2])
+    );
+    library.tracks = library
+        .tracks
+        .iter()
+        .take(2)
+        .cloned()
+        .collect::<Vec<_>>()
+        .into();
+    catalog.rebuild(&ui, &library, &[]);
+    assert_eq!(browse.get_directory(), "B/Music");
+    assert_eq!(browse.get_folders().row_count(), 0);
+    catalog.enter(&ui, -1);
+    assert!(browse.get_directory().is_empty());
+    assert_eq!(browse.get_folders().row_count(), 2);
+}

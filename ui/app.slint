@@ -57,7 +57,7 @@ export component AppWindow inherits Window {
     property <bool> player-open: Nav.player-open;
     property <bool> artists: Nav.favorite-artists;
     changed visit => { Selection.clear(); }
-    changed library-tab => { Selection.clear(); }
+    changed library-tab => { Selection.clear(); Browse.activate(); }
     changed player-open => { Selection.clear(); }
     changed artists => { Selection.clear(); }
 

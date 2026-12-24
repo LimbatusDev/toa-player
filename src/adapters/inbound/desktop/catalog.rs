@@ -26,8 +26,9 @@ pub(super) struct Catalog {
     index: Index,
     query: String,
     browser: Folders,
-    artist_groups: Vec<(String, Vec<usize>)>,
-    genre_groups: Vec<(String, Vec<usize>)>,
+    groups: Vec<(String, Vec<usize>)>,
+    selected_artist: String,
+    selected_genre: String,
 }
 
 pub(super) struct AlbumSelection {

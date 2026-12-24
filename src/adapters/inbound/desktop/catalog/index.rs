@@ -26,8 +26,8 @@ pub struct Song {
 pub struct AlbumGroup {
     pub tracks: LibraryTracks,
     pub rows: Vec<usize>,
-    artist: String,
-    genre: String,
+    pub(super) artist: String,
+    pub(super) genre: String,
     year: Option<u32>,
 }
 
@@ -76,6 +76,7 @@ pub struct Index {
     pub albums: Vec<AlbumGroup>,
     pub library_albums: usize,
     pub folders: Vec<(PathBuf, usize)>,
+    folder_roots: std::cell::OnceCell<Vec<(PathBuf, usize)>>,
     liked: BTreeSet<Song>,
     pub following: Vec<String>,
 }

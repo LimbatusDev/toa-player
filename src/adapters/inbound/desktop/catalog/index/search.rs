@@ -3,7 +3,7 @@ use std::borrow::Cow;
 use icu_normalizer::DecomposingNormalizerBorrowed;
 use toa_core::{application::LibraryTracks, domain::Track};
 
-use super::{Index, Song};
+use super::{AlbumGroup, Index, Song};
 use crate::adapters::inbound::desktop::format_time;
 
 pub fn normalize(text: &str) -> String {
@@ -17,7 +17,7 @@ pub fn normalize(text: &str) -> String {
         .collect()
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Field {
     Title,
     Artist,
@@ -126,12 +126,95 @@ impl Index {
         })
     }
 
-    fn normalized_field(&self, row: usize, field: Field) -> Cow<'_, str> {
+    pub fn normalized_field(&self, row: usize, field: Field) -> Cow<'_, str> {
         match self.fields.get(row) {
             Some(index) => Cow::Borrowed(index.field(field)),
             // A rescan can finish while a filter is already active.
             None => Cow::Owned(field.normalized(&self.tracks[row])),
         }
+    }
+
+    pub fn matches_album(
+        &self,
+        album: &AlbumGroup,
+        query: &str,
+        filter: Option<Field>,
+        group: Option<&str>,
+    ) -> bool {
+        if query.is_empty() {
+            return true;
+        }
+        let first = album.rows[0];
+        let any = |field| {
+            album
+                .rows
+                .iter()
+                .any(|&row| self.normalized_field(row, field).contains(query))
+        };
+        let title = || self.normalized_field(first, Field::Album).contains(query);
+        let artist = || album.artist.contains(query) || any(Field::Artist);
+        let name = || group.is_some_and(|name| name.contains(query));
+        let year = || self.normalized_field(first, Field::Year).contains(query);
+        match filter {
+            Some(Field::Title) => name() || title() || any(Field::Title),
+            Some(Field::Album) => title(),
+            Some(Field::Artist) => artist(),
+            Some(Field::Year) => year(),
+            Some(Field::Genre) => album.genre.contains(query),
+            Some(Field::Duration) => any(Field::Duration),
+            None => {
+                name()
+                    || title()
+                    || artist()
+                    || year()
+                    || album.genre.contains(query)
+                    || any(Field::Title)
+            }
+        }
+    }
+
+    fn matches_row(&self, row: usize, query: &str, filter: Option<Field>) -> bool {
+        let matches = |field| self.normalized_field(row, field).contains(query);
+        query.is_empty()
+            || match filter {
+                Some(field) => matches(field),
+                None => Field::ALL.into_iter().any(matches),
+            }
+    }
+
+    fn sort_rows(&self, rows: &mut [(usize, Song)], sort: Option<Field>) {
+        match sort {
+            Some(Field::Duration) => rows.sort_by_key(|&(i, _)| self.tracks[i].duration),
+            Some(Field::Year) => rows.sort_by_key(|&(i, _)| self.tracks[i].year),
+            Some(field) => rows.sort_by_cached_key(|&(i, _)| self.normalized_field(i, field)),
+            None => {}
+        }
+    }
+
+    pub fn browse_files(
+        &self,
+        files: Vec<Song>,
+        query: &str,
+        filter: Option<Field>,
+        sort: Option<Field>,
+    ) -> Vec<Song> {
+        if query.is_empty() && sort.is_none() {
+            return files;
+        }
+        let mut rows: Vec<_> = files
+            .into_iter()
+            .map(|song| (self.albums[song.album].rows[song.track], song))
+            .filter(|&(row, _)| {
+                self.matches_row(row, query, filter)
+                    || (matches!(filter, None | Some(Field::Title))
+                        && self.tracks[row]
+                            .local_path()
+                            .and_then(|p| p.file_name())
+                            .is_some_and(|name| normalize(&name.to_string_lossy()).contains(query)))
+            })
+            .collect();
+        self.sort_rows(&mut rows, sort);
+        rows.into_iter().map(|(_, song)| song).collect()
     }
 
     pub fn browse(
@@ -146,21 +229,9 @@ impl Index {
             .rows
             .iter()
             .copied()
-            .filter(|&(row, _)| {
-                let matches = |field| self.normalized_field(row, field).contains(query);
-                query.is_empty()
-                    || match filter {
-                        Some(field) => matches(field),
-                        None => Field::ALL.into_iter().any(matches),
-                    }
-            })
+            .filter(|&(row, _)| self.matches_row(row, query, filter))
             .collect();
-        match sort {
-            Some(Field::Duration) => rows.sort_by_key(|&(i, _)| self.tracks[i].duration),
-            Some(Field::Year) => rows.sort_by_key(|&(i, _)| self.tracks[i].year),
-            Some(field) => rows.sort_by_cached_key(|&(i, _)| self.normalized_field(i, field)),
-            None => {}
-        }
+        self.sort_rows(&mut rows, sort);
         if descending {
             rows.reverse();
         }
