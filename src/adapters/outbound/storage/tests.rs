@@ -5,6 +5,82 @@ use toa_core::domain::{Cover, FileStamp, Repeat, SourceId};
 use super::*;
 
 #[test]
+fn reopening_v6_compacts_existing_gaps_before_appending() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("music.sqlite3");
+    let db = Database::open(&file).unwrap();
+    db.0.execute_batch(
+        "DROP INDEX playlist_entries_path;
+         INSERT INTO playlists VALUES ('Mix');
+         INSERT INTO playlist_entries VALUES ('Mix', 1, x'61'), ('Mix', 3, x'61');
+         PRAGMA user_version=6;",
+    )
+    .unwrap();
+    drop(db);
+    let mut db = Database::open(&file).unwrap();
+    let previous = db.load().unwrap().0.playlists;
+    let tracks = ["a", "a", "b"].map(TrackId::from);
+    db.write_playlist(Some(("Mix", &previous["Mix"])), Some(("Mix", &tracks)))
+        .unwrap();
+    assert_eq!(db.load().unwrap().0.playlists["Mix"].as_slice(), tracks);
+}
+
+#[test]
+fn removing_library_tracks_preserves_remaining_playlist_occurrences_after_append() {
+    use crate::{LocalFiles, RodioOutput, adapters::outbound::metadata::cached_tags};
+    use toa_core::{
+        application::Player,
+        ports::inbound::{PlayerControls, PlayerView, PlaylistEdit},
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("music.sqlite3");
+    let mut db = Database::open(&file).unwrap();
+    let tracks = ["a", "b", "c", "d"].map(|s| Track::from_path(s.into()));
+    db.update_library(&[], &tracks, &Default::default(), &Default::default())
+        .unwrap();
+    let mut player = Player::load(
+        RodioOutput::default(),
+        LocalFiles(cached_tags(dir.path().into())),
+        db,
+    )
+    .unwrap();
+    for (name, entries) in [
+        ("Mix", vec!["a", "b", "c"]),
+        ("Repeats", vec!["b", "c", "b", "c"]),
+    ] {
+        player
+            .edit_playlist(
+                "",
+                PlaylistEdit::Create(
+                    name.into(),
+                    entries.into_iter().map(TrackId::from).collect(),
+                ),
+            )
+            .unwrap();
+    }
+    player.remove_tracks(vec!["b".into()], true).unwrap();
+    for name in ["Mix", "Repeats"] {
+        player
+            .edit_playlist(name, PlaylistEdit::Append(vec!["d".into()]))
+            .unwrap();
+    }
+    let expected = player.library().playlists.clone();
+    assert_eq!(
+        expected["Mix"].as_slice(),
+        ["a", "c", "d"].map(TrackId::from)
+    );
+    assert_eq!(
+        expected["Repeats"].as_slice(),
+        ["c", "c", "d"].map(TrackId::from)
+    );
+    drop(player);
+    assert_eq!(
+        Database::open(&file).unwrap().load().unwrap().0.playlists,
+        expected
+    );
+}
+
+#[test]
 fn equivalent_local_keys_merge_without_collapsing_queue_or_playlist_occurrences() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("music.sqlite3");

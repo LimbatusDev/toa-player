@@ -6,7 +6,7 @@ use super::{
     storage_error,
 };
 
-const VERSION: i32 = 6;
+const VERSION: i32 = 7;
 
 fn version(db: &Connection) -> Result<i32, StorageError> {
     db.pragma_query_value(None, "user_version", |row| row.get(0))
@@ -24,7 +24,7 @@ pub(super) fn migrate(db: &mut Connection) -> Result<(), StorageError> {
     let prior = version(&tx)?;
     match prior {
         0 => upgrade_unversioned(&tx).map_err(storage_error)?,
-        1..=5 => {}
+        1..=6 => {}
         VERSION => return Ok(()),
         other => {
             return Err(StorageError(format!(
@@ -51,9 +51,22 @@ pub(super) fn migrate(db: &mut Connection) -> Result<(), StorageError> {
     tx.execute_batch(
         "CREATE TABLE IF NOT EXISTS catalogs(
         source TEXT PRIMARY KEY, name TEXT, enabled INTEGER, timeout_seconds INTEGER);
-        CREATE TABLE IF NOT EXISTS excluded(path BLOB PRIMARY KEY);",
+        CREATE TABLE IF NOT EXISTS excluded(path BLOB PRIMARY KEY);
+        CREATE INDEX IF NOT EXISTS playlist_entries_path ON playlist_entries(path);",
     )
     .map_err(storage_error)?;
+    // Earlier releases could leave gaps when removing songs from the library.
+    let gaps = tx
+        .prepare(
+            "SELECT playlist FROM playlist_entries GROUP BY playlist
+                  HAVING min(ordinal) <> 0 OR max(ordinal) <> count(*) - 1",
+        )
+        .and_then(|mut stmt| {
+            stmt.query_map([], |row| row.get(0))?
+                .collect::<rusqlite::Result<Vec<String>>>()
+        })
+        .map_err(storage_error)?;
+    super::playlists::compact(&tx, gaps).map_err(storage_error)?;
     tx.pragma_update(None, "user_version", VERSION)
         .map_err(storage_error)?;
     tx.commit().map_err(storage_error)

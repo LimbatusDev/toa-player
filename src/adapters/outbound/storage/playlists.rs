@@ -5,6 +5,26 @@ use toa_core::domain::TrackId;
 
 use super::mapping::Key;
 
+/// Differential writes use the in-memory index as the persisted ordinal.
+/// Move rows left in order so a destination is always free, even with repeats.
+pub(super) fn compact(tx: &Transaction<'_>, names: impl IntoIterator<Item = String>) -> Result<()> {
+    let mut positions =
+        tx.prepare("SELECT ordinal FROM playlist_entries WHERE playlist = ? ORDER BY ordinal")?;
+    let mut update =
+        tx.prepare("UPDATE playlist_entries SET ordinal = ? WHERE playlist = ? AND ordinal = ?")?;
+    for name in names {
+        let ordinals = positions
+            .query_map([&name], |row| row.get::<_, i64>(0))?
+            .collect::<Result<Vec<_>>>()?;
+        for (new, old) in ordinals.into_iter().enumerate() {
+            if new as i64 != old {
+                update.execute(params![new as i64, name, old])?;
+            }
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn read_one(db: &Connection, name: &str) -> Result<Option<Vec<TrackId>>> {
     let mut statement = db.prepare(
         "SELECT path FROM playlists LEFT JOIN playlist_entries ON name = playlist
