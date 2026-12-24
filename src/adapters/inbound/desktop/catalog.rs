@@ -135,7 +135,7 @@ impl Catalog {
         self.index.missing_playlist_tracks(library)
     }
 
-    pub fn missing_queue_tracks(&self, queue: &[Track]) -> bool {
+    pub fn missing_queue_tracks(&self, queue: &[Arc<Track>]) -> bool {
         self.index.missing_queue_tracks(queue)
     }
 
@@ -150,7 +150,7 @@ impl Catalog {
             .map(|(p, _)| p.clone())
     }
 
-    pub fn rebuild(&mut self, ui: &AppWindow, library: &Library, queue: &[Track]) {
+    pub fn rebuild(&mut self, ui: &AppWindow, library: &Library, queue: &[Arc<Track>]) {
         ui.global::<Selection>().invoke_clear();
         let music = ui.global::<Music>();
         let nav = ui.global::<Nav>();
@@ -232,19 +232,20 @@ impl Catalog {
         self.index.track((&song).into())
     }
 
-    pub fn tracks(&self, songs: ModelRc<SongRef>) -> Vec<Track> {
-        songs
-            .iter()
-            .filter_map(|s| self.track(s))
-            .cloned()
-            .collect()
+    pub fn shared_track(&self, song: SongRef) -> Option<Arc<Track>> {
+        let album = self.index.albums.get(song.album as usize)?;
+        Some(album.tracks.shared(*album.rows.get(song.track as usize)?))
     }
 
-    pub fn album(&self, index: i32) -> Vec<Track> {
+    pub fn tracks(&self, songs: ModelRc<SongRef>) -> Vec<Arc<Track>> {
+        songs.iter().filter_map(|s| self.shared_track(s)).collect()
+    }
+
+    pub fn album(&self, index: i32) -> Vec<Arc<Track>> {
         self.index
             .albums
             .get(index as usize)
-            .map(|album| album.iter().cloned().collect())
+            .map(|album| album.shared_tracks().collect())
             .unwrap_or_default()
     }
 
@@ -464,7 +465,7 @@ fn album_selection_survives_removing_the_first_track_even_when_queued() {
     nav.set_album(1);
     let selection = catalog.album_selection(1).unwrap();
     library.tracks = vec![c, a].into();
-    catalog.rebuild(&ui, &library, &[b]);
+    catalog.rebuild(&ui, &library, &[b.into()]);
     assert_eq!(nav.get_album(), 0);
     assert_eq!(catalog.album_index(&selection), Some(0));
     assert_eq!(catalog.album(0)[0].title, "2");
@@ -533,7 +534,9 @@ fn now_playing_renders_with_a_populated_queue() {
         tracks: vec![library.tracks[0].clone()].into(),
         ..Library::default()
     };
-    let queue = library.tracks.iter().cloned().collect::<Vec<_>>();
+    let queue = (0..library.tracks.len())
+        .map(|i| library.tracks.shared(i))
+        .collect::<Vec<_>>();
     catalog.rebuild(&ui, &remaining, &queue);
     assert!(catalog.song(&library.tracks[1]).is_some());
     catalog.artist(&music, "");

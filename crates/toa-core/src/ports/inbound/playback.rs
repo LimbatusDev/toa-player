@@ -1,4 +1,4 @@
-use std::{path::PathBuf, time::Duration};
+use std::{path::PathBuf, sync::Arc, time::Duration};
 
 use crate::{
     application::Session,
@@ -13,7 +13,7 @@ pub trait PlaybackControls {
     fn seek(&mut self, position: Duration) -> Result<(), PlaybackError>;
     fn set_shuffle(&mut self, enabled: bool);
     fn set_repeat(&mut self, repeat: Repeat);
-    fn enqueue(&mut self, track: Track, next: bool);
+    fn enqueue(&mut self, track: Arc<Track>, next: bool);
     fn edit_upcoming(&mut self, from: usize, to: Option<usize>);
     fn play_upcoming(&mut self, index: usize) -> Result<(), PlaybackError>;
     fn session(&self) -> Session;

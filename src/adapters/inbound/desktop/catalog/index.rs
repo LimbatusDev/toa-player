@@ -8,6 +8,7 @@ mod tests;
 use std::{
     collections::{BTreeSet, BinaryHeap, HashMap, HashSet, hash_map::Entry},
     path::PathBuf,
+    sync::Arc,
 };
 
 use toa_core::{
@@ -46,6 +47,10 @@ impl AlbumGroup {
         self.rows.iter().map(|&row| &self.tracks[row])
     }
 
+    pub fn shared_tracks(&self) -> impl Iterator<Item = Arc<Track>> {
+        self.rows.iter().map(|&row| self.tracks.shared(row))
+    }
+
     pub fn first(&self) -> &Track {
         &self.tracks[self.rows[0]]
     }
@@ -82,7 +87,7 @@ pub struct Index {
 }
 
 impl Index {
-    pub fn rebuild(&mut self, library: &Library, queue: &[Track]) {
+    pub fn rebuild(&mut self, library: &Library, queue: &[Arc<Track>]) {
         // New queue or playlist entries do not invalidate library search results.
         let fields = if self.tracks.same_snapshot(&library.tracks) {
             std::mem::take(&mut self.fields)
@@ -93,7 +98,7 @@ impl Index {
         self.fields = fields;
     }
 
-    fn new(library: &Library, queue: &[Track]) -> Self {
+    fn new(library: &Library, queue: &[Arc<Track>]) -> Self {
         let mut index = Self {
             tracks: library.tracks.clone(),
             by_id: HashMap::with_capacity(library.tracks.len()),
@@ -119,10 +124,10 @@ impl Index {
                 .flat_map(|ids| ids.iter())
                 .filter(|id| !index.by_id.contains_key(id) && seen.insert(id))
                 .cloned()
-                .map(Track::from_id),
+                .map(|id| Arc::new(Track::from_id(id))),
         );
         if !extra.is_empty() {
-            index.group(&extra.into());
+            index.group(&extra.into_iter().collect());
         }
         index
     }
@@ -168,14 +173,14 @@ impl Index {
             .any(|id| !self.by_id.contains_key(id))
     }
 
-    pub fn missing_queue_tracks(&self, queue: &[Track]) -> bool {
+    pub fn missing_queue_tracks(&self, queue: &[Arc<Track>]) -> bool {
         let mut seen = HashSet::new();
         queue.iter().any(|track| match self.song(&track.id) {
             None => true,
             Some(song) => {
                 song.album >= self.library_albums
                     && seen.insert(&track.id)
-                    && self.track(song) != Some(track)
+                    && self.track(song) != Some(track.as_ref())
             }
         })
     }

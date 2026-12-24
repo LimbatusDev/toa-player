@@ -19,7 +19,7 @@ struct Preparation {
 /// A view of one playback revision. Only queue edits copy the shared track list.
 #[derive(Clone)]
 pub struct PlaybackSnapshot {
-    queue: Arc<Vec<Track>>,
+    queue: Arc<Vec<Arc<Track>>>,
     current: Option<usize>,
     info: PlaybackInfo,
 }
@@ -38,26 +38,7 @@ struct PlaybackInfo {
 }
 
 impl PlaybackSnapshot {
-    /// The queue position identifies the exact occurrence, even for repeated songs.
-    pub fn new(queue: Arc<Vec<Track>>, current: Option<usize>, status: PlaybackStatus<'_>) -> Self {
-        Self {
-            current: current.filter(|&i| i < queue.len()),
-            queue,
-            info: PlaybackInfo {
-                play_id: status.play_id,
-                listened: status.listened,
-                state: status.state,
-                position: status.position,
-                duration: status.duration,
-                volume: status.volume,
-                shuffle: status.shuffle,
-                repeat: status.repeat,
-                revision: status.revision,
-            },
-        }
-    }
-
-    pub fn tracks(&self) -> &[Track] {
+    pub fn tracks(&self) -> &[Arc<Track>] {
         &self.queue
     }
 
@@ -67,9 +48,9 @@ impl PlaybackSnapshot {
 }
 
 impl PlaybackInfo {
-    fn status<'a>(&self, queue: &'a [Track], current: Option<usize>) -> PlaybackStatus<'a> {
+    fn status<'a>(&self, queue: &'a [Arc<Track>], current: Option<usize>) -> PlaybackStatus<'a> {
         PlaybackStatus {
-            track: current.map(|i| &queue[i]),
+            track: current.map(|i| queue[i].as_ref()),
             play_id: self.play_id,
             listened: self.listened,
             state: self.state,
@@ -97,7 +78,7 @@ pub struct Playback<A> {
 }
 
 impl<A: AudioOutput> Playback<A> {
-    pub(super) fn tracks(&self) -> &[Track] {
+    pub(super) fn tracks(&self) -> &[Arc<Track>] {
         &self.queue.tracks
     }
 
@@ -151,11 +132,15 @@ impl<A: AudioOutput> Playback<A> {
                 prepared.path = new.local_path().map(PathBuf::from);
             }
         }
-        let updates: HashMap<_, _> = changed.iter().map(|track| (&track.id, track)).collect();
+        let mut updates: HashMap<_, _> = changed
+            .iter()
+            .map(|track| (&track.id, (track, None)))
+            .collect();
         for i in 0..self.queue.tracks.len() {
             let id = &self.queue.tracks[i].id;
-            if let Some(&updated) = updates.get(renamed.get(id).unwrap_or(id)) {
-                Arc::make_mut(&mut self.queue.tracks)[i].clone_from(updated);
+            if let Some((updated, shared)) = updates.get_mut(renamed.get(id).unwrap_or(id)) {
+                let track = shared.get_or_insert_with(|| Arc::new((*updated).clone()));
+                Arc::make_mut(&mut self.queue.tracks)[i] = track.clone();
                 if self.queue.current == Some(i) {
                     self.info.duration = if self.info.state == PlaybackState::Stopped {
                         updated.duration
@@ -406,7 +391,7 @@ impl<A: AudioOutput> Playback<A> {
     /// With no explicit selection, every occurrence participates in the shuffle.
     pub(super) fn play_collection(
         &mut self,
-        tracks: Vec<Track>,
+        tracks: Vec<Arc<Track>>,
         selected: Option<usize>,
     ) -> Result<(), PlaybackError> {
         let start = selected.unwrap_or(0);
@@ -429,13 +414,13 @@ impl<A: AudioOutput> Playback<A> {
         Ok(())
     }
 
-    pub(super) fn append_queue(&mut self, tracks: Vec<Track>) {
+    pub(super) fn append_queue(&mut self, tracks: Vec<Arc<Track>>) {
         if tracks.is_empty() {
             return;
         }
-        for track in tracks {
-            self.queue.add(track, false);
-        }
+        let start = self.queue.tracks.len();
+        self.queue.order.extend(start..start + tracks.len());
+        Arc::make_mut(&mut self.queue.tracks).extend(tracks);
         self.queue_changed();
     }
 
@@ -529,7 +514,7 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
     }
 
     fn play_tracks(&mut self, tracks: Vec<Track>, start: usize) -> Result<(), PlaybackError> {
-        self.play_collection(tracks, Some(start))
+        self.play_collection(tracks.into_iter().map(Arc::new).collect(), Some(start))
     }
 
     fn toggle(&mut self) -> Result<(), PlaybackError> {
@@ -589,7 +574,7 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
         }
     }
 
-    fn enqueue(&mut self, track: Track, next: bool) {
+    fn enqueue(&mut self, track: Arc<Track>, next: bool) {
         self.queue.add(track, next);
         self.queue_changed();
     }

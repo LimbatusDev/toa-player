@@ -1,4 +1,4 @@
-use std::{fmt, time::Duration};
+use std::{fmt, sync::Arc, time::Duration};
 
 use super::Track;
 
@@ -73,6 +73,6 @@ pub struct PlaybackStatus<'a> {
     pub volume: f32,
     pub shuffle: bool,
     pub repeat: Repeat,
-    pub upcoming: &'a [Track],
+    pub upcoming: &'a [Arc<Track>],
     pub revision: u64,
 }

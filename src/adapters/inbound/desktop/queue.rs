@@ -1,9 +1,15 @@
 use super::{Controller, Nav, Selection, catalog::Catalog, worker::QueueChange};
 use slint::{ComponentHandle, Model};
+use std::sync::Arc;
 use toa_core::domain::Track;
 
 impl Controller {
-    pub(super) fn update_queue(&self, catalog: &Catalog, upcoming: &[Track], change: QueueChange) {
+    pub(super) fn update_queue(
+        &self,
+        catalog: &Catalog,
+        upcoming: &[Arc<Track>],
+        change: QueueChange,
+    ) {
         let ui = self.ui();
         if ui.global::<Nav>().get_player_open() {
             ui.global::<Selection>().invoke_clear();

@@ -101,7 +101,7 @@ fn queued_tracks_replace_playlist_placeholders_without_entering_library_views() 
         album: "Azul".into(),
         ..remote("one", "1")
     };
-    let queue = [queued.clone(), queued.clone()];
+    let queue = [queued.clone().into(), queued.clone().into()];
     let mut library = Library {
         tracks: vec![Track {
             album: "Azul".into(),
@@ -180,7 +180,7 @@ fn suggestions_rank_library_albums_by_genre_album_artist_and_year() {
         .into(),
         ..Library::default()
     };
-    let queue = [release("Fuera", "José", "Electrónica", 2020)];
+    let queue = [release("Fuera", "José", "Electrónica", 2020).into()];
     let index = Index::new(&library, &queue);
     assert_eq!(index.suggestions(0), [5, 4, 3, 2]);
 }

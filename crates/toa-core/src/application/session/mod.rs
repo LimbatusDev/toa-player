@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use crate::domain::{Repeat, Track, TrackId};
 
@@ -10,13 +10,13 @@ pub struct Checkpoint<'a> {
     pub volume: f32,
     pub shuffle: bool,
     pub repeat: Repeat,
-    pub queue: Option<(&'a [Track], &'a [usize])>,
+    pub queue: Option<(&'a [Arc<Track>], &'a [usize])>,
     pub recent: Option<&'a [TrackId]>,
 }
 
 #[derive(Clone, Debug)]
 pub struct Session {
-    pub tracks: Vec<Track>,
+    pub tracks: Vec<Arc<Track>>,
     pub current: Option<usize>,
     pub position: Duration,
     pub volume: f32,

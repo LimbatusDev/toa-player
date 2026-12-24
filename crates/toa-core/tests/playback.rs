@@ -166,7 +166,14 @@ fn the_local_resolver_preserves_playback_when_a_remote_source_is_unavailable() {
         playback.play_tracks(vec![remote], 0),
         Err(PlaybackError::SourceUnavailable)
     ));
-    assert_eq!(playback.session().tracks, queue);
+    assert!(
+        playback
+            .session()
+            .tracks
+            .iter()
+            .map(AsRef::as_ref)
+            .eq(&queue)
+    );
     assert_eq!(playback.status().position, Duration::from_secs(7));
     assert_eq!(playback.status().state, PlaybackState::Playing);
 
@@ -218,7 +225,7 @@ fn listened_time_uses_audio_progress_and_resets_only_for_new_plays() {
     playback.toggle().unwrap();
     playback.seek(Duration::from_secs(20)).unwrap();
     playback.toggle().unwrap();
-    playback.enqueue(track("b"), false);
+    playback.enqueue(track("b").into(), false);
     assert!(playback.open("missing.mp3".into()).is_err());
     assert_eq!(playback.status().play_id, first);
     assert_eq!(playback.status().listened, Duration::from_secs(13));
@@ -248,7 +255,7 @@ fn preparation_follows_edits_and_repeat_without_advancing() {
     player.seek(Duration::from_secs(59)).unwrap();
     player.tick();
     assert_eq!(prepared.take(), Some("second".into()));
-    player.enqueue(track("new"), true);
+    player.enqueue(track("new").into(), true);
     player.tick();
     assert_eq!(prepared.take(), Some("new".into()));
     player.set_repeat(Repeat::Track);
@@ -332,12 +339,12 @@ fn pausing_between_gapless_ticks_saves_the_successor_and_its_clock() {
 fn pausing_does_not_start_a_replacement_for_a_removed_gapless_successor() {
     let mut player = between_gapless_ticks();
     player.edit_upcoming(0, None);
-    player.enqueue(track("c"), false);
+    player.enqueue(track("c").into(), false);
     player.toggle().unwrap();
     let status = player.status();
     assert_eq!(status.state, PlaybackState::Stopped);
     assert_eq!(status.track.unwrap().title, "a");
-    assert_eq!(status.upcoming, [track("c")]);
+    assert_eq!(status.upcoming, [track("c").into()]);
 }
 
 #[test]
@@ -357,12 +364,12 @@ fn editing_upcoming_preserves_current_audio_and_duplicate_entries() {
     let mut player = Playback::new(TestOutput::default());
     player.open(TRACK.into()).unwrap();
     player.seek(Duration::from_secs(17)).unwrap();
-    player.enqueue(track("b"), false);
-    player.enqueue(track("c"), true);
-    player.enqueue(track("b"), false);
+    player.enqueue(track("b").into(), false);
+    player.enqueue(track("c").into(), true);
+    player.enqueue(track("b").into(), false);
     assert_eq!(
         player.status().upcoming,
-        [track("c"), track("b"), track("b")]
+        [track("c").into(), track("b").into(), track("b").into()]
     );
     player.edit_upcoming(1, Some(0));
     player.edit_upcoming(2, None);
@@ -370,7 +377,7 @@ fn editing_upcoming_preserves_current_audio_and_duplicate_entries() {
     let status = player.status();
     assert_eq!(status.position, Duration::from_secs(17));
     assert_eq!(status.track, Some(&track(TRACK)));
-    assert_eq!(status.upcoming, [track("b"), track("c")]);
+    assert_eq!(status.upcoming, [track("b").into(), track("c").into()]);
     player.play_upcoming(1).unwrap();
     assert_eq!(player.status().track, Some(&track("c")));
     player.previous().unwrap();
@@ -411,14 +418,14 @@ fn natural_end_skips_unavailable_files_and_respects_both_repeat_modes() {
 fn failed_next_leaves_the_current_selection_and_position_intact() {
     let mut player = Playback::new(TestOutput::default());
     player.open(TRACK.into()).unwrap();
-    player.enqueue(track("missing.mp3"), false);
+    player.enqueue(track("missing.mp3").into(), false);
     player.seek(Duration::from_secs(9)).unwrap();
     assert!(player.next().is_err());
     let status = player.status();
     assert_eq!(status.state, PlaybackState::Playing);
     assert_eq!(status.position, Duration::from_secs(9));
     assert_eq!(status.track, Some(&track(TRACK)));
-    assert_eq!(status.upcoming, [track("missing.mp3")]);
+    assert_eq!(status.upcoming, [track("missing.mp3").into()]);
 }
 
 #[test]
@@ -426,11 +433,15 @@ fn shuffle_only_changes_upcoming_and_can_be_undone() {
     let mut player = Playback::new(TestOutput::default());
     let tracks = ["a", "b", "c", "d", "c", "e"].map(track);
     player.play_tracks(tracks.to_vec(), 1).unwrap();
+    let tracks = tracks.map(std::sync::Arc::new);
     player.set_shuffle(true);
     assert_eq!(player.session().tracks[..2], tracks[..2]);
     let mut shuffled = player.status().upcoming.to_vec();
     shuffled.sort_by(|a, b| a.id.cmp(&b.id));
-    assert_eq!(shuffled, ["c", "c", "d", "e"].map(track));
+    assert_eq!(
+        shuffled,
+        ["c", "c", "d", "e"].map(track).map(std::sync::Arc::new)
+    );
     let mut player = Playback::restore(TestOutput::default(), player.session());
     player.set_shuffle(false);
     assert_eq!(player.session().tracks, tracks);
@@ -441,7 +452,11 @@ fn restoring_a_session_is_silent_until_play_and_seeks_from_the_saved_position() 
     let mut selected = track("b");
     selected.duration = Some(Duration::from_secs(180));
     let session = Session {
-        tracks: vec![track("a"), selected.clone(), track("c")],
+        tracks: vec![
+            track("a").into(),
+            selected.clone().into(),
+            track("c").into(),
+        ],
         current: Some(1),
         position: Duration::from_secs(37),
         volume: 0.28,
@@ -453,7 +468,7 @@ fn restoring_a_session_is_silent_until_play_and_seeks_from_the_saved_position() 
     let status = player.status();
     assert_eq!(status.state, PlaybackState::Stopped);
     assert_eq!(status.track, Some(&selected));
-    assert_eq!(status.upcoming, [track("c")]);
+    assert_eq!(status.upcoming, [track("c").into()]);
     assert_eq!(status.volume, 0.28);
     assert!(status.shuffle);
     assert_eq!(status.repeat, Repeat::Queue);
@@ -484,7 +499,7 @@ fn the_timer_adopts_a_gapless_successor_only_once_without_restarting_it() {
     player.tick();
     assert_eq!(player.status().track, Some(&track("b")));
     assert_eq!(player.status().revision, initial + 1);
-    assert_eq!(player.status().upcoming, &[track("c")]);
+    assert_eq!(player.status().upcoming, &[track("c").into()]);
     assert_eq!(player.status().position, Duration::from_millis(35));
     player.set_repeat(Repeat::Track);
     boundary.set(Some(Path::new("b")));

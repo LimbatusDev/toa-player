@@ -200,7 +200,7 @@ impl<A: AudioOutput, S: MusicStore> PlayerView for Player<A, S> {
         self.scans.sources.settings()
     }
 
-    fn queue(&self) -> &[Track] {
+    fn queue(&self) -> &[Arc<Track>] {
         self.playback.tracks()
     }
 
@@ -260,10 +260,12 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
                 Repeat::Queue => Repeat::Track,
                 Repeat::Track => Repeat::Off,
             }),
-            Command::PlayTracks { tracks, start } => playback.play_tracks(tracks, start)?,
+            Command::PlayTracks { tracks, start } => {
+                playback.play_collection(tracks, Some(start))?
+            }
             Command::ShuffleTracks(tracks) => playback.play_collection(tracks, None)?,
             Command::PlayUpcoming(index) => playback.play_upcoming(index)?,
-            Command::Enqueue { track, next } => playback.enqueue(*track, next),
+            Command::Enqueue { track, next } => playback.enqueue(track, next),
             Command::AppendQueue(tracks) => playback.append_queue(tracks),
             Command::EditUpcoming { from, to } => playback.edit_upcoming(from, to),
         }
@@ -413,7 +415,7 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
         // Discovery is useful even when the first track cannot be decoded.
         if !play.is_empty() {
             self.execute(Command::PlayTracks {
-                tracks: play,
+                tracks: play.into_iter().map(Arc::new).collect(),
                 start: 0,
             })
             .map_err(ScanError::Playback)?;

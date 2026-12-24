@@ -129,11 +129,8 @@ impl Controller {
         });
         let c = self.clone();
         music.on_enqueue(move |song, next| {
-            if let Some(track) = c.catalog.borrow().track(song).cloned() {
-                c.execute(Command::Enqueue {
-                    track: Box::new(track),
-                    next,
-                });
+            if let Some(track) = c.catalog.borrow().shared_track(song) {
+                c.execute(Command::Enqueue { track, next });
             }
         });
     }

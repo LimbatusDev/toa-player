@@ -18,7 +18,13 @@ pub struct LibraryTracks(Arc<Vec<Arc<Track>>>);
 
 impl From<Vec<Track>> for LibraryTracks {
     fn from(tracks: Vec<Track>) -> Self {
-        Self(Arc::new(tracks.into_iter().map(Arc::new).collect()))
+        tracks.into_iter().map(Arc::new).collect()
+    }
+}
+
+impl FromIterator<Arc<Track>> for LibraryTracks {
+    fn from_iter<T: IntoIterator<Item = Arc<Track>>>(tracks: T) -> Self {
+        Self(Arc::new(tracks.into_iter().collect()))
     }
 }
 
@@ -31,6 +37,10 @@ impl std::ops::Index<usize> for LibraryTracks {
 }
 
 impl LibraryTracks {
+    pub fn shared(&self, row: usize) -> Arc<Track> {
+        self.0[row].clone()
+    }
+
     pub fn len(&self) -> usize {
         self.0.len()
     }

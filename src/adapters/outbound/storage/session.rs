@@ -31,7 +31,11 @@ pub(super) fn read(db: &Connection, tracks: &LibraryTracks) -> Result<Session> {
         )
         .optional()?
         .unwrap_or_default();
-    let index: HashMap<_, _> = tracks.iter().map(|track| (&track.id, track)).collect();
+    let index: HashMap<_, _> = tracks
+        .iter()
+        .enumerate()
+        .map(|(i, track)| (&track.id, i))
+        .collect();
     let mut queue = db.prepare("SELECT path, original FROM queue ORDER BY rowid")?;
     let mut entries = queue.query([])?;
     while let Some(row) = entries.next()? {
@@ -42,8 +46,8 @@ pub(super) fn read(db: &Connection, tracks: &LibraryTracks) -> Result<Session> {
         session.tracks.push(
             index
                 .get(&id)
-                .map(|t| (*t).clone())
-                .unwrap_or_else(|| Track::from_id(id)),
+                .map(|&i| tracks.shared(i))
+                .unwrap_or_else(|| Track::from_id(id).into()),
         );
     }
     Ok(session)

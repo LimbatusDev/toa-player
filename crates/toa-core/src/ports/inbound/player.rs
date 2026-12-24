@@ -1,5 +1,6 @@
 use std::{
     path::{Path, PathBuf},
+    sync::Arc,
     time::Duration,
 };
 
@@ -36,17 +37,17 @@ pub enum Command {
     ToggleShuffle,
     CycleRepeat,
     PlayTracks {
-        tracks: Vec<Track>,
+        tracks: Vec<Arc<Track>>,
         start: usize,
     },
     /// Shuffle the entire collection before selecting the first occurrence.
-    ShuffleTracks(Vec<Track>),
+    ShuffleTracks(Vec<Arc<Track>>),
     PlayUpcoming(usize),
     Enqueue {
-        track: Box<Track>,
+        track: Arc<Track>,
         next: bool,
     },
-    AppendQueue(Vec<Track>),
+    AppendQueue(Vec<Arc<Track>>),
     EditUpcoming {
         from: usize,
         to: Option<usize>,
@@ -82,7 +83,7 @@ pub trait PlayerView {
             .map(|(id, o)| (id, o.name))
             .collect()
     }
-    fn queue(&self) -> &[Track];
+    fn queue(&self) -> &[Arc<Track>];
     fn playback_snapshot(&self) -> PlaybackSnapshot;
 }
 

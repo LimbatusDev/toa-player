@@ -11,6 +11,7 @@ use super::{
     AppWindow, Catalog, GroupInfo, Music, album_model, folder_model, index::search::Field, model,
     normalize, song_model,
 };
+use std::sync::Arc;
 
 struct Filter {
     query: String,
@@ -131,13 +132,13 @@ impl Catalog {
         browse.set_group_albums(album_model(albums.clone()));
     }
 
-    pub fn group_tracks(&self, index: i32) -> Vec<Track> {
+    pub fn group_tracks(&self, index: i32) -> Vec<Arc<Track>> {
         let Some((_, albums)) = self.groups.get(index as usize) else {
             return Vec::new();
         };
         albums
             .iter()
-            .flat_map(|&i| self.index.albums[i].iter().cloned())
+            .flat_map(|&i| self.index.albums[i].shared_tracks())
             .collect()
     }
 

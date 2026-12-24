@@ -415,7 +415,7 @@ fn a_stale_remove_cannot_delete_the_next_song() {
     for name in ["a.wav", "b.wav"] {
         player
             .execute(Command::Enqueue {
-                track: Box::new(Track::from_path(name.into())),
+                track: std::sync::Arc::new(Track::from_path(name.into())),
                 next: false,
             })
             .unwrap();
@@ -571,7 +571,7 @@ fn playing_queue(names: &[&str]) -> Player<EndedOutput, Database> {
         .execute(Command::PlayTracks {
             tracks: names
                 .iter()
-                .map(|name| Track::from_path(name.into()))
+                .map(|name| Track::from_path(name.into()).into())
                 .collect(),
             start: 0,
         })
@@ -596,7 +596,9 @@ fn favorites_and_playlist_additions_use_the_visible_track_and_queue() {
         ui.invoke_tick();
         music.invoke_toggle_favorite();
         music.invoke_edit_playlist(PlaylistAction::AddCurrent, "".into(), 0);
-        controller.execute(Command::AppendQueue(vec![Track::from_path("c.wav".into())]));
+        controller.execute(Command::AppendQueue(vec![
+            Track::from_path("c.wav".into()).into(),
+        ]));
         music.invoke_edit_playlist(PlaylistAction::AddQueue, "".into(), 0);
     });
     let [a, b] = ["a.wav", "b.wav"].map(TrackId::from);
@@ -636,7 +638,9 @@ fn queue_edits_preserve_seeks_and_repeated_favorite_toggles_on_the_same_play() {
 
     let snapshot = before_render(playing_queue(&["a.wav"]), |ui, controller| {
         let music = ui.global::<Music>();
-        controller.execute(Command::AppendQueue(vec![Track::from_path("b.wav".into())]));
+        controller.execute(Command::AppendQueue(vec![
+            Track::from_path("b.wav".into()).into(),
+        ]));
         music.invoke_seek(0.25);
         music.invoke_toggle_favorite();
         music.invoke_toggle_favorite();
@@ -1188,7 +1192,7 @@ fn a_queue_can_be_saved_before_starting_playback() {
     assert!(!music.get_has_queue());
     let path = dir.path().join("queued.wav");
     controller.execute(Command::Enqueue {
-        track: Box::new(Track::from_path(path.clone())),
+        track: std::sync::Arc::new(Track::from_path(path.clone())),
         next: false,
     });
     controller.handle(rx.recv_timeout(Duration::from_secs(5)).unwrap());

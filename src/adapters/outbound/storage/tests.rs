@@ -109,7 +109,8 @@ fn equivalent_local_keys_merge_without_collapsing_queue_or_playlist_occurrences(
     assert_eq!(lib.folders, [PathBuf::from("Music")]);
     assert_eq!(lib.recent, std::slice::from_ref(&id));
     assert_eq!(*lib.playlists["Mix"], vec![id.clone(); 2]);
-    assert_eq!(session.tracks, vec![lib.tracks[0].clone(); 2]);
+    assert_eq!(session.tracks, vec![lib.tracks.shared(0); 2]);
+    assert!(std::ptr::eq(session.tracks[0].as_ref(), &lib.tracks[0]));
     assert_eq!(lib.favorites[&id], Some(123));
     db.set_favorites(&[id], None).unwrap();
     db.set_favorites(&["Music//song.wav".into()], Some(456))
@@ -146,7 +147,13 @@ fn upgrading_a_library_keeps_covers_and_the_selected_queue_entry() {
     assert_eq!(session.current, Some(0));
     assert_eq!(session.position, Duration::from_millis(3250));
     assert_eq!(session.repeat, Repeat::Queue);
-    assert!(session.tracks.iter().eq(library.tracks.iter()));
+    assert!(
+        session
+            .tracks
+            .iter()
+            .map(AsRef::as_ref)
+            .eq(library.tracks.iter())
+    );
     let id = &library.tracks[0].id;
     assert_eq!(id, &TrackId::Local("song.mp3".into()));
     assert!(!library.tracks[0].title_tagged);
@@ -171,7 +178,7 @@ fn upgrading_a_library_keeps_covers_and_the_selected_queue_entry() {
     drop(database);
     let (saved, restored) = Database::open(&file).unwrap().load().unwrap();
     assert_eq!(saved.favorites, library.favorites);
-    assert_eq!(restored.tracks, [changed]);
+    assert_eq!(restored.tracks, [changed.into()]);
 }
 
 #[test]
@@ -238,7 +245,11 @@ fn reopen_preserves_metadata_and_the_order_of_duplicate_queue_entries() {
         ..Library::default()
     };
     let session = Session {
-        tracks: vec![track.clone(), Track::from_path("other.wav".into()), track],
+        tracks: vec![
+            track.clone().into(),
+            Track::from_path("other.wav".into()).into(),
+            track.into(),
+        ],
         current: Some(2),
         position: Duration::from_millis(34_123),
         volume: 0.35,
@@ -342,7 +353,7 @@ fn legacy_non_utf8_paths_survive_migration_and_reopen() {
             std::slice::from_ref(&id)
         );
         assert!(library.playlists["Empty"].is_empty());
-        assert_eq!(session.tracks, [track.clone(), track.clone()]);
+        assert_eq!(session.tracks, [track.clone().into(), track.clone().into()]);
         assert_eq!(session.original_order, [1, 0]);
     }
 }
@@ -405,9 +416,9 @@ fn source_scoped_keys_survive_restarts_and_selective_removal_across_all_lists() 
             ..Track::from_id(id.clone())
         })
         .collect();
-    let mut queue = tracks.clone();
-    queue.push(tracks[1].clone());
-    queue.push(Track::from_id(remote("音楽", "unindexed/\"\0")));
+    let mut queue: Vec<_> = tracks.iter().cloned().map(std::sync::Arc::new).collect();
+    queue.push(queue[1].clone());
+    queue.push(Track::from_id(remote("音楽", "unindexed/\"\0")).into());
     let playlist: Vec<_> = queue.iter().map(|t| t.id.clone()).collect();
     let mut db = Database::open(&file).unwrap();
     db.update_library(&[], &tracks, &HashSet::new(), &HashMap::new())
@@ -449,7 +460,7 @@ fn source_scoped_keys_survive_restarts_and_selective_removal_across_all_lists() 
     assert_eq!(*library.playlists["Mix"], playlist);
     assert_eq!(library.recent, ids);
     for i in [1, 4] {
-        queue[i] = Track::from_id(ids[1].clone());
+        queue[i] = Track::from_id(ids[1].clone()).into();
     }
     assert_eq!(session.tracks, queue);
 }

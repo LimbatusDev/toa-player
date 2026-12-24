@@ -124,7 +124,7 @@ fn clearing_restored_playback_also_clears_the_persisted_queue() {
     let mut player = load();
     player
         .execute(Command::AppendQueue(vec![
-            toa_core::domain::Track::from_path("a.flac".into()),
+            toa_core::domain::Track::from_path("a.flac".into()).into(),
         ]))
         .unwrap();
     player.shutdown().unwrap();
@@ -175,12 +175,18 @@ fn rescan_reuses_saved_tags_and_updates_duplicate_queue_entries() {
     player.finish_scan(result).unwrap();
     let added = player.library().tracks[0].added_at.unwrap();
     assert_eq!(player.queue()[0].added_at, Some(added));
+    let visible = player.playback_snapshot();
     player
         .execute(Command::Enqueue {
-            track: Box::new(player.queue()[0].clone()),
+            track: player.queue()[0].clone(),
             next: true,
         })
         .unwrap();
+    assert_eq!(visible.tracks().len() + 1, player.queue().len());
+    assert!(std::sync::Arc::ptr_eq(
+        &visible.tracks()[0],
+        &player.queue()[0]
+    ));
     player.shutdown().unwrap();
     drop(player);
 
@@ -196,6 +202,7 @@ fn rescan_reuses_saved_tags_and_updates_duplicate_queue_entries() {
     player
         .execute(Command::Seek(Duration::from_secs(8)))
         .unwrap();
+    let before_rescan = player.playback_snapshot();
     fs::write(&file, "Renamed").unwrap();
     player.request_scan(ScanRequest::Rescan);
     let result = player.take_scan().unwrap().run(|_, _, _| {});
@@ -206,6 +213,11 @@ fn rescan_reuses_saved_tags_and_updates_duplicate_queue_entries() {
     assert_eq!(player.library().tracks[0].added_at, Some(123));
     assert_eq!(load().library().tracks[0].added_at, Some(123));
     assert_eq!(player.status().upcoming[0].title, "Renamed");
+    assert_ne!(before_rescan.tracks()[0].title, "Renamed");
+    assert!(std::sync::Arc::ptr_eq(
+        &player.queue()[0],
+        &player.queue()[1]
+    ));
     assert_eq!(player.status().position, Duration::from_secs(8));
 
     fs::write(&file, [0xff]).unwrap();
@@ -260,7 +272,7 @@ fn watched_folders_refresh_without_replacing_the_queue() {
     player.finish_scan(result).unwrap();
     player
         .execute(Command::Enqueue {
-            track: Box::new(player.library().tracks[0].clone()),
+            track: player.library().tracks.shared(0),
             next: false,
         })
         .unwrap();
@@ -376,7 +388,7 @@ fn renaming_a_song_preserves_references_across_restarts() {
         assert_eq!(library.favorites.get(&id), Some(&marked));
         assert_eq!(*library.playlists["Mix"], vec![id.clone(); 2]);
         assert_eq!(library.recent, std::slice::from_ref(&id));
-        assert_eq!(player.queue(), vec![library.tracks[0].clone(); 2]);
+        assert_eq!(player.queue(), vec![library.tracks.shared(0); 2]);
         assert_eq!(player.status().track.unwrap().title, "Río");
     }
 
@@ -608,7 +620,7 @@ fn shuffle_collection_keeps_every_occurrence_and_only_commits_after_open() {
     let tracks = ["a", "b", "b", "c"].map(|s| Track::from_path(s.into()));
     player
         .execute(Command::PlayTracks {
-            tracks: tracks.to_vec(),
+            tracks: tracks.clone().map(std::sync::Arc::new).to_vec(),
             start: 3,
         })
         .unwrap();
@@ -618,13 +630,15 @@ fn shuffle_collection_keeps_every_occurrence_and_only_commits_after_open() {
     });
     assert!(
         player
-            .execute(Command::ShuffleTracks(vec![unavailable]))
+            .execute(Command::ShuffleTracks(vec![unavailable.into()]))
             .is_err()
     );
     assert_eq!(player.status().track, Some(&tracks[3]));
     assert!(!player.status().shuffle);
     player
-        .execute(Command::ShuffleTracks(tracks.to_vec()))
+        .execute(Command::ShuffleTracks(
+            tracks.map(std::sync::Arc::new).to_vec(),
+        ))
         .unwrap();
     assert!(player.status().shuffle);
     assert_eq!(player.status().upcoming.len(), 3);
@@ -674,7 +688,10 @@ fn shutdown_and_relative_seeks_use_the_audible_successor_before_the_next_tick() 
             })
             .to_vec();
         player
-            .execute(Command::PlayTracks { tracks, start: 0 })
+            .execute(Command::PlayTracks {
+                tracks: tracks.into_iter().map(Into::into).collect(),
+                start: 0,
+            })
             .unwrap();
         clock.set(Duration::from_millis(19_999));
         player.tick().unwrap();
@@ -723,7 +740,7 @@ fn crossfade_publishes_the_last_listened_time_before_the_next_play() {
     };
     player
         .execute(Command::PlayTracks {
-            tracks: vec![song.clone(), song],
+            tracks: vec![song.clone().into(), song.into()],
             start: 0,
         })
         .unwrap();
@@ -778,7 +795,7 @@ fn ending_a_play_flushes_progress_measured_within_the_last_second() {
         };
         player
             .execute(Command::PlayTracks {
-                tracks: vec![first, Track::from_path("b.flac".into())],
+                tracks: vec![first.into(), Track::from_path("b.flac".into()).into()],
                 start: 0,
             })
             .unwrap();
@@ -858,7 +875,10 @@ fn a_stalled_observer_does_not_block_controls_or_other_observers() {
     });
     player
         .execute(Command::PlayTracks {
-            tracks: vec![Track::from_path("a".into()), Track::from_path("b".into())],
+            tracks: vec![
+                Track::from_path("a".into()).into(),
+                Track::from_path("b".into()).into(),
+            ],
             start: 0,
         })
         .unwrap();
@@ -1254,7 +1274,7 @@ fn playlists_preserve_order_duplicates_and_empty_lists_without_replacing_the_que
     let b = Track::from_path("B.flac".into());
     player
         .execute(Command::PlayTracks {
-            tracks: vec![a.clone(), b.clone()],
+            tracks: vec![a.clone().into(), b.clone().into()],
             start: 0,
         })
         .unwrap();
@@ -1277,7 +1297,7 @@ fn playlists_preserve_order_duplicates_and_empty_lists_without_replacing_the_que
             .edit_playlist("", Create(" ".into(), vec![]))
             .is_err()
     );
-    assert_eq!(player.queue(), &[a.clone(), b.clone()]);
+    assert_eq!(player.queue(), &[a.clone().into(), b.clone().into()]);
     assert_eq!(player.status().state, PlaybackState::Playing);
     drop(player);
     let mut player = load();
@@ -1493,7 +1513,7 @@ fn catalog_settings_disable_lookup_and_removal_invalidates_pending_results() {
     player.request_scan(ScanRequest::Rescan);
     assert!(player.take_scan().is_none());
     let play = Command::PlayTracks {
-        tracks: vec![player.library().tracks[0].clone()],
+        tracks: vec![player.library().tracks.shared(0)],
         start: 0,
     };
     assert!(matches!(
@@ -1626,7 +1646,10 @@ fn independent_catalogs_reconcile_only_complete_listings_and_resolve_mixed_queue
     assert_eq!(player.library().tracks.len(), 3);
     let tracks = vec![Track::from_path(local), item(&a), item(&b)];
     player
-        .execute(Command::PlayTracks { tracks, start: 0 })
+        .execute(Command::PlayTracks {
+            tracks: tracks.into_iter().map(Into::into).collect(),
+            start: 0,
+        })
         .unwrap();
     player.execute(Command::Next).unwrap();
     assert_eq!(player.status().track.unwrap().id, item(&a).id);
