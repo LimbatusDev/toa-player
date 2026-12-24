@@ -52,6 +52,7 @@ pub struct RodioOutput {
     normalize: Arc<AtomicBool>,
     device: Option<String>,
     path: PathBuf,
+    gain: replaygain::Gain,
     duration: Option<Duration>,
     // Player counts samples from append, even if the decoder was already positioned.
     offset: Duration,
@@ -61,6 +62,7 @@ pub struct RodioOutput {
 
 struct Queued {
     path: PathBuf,
+    gain: replaygain::Gain,
     duration: Option<Duration>,
     state: Arc<AtomicU8>,
 }
@@ -161,13 +163,19 @@ impl RodioOutput {
 
     // Keep a single player and mixer connection across the boundary. The gate
     // runs on the first sample, so obsolete entries consume no output frames.
-    fn append_successor(&mut self, path: &Path, source: impl Source + Send + 'static) {
+    fn append_successor(
+        &mut self,
+        path: &Path,
+        source: impl Source + Send + 'static,
+        gain: replaygain::Gain,
+    ) {
         let Some(player) = self.player.as_ref() else {
             return;
         };
         let state = Arc::new(AtomicU8::new(PENDING));
         self.queued = Some(Queued {
             path: path.into(),
+            gain,
             duration: source.total_duration(),
             state: state.clone(),
         });
@@ -220,7 +228,7 @@ impl RodioOutput {
                 .try_seek(position)
                 .map_err(|e| PlaybackError::Seek(e.to_string()))?;
         }
-        let gain = replaygain::read(&path);
+        let gain = replaygain::Gain::load(&path, (self.path == path).then_some(self.gain));
         let output = match &self.output {
             Some(output) => output,
             None => {
@@ -244,10 +252,11 @@ impl RodioOutput {
             self.capture.reset();
         }
         self.path = path;
+        self.gain = gain;
         self.duration = source.total_duration();
         self.offset = position;
 
-        let source = replaygain::apply(source, gain, self.normalize.clone());
+        let source = replaygain::apply(source, gain.scale, self.normalize.clone());
         let source = EqualizerSource::new(source, self.equalizer.clone());
         self.attach(player, source, fade);
         Ok(())
@@ -294,9 +303,10 @@ impl AudioOutput for RodioOutput {
         self.prepare(path);
         if let Some((_, decoder)) = self.prepared.as_mut().and_then(|p| p.decoder.take()) {
             self.prepared = None;
-            let source = replaygain::apply(decoder, replaygain::read(path), self.normalize.clone());
+            let gain = replaygain::Gain::load(path, None);
+            let source = replaygain::apply(decoder, gain.scale, self.normalize.clone());
             let source = EqualizerSource::new(source, self.equalizer.clone());
-            self.append_successor(path, source);
+            self.append_successor(path, source, gain);
         }
     }
 
@@ -309,6 +319,7 @@ impl AudioOutput for RodioOutput {
     fn take_gapless_transition(&mut self) -> Option<&Path> {
         let queued = self.queued.take_if(|q| q.started())?;
         self.path = queued.path;
+        self.gain = queued.gain;
         self.duration = queued.duration;
         self.offset = Duration::ZERO;
         Some(&self.path)
@@ -493,9 +504,13 @@ mod tests {
             ..Default::default()
         };
         output.attach(player, tone(), Duration::ZERO);
-        output.append_successor(Path::new("obsolete"), tone().amplify(0.75));
+        output.append_successor(
+            Path::new("obsolete"),
+            tone().amplify(0.75),
+            Default::default(),
+        );
         output.cancel_gapless();
-        output.append_successor(Path::new("next"), tone().amplify(0.25));
+        output.append_successor(Path::new("next"), tone().amplify(0.25), Default::default());
         assert!(samples.by_ref().take(2000).all(|s| s == 1.0));
         assert!(output.take_gapless_transition().is_none());
         assert_eq!(samples.next(), Some(0.25));
@@ -517,7 +532,7 @@ mod tests {
             ..Default::default()
         };
         output.attach(player, tone(), Duration::ZERO);
-        output.append_successor(Path::new("next"), tone().amplify(0.25));
+        output.append_successor(Path::new("next"), tone().amplify(0.25), Default::default());
         assert_eq!(samples.nth(1999), Some(1.0));
 
         // The next clock must never inherit a seek offset, even if sampled
@@ -539,7 +554,7 @@ mod tests {
         let (player, mut samples) = Player::new();
         let mut output = RodioOutput::default();
         output.attach(player, tone(), Duration::ZERO);
-        output.append_successor(Path::new("next"), tone().amplify(0.25));
+        output.append_successor(Path::new("next"), tone().amplify(0.25), Default::default());
         assert_eq!(samples.nth(2000), Some(0.25));
         output.stop();
         assert!(output.take_gapless_transition().is_none());
