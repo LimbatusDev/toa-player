@@ -48,6 +48,12 @@ impl Queue {
         }
     }
 
+    pub fn append(&mut self, tracks: Vec<Arc<Track>>) {
+        let start = self.tracks.len();
+        self.order.extend(start..start + tracks.len());
+        Arc::make_mut(&mut self.tracks).extend(tracks);
+    }
+
     pub fn add(&mut self, track: Arc<Track>, next: bool) {
         let at = if next {
             self.start()
