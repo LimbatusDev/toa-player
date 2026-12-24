@@ -1,6 +1,7 @@
 import { Theme } from "../theme.slint";
 import { Nav, Screen } from "../navigation.slint";
 import { Settings } from "../settings.slint";
+import { Spotify } from "../spotify.slint";
 import { Logo } from "brand.slint";
 import { TabButton } from "controls.slint";
 
@@ -48,6 +49,11 @@ export component Sidebar inherits Rectangle {
                 text: @tr("Playlists");
                 selected: Nav.section == Screen.playlists;
                 clicked => { Nav.go(Screen.playlists); }
+            }
+            if Spotify.configured: TabButton {
+                text: "Spotify";
+                selected: Nav.section == Screen.spotify;
+                clicked => { Nav.go(Screen.spotify); }
             }
         }
 

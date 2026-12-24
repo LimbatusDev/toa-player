@@ -68,3 +68,22 @@ pub trait NowPlaying {
     /// miss intermediate snapshots; use play_id and listened for accounting.
     fn publish(&mut self, status: &PlaybackStatus<'_>);
 }
+
+/// A connected library owns its audio device. No file path or decoded samples
+/// cross this boundary. Only an explicit end should advance the queue.
+pub enum StreamState {
+    Playing(Duration),
+    Paused(Duration),
+    Ended,
+    Unavailable,
+}
+
+pub trait StreamOutput: Send {
+    /// Return success only once this item is playing on the embedded device.
+    fn play(&mut self, item: &str, volume: f32, position: Duration) -> Result<(), PlaybackError>;
+    fn seek(&mut self, position: Duration) -> Result<(), PlaybackError>;
+    fn pause(&mut self, paused: bool) -> Result<(), PlaybackError>;
+    fn set_volume(&mut self, volume: f32);
+    fn stop(&mut self);
+    fn state(&self) -> StreamState;
+}

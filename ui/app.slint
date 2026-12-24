@@ -10,6 +10,8 @@ import { Sidebar } from "components/sidebar.slint";
 import { PlayerBar } from "components/player-bar.slint";
 import { ListenView } from "views/listen.slint";
 import { SearchView } from "views/search.slint";
+import { SpotifyView } from "views/spotify.slint";
+export { Spotify, SpotifyRow, SpotifySection, SpotifyIssue } from "spotify.slint";
 import { LibraryView } from "views/library.slint";
 import { PlaylistsView } from "views/playlists.slint";
 import { FavoritesView } from "views/favorites.slint";
@@ -130,7 +132,7 @@ export component AppWindow inherits Window {
 
     Timer {
         interval: root.near-end ? 40ms : 250ms;
-        running: root.playing;
+        running: root.playing || (Music.streaming && root.can-stop);
         triggered => { root.tick(); }
     }
 
@@ -147,7 +149,7 @@ export component AppWindow inherits Window {
         triggered => { Settings.refresh-outputs(); }
     }
 
-    property <bool> spectrum-active: Settings.supports-spectrum && root.playing && root.volume > 0
+    property <bool> spectrum-active: Settings.supports-spectrum && !Music.streaming && root.playing && root.volume > 0
         && root.window-shown && !root.minimized && !Music.compact
         && Nav.player-open && Nav.pane == PlayerPane.spectrum
         && !Nav.about-open && Nav.onboarding-step < 0;
@@ -194,14 +196,14 @@ export component AppWindow inherits Window {
                 }
                 if (event.text == "f" || event.text == "F") && !Music.compact {
                     Nav.search-focus += 1;
-                    if Nav.screen != Screen.search && Nav.screen != Screen.library && Nav.screen != Screen.album && Nav.screen != Screen.artist {
+                    if Nav.screen != Screen.search && Nav.screen != Screen.library && Nav.screen != Screen.album && Nav.screen != Screen.artist && Nav.screen != Screen.spotify {
                         Nav.go(Screen.search);
                     } else {
                         Nav.player-open = false;
                     }
                     return accept;
                 }
-                if (event.text == "l" || event.text == "L") && !Music.compact {
+                if (event.text == "l" || event.text == "L") && !Music.compact && !Music.streaming {
                     Nav.toggle-pane(PlayerPane.lyrics);
                     return accept;
                 }
@@ -252,6 +254,7 @@ export component AppWindow inherits Window {
                     }
                     if Nav.screen == Screen.listen: ListenView { }
                     if Nav.screen == Screen.search: SearchView { }
+                    if Nav.screen == Screen.spotify: SpotifyView { }
                     if Nav.screen == Screen.library: LibraryView { }
                     if Nav.screen == Screen.playlists: PlaylistsView { }
                     if Nav.screen == Screen.favorites: FavoritesView { }

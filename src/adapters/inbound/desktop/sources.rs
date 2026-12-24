@@ -136,6 +136,10 @@ impl Controller {
         formats: &'static [&'static str],
         folder: Option<std::path::PathBuf>,
     ) {
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        if let Some(connection) = self.spotify.get() {
+            connection.bind(self, ui);
+        }
         let c = self.clone();
         ui.on_open_file(move || {
             let ui = c.ui();

@@ -1,0 +1,152 @@
+import { ListView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Nav, Screen } from "../navigation.slint";
+import { Music } from "../music.slint";
+import { Spotify, SpotifySection } from "../spotify.slint";
+import { LinkButton, PillButton, Pressable, TabButton } from "../components/controls.slint";
+import { Icon, IconName } from "../components/icons.slint";
+
+export component SpotifyView inherits Rectangle {
+    VerticalLayout {
+        padding-left: 40px;
+        padding-right: 40px;
+        padding-top: 36px;
+        padding-bottom: 24px;
+        spacing: 14px;
+        HorizontalLayout {
+            Image {
+                source: Theme.light ? @image-url("../../assets/spotify/Full_Logo_Black_RGB.svg")
+                                    : @image-url("../../assets/spotify/Full_Logo_White_RGB.svg");
+                width: 154px;
+                height: 42px;
+                image-fit: contain;
+                accessible-role: image;
+                accessible-label: "Spotify";
+            }
+            Rectangle { horizontal-stretch: 1; }
+            PillButton {
+                text: Spotify.connected ? @tr("Disconnect") : Spotify.connecting ? @tr("Cancel") : @tr("Connect Spotify");
+                primary: !Spotify.connected && !Spotify.connecting;
+                clicked => {
+                    if Spotify.connected || Spotify.connecting { Spotify.disconnect(); }
+                    else { Spotify.connect(); }
+                }
+            }
+        }
+        Text { text: Spotify.status; color: Theme.muted; wrap: word-wrap; }
+        if !Spotify.connected: Text {
+            color: Theme.muted;
+            text: @tr("Authorize in your browser, then return to Toa. Playback requires an internet connection. Lyrics and audio effects are available for local files only.");
+            wrap: word-wrap;
+        }
+        if !Spotify.connected: Rectangle { vertical-stretch: 1; }
+        if Spotify.connected: VerticalLayout {
+            spacing: 12px;
+            HorizontalLayout {
+                spacing: 20px;
+                alignment: start;
+                TabButton {
+                    text: @tr("Liked songs");
+                    selected: Spotify.section == SpotifySection.liked;
+                    enabled: !Spotify.loading;
+                    clicked => { Spotify.browse(SpotifySection.liked); }
+                }
+                TabButton {
+                    text: @tr("Albums");
+                    selected: Spotify.section == SpotifySection.albums;
+                    enabled: !Spotify.loading;
+                    clicked => { Spotify.browse(SpotifySection.albums); }
+                }
+                TabButton {
+                    text: @tr("Playlists");
+                    selected: Spotify.section == SpotifySection.playlists;
+                    enabled: !Spotify.loading;
+                    clicked => { Spotify.browse(SpotifySection.playlists); }
+                }
+            }
+            if Spotify.collection != "": Text {
+                text: Spotify.collection;
+                color: Theme.ink;
+                font-weight: 700;
+                overflow: elide;
+            }
+            Rectangle {
+                height: 42px;
+                border-radius: 21px;
+                background: Theme.surface;
+                border-color: Theme.accent;
+                border-width: search.has-focus ? 2px : 0px;
+                Icon { name: IconName.search; color: Theme.muted; size: 18px; x: 16px; y: 12px; }
+                if Spotify.query == "": Text {
+                    x: 46px;
+                    text: @tr("Search loaded songs, artists and collections");
+                    color: Theme.muted;
+                    vertical-alignment: center;
+                }
+                search := TextInput {
+                    property <int> focus-request: Nav.search-focus;
+                    changed focus-request => {
+                        if self.focus-request > 0 { self.focus(); Nav.search-focus = 0; }
+                    }
+                    x: 46px;
+                    width: parent.width - 64px;
+                    height: parent.height;
+                    single-line: true;
+                    text <=> Spotify.query;
+                    color: Theme.ink;
+                    vertical-alignment: center;
+                    accessible-label: @tr("Search Spotify library");
+                    enabled: Nav.screen == Screen.spotify && !Nav.player-open && !Nav.about-open && !Music.compact;
+                    changed has-focus => { Nav.editing = self.has-focus; }
+                    edited => { Spotify.filter(self.text); }
+                }
+            }
+            if Spotify.rows.length == 0 && !Spotify.loading: Text {
+                text: @tr("No matching items");
+                color: Theme.muted;
+            }
+            list := ListView {
+                vertical-stretch: 1;
+                horizontal-scrollbar-policy: always-off;
+                for row[i] in Spotify.rows: HorizontalLayout {
+                    height: 62px;
+                    width: list.visible-width;
+                    spacing: 16px;
+                    Pressable {
+                        horizontal-stretch: 1;
+                        label: row.title + " · " + row.detail;
+                        enabled: row.playable ? Spotify.ready : !Spotify.loading;
+                        background: self.hovered ? Theme.surface : transparent;
+                        border-radius: 6px;
+                        clicked => { Spotify.select(i); }
+                        VerticalLayout {
+                            padding-left: 8px;
+                            alignment: center;
+                            spacing: 3px;
+                            Text { text: row.title; color: Theme.ink; font-weight: 600; overflow: elide; }
+                            Text { text: row.detail; color: Theme.muted; font-size: 13px; overflow: elide; }
+                        }
+                    }
+                    Text { text: row.duration; color: Theme.muted; vertical-alignment: center; }
+                    VerticalLayout {
+                        alignment: center;
+                        LinkButton {
+                            text: @tr("Open on Spotify");
+                            text-color: Theme.muted;
+                            font-size: 13px;
+                            clicked => { Music.open-url(row.link); }
+                        }
+                    }
+                }
+            }
+            if Spotify.more || Spotify.loading: HorizontalLayout {
+                alignment: center;
+                PillButton {
+                    text: Spotify.loading ? @tr("Loading…") : @tr("Load more");
+                    enabled: !Spotify.loading;
+                    clicked => { Spotify.load-more(); }
+                }
+            }
+        }
+    }
+}

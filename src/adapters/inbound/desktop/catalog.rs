@@ -14,7 +14,8 @@ use super::{
     format_time,
 };
 pub(super) use index::search::SearchIndex;
-use index::{Index, Song, folders::Folders, search::normalize};
+pub(super) use index::search::normalize;
+use index::{Index, Song, folders::Folders};
 
 #[cfg(test)]
 use super::tests::test_window;

@@ -1,7 +1,8 @@
 import { Theme } from "../theme.slint";
 import { Settings } from "../settings.slint";
+import { Spotify } from "../spotify.slint";
 import { ListView } from "std-widgets.slint";
-import { Nav, PlayerPane } from "../navigation.slint";
+import { Nav, PlayerPane, Screen } from "../navigation.slint";
 import { Album, Music, Action, SongRef } from "../music.slint";
 import { Cover } from "../components/art.slint";
 import { Pressable, IconButton, LinkButton, PillButton, ScrollBar, SectionTitle, TabButton } from "../components/controls.slint";
@@ -174,7 +175,10 @@ export component NowPlayingView inherits Rectangle {
                         text: root.artist;
                         limit: 360px;
                         font-size: 22px;
-                        clicked => { Nav.open-artist(root.artist); }
+                        clicked => {
+                            if Music.streaming { Nav.go(Screen.spotify); }
+                            else { Nav.open-artist(root.artist); }
+                        }
                     }
                 }
                 HorizontalLayout {
@@ -184,7 +188,10 @@ export component NowPlayingView inherits Rectangle {
                         limit: 360px;
                         font-size: 17px;
                         text-color: Theme.muted;
-                        clicked => { Nav.open-album(root.now.album); }
+                        clicked => {
+                            if Music.streaming { Nav.go(Screen.spotify); }
+                            else { Nav.open-album(root.now.album); }
+                        }
                     }
                 }
                 Rectangle { height: root.height < 570px ? 16px : 36px; }
@@ -203,14 +210,29 @@ export component NowPlayingView inherits Rectangle {
                         height: parent.height;
                         horizontal-scrollbar-policy: always-off;
                         vertical-scrollbar-policy: always-off;
-                        for song[i] in Music.up-next: CoverRow {
+                        for song[i] in Music.up-next: Rectangle {
                             width: queue.visible-width;
-                            songs: Music.up-next;
-                            order: i;
-                            song: song;
-                            show-artist: true;
-                            art-size: 44px;
-                            play => { Music.action(Action.play-upcoming, i); }
+                            height: 64px;
+                            if !Music.streaming: CoverRow {
+                                songs: Music.up-next;
+                                order: i;
+                                song: song;
+                                show-artist: true;
+                                art-size: 44px;
+                                play => { Music.action(Action.play-upcoming, i); }
+                            }
+                            if Music.streaming: Pressable {
+                                property <string> title: Music.albums[song.album].tracks[song.track].title;
+                                label: self.title;
+                                background: self.hovered ? Theme.surface : transparent;
+                                clicked => { Music.action(Action.play-upcoming, i); }
+                                Text {
+                                    text: parent.title;
+                                    overflow: elide;
+                                    color: Theme.ink;
+                                    vertical-alignment: center;
+                                }
+                            }
                         }
                     }
                     ScrollBar {
@@ -346,12 +368,16 @@ export component NowPlayingView inherits Rectangle {
             selected: Nav.pane == PlayerPane.queue;
             clicked => { Nav.pane = PlayerPane.queue; }
         }
-        TabButton {
+        if Music.streaming: TabButton {
+            text: @tr("Open on Spotify");
+            clicked => { Music.open-url(Spotify.current-link); }
+        }
+        if !Music.streaming: TabButton {
             text: @tr("Lyrics");
             selected: Nav.pane == PlayerPane.lyrics;
             clicked => { Nav.pane = PlayerPane.lyrics; }
         }
-        if Settings.supports-spectrum: TabButton {
+        if Settings.supports-spectrum && !Music.streaming: TabButton {
             text: @tr("Spectrum");
             selected: Nav.pane == PlayerPane.spectrum;
             clicked => { Nav.pane = PlayerPane.spectrum; }

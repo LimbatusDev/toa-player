@@ -1,0 +1,56 @@
+import { Theme } from "theme.slint";
+import { Music } from "music.slint";
+import { Pressable } from "components/controls.slint";
+
+export component SpotifyLink inherits Pressable {
+    width: 36px;
+    height: 36px;
+    label: @tr("Open on Spotify");
+    clicked => { Music.open-url(Spotify.current-link); }
+    Image {
+        source: Theme.light ? @image-url("../assets/spotify/Primary_Logo_Black_RGB.svg")
+                            : @image-url("../assets/spotify/Primary_Logo_White_RGB.svg");
+        width: 24px;
+        height: 24px;
+        image-fit: contain;
+    }
+}
+
+export enum SpotifySection { liked, albums, playlists }
+export enum SpotifyIssue { none, browser, keyring, expired, denied, network, rate-limited, unavailable, device, premium }
+export struct SpotifyRow { title: string, detail: string, duration: string, link: string, playable: bool }
+
+export global Spotify {
+    in property <bool> configured;
+    in property <bool> connected;
+    in property <bool> connecting;
+    in property <bool> ready;
+    in property <bool> loading;
+    in property <bool> more;
+    in property <SpotifyIssue> issue;
+    in property <SpotifySection> section;
+    in property <string> collection;
+    in property <string> current-link;
+    in property <[SpotifyRow]> rows;
+    in-out property <string> query;
+    callback connect();
+    callback disconnect();
+    callback browse(SpotifySection);
+    callback load-more();
+    callback filter(string);
+    callback select(int);
+    out property <string> status:
+        issue == SpotifyIssue.browser ? @tr("Sign-in timed out or the browser could not open.") :
+        issue == SpotifyIssue.keyring ? @tr("Could not access the system keyring.") :
+        issue == SpotifyIssue.expired ? @tr("Spotify authorization expired. Connect again.") :
+        issue == SpotifyIssue.denied ? @tr("Spotify access was denied.") :
+        issue == SpotifyIssue.network ? @tr("Could not reach Spotify. Check your connection.") :
+        issue == SpotifyIssue.rate-limited ? @tr("Spotify is limiting requests. Try again later.") :
+        issue == SpotifyIssue.unavailable ? @tr("Spotify does not allow access to this collection.") :
+        issue == SpotifyIssue.device ? @tr("Embedded playback is unavailable. Check protected media support and reconnect.") :
+        issue == SpotifyIssue.premium ? @tr("Playback requires Spotify Premium.") :
+        connecting ? @tr("Connecting to Spotify…") :
+        !connected ? @tr("Connect your Premium account to listen in Toa.") :
+        !ready ? @tr("Starting the Spotify player…") :
+        @tr("Connected · Spotify Premium");
+}

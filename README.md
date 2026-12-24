@@ -109,6 +109,24 @@ crossfade and volume. Below 140 Hz, it uses a longer sample window to
 distinguish nearby bass tones. Analysis stops when you pause, mute Toa,
 minimize the window or leave the spectrum view.
 
+### Spotify Premium (experimental, macOS and Windows)
+
+In a build configured for Spotify, select **Settings → Sources → Connect
+Spotify**. Authorize in your browser, close the tab and return to Toa.
+The Spotify section shows liked songs, saved albums and playlists available
+to your account. Select a collection to open it, use **Load more** to extend
+the results and filter the loaded rows by song, album or artist. Selecting a
+song queues the visible tracks. **Open on Spotify** is an optional link.
+
+Toa targets its own embedded Web Playback SDK device. It needs internet,
+Spotify Premium and a compatible system web view. The streaming queue is
+temporary. **Disconnect** removes the local grant and returns to the stopped
+file selection. Local audio effects, lyrics, spectrum and scrobbling are
+unavailable for Spotify items.
+
+The integration is hidden without an application ID and on Linux. See
+[Spotify setup and release checks](docs/spotify.md) before testing or packaging.
+
 ### Optional integrations
 
 Open **Settings → Integrations** and choose **Set up** for each service

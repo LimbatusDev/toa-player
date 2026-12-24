@@ -10,6 +10,126 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+msgctxt "SettingsView"
+msgid "Open library"
+msgstr "Abrir biblioteca"
+
+msgctxt "SettingsView"
+msgid "Connect Spotify"
+msgstr "Conectar Spotify"
+
+msgctxt "SpotifyLink"
+msgid "Open on Spotify"
+msgstr "Abrir en Spotify"
+
+msgctxt "SpotifyView"
+msgid "Open on Spotify"
+msgstr "Abrir en Spotify"
+
+msgctxt "SpotifyView"
+msgid "Disconnect"
+msgstr "Desconectar"
+
+msgctxt "SpotifyView"
+msgid "Cancel"
+msgstr "Cancelar"
+
+msgctxt "SpotifyView"
+msgid "Connect Spotify"
+msgstr "Conectar Spotify"
+
+msgctxt "SpotifyView"
+msgid "Authorize in your browser, then return to Toa. Playback requires an internet connection. Lyrics and audio effects are available for local files only."
+msgstr "Autoriza el acceso en el navegador y vuelve a Toa. La reproducción requiere conexión a Internet. Las letras y los efectos de audio solo están disponibles para archivos locales."
+
+msgctxt "SpotifyView"
+msgid "Liked songs"
+msgstr "Canciones que te gustan"
+
+msgctxt "SpotifyView"
+msgid "Albums"
+msgstr "Álbumes"
+
+msgctxt "SpotifyView"
+msgid "Playlists"
+msgstr "Listas"
+
+msgctxt "SpotifyView"
+msgid "Search loaded songs, artists and collections"
+msgstr "Buscar entre las canciones, artistas y colecciones cargados"
+
+msgctxt "SpotifyView"
+msgid "Search Spotify library"
+msgstr "Buscar en tu biblioteca de Spotify"
+
+msgctxt "SpotifyView"
+msgid "No matching items"
+msgstr "Sin coincidencias"
+
+msgctxt "SpotifyView"
+msgid "Loading…"
+msgstr "Cargando…"
+
+msgctxt "SpotifyView"
+msgid "Load more"
+msgstr "Cargar más"
+
+msgctxt "Spotify"
+msgid "Sign-in timed out or the browser could not open."
+msgstr "Se agotó el tiempo para iniciar sesión o no se pudo abrir el navegador."
+
+msgctxt "Spotify"
+msgid "Could not access the system keyring."
+msgstr "No se pudo acceder al llavero del sistema."
+
+msgctxt "Spotify"
+msgid "Spotify authorization expired. Connect again."
+msgstr "La autorización de Spotify caducó. Vuelve a conectarte."
+
+msgctxt "Spotify"
+msgid "Spotify access was denied."
+msgstr "Se denegó el acceso a Spotify."
+
+msgctxt "Spotify"
+msgid "Could not reach Spotify. Check your connection."
+msgstr "No se pudo acceder a Spotify. Comprueba tu conexión."
+
+msgctxt "Spotify"
+msgid "Spotify is limiting requests. Try again later."
+msgstr "Spotify está limitando las solicitudes. Inténtalo más tarde."
+
+msgctxt "Spotify"
+msgid "Spotify does not allow access to this collection."
+msgstr "Spotify no permite acceder a esta colección."
+
+msgctxt "Spotify"
+msgid "Embedded playback is unavailable. Check protected media support and reconnect."
+msgstr "La reproducción integrada no está disponible. Comprueba la compatibilidad con contenido protegido y vuelve a conectarte."
+
+msgctxt "Spotify"
+msgid "Playback requires Spotify Premium."
+msgstr "La reproducción requiere Spotify Premium."
+
+msgctxt "Spotify"
+msgid "Connecting to Spotify…"
+msgstr "Conectando a Spotify…"
+
+msgctxt "Spotify"
+msgid "Connect your Premium account to listen in Toa."
+msgstr "Conecta tu cuenta Premium para escuchar música en Toa."
+
+msgctxt "Spotify"
+msgid "Starting the Spotify player…"
+msgstr "Iniciando el reproductor de Spotify…"
+
+msgctxt "Spotify"
+msgid "Connected · Spotify Premium"
+msgstr "Conectado · Spotify Premium"
+
+msgctxt "NowPlayingView"
+msgid "Open on Spotify"
+msgstr "Abrir en Spotify"
+
 msgctxt "AppWindow"
 msgid "Open audio file"
 msgstr "Abrir archivo de audio"
