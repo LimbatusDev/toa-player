@@ -122,12 +122,4 @@ impl Track {
             &self.album_artist,
         ]
     }
-
-    pub fn matches(&self, query: &str) -> bool {
-        query.is_empty()
-            || self
-                .search_fields()
-                .iter()
-                .any(|field| field.to_lowercase().contains(query))
-    }
 }

@@ -1,5 +1,7 @@
 mod playlists;
 mod preferences;
+#[cfg(test)]
+mod tests;
 
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
@@ -90,22 +92,6 @@ impl Library {
         }
     }
 
-    pub fn merge(&mut self, mut tracks: Vec<Track>, rescanned: &[PathBuf]) {
-        let mut seen = HashSet::new();
-        tracks.retain(|track| seen.insert(track.id.clone()));
-        let removed = self
-            .tracks
-            .iter()
-            .filter(|track| {
-                track
-                    .local_path()
-                    .is_some_and(|path| rescanned.iter().any(|root| path.starts_with(root)))
-            })
-            .map(|track| track.id.clone())
-            .collect();
-        self.apply(tracks, removed);
-    }
-
     pub(super) fn apply(&mut self, tracks: Vec<Track>, mut removed: HashSet<TrackId>) {
         if tracks.is_empty() && removed.is_empty() {
             return;
@@ -162,10 +148,5 @@ impl Library {
         self.recent.insert(0, id.clone());
         self.recent.truncate(100);
         true
-    }
-
-    pub fn search(&self, query: &str) -> impl Iterator<Item = &Track> {
-        let query = query.trim().to_lowercase();
-        self.tracks.iter().filter(move |t| t.matches(&query))
     }
 }

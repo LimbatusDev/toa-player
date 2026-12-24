@@ -57,8 +57,6 @@ pub enum PlaylistEdit {
     Create(String, Vec<TrackId>),
     Import(String, Vec<TrackId>),
     Rename(String),
-    AddCurrent,
-    AddQueue,
     Append(Vec<TrackId>),
     Move { from: usize, to: usize },
     Remove(usize),
@@ -95,7 +93,6 @@ pub trait PlayerControls: PlayerView {
         name: &str,
         edit: PlaylistEdit,
     ) -> Result<Option<String>, PlaylistError>;
-    fn toggle_favorite(&mut self) -> Result<(), StorageError>;
     fn set_favorites(&mut self, tracks: Vec<TrackId>, liked: bool) -> Result<(), StorageError>;
     fn toggle_following(&mut self, artist: &str) -> Result<(), StorageError>;
     fn remove_folder(&mut self, folder: &Path) -> Result<(), StorageError>;

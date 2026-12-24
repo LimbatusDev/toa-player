@@ -290,8 +290,8 @@ fn watched_folders_refresh_without_replacing_the_queue() {
     player.finish_scan(result).unwrap();
     assert!(player.take_scan().is_none());
     assert_eq!(player.library().tracks.len(), 2);
-    assert_eq!(player.library().search("New").count(), 1);
-    assert_eq!(player.library().search("Old").count(), 0);
+    assert!(player.library().tracks.iter().any(|t| t.title == "New"));
+    assert!(player.library().tracks.iter().all(|t| t.title != "Old"));
     assert_eq!(player.queue().len(), 1);
     assert_eq!(player.queue()[0].title, "Changed title");
     assert!(player.status().track.is_none());
@@ -321,8 +321,8 @@ fn renaming_a_song_preserves_references_across_restarts() {
     player.request_scan(ScanRequest::Open(vec![music]));
     let result = player.take_scan().unwrap().run(|_, _, _| {});
     player.finish_scan(result).unwrap();
-    player.toggle_favorite().unwrap();
     let old_id = TrackId::Local(old.clone());
+    player.set_favorites(vec![old_id.clone()], true).unwrap();
     let marked = player.library().favorites[&old_id];
     player
         .edit_playlist("", PlaylistEdit::Create("Mix".into(), vec![old_id; 2]))
@@ -467,7 +467,9 @@ fn ambiguous_hard_links_do_not_steal_favorites() {
     player.request_scan(ScanRequest::Open(vec![dir.path().to_owned()]));
     let result = player.take_scan().unwrap().run(|_, _, _| {});
     player.finish_scan(result).unwrap();
-    player.toggle_favorite().unwrap();
+    player
+        .set_favorites(vec![player.status().track.unwrap().id.clone()], true)
+        .unwrap();
     fs::hard_link(&old, dir.path().join("first.wav")).unwrap();
     fs::rename(&old, dir.path().join("second.wav")).unwrap();
     player.request_scan(ScanRequest::Rescan);
@@ -959,7 +961,9 @@ fn commands_history_and_session_work_without_a_window() {
     player.execute(Command::Pause).unwrap();
     player.execute(Command::Pause).unwrap();
     assert_eq!(device.get(), PlaybackState::Paused);
-    player.toggle_favorite().unwrap();
+    player
+        .set_favorites(vec![player.status().track.unwrap().id.clone()], true)
+        .unwrap();
     let marked = player.library().favorites[&paths[2]].unwrap();
     player.toggle_following("Mar").unwrap();
     player
@@ -1260,8 +1264,8 @@ fn playlists_preserve_order_duplicates_and_empty_lists_without_replacing_the_que
             .unwrap();
     }
     for edit in [
-        AddQueue,
-        AddCurrent,
+        Append(vec![a.id.clone(), b.id.clone()]),
+        Append(vec![a.id.clone()]),
         Move { from: 1, to: 2 },
         Rename("Mar".into()),
     ] {
@@ -1626,7 +1630,7 @@ fn independent_catalogs_reconcile_only_complete_listings_and_resolve_mixed_queue
         .unwrap();
     player.execute(Command::Next).unwrap();
     assert_eq!(player.status().track.unwrap().id, item(&a).id);
-    player.toggle_favorite().unwrap();
+    player.set_favorites(vec![item(&a).id], true).unwrap();
     player.execute(Command::Next).unwrap();
     assert_eq!(player.status().track.unwrap().id, item(&b).id);
     player.shutdown().unwrap();

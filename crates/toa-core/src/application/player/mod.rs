@@ -279,21 +279,7 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
         name: &str,
         edit: PlaylistEdit,
     ) -> Result<Option<String>, PlaylistError> {
-        self.library.edit_playlist(
-            &mut self.store,
-            name,
-            edit,
-            self.playback.status().track,
-            self.playback.tracks(),
-        )
-    }
-
-    fn toggle_favorite(&mut self) -> Result<(), StorageError> {
-        let Some(track) = self.playback.status().track else {
-            return Ok(());
-        };
-        let liked = !self.library.favorites.contains_key(&track.id);
-        self.set_favorites(vec![track.id.clone()], liked)
+        self.library.edit_playlist(&mut self.store, name, edit)
     }
 
     fn set_favorites(&mut self, tracks: Vec<TrackId>, liked: bool) -> Result<(), StorageError> {
