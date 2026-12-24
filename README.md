@@ -113,22 +113,16 @@ minimize the window or leave the spectrum view.
 
 Enable **YouTube Music** during setup or in **Settings → Sources**. It starts
 off. In **Library → YouTube Music**, search for a song or artist, or paste a
-watch link. Search works without signing in. It uses an unofficial public
-metadata endpoint, which may change or be unavailable in your region. A pasted
-link sends only the video ID to YouTube oEmbed. Neither receives your Google
-credentials. Startup, local searches and library rescans do not contact YouTube.
+watch link. When signed in, Toa searches music videos via the YouTube Data
+API. When signed out, **Search on the web ↗** opens YouTube Music in your
+browser. A pasted link sends only the video ID to YouTube oEmbed. Startup,
+local searches and library rescans do not contact YouTube.
 
 #### Connect a Google account (optional)
 
-1. In [Google Cloud](https://console.cloud.google.com/apis/credentials),
-   enable **YouTube Data API v3**, configure the OAuth consent screen, and
-   create an **OAuth client ID → Desktop app**. If the app is in testing,
-   add your Google account as a test user. Download the client JSON and keep
-   it private. Toa also accepts `TOA_GOOGLE_CLIENT_ID` and
-   `TOA_GOOGLE_CLIENT_SECRET` together in its runtime environment.
-2. In **Settings → Sources → YouTube Music**, select the sections to sync
-   and click **Sign in with Google**. Choose the desktop client JSON if
-   prompted. Select the account/channel in your browser and grant read-only
+1. In **Settings → Sources → YouTube Music**, select the sections to sync
+   and click **Sign in with Google**. You can also sign in from the library.
+2. Select the account/channel in your browser and grant read-only
    access (`youtube.readonly`). The browser returns to Toa via a temporary
    listener on `127.0.0.1`. Toa never asks for a password or browser cookies.
 3. Open **Library → YouTube Music** to browse **Liked videos**, your own
@@ -161,6 +155,62 @@ Clear the search or select **Linked files** to manage linked songs.
 live in `youtube-music.json` beside the library database. Signing out keeps
 these links. Disabling the source keeps links and cached catalog entries but
 blocks new playback through the provider.
+
+#### For maintainers: configure Google sign-in
+
+Register a **Desktop app** client once for Toa. Listeners don't need a
+Google Cloud project or credentials file.
+
+1. Create a [Google Cloud project](https://console.cloud.google.com/projectcreate)
+   and enable [YouTube Data API v3](https://console.cloud.google.com/apis/library/youtube.googleapis.com).
+2. In [Google Auth Platform](https://console.cloud.google.com/auth/overview),
+   set the app name and support email. For external testing, select **External**
+   and add your account under **Audience → Test users**. In **Data Access**,
+   add `https://www.googleapis.com/auth/youtube.readonly`.
+3. Under [Clients](https://console.cloud.google.com/auth/clients), choose
+   **Create client → Desktop app**. Download the JSON outside the checkout,
+   for example to `~/.config/toa/google-oauth.json`. The desktop flow uses
+   PKCE and a loopback port assigned by the OS.
+4. Set the path in your build environment before running Cargo or packaging:
+
+   ```sh
+   export TOA_GOOGLE_OAUTH_FILE="$HOME/.config/toa/google-oauth.json"
+   cargo run
+   # For a macOS distribution build:
+   make app
+   ```
+
+The build includes only the installed client's ID and client secret. As
+[Google explains](https://developers.google.com/identity/protocols/oauth2/native-app),
+desktop clients are public: anyone with the binary can recover those values.
+Never use server credentials, API keys or user tokens for this step. Keep
+the downloaded JSON out of Git. For development without a bundled client,
+set `TOA_GOOGLE_CLIENT_ID` and `TOA_GOOGLE_CLIENT_SECRET` at runtime.
+Without a configured client, new sign-ins are unavailable.
+
+External projects in **Testing** typically issue seven-day refresh tokens
+for this scope. Before public distribution, publish the consent screen and
+complete any required [Google verification](https://support.google.com/cloud/answer/9110914).
+
+#### Build with GitHub Actions
+
+1. In **Settings → Environments**, create `distribution`. Restrict deployment
+   branches to `main` and add an environment secret `TOA_GOOGLE_OAUTH_JSON`
+   containing the complete **Desktop app** JSON. With the GitHub CLI, after
+   creating the environment, you can upload it directly from the file:
+
+   ```sh
+   gh secret set TOA_GOOGLE_OAUTH_JSON --env distribution < "$HOME/.config/toa/google-oauth.json"
+   ```
+
+2. Once the workflow is on `main`, choose **Actions → Package Toa → Run
+   workflow** on `main`. Download the macOS DMG, Linux DEB/RPM and Windows
+   executable from **Artifacts**. The workflow does not publish a release.
+   The macOS build is ad hoc signed; see [Packaging](#packaging).
+
+The workflow uses a temporary file on each hosted runner. Pull request CI
+doesn't use this environment. Anyone with the packaged app can still inspect
+its desktop client ID and secret.
 
 ### Optional integrations
 

@@ -1,10 +1,8 @@
 //! Google OAuth for installed apps. Only the system browser sees the sign-in
-//! page. Neither the client JSON nor the callback can select a token endpoint.
+//! page. Neither the build configuration nor the callback selects an endpoint.
 use std::{
-    fs,
     io::{BufRead, BufReader, Read, Write},
     net::{Ipv4Addr, TcpListener, TcpStream},
-    path::Path,
     thread,
     time::{Duration, Instant},
 };
@@ -21,6 +19,7 @@ use url::Url;
 use super::account::{AccountError as Error, Result};
 
 const SCOPE: &str = "https://www.googleapis.com/auth/youtube.readonly";
+const DESKTOP_CLIENT: &str = include_str!(concat!(env!("OUT_DIR"), "/google-desktop.json"));
 
 #[derive(Serialize, Deserialize)]
 pub(super) struct Client {
@@ -42,30 +41,22 @@ pub(super) struct Grant {
     pub channel: String,
 }
 
-fn configured_client() -> Option<Client> {
-    Some(Client {
-        client_id: std::env::var("TOA_GOOGLE_CLIENT_ID").ok()?,
-        client_secret: std::env::var("TOA_GOOGLE_CLIENT_SECRET").ok()?,
-    })
-}
-
 pub fn client_configured() -> bool {
-    configured_client().is_some()
+    Client::load().is_ok()
 }
 
 impl Client {
-    pub fn load(path: Option<&Path>) -> Result<Self> {
-        #[derive(Deserialize)]
-        struct Desktop {
-            installed: Client,
-        }
-        let client = if let Some(path) = path {
-            let file = fs::File::open(path).map_err(|_| Error::Configuration)?;
-            serde_json::from_reader::<_, Desktop>(file.take(32 * 1024))
-                .map_err(|_| Error::Configuration)?
-                .installed
+    pub fn load() -> Result<Self> {
+        let client = if DESKTOP_CLIENT.is_empty() {
+            // Local development without embedding a client in the binary.
+            Self {
+                client_id: std::env::var("TOA_GOOGLE_CLIENT_ID")
+                    .map_err(|_| Error::Configuration)?,
+                client_secret: std::env::var("TOA_GOOGLE_CLIENT_SECRET")
+                    .map_err(|_| Error::Configuration)?,
+            }
         } else {
-            configured_client().ok_or(Error::Configuration)?
+            serde_json::from_str(DESKTOP_CLIENT).map_err(|_| Error::Configuration)?
         };
         if !client.client_id.ends_with(".apps.googleusercontent.com")
             || client.client_secret.trim().is_empty()

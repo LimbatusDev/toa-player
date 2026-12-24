@@ -5,7 +5,6 @@ use std::sync::{
 };
 
 use chrono::{DateTime, Local};
-use rfd::FileDialog;
 use slint::{ComponentHandle, Image, Rgba8Pixel, SharedPixelBuffer};
 
 use super::super::{
@@ -16,8 +15,8 @@ use super::{
     AppWindow, YouTubeMusic, Youtube, YoutubeStatus, YoutubeTab as Tab, model, rows, show_error,
 };
 use crate::adapters::outbound::youtube_music::{
-    Account, AccountError as Error, AccountRequest as Request, Collection, SyncOptions,
-    client_configured,
+    Account, AccountError as Error, AccountRequest as Request, Collection, SearchError,
+    SyncOptions, client_configured,
 };
 
 fn status(error: Error) -> Status {
@@ -76,6 +75,12 @@ fn show(view: &Youtube, provider: &YouTubeMusic, library: &Account, tab: Tab, id
 }
 
 fn clear(view: &Youtube) {
+    if view.get_connected()
+        || view.get_tab() != Tab::Linked
+        || view.get_status() == YoutubeStatus::Searching
+    {
+        view.invoke_reset();
+    }
     view.set_connected(false);
     view.set_channel(Default::default());
     view.set_avatar(Default::default());
@@ -86,9 +91,6 @@ fn clear(view: &Youtube) {
         playlists: true,
         subscriptions: true,
     });
-    if view.get_tab() != Tab::Linked {
-        view.invoke_reset();
-    }
 }
 
 fn profile(view: &Youtube, account: &Account) {
@@ -140,7 +142,16 @@ fn open(url: &str) {
     }
 }
 
-pub(super) fn bind(ui: &AppWindow, provider: &YouTubeMusic) {
+enum Job {
+    Account(Request),
+    Search { query: String, signed_in: bool },
+}
+
+pub(super) fn bind(
+    ui: &AppWindow,
+    provider: &YouTubeMusic,
+    searches: Arc<AtomicU64>,
+) -> impl Fn(u64, String, bool) -> bool + use<> {
     let view = ui.global::<Youtube>();
     view.set_configured(client_configured());
     let library = Arc::new(Mutex::new(None::<Account>));
@@ -193,13 +204,62 @@ pub(super) fn bind(ui: &AppWindow, provider: &YouTubeMusic) {
 
     let generation = Arc::new(AtomicU64::new(0));
     let token = generation.clone();
-    let (tx, rx) = mpsc::channel::<(u64, Request)>();
+    let (tx, rx) = mpsc::channel::<(u64, Job)>();
     let weak = ui.as_weak();
     let links = provider.clone();
     let cache = library.clone();
     std::thread::spawn(move || {
         let mut service = links.account_service();
-        for (version, request) in rx {
+        for (version, job) in rx {
+            let request = match job {
+                Job::Account(request) => request,
+                Job::Search { query, signed_in } => {
+                    let current = || searches.load(Ordering::Acquire) == version;
+                    if !current() {
+                        continue;
+                    }
+                    let result = service.search(&query, signed_in, &current);
+                    let searches = searches.clone();
+                    let links = links.clone();
+                    let cache = cache.clone();
+                    let _ = weak.upgrade_in_event_loop(move |ui| {
+                        let view = ui.global::<Youtube>();
+                        if !view.get_active() || searches.load(Ordering::Acquire) != version {
+                            return;
+                        }
+                        match result {
+                            Ok(songs) => {
+                                rows(&view, &links, songs);
+                                view.set_status(YoutubeStatus::Results);
+                            }
+                            Err(SearchError::Expired) => {
+                                clear(&view);
+                                *cache.lock().unwrap() = None;
+                                view.set_account_status(Status::Expired);
+                            }
+                            Err(SearchError::Account(error)) => {
+                                view.invoke_reset();
+                                view.set_account_status(status(error));
+                            }
+                            Err(SearchError::Denied) => view.set_status(YoutubeStatus::Denied),
+                            Err(SearchError::SignIn) => view.set_status(YoutubeStatus::SignIn),
+                            Err(SearchError::Unavailable) => {
+                                view.set_status(YoutubeStatus::Unavailable)
+                            }
+                            Err(SearchError::RateLimited) => {
+                                view.set_status(YoutubeStatus::Limited)
+                            }
+                            Err(SearchError::InvalidResponse) => {
+                                view.set_status(YoutubeStatus::Invalid)
+                            }
+                            Err(SearchError::InvalidLink) => {
+                                view.set_status(YoutubeStatus::BadLink)
+                            }
+                        }
+                    });
+                    continue;
+                }
+            };
             let current = || token.load(Ordering::Acquire) == version;
             let initial = matches!(request, Request::Restore | Request::Connect(..));
             let browsing = matches!(request, Request::Playlist(_));
@@ -245,6 +305,7 @@ pub(super) fn bind(ui: &AppWindow, provider: &YouTubeMusic) {
         }
     });
 
+    let submit = tx.clone();
     let weak = ui.as_weak();
     view.on_account(move |action| {
         let ui = weak.unwrap();
@@ -265,7 +326,6 @@ pub(super) fn bind(ui: &AppWindow, provider: &YouTubeMusic) {
             subscriptions: options.subscriptions,
         };
         let (request, state) = match action {
-            Action::Setup => return open("https://console.cloud.google.com/apis/credentials"),
             Action::Permissions => return open("https://myaccount.google.com/permissions"),
             Action::Cancel => {
                 generation.fetch_add(1, Ordering::Release);
@@ -275,19 +335,8 @@ pub(super) fn bind(ui: &AppWindow, provider: &YouTubeMusic) {
             _ if view.get_account_busy() => return,
             Action::Restore => (Request::Restore, Status::Restoring),
             Action::Disconnect => (Request::Disconnect, Status::Disconnecting),
-            Action::Connect if !view.get_connected() => {
-                let path = if view.get_configured() {
-                    None
-                } else {
-                    let Some(path) = FileDialog::new()
-                        .add_filter("Google OAuth", &["json"])
-                        .pick_file()
-                    else {
-                        return;
-                    };
-                    Some(path)
-                };
-                (Request::Connect(path, options), Status::Connecting)
+            Action::Connect if !view.get_connected() && view.get_configured() => {
+                (Request::Connect(options), Status::Connecting)
             }
             Action::Sync if view.get_connected() => (Request::Sync(options), Status::Syncing),
             Action::Playlist if view.get_connected() => (
@@ -298,11 +347,16 @@ pub(super) fn bind(ui: &AppWindow, provider: &YouTubeMusic) {
         };
         view.set_account_status(state);
         let version = generation.fetch_add(1, Ordering::AcqRel) + 1;
-        if tx.send((version, request)).is_err() {
+        if tx.send((version, Job::Account(request))).is_err() {
             view.set_account_status(Status::Unavailable);
         }
     });
     view.invoke_account(Action::Restore);
+    move |version, query, signed_in| {
+        submit
+            .send((version, Job::Search { query, signed_in }))
+            .is_ok()
+    }
 }
 
 #[cfg(test)]

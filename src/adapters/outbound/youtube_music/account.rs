@@ -5,9 +5,10 @@ use keyring::Entry;
 use ureq::Agent;
 
 use super::{
-    Account, SyncOptions, YouTubeMusic,
+    Account, SearchError, Song, SyncOptions, YouTubeMusic,
     auth::{Client, Grant},
     library::Api,
+    search::{is_link, search},
 };
 use crate::preferences;
 
@@ -16,7 +17,7 @@ const MAX_AGE: i64 = 30 * 24 * 60 * 60;
 
 pub enum AccountRequest {
     Restore,
-    Connect(Option<PathBuf>, SyncOptions),
+    Connect(SyncOptions),
     Sync(SyncOptions),
     Playlist(String),
     Disconnect,
@@ -89,6 +90,43 @@ impl AccountService {
         self.entry()?
             .set_password(&data)
             .map_err(|_| Error::Keyring)
+    }
+
+    fn refresh(&mut self, mut grant: Grant) -> Result<()> {
+        let token = grant.client.refresh(&self.agent, &grant.refresh_token)?;
+        if let Some(new) = token.refresh_token {
+            grant.refresh_token = new;
+            self.save_grant(&grant)?;
+        }
+        self.access = Some(token.access_token);
+        Ok(())
+    }
+
+    /// Use the same worker and token as library synchronization. A link is
+    /// always a public metadata lookup, even with a connected account.
+    pub fn search(
+        &mut self,
+        query: &str,
+        signed_in: bool,
+        current: &dyn Fn() -> bool,
+    ) -> std::result::Result<Vec<Song>, SearchError> {
+        if !signed_in || is_link(query) {
+            return search(&self.agent, query, None, current);
+        }
+        let mut result = search(&self.agent, query, self.access.as_deref(), current);
+        if matches!(result, Err(SearchError::SignIn | SearchError::Expired)) && current() {
+            self.access = None;
+            result = match self.grant().and_then(|grant| self.refresh(grant)) {
+                Ok(()) => search(&self.agent, query, self.access.as_deref(), current),
+                Err(Error::Expired) => Err(SearchError::Expired),
+                Err(Error::Unavailable) => Err(SearchError::Unavailable),
+                Err(e) => Err(SearchError::Account(e)),
+            };
+        }
+        if matches!(result, Err(SearchError::Expired)) && current() {
+            self.forget(false).map_err(SearchError::Account)?;
+        }
+        result
     }
 
     fn store(&self, account: &Account) -> Result<()> {
@@ -172,8 +210,8 @@ impl AccountService {
         request: AccountRequest,
         current: &dyn Fn() -> bool,
     ) -> Result<Option<Account>> {
-        if let AccountRequest::Connect(path, options) = request {
-            let client = Client::load(path.as_deref())?;
+        if let AccountRequest::Connect(options) = request {
+            let client = Client::load()?;
             let token = client.authorize(&self.agent, current)?;
             let refresh_token = token
                 .refresh_token
@@ -216,17 +254,12 @@ impl AccountService {
         // the last complete snapshot rather than merging a partial response.
         let had_token = self.access.is_some();
         for attempt in 0..=1 {
-            let (account, mut grant) = self.restore()?.ok_or(Error::Expired)?;
+            let (account, grant) = self.restore()?.ok_or(Error::Expired)?;
             if !current() {
                 return Err(Error::Cancelled);
             }
             if self.access.is_none() {
-                let token = grant.client.refresh(&self.agent, &grant.refresh_token)?;
-                if let Some(new) = token.refresh_token {
-                    grant.refresh_token = new;
-                    self.save_grant(&grant)?;
-                }
-                self.access = Some(token.access_token);
+                self.refresh(grant)?;
             }
             let api = Api {
                 agent: &self.agent,
@@ -294,6 +327,78 @@ mod tests {
         service.store(&account).unwrap();
         service.agent = mock(|_| panic!("unexpected network request"));
         service
+    }
+
+    #[test]
+    fn search_refreshes_once_and_reuses_the_session_without_sending_it_to_oembed() {
+        use std::sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        };
+
+        let dir = tempfile::tempdir().unwrap();
+        let mut service = signed_in(dir.path());
+        service.access = Some("old".into());
+        assert_eq!(
+            service.search("Duo", false, &|| true),
+            Err(SearchError::SignIn)
+        );
+        assert!(service.search("Duo", true, &|| false).unwrap().is_empty());
+        let count = Arc::new(AtomicUsize::new(0));
+        let calls = count.clone();
+        service.agent = mock(move |req| match calls.fetch_add(1, Ordering::Relaxed) {
+            0 => {
+                assert_eq!(req.uri().path(), "/youtube/v3/search");
+                assert_eq!(req.headers()["authorization"], "Bearer old");
+                (401, Value::Null)
+            }
+            1 => {
+                assert_eq!(req.uri().path(), "/token");
+                (
+                    200,
+                    json!({"access_token":"fresh","refresh_token":"rotated"}),
+                )
+            }
+            2 | 4 => {
+                assert_eq!(req.uri().path(), "/youtube/v3/search");
+                assert_eq!(req.headers()["authorization"], "Bearer fresh");
+                (200, json!({"items":[]}))
+            }
+            3 => {
+                assert_eq!(req.uri().path(), "/oembed");
+                assert!(!req.headers().contains_key("authorization"));
+                (401, Value::Null)
+            }
+            _ => panic!("unexpected request"),
+        });
+        service.search("Duo", true, &|| true).unwrap();
+        assert_eq!(service.grant().unwrap().refresh_token, "rotated");
+        assert_eq!(
+            service.search("https://youtu.be/abc-def_G12", true, &|| true),
+            Err(SearchError::InvalidLink)
+        );
+        service.search("Band", true, &|| true).unwrap();
+        assert_eq!(count.load(Ordering::Relaxed), 5);
+    }
+
+    #[test]
+    fn search_after_restore_clears_the_account_if_the_grant_was_revoked() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut service = signed_in(dir.path());
+        service
+            .run(AccountRequest::Restore, &|| true)
+            .unwrap()
+            .unwrap();
+        service.agent = mock(|req| {
+            assert_eq!(req.uri().path(), "/token");
+            (400, json!({"error":"invalid_grant"}))
+        });
+        assert_eq!(
+            service.search("Duo", true, &|| true),
+            Err(SearchError::Expired)
+        );
+        assert!(!dir.path().join(CACHE).exists());
+        assert!(matches!(service.grant(), Err(Error::Expired)));
     }
 
     #[test]

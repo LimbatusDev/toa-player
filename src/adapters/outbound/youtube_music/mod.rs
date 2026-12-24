@@ -23,7 +23,7 @@ use super::filesystem::supported;
 pub use account::{AccountError, AccountRequest};
 pub use auth::client_configured;
 pub use library::{Account, Collection, SyncOptions};
-pub use search::{SearchError, search};
+pub use search::{SearchError, is_link};
 
 pub const SOURCE: &str = "youtube-music";
 const FILE: &str = "youtube-music.json";

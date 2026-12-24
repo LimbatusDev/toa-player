@@ -358,7 +358,8 @@ export component OnboardingView inherits Rectangle {
                     SourceText {
                         horizontal-stretch: 1;
                         name: "YouTube Music";
-                        note: @tr("Search and optional Google sign-in");
+                        note: Youtube.configured ? @tr("Search and optional Google sign-in")
+                            : @tr("SettingsView" => "Open song links and play linked files.");
                     }
                     Text {
                         text: Youtube.active ? @tr("SettingsView" => "Disable") : @tr("SettingsView" => "Enable");

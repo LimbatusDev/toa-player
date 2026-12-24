@@ -7,11 +7,11 @@ export struct YoutubeSong {
 }
 
 export enum YoutubeAction { open, link, unlink, play, next, enqueue }
-export enum YoutubeStatus { linked, searching, results, unavailable, limited, invalid, bad-link, region, file-error, library }
+export enum YoutubeStatus { linked, searching, results, unavailable, limited, invalid, bad-link, sign-in, denied, file-error, library }
 export enum YoutubeTab { linked, likes, playlists, playlist, subscriptions }
 export struct YoutubeCollection { id: string, title: string }
 export struct YoutubeOptions { likes: bool, playlists: bool, subscriptions: bool }
-export enum YoutubeAccountAction { restore, connect, sync, playlist, disconnect, cancel, setup, permissions }
+export enum YoutubeAccountAction { restore, connect, sync, playlist, disconnect, cancel, permissions }
 export enum YoutubeAccountStatus {
     idle, restoring, connecting, syncing, disconnecting, configuration, browser, denied,
     timeout, expired, no-channel, unavailable, limited, invalid, keyring, storage, revoke-failed
@@ -35,6 +35,7 @@ export global Youtube {
     in property <string> synced;
     in property <YoutubeOptions> sections;
     in-out property <YoutubeOptions> options: { likes: true, playlists: true, subscriptions: true };
+    out property <bool> has-selection: options.likes || options.playlists || options.subscriptions;
     in property <YoutubeAccountStatus> account-status;
     out property <bool> account-busy: account-status == YoutubeAccountStatus.restoring
         || account-status == YoutubeAccountStatus.connecting || account-status == YoutubeAccountStatus.syncing
@@ -42,9 +43,9 @@ export global Youtube {
     out property <string> account-message: account-status == YoutubeAccountStatus.connecting ? @tr("Finish signing in with Google in your browser.")
         : account-status == YoutubeAccountStatus.syncing ? @tr("Syncing YouTube library…")
         : account-status == YoutubeAccountStatus.disconnecting ? @tr("Signing out…")
-        : account-status == YoutubeAccountStatus.configuration ? @tr("Choose the OAuth JSON for a Google Desktop app.")
+        : account-status == YoutubeAccountStatus.configuration ? @tr("Google sign-in is unavailable in this version of Toa.")
         : account-status == YoutubeAccountStatus.browser ? @tr("Could not open the browser or receive the sign-in response.")
-        : account-status == YoutubeAccountStatus.denied ? @tr("Access denied. Check YouTube Data API v3 and the read-only permission.")
+        : account-status == YoutubeAccountStatus.denied ? @tr("Google denied access. Check your account and allow read-only access to YouTube.")
         : account-status == YoutubeAccountStatus.timeout ? @tr("Sign-in timed out. Try again.")
         : account-status == YoutubeAccountStatus.expired ? @tr("Access expired. Sign in again.")
         : account-status == YoutubeAccountStatus.no-channel ? @tr("Google did not return a YouTube channel. Try another account.")
@@ -60,6 +61,7 @@ export global Youtube {
     callback open-collection(string);
     callback reset();
     callback edited();
+    pure callback is-link(string) -> bool;
     callback search();
     callback action(YoutubeAction, string);
 }

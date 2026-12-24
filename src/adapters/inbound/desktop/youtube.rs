@@ -1,12 +1,10 @@
 mod account;
 
 use std::{
-    cell::OnceCell,
     rc::Rc,
     sync::{
         Arc,
         atomic::{AtomicU64, Ordering},
-        mpsc,
     },
     thread,
 };
@@ -19,7 +17,7 @@ use super::{
     AppWindow, Controller, LibraryTab, Music, Nav, Youtube, YoutubeAccountAction, YoutubeAction,
     YoutubeSong, YoutubeStatus, YoutubeTab, catalog::model, show_error,
 };
-use crate::adapters::outbound::youtube_music::{self, SearchError, Song, YouTubeMusic};
+use crate::adapters::outbound::youtube_music::{Song, YouTubeMusic, is_link};
 
 pub(super) fn configure(ui: &AppWindow, catalogs: &[(SourceId, CatalogOptions)]) {
     let view = ui.global::<Youtube>();
@@ -84,16 +82,6 @@ fn song(row: YoutubeSong) -> Song {
     }
 }
 
-fn search_status(error: SearchError) -> YoutubeStatus {
-    match error {
-        SearchError::Unavailable => YoutubeStatus::Unavailable,
-        SearchError::RateLimited => YoutubeStatus::Limited,
-        SearchError::InvalidResponse => YoutubeStatus::Invalid,
-        SearchError::InvalidLink => YoutubeStatus::BadLink,
-        SearchError::Region => YoutubeStatus::Region,
-    }
-}
-
 impl Controller {
     pub(super) fn bind_youtube(
         self: &Rc<Self>,
@@ -116,7 +104,8 @@ impl Controller {
             linked(&view, &links);
         });
         view.invoke_reset();
-        account::bind(ui, &provider);
+        let submit = account::bind(ui, &provider, generation.clone());
+        view.on_is_link(|query| is_link(&query));
         let cancel = generation.clone();
         let weak = ui.as_weak();
         view.on_edited(move || {
@@ -134,14 +123,11 @@ impl Controller {
             }
         });
 
-        // Serialize lookups and discard obsolete requests before sending them.
-        let worker = OnceCell::new();
-        let links = provider.clone();
         let weak = ui.as_weak();
         view.on_search(move || {
             let ui = weak.unwrap();
             let view = ui.global::<Youtube>();
-            if !view.get_active() || view.get_busy() {
+            if !view.get_active() || view.get_busy() || view.get_account_busy() {
                 return;
             }
             let query = view.get_query().trim().to_owned();
@@ -149,44 +135,22 @@ impl Controller {
                 view.invoke_reset();
                 return;
             }
+            if !view.get_connected() && !is_link(&query) {
+                let mut url = url::Url::parse("https://music.youtube.com/search").unwrap();
+                url.query_pairs_mut().append_pair("q", &query);
+                if let Err(error) = webbrowser::open(url.as_str()) {
+                    show_error(error.to_string());
+                }
+                return;
+            }
             view.set_songs(Default::default());
             view.set_tab(YoutubeTab::Linked);
             view.set_status(YoutubeStatus::Searching);
-            let tx = worker.get_or_init(|| {
-                let (tx, rx) = mpsc::channel::<(u64, String)>();
-                let weak = weak.clone();
-                let links = links.clone();
-                let token = generation.clone();
-                thread::spawn(move || {
-                    for (version, query) in rx {
-                        let current = || token.load(Ordering::Acquire) == version;
-                        if !current() {
-                            continue;
-                        }
-                        let result = youtube_music::search(&query, current);
-                        let token = token.clone();
-                        let links = links.clone();
-                        let _ = weak.upgrade_in_event_loop(move |ui| {
-                            let view = ui.global::<Youtube>();
-                            if !view.get_active() || token.load(Ordering::Acquire) != version {
-                                return;
-                            }
-                            match result {
-                                Ok(songs) => {
-                                    rows(&view, &links, songs);
-                                    view.set_status(YoutubeStatus::Results);
-                                }
-                                Err(error) => view.set_status(search_status(error)),
-                            }
-                        });
-                    }
-                });
-                tx
-            });
-            if tx
-                .send((generation.load(Ordering::Acquire), query))
-                .is_err()
-            {
+            if !submit(
+                generation.load(Ordering::Acquire),
+                query,
+                view.get_connected(),
+            ) {
                 view.set_status(YoutubeStatus::Unavailable);
             }
         });

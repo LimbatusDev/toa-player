@@ -1377,8 +1377,12 @@ msgid "Continue without a folder"
 msgstr "Continuar sin carpeta"
 
 msgctxt "SettingsView"
-msgid "Search without an account or sign in to see your library."
-msgstr "Busca sin cuenta o inicia sesión para ver tu biblioteca."
+msgid "Sign in to search and browse your library in Toa."
+msgstr "Inicia sesión para buscar música y consultar tu biblioteca en Toa."
+
+msgctxt "SettingsView"
+msgid "Open song links and play linked files."
+msgstr "Abre enlaces de canciones y reproduce archivos vinculados."
 
 msgctxt "SettingsView"
 msgid "Read-only access. Choose what to sync below."
@@ -1397,12 +1401,24 @@ msgid "Search YouTube Music or play a linked file."
 msgstr "Busca en YouTube Music o reproduce un archivo vinculado."
 
 msgctxt "YoutubePane"
+msgid "Search on the web ↗"
+msgstr "Buscar en la web ↗"
+
+msgctxt "YoutubePane"
+msgid "Text searches open in your browser. Paste a song link to see it here."
+msgstr "Las búsquedas se abren en el navegador. Pega el enlace de una canción para verla aquí."
+
+msgctxt "YoutubePane"
 msgid "YouTube Music is unavailable. Check your connection and try again."
 msgstr "YouTube Music no está disponible. Revisa la conexión e inténtalo de nuevo."
 
 msgctxt "YoutubePane"
-msgid "YouTube Music is unavailable in this region. Try a song link."
-msgstr "YouTube Music no está disponible en esta región. Prueba con el enlace de una canción."
+msgid "Sign in to search within Toa."
+msgstr "Inicia sesión para buscar desde Toa."
+
+msgctxt "YoutubePane"
+msgid "YouTube denied this search. Check your account permissions or try a song link."
+msgstr "YouTube denegó la búsqueda. Revisa los permisos de tu cuenta o prueba con el enlace de una canción."
 
 msgctxt "YoutubePane"
 msgid "Could not read YouTube Music results. Try a song link."
@@ -1443,10 +1459,6 @@ msgstr "Última sincronización: {}"
 msgctxt "YoutubeAccount"
 msgid "Read your liked videos, playlists and subscriptions. Toa won’t change your account."
 msgstr "Consulta tus «Me gusta», listas y suscripciones. Toa solo tendrá acceso de lectura."
-
-msgctxt "YoutubeAccount"
-msgid "First sign-in: enable YouTube Data API v3 in Google Cloud and choose your Desktop app OAuth JSON when prompted."
-msgstr "Primer acceso: activa YouTube Data API v3 en Google Cloud y elige el archivo JSON de OAuth para aplicaciones de escritorio cuando se te solicite."
 
 msgctxt "YoutubeAccount"
 msgid "Sign in with Google"
@@ -1513,16 +1525,16 @@ msgid "Signing out…"
 msgstr "Cerrando sesión…"
 
 msgctxt "Youtube"
-msgid "Choose the OAuth JSON for a Google Desktop app."
-msgstr "Elige el archivo JSON de OAuth de Google para una aplicación de escritorio."
+msgid "Google sign-in is unavailable in this version of Toa."
+msgstr "El inicio de sesión con Google no está disponible en esta versión de Toa."
 
 msgctxt "Youtube"
 msgid "Could not open the browser or receive the sign-in response."
 msgstr "No se pudo abrir el navegador o recibir la respuesta de inicio de sesión."
 
 msgctxt "Youtube"
-msgid "Access denied. Check YouTube Data API v3 and the read-only permission."
-msgstr "Acceso denegado. Comprueba YouTube Data API v3 y el permiso de lectura."
+msgid "Google denied access. Check your account and allow read-only access to YouTube."
+msgstr "Google denegó el acceso. Revisa tu cuenta y permite el acceso de solo lectura a YouTube."
 
 msgctxt "Youtube"
 msgid "Sign-in timed out. Try again."

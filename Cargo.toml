@@ -73,6 +73,7 @@ keyring = { version = "3.6", features = ["windows-native"] }
 souvlaki = { version = "0.9.3", default-features = false, features = ["use_zbus"] }
 
 [build-dependencies]
+serde_json = "1"
 slint-build = "1.19"
 
 [dev-dependencies]

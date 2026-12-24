@@ -1,110 +1,120 @@
-use std::{
-    collections::HashSet,
-    time::{Duration, SystemTime},
-};
+use std::collections::HashSet;
 
-use chrono::{DateTime, Utc};
-use serde_json::{Value, json};
-use ureq::{Agent, Body, http::Response};
+use serde_json::Value;
+use ureq::{Agent, Body};
 use url::Url;
 
 use super::{Song, valid_id};
 
 #[derive(Debug, PartialEq)]
 pub enum SearchError {
+    SignIn,
+    Expired,
+    Denied,
     Unavailable,
     RateLimited,
     InvalidResponse,
     InvalidLink,
-    Region,
+    Account(super::AccountError),
 }
 
-type Result<T> = std::result::Result<T, SearchError>;
-
-pub fn search(query: &str, current: impl Fn() -> bool) -> Result<Vec<Song>> {
-    let agent: Agent = Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(8)))
-        .max_redirects(0)
-        .http_status_as_error(false)
-        .build()
-        .into();
-    lookup(&agent, query.trim(), current)
+// Keep URL-like input out of both text search and the browser fallback,
+// including invalid or scheme-relative links.
+pub fn is_link(query: &str) -> bool {
+    query.contains("://") || query.trim_start().starts_with("//")
 }
 
-fn read(response: std::result::Result<Response<Body>, ureq::Error>) -> Result<Value> {
-    let mut response = response.map_err(|_| SearchError::Unavailable)?;
-    match response.status().as_u16() {
-        200 => response
-            .body_mut()
-            .with_config()
-            .limit(2 * 1024 * 1024)
-            .read_json()
-            .map_err(|_| SearchError::InvalidResponse),
-        429 => Err(SearchError::RateLimited),
-        _ => Err(SearchError::Unavailable),
-    }
-}
-
-fn lookup(agent: &Agent, query: &str, current: impl Fn() -> bool) -> Result<Vec<Song>> {
+pub(super) fn search(
+    agent: &Agent,
+    query: &str,
+    access: Option<&str>,
+    current: &dyn Fn() -> bool,
+) -> Result<Vec<Song>, SearchError> {
+    let query = query.trim();
     if query.is_empty() || !current() {
         return Ok(Vec::new());
     }
-    if query.contains("://") {
+    let (request, link) = if is_link(query) {
         // Never send an arbitrary URL, playlist ID, or share token to oEmbed.
         let id = video_id(query).ok_or(SearchError::InvalidLink)?;
-        let data = read(
-            agent
-                .get("https://www.youtube.com/oembed")
-                .query("url", format!("https://www.youtube.com/watch?v={id}"))
-                .query("format", "json")
-                .call(),
-        )?;
-        let song = Song {
-            id,
-            title: text(&data["title"]),
-            artist: text(&data["author_name"])
-                .trim_end_matches(" - Topic")
-                .to_owned(),
-            album: String::new(),
-        };
-        return if song.valid() {
-            Ok(vec![song])
-        } else {
-            Err(SearchError::InvalidResponse)
-        };
+        let request = agent
+            .get("https://www.youtube.com/oembed")
+            .query("url", format!("https://www.youtube.com/watch?v={id}"))
+            .query("format", "json");
+        (request, Some(id))
+    } else {
+        let access = access
+            .filter(|token| !token.trim().is_empty())
+            .ok_or(SearchError::SignIn)?;
+        let request = agent
+            .get("https://www.googleapis.com/youtube/v3/search")
+            .header("Authorization", format!("Bearer {access}"))
+            .query_pairs([
+                ("part", "snippet"),
+                ("type", "video"),
+                ("videoCategoryId", "10"),
+                ("maxResults", "25"),
+                ("q", query),
+            ]);
+        (request, None)
+    };
+    let mut response = request
+        .config()
+        .max_redirects(0)
+        .http_status_as_error(false)
+        .build()
+        .call()
+        .map_err(|_| SearchError::Unavailable)?;
+    match response.status().as_u16() {
+        200 => {}
+        429 => return Err(SearchError::RateLimited),
+        // A private or missing video says nothing about the OAuth session.
+        400 | 401 | 403 | 404 if link.is_some() => return Err(SearchError::InvalidLink),
+        401 => return Err(SearchError::Expired),
+        403 => return Err(forbidden(response.body_mut())),
+        _ => return Err(SearchError::Unavailable),
     }
-    // The unofficial WEB_REMIX songs filter can change. Do not request the
-    // player endpoint or send anything about the local library.
-    let now: DateTime<Utc> = SystemTime::now().into();
-    let data = read(
-        agent
-            .post("https://music.youtube.com/youtubei/v1/search?prettyPrint=false")
-            .header("Origin", "https://music.youtube.com")
-            .send_json(json!({
-                "context": {"client": {"clientName": "WEB_REMIX", "hl": "en",
-                    "clientVersion": now.format("1.%Y%m%d.01.00").to_string()}},
-                "params": "EgWKAQIIAWoMEA4QChADEAQQCRAF",
-                "query": query
-            })),
-    )?;
-    let songs = parse(&data)?;
-    // The service also returns an ordinary empty shelf in unsupported regions.
-    if songs.is_empty()
-        && current()
-        && let Ok(mut home) = agent
-            .get("https://music.youtube.com/")
-            .header("Accept-Language", "en")
-            .call()
-        && let Ok(body) = home
-            .body_mut()
-            .with_config()
-            .limit(32 * 1024)
-            .read_to_string()
-        && body.contains("YouTube Music is not available in your area")
+    let data: Value = response
+        .body_mut()
+        .with_config()
+        .limit(2 * 1024 * 1024)
+        .read_json()
+        .map_err(|_| SearchError::InvalidResponse)?;
+    if let Some(id) = link {
+        let song =
+            song(&id, &data["title"], &data["author_name"]).ok_or(SearchError::InvalidResponse)?;
+        return Ok(vec![song]);
+    }
+    parse(&data)
+}
+
+fn forbidden(body: &mut Body) -> SearchError {
+    let data = body
+        .with_config()
+        .limit(16 * 1024)
+        .read_json::<Value>()
+        .unwrap_or_default();
+    let error = &data["error"];
+    let mut reasons = error["errors"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| entry["reason"].as_str());
+    if error["status"] == "RESOURCE_EXHAUSTED"
+        || reasons.any(|reason| {
+            matches!(
+                reason,
+                "quotaExceeded"
+                    | "dailyLimitExceeded"
+                    | "rateLimitExceeded"
+                    | "userRateLimitExceeded"
+            )
+        })
     {
-        return Err(SearchError::Region);
+        SearchError::RateLimited
+    } else {
+        SearchError::Denied
     }
-    Ok(songs)
 }
 
 fn video_id(input: &str) -> Option<String> {
@@ -128,92 +138,41 @@ fn video_id(input: &str) -> Option<String> {
     valid_id(&id).then_some(id)
 }
 
-fn text(value: &Value) -> String {
-    value.as_str().unwrap_or_default().trim().to_owned()
-}
-
-fn parse(data: &Value) -> Result<Vec<Song>> {
-    let contents = &data["contents"];
-    let page = contents
-        .pointer("/tabbedSearchResultsRenderer/tabs/0/tabRenderer/content")
-        .unwrap_or(contents);
-    let sections = page["sectionListRenderer"]["contents"]
+fn parse(data: &Value) -> Result<Vec<Song>, SearchError> {
+    let items = data["items"]
         .as_array()
         .ok_or(SearchError::InvalidResponse)?;
-    let mut songs = Vec::new();
     let mut seen = HashSet::new();
-    let mut empty = sections.is_empty();
-    for section in sections {
-        if section
-            .pointer("/itemSectionRenderer/contents/0/messageRenderer")
-            .is_some()
-        {
-            empty = true;
-        }
-        let Some(items) = section["musicShelfRenderer"]["contents"].as_array() else {
-            continue;
-        };
-        empty |= items.is_empty();
-        for item in items {
-            if let Some(song) = parse_song(&item["musicResponsiveListItemRenderer"])
-                && seen.insert(song.id.clone())
-            {
-                songs.push(song);
-                if songs.len() == 25 {
-                    return Ok(songs);
-                }
+    let songs: Vec<_> = items
+        .iter()
+        .filter_map(|item| {
+            let id = &item["id"];
+            if id.get("kind").is_some_and(|kind| kind != "youtube#video") {
+                return None;
             }
-        }
-    }
-    if !empty && songs.is_empty() {
+            let id = id["videoId"].as_str()?;
+            let snippet = &item["snippet"];
+            let song = song(id, &snippet["title"], &snippet["channelTitle"])?;
+            seen.insert(id).then_some(song)
+        })
+        .take(25)
+        .collect();
+    if !items.is_empty() && songs.is_empty() {
         return Err(SearchError::InvalidResponse);
     }
     Ok(songs)
 }
 
-fn parse_song(row: &Value) -> Option<Song> {
-    let runs = |column: usize| {
-        row["flexColumns"][column]["musicResponsiveListItemFlexColumnRenderer"]["text"]["runs"]
-            .as_array()
-    };
-    let title = runs(0)?.first()?;
-    let id = row["playlistItemData"]["videoId"]
-        .as_str()
-        .or_else(|| title["navigationEndpoint"]["watchEndpoint"]["videoId"].as_str())?;
-    let details = runs(1)?;
-    let mut artists = Vec::new();
-    let mut album = String::new();
-    for run in details {
-        let browse = &run["navigationEndpoint"]["browseEndpoint"];
-        let kind = browse
-            .pointer(
-                "/browseEndpointContextSupportedConfigs/browseEndpointContextMusicConfig/pageType",
-            )
-            .and_then(Value::as_str);
-        let key = browse["browseId"].as_str().unwrap_or_default();
-        if kind == Some("MUSIC_PAGE_TYPE_ARTIST") || key.starts_with("UC") {
-            artists.push(text(&run["text"]));
-        } else if kind == Some("MUSIC_PAGE_TYPE_ALBUM") || key.starts_with("MPRE") {
-            album = text(&run["text"]);
-        }
-    }
-    let artist = if artists.is_empty() {
-        let first = details
-            .iter()
-            .map(|run| text(&run["text"]))
-            .find(|s| !matches!(s.as_str(), "" | "Song" | "•" | "·"))?;
-        if first.contains(':') && first.chars().all(|c| c.is_ascii_digit() || c == ':') {
-            return None;
-        }
-        first
-    } else {
-        artists.join(", ")
-    };
+fn song(id: &str, title: &Value, artist: &Value) -> Option<Song> {
     let song = Song {
         id: id.into(),
-        title: text(&title["text"]),
-        artist,
-        album,
+        title: title.as_str()?.trim().to_owned(),
+        artist: artist
+            .as_str()?
+            .trim()
+            .trim_end_matches(" - Topic")
+            .to_owned(),
+        album: String::new(),
     };
     song.valid().then_some(song)
 }
@@ -221,116 +180,199 @@ fn parse_song(row: &Value) -> Option<Song> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
+    use std::collections::HashMap;
+    use ureq::{
+        SendBody,
+        http::{Request, Response},
+        middleware::MiddlewareNext,
+    };
 
-    fn mock(handler: impl Fn(ureq::http::Uri) -> (u16, String) + Send + Sync + 'static) -> Agent {
+    fn mock(handler: impl Fn(Request<SendBody>) -> (u16, Value) + Send + Sync + 'static) -> Agent {
         Agent::config_builder()
-            .http_status_as_error(false)
-            .middleware(
-                move |req: ureq::http::Request<ureq::SendBody>,
-                      _: ureq::middleware::MiddlewareNext| {
-                    let (status, body) = handler(req.uri().clone());
-                    Ok(Response::builder()
-                        .status(status)
-                        .body(Body::builder().data(body))
-                        .unwrap())
-                },
-            )
+            .middleware(move |req: Request<SendBody>, _: MiddlewareNext| {
+                let (status, body) = handler(req);
+                Ok(Response::builder()
+                    .status(status)
+                    .body(Body::builder().data(body.to_string()))
+                    .unwrap())
+            })
             .build()
             .into()
     }
 
     #[test]
-    fn songs_have_stable_ids_and_preserve_artists_without_importing_duplicates() {
-        let row = json!({"musicResponsiveListItemRenderer": {
-            "playlistItemData": {"videoId": "abc-def_G12"},
-            "flexColumns": [
-                {"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":" Río "}]}}},
-                {"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[
-                    {"text":"Duo","navigationEndpoint":{"browseEndpoint":{"browseId":"UC12"}}},
-                    {"text":" & "},
-                    {"text":"Sol","navigationEndpoint":{"browseEndpoint":{"browseId":"UC34"}}},
-                    {"text":" • "},
-                    {"text":"Mar","navigationEndpoint":{"browseEndpoint":{"browseId":"MPRE8"}}}
-                ]}}}
-            ]
-        }});
-        let mut bad = row.clone();
-        bad["musicResponsiveListItemRenderer"]["playlistItemData"]["videoId"] =
-            json!("?path=/file");
-        let data = json!({"contents":{"tabbedSearchResultsRenderer":{"tabs":[{"tabRenderer":{"content":{
-            "sectionListRenderer":{"contents":[{"musicShelfRenderer":{"contents":[bad,row,row]}}]}
-        }}}]}}});
-        let result = parse(&data).unwrap();
+    fn text_search_uses_oauth_for_one_page_of_music_videos() {
+        let agent = mock(|req| {
+            assert_eq!(req.method(), "GET");
+            assert_eq!(req.headers()["authorization"], "Bearer private-access");
+            let uri = req.uri();
+            assert_eq!(uri.scheme_str(), Some("https"));
+            assert_eq!(uri.host(), Some("www.googleapis.com"));
+            assert_eq!(uri.path(), "/youtube/v3/search");
+            assert!(!uri.to_string().contains("private-access"));
+            let url = Url::parse(&uri.to_string()).unwrap();
+            let query: HashMap<_, _> = url.query_pairs().into_owned().collect();
+            assert_eq!(query.len(), 5);
+            assert_eq!(query["part"], "snippet");
+            assert_eq!(query["type"], "video");
+            assert_eq!(query["videoCategoryId"], "10");
+            assert_eq!(query["maxResults"], "25");
+            assert_eq!(query["q"], "Río & Sol + #1");
+            (
+                200,
+                json!({"nextPageToken":"ignored","items":[
+                    {"id":{"kind":"youtube#video","videoId":"abc-def_G12"},
+                     "snippet":{"title":" Río ","channelTitle":" Duo - Topic "}},
+                    {"id":{"kind":"youtube#video","videoId":"12345678901"},
+                     "snippet":{"title":"Sol","channelTitle":"Band"}}
+                ]}),
+            )
+        });
+        let access = Some("private-access");
+        let songs = search(&agent, " Río & Sol + #1 ", access, &|| true).unwrap();
+        assert_eq!(songs.len(), 2);
+        assert_eq!(songs[0].title, "Río");
+        assert_eq!(songs[0].artist, "Duo");
+        assert!(songs[0].album.is_empty());
         assert_eq!(
-            result,
-            [Song {
-                id: "abc-def_G12".into(),
-                title: "Río".into(),
-                artist: "Duo, Sol".into(),
-                album: "Mar".into()
-            }]
-        );
-        assert_eq!(
-            result[0].web_url().unwrap(),
+            songs[0].web_url().unwrap(),
             "https://music.youtube.com/watch?v=abc-def_G12"
         );
-        assert_eq!(
-            parse(&json!({"contents":{}})),
-            Err(SearchError::InvalidResponse)
-        );
+        assert_eq!(songs[1].artist, "Band");
+        assert_eq!(songs[1].id, "12345678901");
     }
 
     #[test]
-    fn links_are_normalized_before_requesting_only_public_metadata() {
-        let agent = mock(|uri| {
-            assert_eq!(uri.host(), Some("www.youtube.com"));
-            assert_eq!(uri.path(), "/oembed");
-            assert!(!uri.query().unwrap().contains("private"));
-            assert!(uri.query().unwrap().contains("abc-def_G12"));
+    fn filters_non_videos_invalid_metadata_and_duplicate_ids() {
+        let agent = mock(|_| {
             (
                 200,
-                json!({"title":"Song","author_name":"Artist - Topic"}).to_string(),
+                json!({"items":[
+                    {"id":{"kind":"youtube#playlist","videoId":"12345678901"},
+                     "snippet":{"title":"Mix","channelTitle":"Duo"}},
+                    {"id":{"videoId":"?path=/file"},"snippet":{"title":"Bad","channelTitle":"Duo"}},
+                    {"id":{"videoId":"12345678901"},"snippet":{"title":"  ","channelTitle":"Duo"}},
+                    {"id":{"videoId":"abc-def_G12"},"snippet":{"title":"Missing artist"}},
+                    {"id":{"videoId":"abc-def_G12"},"snippet":{"title":"First","channelTitle":"Duo"}},
+                    {"id":{"videoId":"abc-def_G12"},"snippet":{"title":"Repeat","channelTitle":"Duo"}}
+                ]}),
             )
         });
-        let songs = lookup(
-            &agent,
-            "https://music.youtube.com/watch?v=abc-def_G12&list=private",
-            || true,
-        )
-        .unwrap();
-        assert_eq!(songs[0].artist, "Artist");
-        assert_eq!(songs[0].id, "abc-def_G12");
-        assert_eq!(
-            video_id("https://youtu.be/abc-def_G12?si=ignored").as_deref(),
-            Some("abc-def_G12")
-        );
-        for bad in [
-            "https://other.invalid/watch?v=abc-def_G12",
-            "https://music.youtube.com/watch?v=short",
-            "https://music.youtube.com/playlist?list=abc-def_G12",
+        let songs = search(&agent, "Duo", Some("token"), &|| true).unwrap();
+        assert_eq!(songs.len(), 1);
+        assert_eq!(songs[0].title, "First");
+    }
+
+    #[test]
+    fn links_only_send_the_canonical_public_url_even_when_signed_in() {
+        let agent = mock(|req| {
+            assert_eq!(req.method(), "GET");
+            assert!(!req.headers().contains_key("authorization"));
+            let uri = req.uri();
+            assert_eq!(uri.scheme_str(), Some("https"));
+            assert_eq!(uri.host(), Some("www.youtube.com"));
+            assert_eq!(uri.path(), "/oembed");
+            assert!(!uri.to_string().contains("private"));
+            let url = Url::parse(&uri.to_string()).unwrap();
+            let query: HashMap<_, _> = url.query_pairs().into_owned().collect();
+            assert_eq!(query.len(), 2);
+            assert_eq!(query["format"], "json");
+            assert_eq!(query["url"], "https://www.youtube.com/watch?v=abc-def_G12");
+            (200, json!({"title":"Song","author_name":"Artist - Topic"}))
+        });
+        for (query, access) in [
+            (
+                "https://music.youtube.com/watch?v=abc-def_G12&list=private",
+                Some("private-access"),
+            ),
+            ("https://youtu.be/abc-def_G12?si=private-share", None),
         ] {
-            assert_eq!(lookup(&agent, bad, || true), Err(SearchError::InvalidLink));
+            let songs = search(&agent, query, access, &|| true).unwrap();
+            assert_eq!(songs[0].artist, "Artist");
+            assert_eq!(songs[0].id, "abc-def_G12");
         }
     }
 
     #[test]
-    fn cancelled_or_empty_queries_make_no_requests_and_region_errors_are_distinct() {
+    fn no_requests_for_invalid_links_empty_cancelled_or_signed_out_text_searches() {
         let agent = mock(|_| panic!("unexpected network request"));
-        assert_eq!(lookup(&agent, "", || true).unwrap(), []);
-        assert_eq!(lookup(&agent, "query", || false).unwrap(), []);
-        let agent = mock(|uri| match uri.path() {
-            "/youtubei/v1/search" => (
-                200,
-                json!({"contents":{"sectionListRenderer":{"contents":[]}}}).to_string(),
-            ),
-            "/" => (200, "YouTube Music is not available in your area".into()),
-            _ => panic!("unexpected endpoint"),
-        });
-        assert_eq!(lookup(&agent, "query", || true), Err(SearchError::Region));
-        let agent = mock(|_| (429, String::new()));
+        assert_eq!(search(&agent, "  ", None, &|| true).unwrap(), []);
         assert_eq!(
-            lookup(&agent, "query", || true),
-            Err(SearchError::RateLimited)
+            search(&agent, "query", Some("token"), &|| false).unwrap(),
+            []
+        );
+        for access in [None, Some("  ")] {
+            assert_eq!(
+                search(&agent, "query", access, &|| true),
+                Err(SearchError::SignIn)
+            );
+        }
+        for bad in [
+            "https://other.invalid/watch?v=abc-def_G12",
+            "//other.invalid/watch?v=abc-def_G12",
+            "http://youtu.be/abc-def_G12",
+            "https://user@youtu.be/abc-def_G12",
+            "https://youtu.be:444/abc-def_G12",
+            "https://music.youtube.com/watch?v=short",
+            "https://music.youtube.com/playlist?list=abc-def_G12",
+        ] {
+            assert_eq!(
+                search(&agent, bad, Some("token"), &|| true),
+                Err(SearchError::InvalidLink)
+            );
+        }
+    }
+
+    #[test]
+    fn empty_page_is_valid_and_does_not_trigger_a_fallback() {
+        let agent = mock(|req| {
+            assert_eq!(req.uri().path(), "/youtube/v3/search");
+            (200, json!({"items":[]}))
+        });
+        assert_eq!(
+            search(&agent, "query", Some("token"), &|| true).unwrap(),
+            []
+        );
+    }
+
+    #[test]
+    fn only_api_auth_errors_require_refresh_and_quota_errors_are_distinct() {
+        use SearchError::*;
+
+        let reason = |reason: &str| json!({"error":{"errors":[{"reason":reason}]}});
+        for (status, body, expected) in [
+            (401, Value::Null, Expired),
+            (403, reason("quotaExceeded"), RateLimited),
+            (403, reason("dailyLimitExceeded"), RateLimited),
+            (403, reason("rateLimitExceeded"), RateLimited),
+            (403, reason("userRateLimitExceeded"), RateLimited),
+            (
+                403,
+                json!({"error":{"status":"RESOURCE_EXHAUSTED"}}),
+                RateLimited,
+            ),
+            (403, reason("forbidden"), Denied),
+            (429, Value::Null, RateLimited),
+            (503, Value::Null, Unavailable),
+            (200, json!({}), InvalidResponse),
+            (200, json!({"items":[{}]}), InvalidResponse),
+        ] {
+            let agent = mock(move |_| (status, body.clone()));
+            assert_eq!(
+                search(&agent, "query", Some("token"), &|| true),
+                Err(expected)
+            );
+        }
+        let agent = mock(|_| (401, Value::Null));
+        assert_eq!(
+            search(
+                &agent,
+                "https://youtu.be/abc-def_G12",
+                Some("token"),
+                &|| true
+            ),
+            Err(InvalidLink)
         );
     }
 }

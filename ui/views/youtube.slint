@@ -53,7 +53,6 @@ export component YoutubeAccount inherits VerticalLayout {
         || Youtube.account-status == YoutubeAccountStatus.syncing;
     property <bool> needs-cleanup: Youtube.account-status == YoutubeAccountStatus.storage
         || Youtube.account-status == YoutubeAccountStatus.keyring;
-    property <bool> selected: Youtube.options.likes || Youtube.options.playlists || Youtube.options.subscriptions;
     HorizontalLayout {
         spacing: 12px;
         if Youtube.connected && Youtube.avatar.width > 0: Rectangle {
@@ -77,20 +76,15 @@ export component YoutubeAccount inherits VerticalLayout {
             Text {
                 text: Youtube.connected
                     ? (Youtube.synced == "" ? @tr("Sync to refresh your library.") : @tr("Last sync: {}", Youtube.synced))
-                    : @tr("Read your liked videos, playlists and subscriptions. Toa won’t change your account.");
+                    : Youtube.configured ? @tr("Read your liked videos, playlists and subscriptions. Toa won’t change your account.")
+                    : @tr("Youtube" => "Google sign-in is unavailable in this version of Toa.");
                 color: Theme.muted;
                 font-size: 14px;
                 wrap: word-wrap;
             }
         }
     }
-    if !Youtube.connected && !Youtube.configured && !root.needs-cleanup: Text {
-        text: @tr("First sign-in: enable YouTube Data API v3 in Google Cloud and choose your Desktop app OAuth JSON when prompted.");
-        color: Theme.muted;
-        font-size: 14px;
-        wrap: word-wrap;
-    }
-    HorizontalLayout {
+    if Youtube.connected || Youtube.configured: HorizontalLayout {
         spacing: 14px;
         SyncChoice {
             label: @tr("YoutubePane" => "Liked videos");
@@ -121,22 +115,17 @@ export component YoutubeAccount inherits VerticalLayout {
             text: @tr("SettingsView" => "Cancel");
             clicked => { Youtube.account(YoutubeAccountAction.cancel); }
         }
-        if !Youtube.account-busy && !Youtube.connected && !root.needs-cleanup: PillButton {
+        if Youtube.configured && !Youtube.account-busy && !Youtube.connected && !root.needs-cleanup: PillButton {
             height: 38px;
             text: @tr("Sign in with Google");
             primary: true;
-            enabled: root.selected;
+            enabled: Youtube.has-selection;
             clicked => { Youtube.account(YoutubeAccountAction.connect); }
-        }
-        if !Youtube.account-busy && !Youtube.connected && !Youtube.configured && !root.needs-cleanup: LinkButton {
-            text: "Google Cloud ↗";
-            text-color: Theme.accent;
-            clicked => { Youtube.account(YoutubeAccountAction.setup); }
         }
         if !Youtube.account-busy && (Youtube.connected || root.needs-cleanup): PillButton {
             height: 38px;
             primary: true;
-            enabled: !Youtube.connected || root.selected;
+            enabled: !Youtube.connected || Youtube.has-selection;
             text: Youtube.connected ? @tr("Sync now") : @tr("Retry");
             clicked => { Youtube.account(Youtube.connected ? YoutubeAccountAction.sync : YoutubeAccountAction.restore); }
         }
@@ -207,14 +196,14 @@ export component YoutubePane inherits VerticalLayout {
             }
         }
         PillButton {
-            text: @tr("SearchView" => "Search");
+            text: !Youtube.connected && !Youtube.is-link(Youtube.query) ? @tr("Search on the web ↗") : @tr("SearchView" => "Search");
             height: 44px;
             primary: true;
-            enabled: !Youtube.busy && Youtube.query != "";
+            enabled: !Youtube.busy && !Youtube.account-busy && Youtube.query != "";
             clicked => { Youtube.search(); }
         }
     }
-    HorizontalLayout {
+    if Youtube.configured || Youtube.connected: HorizontalLayout {
         spacing: 20px;
         if Youtube.connected && Youtube.sections.likes: TabButton {
             text: @tr("Liked videos");
@@ -238,9 +227,22 @@ export component YoutubePane inherits VerticalLayout {
         }
         Rectangle { horizontal-stretch: 1; }
         LinkButton {
-            text: Youtube.connected ? @tr("Account") : @tr("Sign in with Google");
+            property <bool> connecting: Youtube.account-status == YoutubeAccountStatus.connecting;
+            text: self.connecting ? @tr("SettingsView" => "Cancel")
+                : Youtube.connected ? @tr("Account") : @tr("Sign in with Google");
             text-color: Theme.accent;
-            clicked => { Nav.settings-tab = SettingsTab.sources; Nav.go(Screen.settings); }
+            enabled: self.connecting || !Youtube.account-busy;
+            clicked => {
+                if self.connecting {
+                    Youtube.account(YoutubeAccountAction.cancel);
+                } else if Youtube.connected || !Youtube.has-selection || Youtube.account-status == YoutubeAccountStatus.keyring
+                    || Youtube.account-status == YoutubeAccountStatus.storage {
+                    Nav.settings-tab = SettingsTab.sources;
+                    Nav.go(Screen.settings);
+                } else {
+                    Youtube.account(YoutubeAccountAction.connect);
+                }
+            }
         }
     }
     if Youtube.tab == YoutubeTab.playlist: HorizontalLayout {
@@ -273,10 +275,12 @@ export component YoutubePane inherits VerticalLayout {
     }
     if Youtube.status != YoutubeStatus.library || (Youtube.account-message == "" && Youtube.songs.length == 0 && Youtube.collections.length == 0): Text {
         text: Youtube.status == YoutubeStatus.searching ? @tr("SearchView" => "Searching…")
-            : Youtube.status == YoutubeStatus.linked ? @tr("Search YouTube Music or play a linked file.")
+            : Youtube.status == YoutubeStatus.linked ? (Youtube.connected ? @tr("Search YouTube Music or play a linked file.")
+                : @tr("Text searches open in your browser. Paste a song link to see it here."))
             : Youtube.status == YoutubeStatus.library ? @tr("No items to show for this channel.")
             : Youtube.status == YoutubeStatus.unavailable ? @tr("YouTube Music is unavailable. Check your connection and try again.")
-            : Youtube.status == YoutubeStatus.region ? @tr("YouTube Music is unavailable in this region. Try a song link.")
+            : Youtube.status == YoutubeStatus.sign-in ? @tr("Sign in to search within Toa.")
+            : Youtube.status == YoutubeStatus.denied ? @tr("YouTube denied this search. Check your account permissions or try a song link.")
             : Youtube.status == YoutubeStatus.limited ? @tr("AppWindow" => "Too many requests. Try again later.")
             : Youtube.status == YoutubeStatus.invalid ? @tr("Could not read YouTube Music results. Try a song link.")
             : Youtube.status == YoutubeStatus.bad-link ? @tr("Enter a YouTube Music song link or a search term.")
