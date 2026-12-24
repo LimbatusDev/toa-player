@@ -461,7 +461,7 @@ export component LibraryView inherits Rectangle {
             vertical-stretch: 1;
             pane := ListView {
                 property <length> available: max(1px, self.visible-width - 80px);
-                property <int> columns: max(1, floor((self.available + 32px) / 252px));
+                property <int> columns: max(4, floor((self.available + 24px) / 216px));
                 width: parent.width;
                 height: parent.height;
                 horizontal-scrollbar-policy: always-off;
@@ -474,7 +474,7 @@ export component LibraryView inherits Rectangle {
                         y: 4px;
                         available: pane.available;
                         fixed-columns: pane.columns;
-                        column-gap: 32px;
+                        column-gap: 24px;
                         title-size: 16px;
                         text-gap: 12px;
                         albums: Browse.albums;
