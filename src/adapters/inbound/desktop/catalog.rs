@@ -10,7 +10,8 @@ use toa_core::{
 };
 
 use super::{
-    Album, AppWindow, FolderInfo, Music, Nav, Screen, Selection, SongRef, TrackInfo, format_time,
+    Album, AppWindow, FolderInfo, GroupInfo, Music, Nav, Screen, Selection, SongRef, TrackInfo,
+    format_time,
 };
 pub(super) use index::search::SearchIndex;
 use index::{Index, Song, folders::Folders, search::normalize};
@@ -25,6 +26,8 @@ pub(super) struct Catalog {
     index: Index,
     query: String,
     browser: Folders,
+    artist_groups: Vec<(String, Vec<usize>)>,
+    genre_groups: Vec<(String, Vec<usize>)>,
 }
 
 pub(super) struct AlbumSelection {
@@ -216,6 +219,18 @@ impl Catalog {
             .albums
             .get(index as usize)
             .map(|album| album.iter().cloned().collect())
+            .unwrap_or_default()
+    }
+
+    pub fn album_song_refs(&self, index: i32) -> Vec<SongRef> {
+        self.index
+            .albums
+            .get(index as usize)
+            .map(|album| {
+                (0..album.rows.len() as i32)
+                    .map(|track| SongRef { album: index, track })
+                    .collect()
+            })
             .unwrap_or_default()
     }
 

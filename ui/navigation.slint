@@ -3,7 +3,7 @@ import { Music, SourceAction } from "music.slint";
 export enum Screen { listen, library, album, artist, favorites, playlists, settings }
 export enum SettingsTab { sources, playback, equalizer, appearance, shortcuts, general, integrations }
 export enum PlayerPane { queue, lyrics, spectrum }
-export enum LibraryTab { albums, songs, folders }
+export enum LibraryTab { albums, artists, genres, songs, folders }
 
 export global Nav {
     in-out property <Screen> screen: Screen.listen;

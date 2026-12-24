@@ -8,6 +8,7 @@ export struct TrackInfo {
 export struct Album { title: string, artist: string, genre: string, year: string, tracks: [TrackInfo] }
 export struct SongRef { album: int, track: int }
 export struct FolderInfo { name: string, path: string, songs: int }
+export struct GroupInfo { name: string, cover-album: int, albums: int, songs: int }
 export struct CatalogInfo { source: string, name: string, active: bool, timeout: int }
 export enum Action { previous, next, shuffle, repeat, play-album, play-upcoming, move-up, move-down, remove, compact }
 export enum PlaylistAction { create, rename, delete-list, add-current, add-queue, move-up, move-down, remove }
@@ -23,6 +24,16 @@ export global Browse {
     in-out property <string> query;
     callback update();
     in property <[int]> albums;
+    in property <[GroupInfo]> artists;
+    in-out property <int> artist-index;
+    in property <[int]> artist-albums;
+    callback select-artist(int);
+    callback play-artist(int);
+    in property <[GroupInfo]> genres;
+    in-out property <int> genre-index;
+    in property <[int]> genre-albums;
+    callback select-genre(int);
+    callback play-genre(int);
     in property <[SongRef]> songs;
     in property <string> directory;
     in property <[FolderInfo]> folders;
@@ -39,6 +50,8 @@ export global Selection {
     in-out property <length> menu-x;
     in-out property <length> menu-y;
     callback select([SongRef], int, bool, bool, bool);
+    callback select-song(SongRef);
+    callback select-album(int);
     callback favorite(bool);
     callback enqueue();
     callback add-to-list(string, bool);

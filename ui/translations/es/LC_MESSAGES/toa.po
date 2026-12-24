@@ -442,6 +442,18 @@ msgctxt "LibraryView"
 msgid "No results found"
 msgstr "No se encontraron resultados"
 
+msgctxt "LibraryView"
+msgid "Genres"
+msgstr "Géneros"
+
+msgctxt "LibraryView"
+msgid "No artists found"
+msgstr "No se encontraron artistas"
+
+msgctxt "LibraryView"
+msgid "No genres found"
+msgstr "No se encontraron géneros"
+
 msgctxt "SongMenu"
 msgid "Add to playlist…"
 msgstr "Añadir a una lista…"

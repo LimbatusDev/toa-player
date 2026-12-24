@@ -1,11 +1,12 @@
-use std::time::Duration;
+use std::{collections::HashMap, time::Duration};
 
 use slint::ComponentHandle;
+use toa_core::domain::Track;
 
 use super::super::Browse;
 use super::{
-    AppWindow, Catalog, Music, album_model, folder_model, index::search::Field, normalize,
-    song_model,
+    AppWindow, Catalog, GroupInfo, Music, album_model, folder_model, index::search::Field, model,
+    normalize, song_model,
 };
 
 fn field(index: i32) -> Option<Field> {
@@ -15,8 +16,194 @@ fn field(index: i32) -> Option<Field> {
 impl Catalog {
     pub fn update_browse(&mut self, ui: &AppWindow) {
         self.update_albums(ui);
+        self.update_artists(ui);
+        self.update_genres(ui);
         self.update_songs(ui);
         self.update_folders(ui);
+    }
+
+    fn build_groups(
+        &self,
+        query: &str,
+        filter: Option<Field>,
+        descending: bool,
+        by_genre: bool,
+    ) -> Vec<(String, Vec<usize>)> {
+        let mut buckets: HashMap<String, (String, Vec<usize>)> = HashMap::new();
+        for i in 0..self.index.library_albums {
+            let album = &self.index.albums[i];
+            let first = album.first();
+            let raw = if by_genre {
+                first.genre.trim()
+            } else {
+                first.album_key().0.trim()
+            };
+            if raw.is_empty() {
+                continue;
+            }
+            let key = normalize(raw);
+            if !query.is_empty() {
+                let name_match = key.contains(query);
+                let album_match = normalize(first.album_title()).contains(query);
+                let artist_match = normalize(first.album_key().0).contains(query)
+                    || album.iter().any(|t| normalize(&t.artist).contains(query));
+                let track_match = album.iter().any(|t| normalize(&t.title).contains(query));
+                let year_match = first.year.is_some_and(|y| y.to_string().contains(query));
+                let genre_match = normalize(&first.genre).contains(query);
+                let duration_match = album.iter().any(|t| {
+                    t.duration
+                        .is_some_and(|d| super::format_time(d).contains(query))
+                });
+                let matches = match filter {
+                    Some(Field::Title) => name_match || album_match || track_match,
+                    Some(Field::Artist) => artist_match,
+                    Some(Field::Album) => album_match,
+                    Some(Field::Year) => year_match,
+                    Some(Field::Genre) => genre_match,
+                    Some(Field::Duration) => duration_match,
+                    None => {
+                        name_match
+                            || album_match
+                            || artist_match
+                            || track_match
+                            || year_match
+                            || genre_match
+                    }
+                };
+                if !matches {
+                    continue;
+                }
+            }
+            buckets
+                .entry(key)
+                .or_insert_with(|| (raw.to_owned(), Vec::new()))
+                .1
+                .push(i);
+        }
+        let mut groups: Vec<(String, Vec<usize>)> = buckets.into_values().collect();
+        groups.sort_by_cached_key(|(name, _)| normalize(name));
+        if descending {
+            groups.reverse();
+        }
+        groups
+    }
+
+    fn group_model(&self, groups: &[(String, Vec<usize>)]) -> slint::ModelRc<GroupInfo> {
+        model(
+            groups
+                .iter()
+                .map(|(name, albums)| GroupInfo {
+                    name: name.as_str().into(),
+                    cover_album: albums.first().copied().unwrap_or(0) as i32,
+                    albums: albums.len() as i32,
+                    songs: albums
+                        .iter()
+                        .map(|&i| self.index.albums[i].rows.len())
+                        .sum::<usize>() as i32,
+                })
+                .collect(),
+        )
+    }
+
+    pub fn update_artists(&mut self, ui: &AppWindow) {
+        let browse = ui.global::<Browse>();
+        let prev_name = usize::try_from(browse.get_artist_index())
+            .ok()
+            .and_then(|i| self.artist_groups.get(i))
+            .map(|(name, _)| normalize(name));
+        let query = normalize(browse.get_query().trim());
+        let filter = field(browse.get_filter_field());
+        let descending = browse.get_descending();
+        self.artist_groups = self.build_groups(&query, filter, descending, false);
+        let selected = prev_name
+            .and_then(|prev| {
+                self.artist_groups
+                    .iter()
+                    .position(|(name, _)| normalize(name) == prev)
+            })
+            .unwrap_or(0);
+        browse.set_artists(self.group_model(&self.artist_groups));
+        if self.artist_groups.is_empty() {
+            browse.set_artist_index(-1);
+            browse.set_artist_albums(album_model(Vec::new()));
+        } else {
+            self.select_artist(ui, selected as i32);
+        }
+    }
+
+    pub fn update_genres(&mut self, ui: &AppWindow) {
+        let browse = ui.global::<Browse>();
+        let prev_name = usize::try_from(browse.get_genre_index())
+            .ok()
+            .and_then(|i| self.genre_groups.get(i))
+            .map(|(name, _)| normalize(name));
+        let query = normalize(browse.get_query().trim());
+        let filter = field(browse.get_filter_field());
+        let descending = browse.get_descending();
+        self.genre_groups = self.build_groups(&query, filter, descending, true);
+        let selected = prev_name
+            .and_then(|prev| {
+                self.genre_groups
+                    .iter()
+                    .position(|(name, _)| normalize(name) == prev)
+            })
+            .unwrap_or(0);
+        browse.set_genres(self.group_model(&self.genre_groups));
+        if self.genre_groups.is_empty() {
+            browse.set_genre_index(-1);
+            browse.set_genre_albums(album_model(Vec::new()));
+        } else {
+            self.select_genre(ui, selected as i32);
+        }
+    }
+
+    pub fn select_artist(&self, ui: &AppWindow, index: i32) {
+        let browse = ui.global::<Browse>();
+        let Some((_, albums)) = usize::try_from(index)
+            .ok()
+            .and_then(|i| self.artist_groups.get(i))
+        else {
+            browse.set_artist_index(-1);
+            browse.set_artist_albums(album_model(Vec::new()));
+            return;
+        };
+        browse.set_artist_index(index);
+        browse.set_artist_albums(album_model(albums.clone()));
+    }
+
+    pub fn select_genre(&self, ui: &AppWindow, index: i32) {
+        let browse = ui.global::<Browse>();
+        let Some((_, albums)) = usize::try_from(index)
+            .ok()
+            .and_then(|i| self.genre_groups.get(i))
+        else {
+            browse.set_genre_index(-1);
+            browse.set_genre_albums(album_model(Vec::new()));
+            return;
+        };
+        browse.set_genre_index(index);
+        browse.set_genre_albums(album_model(albums.clone()));
+    }
+
+    pub fn artist_group_tracks(&self, index: i32) -> Vec<Track> {
+        self.group_tracks(&self.artist_groups, index)
+    }
+
+    pub fn genre_group_tracks(&self, index: i32) -> Vec<Track> {
+        self.group_tracks(&self.genre_groups, index)
+    }
+
+    fn group_tracks(&self, groups: &[(String, Vec<usize>)], index: i32) -> Vec<Track> {
+        usize::try_from(index)
+            .ok()
+            .and_then(|i| groups.get(i))
+            .map(|(_, albums)| {
+                albums
+                    .iter()
+                    .flat_map(|&album| self.index.albums[album].iter().cloned())
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 
     pub fn update_albums(&self, ui: &AppWindow) {
@@ -231,11 +418,10 @@ impl Catalog {
 }
 
 #[cfg(test)]
-use {slint::Model, toa_core::domain::Track};
+use slint::Model;
 
 #[test]
 fn song_filters_and_sorting_use_track_tags_and_keep_catalog_indices() {
-    use std::time::Duration;
     use toa_core::application::Library;
 
     let ui = super::test_window();

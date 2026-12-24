@@ -1,6 +1,7 @@
 use super::{AppWindow, Browse, Controller, Music, Selection, show_error, worker::Job};
 use slint::ComponentHandle;
 use std::{rc::Rc, time::Duration};
+use toa_core::ports::inbound::Command;
 
 impl Controller {
     pub(super) fn bind_browse(self: &Rc<Self>, ui: &AppWindow) {
@@ -31,6 +32,32 @@ impl Controller {
             let ui = c.ui();
             ui.global::<Selection>().invoke_clear();
             c.catalog.borrow_mut().enter(&ui, index);
+        });
+        let c = self.clone();
+        ui.global::<Browse>().on_select_artist(move |index| {
+            let ui = c.ui();
+            ui.global::<Selection>().invoke_clear();
+            c.catalog.borrow().select_artist(&ui, index);
+        });
+        let c = self.clone();
+        ui.global::<Browse>().on_play_artist(move |index| {
+            let tracks = c.catalog.borrow().artist_group_tracks(index);
+            if !tracks.is_empty() {
+                c.execute(Command::PlayTracks { tracks, start: 0 });
+            }
+        });
+        let c = self.clone();
+        ui.global::<Browse>().on_select_genre(move |index| {
+            let ui = c.ui();
+            ui.global::<Selection>().invoke_clear();
+            c.catalog.borrow().select_genre(&ui, index);
+        });
+        let c = self.clone();
+        ui.global::<Browse>().on_play_genre(move |index| {
+            let tracks = c.catalog.borrow().genre_group_tracks(index);
+            if !tracks.is_empty() {
+                c.execute(Command::PlayTracks { tracks, start: 0 });
+            }
         });
         let c = self.clone();
         let debounce = slint::Timer::default();

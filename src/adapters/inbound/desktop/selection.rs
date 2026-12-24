@@ -20,6 +20,14 @@ impl Controller {
             c.select_rows(songs, row, toggle, range, context);
         });
         let c = self.clone();
+        selection.on_select_song(move |song| {
+            c.select_single_song(song);
+        });
+        let c = self.clone();
+        selection.on_select_album(move |album| {
+            c.select_album_songs(album);
+        });
+        let c = self.clone();
         selection.on_favorite(move |liked| {
             c.submit(Job::Favorites(c.selected_ids(), liked));
         });
@@ -58,6 +66,27 @@ impl Controller {
                 }
             });
         });
+    }
+
+    fn select_single_song(&self, song: SongRef) {
+        let ui = self.ui();
+        let selection = ui.global::<Selection>();
+        let liked = self.catalog.borrow().liked(&song);
+        selection.set_anchor(-1);
+        selection.set_rows(ModelRc::default());
+        selection.set_all_liked(liked);
+        selection.set_songs(model(vec![song]));
+    }
+
+    fn select_album_songs(&self, album: i32) {
+        let ui = self.ui();
+        let selection = ui.global::<Selection>();
+        let catalog = self.catalog.borrow();
+        let songs = catalog.album_song_refs(album);
+        selection.set_anchor(-1);
+        selection.set_rows(ModelRc::default());
+        selection.set_all_liked(!songs.is_empty() && songs.iter().all(|song| catalog.liked(song)));
+        selection.set_songs(model(songs));
     }
 
     fn selected_ids(&self) -> Vec<TrackId> {
