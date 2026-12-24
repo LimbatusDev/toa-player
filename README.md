@@ -145,10 +145,17 @@ in [your Google Account](https://myaccount.google.com/permissions).
 
 #### Playback and linked files
 
-**YouTube Music ↗** opens the selected song in your browser. To play it
-inside Toa, choose **Link file…** and select your own audio file. The play,
-next and plus buttons use that file in the regular queue, including offline.
+Click **Play in Toa** to play a linked file or a **Local copy** from a
+music folder you added. Toa suggests a local copy only when the artist
+and title identify a single library track. It never saves these matches as
+links. **Open ↗** opens the song in YouTube Music in your browser.
 Toa does not stream or download YouTube audio.
+
+Under **…**, choose **Link file and play…** to select your own file or
+**Link file…** to save it for later. Linked files take precedence over
+matches. **Play next** and **Add to queue** use the same local audio.
+When you browse videos, Toa loads visible thumbnails from YouTube's image
+server without Google credentials. Images are kept in memory for that view.
 
 Clear the search or select **Linked files** to manage linked songs.
 **Unlink** keeps the audio file. Links (metadata, video IDs and local paths)
@@ -194,10 +201,11 @@ complete any required [Google verification](https://support.google.com/cloud/ans
 
 #### Build with GitHub Actions
 
-1. In **Settings → Environments**, create `distribution`. Restrict deployment
-   branches to `main` and add an environment secret `TOA_GOOGLE_OAUTH_JSON`
-   containing the complete **Desktop app** JSON. With the GitHub CLI, after
-   creating the environment, you can upload it directly from the file:
+1. In **Settings → Environments**, create `distribution`. Allow the `main`
+   branch and `v*` tags. Restrict who can create these tags to trusted
+   maintainers. Add an environment secret `TOA_GOOGLE_OAUTH_JSON` containing
+   the complete **Desktop app** JSON. With the GitHub CLI, after creating
+   the environment, you can upload it directly from the file:
 
    ```sh
    gh secret set TOA_GOOGLE_OAUTH_JSON --env distribution < "$HOME/.config/toa/google-oauth.json"
@@ -420,3 +428,21 @@ desktop entry, MIME associations and icon.
 
 The macOS bundle is signed ad hoc for local use. Public distribution requires
 Developer ID signing and notarization.
+
+#### Linux packages on GitHub Actions
+
+Pushing a new tag starting with `v` triggers **Actions → Linux packages**.
+Use a tag matching the version in `Cargo.toml`, e.g. `v0.1.0`. Package
+versions come from Cargo. Native Ubuntu 24.04 runners build the following
+six downloadable artifacts, without creating a GitHub Release:
+
+| CPU | Ubuntu | Fedora | AppImage |
+| --- | --- | --- | --- |
+| Intel/AMD 64-bit | `.deb` (amd64) | `.rpm` (x86_64) | `x86_64.AppImage` |
+| ARM 64-bit | `.deb` (arm64) | `.rpm` (aarch64) | `aarch64.AppImage` |
+
+The workflow verifies pinned versions of `appimagetool` and its runtime
+before use. It uses the same `distribution` environment as manual builds.
+If `TOA_GOOGLE_OAUTH_JSON` is missing, tag builds emit a warning and still
+produce packages with Google sign-in disabled. After downloading an AppImage,
+make it executable with `chmod +x`.

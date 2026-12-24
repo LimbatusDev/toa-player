@@ -1204,9 +1204,13 @@ fn a_queue_can_be_saved_before_starting_playback() {
 
 #[test]
 fn youtube_is_opt_in_and_uses_the_existing_playback_commands() {
-    use super::{LibraryTab, SettingsTab, Youtube, YoutubeAction, YoutubeStatus};
+    use super::{LibraryTab, SettingsTab, Youtube, YoutubeAction, YoutubeSong, YoutubeStatus};
     use crate::adapters::outbound::youtube_music::{Song, YouTubeMusic};
-    use toa_core::{application::SourceRegistry, ports::inbound::Command};
+    use toa_core::{
+        application::{Library, SourceRegistry},
+        domain::Track,
+        ports::inbound::Command,
+    };
 
     let ui = test_window();
     let dir = tempfile::tempdir().unwrap();
@@ -1218,6 +1222,7 @@ fn youtube_is_opt_in_and_uses_the_existing_playback_commands() {
         title: "Río".into(),
         artist: "Duo".into(),
         album: "Mar".into(),
+        thumbnail: String::new(),
     };
     provider.set_file(song.clone(), Some(file)).unwrap();
     let mut sources = SourceRegistry::new(LocalFiles(cached_tags(dir.path().into())));
@@ -1291,6 +1296,50 @@ fn youtube_is_opt_in_and_uses_the_existing_playback_commands() {
             matches!(work.try_recv(),Ok(Job::Execute(Command::Enqueue{track,next})) if *track==song.track() && next==expected)
         );
     }
+    // Search results may play a unique local match without persisting a link.
+    let local = Track {
+        artist: "Dúo".into(),
+        title: "Río".into(),
+        ..Track::from_path(dir.path().join("local.flac"))
+    };
+    let index = |tracks: Vec<Track>| {
+        let library = Library {
+            tracks: tracks.into(),
+            ..Default::default()
+        };
+        controller.catalog.borrow_mut().rebuild(&ui, &library, &[]);
+        controller.handle(super::Event::Indexed(super::SearchIndex::build(
+            library.tracks,
+        )));
+    };
+    index(vec![local.clone(), song.track()]);
+    let result = |video: &str, title: &str| YoutubeSong {
+        video_id: video.into(),
+        title: title.into(),
+        artist: "Duo".into(),
+        ..Default::default()
+    };
+    youtube.set_status(YoutubeStatus::Results);
+    youtube.set_songs(super::catalog::model(vec![
+        result("12345678901", "DUO - Río (OFFICIAL VIDEO)"),
+        result("12345678902", "Duo - Río (Live)"),
+    ]));
+    youtube.invoke_prepare_rows();
+    assert!(youtube.get_songs().row_data(0).unwrap().local_copy);
+    assert!(!youtube.get_songs().row_data(1).unwrap().local_copy);
+    youtube.invoke_action(YoutubeAction::Play, "12345678901".into());
+    assert!(
+        matches!(work.try_recv(), Ok(Job::Execute(Command::PlayTracks {tracks, start: 0})) if tracks == [local.clone()])
+    );
+    let second = Track {
+        title: local.title.clone(),
+        artist: local.artist.clone(),
+        ..Track::from_path(dir.path().join("other.flac"))
+    };
+    index(vec![local, second]);
+    assert!(!youtube.get_songs().row_data(0).unwrap().local_copy);
+    youtube.invoke_action(YoutubeAction::Play, "12345678901".into());
+    assert!(work.try_recv().is_err());
     youtube.set_status(YoutubeStatus::Searching);
     youtube.set_query("stale".into());
     options.enabled = false;

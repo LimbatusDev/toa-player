@@ -1433,8 +1433,28 @@ msgid "Could not access the linked file. Check the file and try again."
 msgstr "No se pudo acceder al archivo vinculado. Revisa el archivo e inténtalo de nuevo."
 
 msgctxt "YoutubePane"
-msgid "Open a song in YouTube Music or link your own audio file to play it in Toa."
-msgstr "Abre la canción en YouTube Music o vincula tu archivo de audio para reproducirlo en Toa."
+msgid "Search results"
+msgstr "Resultados de búsqueda"
+
+msgctxt "VideoRow"
+msgid "Play in Toa"
+msgstr "Reproducir en Toa"
+
+msgctxt "VideoRow"
+msgid "Open in YouTube Music"
+msgstr "Abrir en YouTube Music"
+
+msgctxt "VideoRow"
+msgid "Open ↗"
+msgstr "Abrir ↗"
+
+msgctxt "VideoRow"
+msgid "Local copy"
+msgstr "Copia local"
+
+msgctxt "VideoRow"
+msgid "Link file and play…"
+msgstr "Vincular y reproducir archivo…"
 
 msgctxt "YoutubePane"
 msgid "Link file…"

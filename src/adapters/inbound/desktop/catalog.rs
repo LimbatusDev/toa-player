@@ -14,7 +14,8 @@ use super::{
     format_time,
 };
 pub(super) use index::search::SearchIndex;
-use index::{Index, Song, folders::Folders, search::normalize};
+pub(super) use index::search::normalize;
+use index::{Index, Song, folders::Folders};
 
 #[cfg(test)]
 use super::tests::test_window;
@@ -218,6 +219,10 @@ impl Catalog {
 
     pub fn track(&self, song: SongRef) -> Option<&Track> {
         self.index.track((&song).into())
+    }
+
+    pub fn local_recordings(&self) -> impl Iterator<Item = (&str, &str, &Track)> {
+        self.index.local_recordings()
     }
 
     pub fn album(&self, index: i32) -> Vec<Track> {

@@ -177,10 +177,13 @@ impl Controller {
             Event::Imported(list) => self.imported(list),
             Event::Scan(scan) => self.scanned(scan),
             Event::Updated(snapshot, update) => self.render(snapshot, update),
-            Event::Indexed(index) => self
-                .catalog
-                .borrow_mut()
-                .indexed(&self.ui().global::<Music>(), index),
+            Event::Indexed(index) => {
+                let ui = self.ui();
+                self.catalog
+                    .borrow_mut()
+                    .indexed(&ui.global::<Music>(), index);
+                ui.global::<Youtube>().invoke_match_local();
+            }
             Event::Error(error) => show_error(error.message(&self.ui())),
             Event::Outputs(devices) => settings::refresh_outputs(&self.ui(), devices),
             Event::OutputSelected(device) => settings::confirm_output(&self.ui(), device),

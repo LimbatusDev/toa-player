@@ -22,7 +22,7 @@ use super::filesystem::supported;
 
 pub use account::{AccountError, AccountRequest};
 pub use auth::client_configured;
-pub use library::{Account, Collection, SyncOptions};
+pub use library::{Account, Collection, SyncOptions, video_thumbnail};
 pub use search::{SearchError, is_link};
 
 pub const SOURCE: &str = "youtube-music";
@@ -34,6 +34,8 @@ pub struct Song {
     pub title: String,
     pub artist: String,
     pub album: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub thumbnail: String,
 }
 
 fn valid_id(id: &str) -> bool {
@@ -130,7 +132,7 @@ impl YouTubeMusic {
 
     /// Single writer on the desktop's provider worker. Publish only after the
     /// atomic file replacement succeeds, without holding a lock during I/O.
-    pub fn set_file(&self, song: Song, path: Option<PathBuf>) -> io::Result<()> {
+    pub fn set_file(&self, mut song: Song, path: Option<PathBuf>) -> io::Result<()> {
         let mut next = self.snapshot().map_err(io::Error::other)?;
         if !song.valid() {
             return Err(io::ErrorKind::InvalidInput.into());
@@ -140,6 +142,8 @@ impl YouTubeMusic {
             if !path.is_absolute() || !supported(&path) || !path.is_file() {
                 return Err(io::ErrorKind::InvalidInput.into());
             }
+            // Linked files are available offline and outlive the account.
+            song.thumbnail.clear();
             links.insert(song.id.clone(), Link { song, path });
         } else {
             links.remove(&song.id);

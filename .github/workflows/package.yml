@@ -43,7 +43,7 @@ jobs:
             macOS) make dmg ;;
             Linux) make deb rpm ;;
             Windows)
-              export TOA_GOOGLE_OAUTH_FILE="$(cygpath -m "$client")"
+              TOA_GOOGLE_OAUTH_FILE="$(cygpath -m "$client")"
               cargo build --release --locked -p toa --bin toa
               mkdir -p dist
               cp target/release/toa.exe dist/

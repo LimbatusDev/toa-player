@@ -61,6 +61,9 @@ impl Controller {
                 }
             }
             self.catalog.borrow_mut().rebuild(&ui, library, queue);
+            if library_changed && library.tracks.is_empty() {
+                ui.global::<super::Youtube>().invoke_match_local();
+            }
             change = QueueChange::Reset;
         }
         if update.preferences || rebuild {

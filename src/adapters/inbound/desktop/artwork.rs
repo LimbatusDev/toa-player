@@ -10,17 +10,39 @@ use slint::{
 };
 use toa_core::domain::Cover;
 
-use super::{AppWindow, Music};
+use super::{AppWindow, Music, Youtube};
+use crate::adapters::outbound::youtube_music::video_thumbnail;
 
 #[derive(Clone, Copy)]
 pub(super) enum Artwork {
     Albums,
     Scan,
     Playing,
+    Youtube,
+}
+
+#[derive(Clone)]
+enum Source {
+    Local(Cover),
+    Video(String),
 }
 
 impl Artwork {
     pub fn model(self, ui: &AppWindow, covers: Vec<Option<Cover>>) -> ModelRc<Image> {
+        self.images(
+            ui,
+            covers.into_iter().map(|c| c.map(Source::Local)).collect(),
+        )
+    }
+
+    pub fn videos(ui: &AppWindow, urls: impl Iterator<Item = String>) -> ModelRc<Image> {
+        let covers = urls
+            .map(|url| (!url.is_empty()).then_some(Source::Video(url)))
+            .collect();
+        Self::Youtube.images(ui, covers)
+    }
+
+    fn images(self, ui: &AppWindow, covers: Vec<Option<Source>>) -> ModelRc<Image> {
         ModelRc::new(Covers {
             ui: ui.as_weak(),
             target: self,
@@ -41,10 +63,10 @@ struct Entry {
 struct Covers {
     ui: slint::Weak<AppWindow>,
     target: Artwork,
-    covers: Vec<Option<Cover>>,
+    covers: Vec<Option<Source>>,
     cache: RefCell<VecDeque<Entry>>,
     notify: ModelNotify,
-    worker: OnceCell<mpsc::Sender<(Weak<()>, Cover)>>,
+    worker: OnceCell<mpsc::Sender<(Weak<()>, Source)>>,
 }
 
 impl Model for Covers {
@@ -90,14 +112,33 @@ impl Model for Covers {
     }
 }
 
-fn start(ui: slint::Weak<AppWindow>, target: Artwork) -> mpsc::Sender<(Weak<()>, Cover)> {
-    let (tx, rx) = mpsc::channel::<(Weak<()>, Cover)>();
+fn start(ui: slint::Weak<AppWindow>, target: Artwork) -> mpsc::Sender<(Weak<()>, Source)> {
+    let (tx, rx) = mpsc::channel::<(Weak<()>, Source)>();
     std::thread::spawn(move || {
+        let http = OnceCell::new();
         for (request, cover) in rx {
             if request.strong_count() == 0 {
                 continue;
             }
-            let Some(pixels) = decode(&cover, !matches!(target, Artwork::Playing)) else {
+            let pixels = match cover {
+                Source::Local(cover) => decode(&cover, !matches!(target, Artwork::Playing)),
+                Source::Video(url) => {
+                    let agent = http.get_or_init(|| {
+                        ureq::Agent::config_builder()
+                            .timeout_global(Some(std::time::Duration::from_secs(5)))
+                            .build()
+                            .into()
+                    });
+                    video_thumbnail(agent, &url).map(|data| {
+                        SharedPixelBuffer::clone_from_slice(
+                            data.as_raw(),
+                            data.width(),
+                            data.height(),
+                        )
+                    })
+                }
+            };
+            let Some(pixels) = pixels else {
                 continue;
             };
             let _ = ui.upgrade_in_event_loop(move |ui| {
@@ -109,6 +150,7 @@ fn start(ui: slint::Weak<AppWindow>, target: Artwork) -> mpsc::Sender<(Weak<()>,
                     Artwork::Albums => music.get_artwork(),
                     Artwork::Scan => music.get_scan_covers(),
                     Artwork::Playing => music.get_current_artwork(),
+                    Artwork::Youtube => ui.global::<Youtube>().get_thumbnails(),
                 };
                 let Some(model) = model.as_any().downcast_ref::<Covers>() else {
                     return;

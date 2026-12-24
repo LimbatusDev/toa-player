@@ -47,6 +47,7 @@ fn item(entry: &Collection) -> YoutubeCollection {
 fn show(view: &Youtube, provider: &YouTubeMusic, library: &Account, tab: Tab, id: &str) {
     view.set_tab(tab);
     view.set_songs(Default::default());
+    view.set_thumbnails(Default::default());
     view.set_collections(Default::default());
     view.set_status(YoutubeStatus::Library);
     match tab {
@@ -396,6 +397,7 @@ mod tests {
             title: "Río".into(),
             artist: "Duo".into(),
             album: String::new(),
+            thumbnail: String::new(),
         });
         account.playlists.items.push(Collection {
             title: "Privada".into(),

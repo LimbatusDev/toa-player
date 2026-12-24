@@ -2,9 +2,11 @@ import { ListView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { Nav, Screen, SettingsTab } from "../navigation.slint";
 import { Music } from "../music.slint";
-import { Youtube, YoutubeStatus, YoutubeAction, YoutubeTab, YoutubeAccountAction, YoutubeAccountStatus } from "../youtube.slint";
-import { IconButton, LinkButton, PillButton, Pressable, TabButton } from "../components/controls.slint";
-import { IconName } from "../components/icons.slint";
+import { Youtube, YoutubeSong, YoutubeStatus, YoutubeAction, YoutubeTab, YoutubeAccountAction, YoutubeAccountStatus } from "../youtube.slint";
+import { IconButton, LinkButton, PillButton, Pressable } from "../components/controls.slint";
+import { Icon, IconName } from "../components/icons.slint";
+import { Cover } from "../components/art.slint";
+import { Motion } from "../components/motion.slint";
 
 component SyncChoice inherits Pressable {
     in property <bool> checked;
@@ -142,6 +144,164 @@ export component YoutubeAccount inherits VerticalLayout {
     }
 }
 
+component LibraryFilter inherits Pressable {
+    in property <string> text;
+    in property <bool> selected;
+    label: text;
+    accessible-checked: selected;
+    height: 34px;
+    width: caption.preferred-width + 24px;
+    border-radius: 9px;
+    background: selected ? Theme.ink : self.hovered ? Theme.line : Theme.surface;
+    animate background { duration: Motion.hover; }
+    caption := Text {
+        text: root.text;
+        color: root.selected ? Theme.bg : Theme.ink;
+        font-size: 14px;
+        font-weight: 600;
+        vertical-alignment: center;
+        horizontal-alignment: center;
+    }
+}
+
+component MenuItem inherits Pressable {
+    height: 38px;
+    border-radius: 7px;
+    background: self.hovered ? Theme.line : transparent;
+    Text {
+        x: 12px;
+        text: root.label;
+        color: Theme.ink;
+        font-size: 14px;
+        vertical-alignment: center;
+    }
+}
+
+component VideoRow inherits Pressable {
+    in property <YoutubeSong> song;
+    in property <image> art;
+    property <bool> playable: song.file != "" || song.local-copy;
+    property <string> action-label: playable ? @tr("Play in Toa") : @tr("Open in YouTube Music");
+    height: 76px;
+    border-radius: 11px;
+    enabled: !Youtube.saving;
+    background: self.hovered || more.hovered ? Theme.surface : transparent;
+    animate background { duration: Motion.hover; easing: ease-out; }
+    label: action-label + ": " + song.title + ", " + song.artist;
+    clicked => { Youtube.action(playable ? YoutubeAction.play : YoutubeAction.open, song.video-id); }
+    pointer-clicked(toggle, range, menu, x, y) => {
+        if menu { options.show(); }
+        return menu;
+    }
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 14px;
+        VerticalLayout {
+            alignment: center;
+            Cover {
+                width: 96px;
+                height: 54px;
+                border-radius: 7px;
+                art: root.art;
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 5px;
+            Text {
+                text: root.song.title;
+                font-weight: 600;
+                font-size: 16px;
+                color: Theme.ink;
+                overflow: elide;
+            }
+            Text {
+                text: root.song.artist + (root.song.album == "" ? "" : "  ·  " + root.song.album)
+                    + (root.song.local-copy ? "  ·  " + @tr("Local copy")
+                    : root.song.file == "" ? "" : "  ·  " + root.song.file);
+                color: Theme.muted;
+                font-size: 14px;
+                overflow: elide;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: caption.preferred-width + (root.playable ? 44px : 24px);
+                height: 34px;
+                border-radius: 17px;
+                background: root.playable ? Theme.ink : root.hovered ? Theme.line : transparent;
+                if root.playable: Icon {
+                    x: 13px;
+                    y: 10px;
+                    name: IconName.play;
+                    size: 14px;
+                    color: Theme.bg;
+                }
+                caption := Text {
+                    x: root.playable ? 31px : 12px;
+                    text: root.playable ? @tr("Play in Toa") : @tr("Open ↗");
+                    color: root.playable ? Theme.bg : Theme.accent;
+                    font-weight: 600;
+                    font-size: 14px;
+                    vertical-alignment: center;
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            more := IconButton {
+                label: @tr("MoreButton" => "More options");
+                size: 36px;
+                icon: IconName.more;
+                hover-fill: Theme.line;
+                enabled: root.enabled;
+                clicked => { options.show(); }
+            }
+        }
+    }
+    options := PopupWindow {
+        x: root.width - self.width - 8px;
+        y: root.height - 16px;
+        width: 248px;
+        close-policy: close-on-click-outside;
+        Rectangle {
+            background: Theme.surface;
+            border-radius: 12px;
+            border-width: 1px;
+            border-color: Theme.bed;
+            VerticalLayout {
+                padding: 6px;
+                if root.playable: MenuItem {
+                    label: @tr("QueueButtons" => "Play next");
+                    clicked => { options.close(); Youtube.action(YoutubeAction.next, root.song.video-id); }
+                }
+                if root.playable: MenuItem {
+                    label: @tr("QueueButtons" => "Add to queue");
+                    clicked => { options.close(); Youtube.action(YoutubeAction.enqueue, root.song.video-id); }
+                }
+                if root.song.file == "": MenuItem {
+                    label: @tr("Link file and play…");
+                    clicked => { options.close(); Youtube.action(YoutubeAction.link-and-play, root.song.video-id); }
+                }
+                MenuItem {
+                    label: root.song.file == "" ? @tr("YoutubePane" => "Link file…") : @tr("YoutubePane" => "Unlink");
+                    clicked => {
+                        options.close();
+                        Youtube.action(root.song.file == "" ? YoutubeAction.link : YoutubeAction.unlink, root.song.video-id);
+                    }
+                }
+                MenuItem {
+                    label: @tr("Open in YouTube Music") + " ↗";
+                    clicked => { options.close(); Youtube.action(YoutubeAction.open, root.song.video-id); }
+                }
+            }
+        }
+    }
+}
+
 export component YoutubePane inherits VerticalLayout {
     padding-left: 40px;
     padding-right: 40px;
@@ -159,12 +319,20 @@ export component YoutubePane inherits VerticalLayout {
         Rectangle {
             height: 44px;
             horizontal-stretch: 1;
-            border-radius: 10px;
-            border-width: query.has-focus ? 2px : 1px;
-            border-color: query.has-focus ? Theme.accent : Theme.line;
+            border-radius: 22px;
+            background: Theme.surface;
+            border-width: query.has-focus ? 2px : 0px;
+            border-color: Theme.accent;
+            Icon {
+                x: 15px;
+                y: 12px;
+                name: IconName.search;
+                size: 20px;
+                color: query.has-focus ? Theme.accent : Theme.muted;
+            }
             if Youtube.query == "": Text {
-                x: 14px;
-                width: parent.width - 28px;
+                x: 46px;
+                width: parent.width - 60px;
                 height: parent.height;
                 text: @tr("Song, artist or YouTube Music link");
                 vertical-alignment: center;
@@ -172,8 +340,8 @@ export component YoutubePane inherits VerticalLayout {
                 color: Theme.muted;
             }
             query := TextInput {
-                x: 14px;
-                width: parent.width - 54px;
+                x: 46px;
+                width: parent.width - 90px;
                 height: parent.height;
                 text <=> Youtube.query;
                 color: Theme.ink;
@@ -204,34 +372,45 @@ export component YoutubePane inherits VerticalLayout {
         }
     }
     if Youtube.configured || Youtube.connected: HorizontalLayout {
-        spacing: 20px;
-        if Youtube.connected && Youtube.sections.likes: TabButton {
+        spacing: 8px;
+        if Youtube.connected && Youtube.sections.likes: LibraryFilter {
             text: @tr("Liked videos");
             selected: Youtube.tab == YoutubeTab.likes;
             clicked => { Youtube.browse(YoutubeTab.likes, ""); }
         }
-        if Youtube.connected && Youtube.sections.playlists: TabButton {
+        if Youtube.connected && Youtube.sections.playlists: LibraryFilter {
             text: @tr("Playlists");
             selected: Youtube.tab == YoutubeTab.playlists || Youtube.tab == YoutubeTab.playlist;
             clicked => { Youtube.browse(YoutubeTab.playlists, ""); }
         }
-        if Youtube.connected && Youtube.sections.subscriptions: TabButton {
+        if Youtube.connected && Youtube.sections.subscriptions: LibraryFilter {
             text: @tr("Subscriptions");
             selected: Youtube.tab == YoutubeTab.subscriptions;
             clicked => { Youtube.browse(YoutubeTab.subscriptions, ""); }
         }
-        if Youtube.connected: TabButton {
+        if Youtube.connected: LibraryFilter {
             text: @tr("Linked files");
             selected: Youtube.tab == YoutubeTab.linked && Youtube.query == "";
             clicked => { Youtube.browse(YoutubeTab.linked, ""); }
         }
         Rectangle { horizontal-stretch: 1; }
+        if Youtube.connected && Youtube.avatar.width > 0: Pressable {
+            label: @tr("Account");
+            width: 34px;
+            height: 34px;
+            border-radius: 17px;
+            clip: true;
+            Image { source: Youtube.avatar; }
+            clicked => { Nav.settings-tab = SettingsTab.sources; Nav.go(Screen.settings); }
+        }
         LinkButton {
             property <bool> connecting: Youtube.account-status == YoutubeAccountStatus.connecting;
+            height: 34px;
+            limit: Youtube.connected ? max(74px, root.width - 640px) : 240px;
             text: self.connecting ? @tr("SettingsView" => "Cancel")
-                : Youtube.connected ? @tr("Account") : @tr("Sign in with Google");
-            text-color: Theme.accent;
-            enabled: self.connecting || !Youtube.account-busy;
+                : Youtube.connected ? (Youtube.channel == "" ? @tr("Account") : Youtube.channel) : @tr("Sign in with Google");
+            text-color: Youtube.connected ? Theme.ink : Theme.accent;
+            enabled: self.connecting || Youtube.connected || !Youtube.account-busy;
             clicked => {
                 if self.connecting {
                     Youtube.account(YoutubeAccountAction.cancel);
@@ -273,7 +452,30 @@ export component YoutubePane inherits VerticalLayout {
         wrap: word-wrap;
         vertical-stretch: 0;
     }
-    if Youtube.status != YoutubeStatus.library || (Youtube.account-message == "" && Youtube.songs.length == 0 && Youtube.collections.length == 0): Text {
+    if Youtube.status == YoutubeStatus.results && Youtube.songs.length > 0: HorizontalLayout {
+        spacing: 10px;
+        padding-top: 6px;
+        Text {
+            text: @tr("Search results");
+            font-weight: 700;
+            font-size: 20px;
+            color: Theme.ink;
+        }
+        Text {
+            text: Youtube.songs.length;
+            color: Theme.muted;
+            vertical-alignment: center;
+        }
+        Rectangle { horizontal-stretch: 1; }
+        Text {
+            text: "YouTube Music";
+            font-size: 14px;
+            color: Theme.muted;
+            vertical-alignment: center;
+        }
+    }
+    if (Youtube.status != YoutubeStatus.library && Youtube.status != YoutubeStatus.results && Youtube.status != YoutubeStatus.linked)
+        || (Youtube.account-message == "" && Youtube.songs.length == 0 && Youtube.collections.length == 0): Text {
         text: Youtube.status == YoutubeStatus.searching ? @tr("SearchView" => "Searching…")
             : Youtube.status == YoutubeStatus.linked ? (Youtube.connected ? @tr("Search YouTube Music or play a linked file.")
                 : @tr("Text searches open in your browser. Paste a song link to see it here."))
@@ -285,8 +487,7 @@ export component YoutubePane inherits VerticalLayout {
             : Youtube.status == YoutubeStatus.invalid ? @tr("Could not read YouTube Music results. Try a song link.")
             : Youtube.status == YoutubeStatus.bad-link ? @tr("Enter a YouTube Music song link or a search term.")
             : Youtube.status == YoutubeStatus.file-error ? @tr("Could not access the linked file. Check the file and try again.")
-            : Youtube.songs.length == 0 ? @tr("SearchView" => "No songs found")
-            : @tr("Open a song in YouTube Music or link your own audio file to play it in Toa.");
+            : @tr("SearchView" => "No songs found");
         color: Theme.muted;
         wrap: word-wrap;
         vertical-stretch: 0;
@@ -325,71 +526,10 @@ export component YoutubePane inherits VerticalLayout {
     if !root.collections: list := ListView {
         vertical-stretch: 1;
         horizontal-scrollbar-policy: always-off;
-        for item in Youtube.songs: Rectangle {
-            height: 74px;
-            width: list.visible-width;
-            HorizontalLayout {
-                spacing: 12px;
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    alignment: center;
-                    spacing: 3px;
-                    Text {
-                        text: item.title;
-                        font-weight: 600;
-                        font-size: 16px;
-                        color: Theme.ink;
-                        overflow: elide;
-                    }
-                    Text {
-                        text: item.artist + (item.album == "" ? "" : " · " + item.album);
-                        color: Theme.muted;
-                        overflow: elide;
-                    }
-                    if item.file != "": Text {
-                        text: item.file;
-                        color: Theme.accent;
-                        font-size: 12px;
-                        overflow: elide;
-                    }
-                }
-                if item.file != "": HorizontalLayout {
-                    padding-top: 15px;
-                    spacing: 4px;
-                    IconButton {
-                        icon: IconName.play;
-                        label: @tr("AppWindow" => "Play");
-                        clicked => { Youtube.action(YoutubeAction.play, item.video-id); }
-                    }
-                    IconButton {
-                        icon: IconName.next;
-                        label: @tr("QueueButtons" => "Play next");
-                        clicked => { Youtube.action(YoutubeAction.next, item.video-id); }
-                    }
-                    IconButton {
-                        icon: IconName.add;
-                        label: @tr("QueueButtons" => "Add to queue");
-                        clicked => { Youtube.action(YoutubeAction.enqueue, item.video-id); }
-                    }
-                }
-                VerticalLayout {
-                    alignment: center;
-                    LinkButton {
-                        text: item.file == "" ? @tr("Link file…") : @tr("Unlink");
-                        enabled: !Youtube.saving;
-                        clicked => { Youtube.action(item.file == "" ? YoutubeAction.link : YoutubeAction.unlink, item.video-id); }
-                    }
-                }
-                VerticalLayout {
-                    alignment: center;
-                    LinkButton {
-                        text: "YouTube Music ↗︎";
-                        text-color: Theme.accent;
-                        clicked => { Youtube.action(YoutubeAction.open, item.video-id); }
-                    }
-                }
-            }
-            Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+        for item[i] in Youtube.songs: VideoRow {
+            width: list.visible-width - 8px;
+            song: item;
+            art: i < Youtube.thumbnails.length ? Youtube.thumbnails[i] : @image-url("");
         }
     }
 }

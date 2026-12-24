@@ -81,8 +81,12 @@ pub(super) fn search(
         .read_json()
         .map_err(|_| SearchError::InvalidResponse)?;
     if let Some(id) = link {
-        let song =
+        let mut song =
             song(&id, &data["title"], &data["author_name"]).ok_or(SearchError::InvalidResponse)?;
+        song.thumbnail = data["thumbnail_url"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
         return Ok(vec![song]);
     }
     parse(&data)
@@ -152,7 +156,8 @@ fn parse(data: &Value) -> Result<Vec<Song>, SearchError> {
             }
             let id = id["videoId"].as_str()?;
             let snippet = &item["snippet"];
-            let song = song(id, &snippet["title"], &snippet["channelTitle"])?;
+            let mut song = song(id, &snippet["title"], &snippet["channelTitle"])?;
+            song.thumbnail = super::library::thumbnail(snippet);
             seen.insert(id).then_some(song)
         })
         .take(25)
@@ -173,6 +178,7 @@ fn song(id: &str, title: &Value, artist: &Value) -> Option<Song> {
             .trim_end_matches(" - Topic")
             .to_owned(),
         album: String::new(),
+        thumbnail: String::new(),
     };
     song.valid().then_some(song)
 }
@@ -223,7 +229,8 @@ mod tests {
                 200,
                 json!({"nextPageToken":"ignored","items":[
                     {"id":{"kind":"youtube#video","videoId":"abc-def_G12"},
-                     "snippet":{"title":" Río ","channelTitle":" Duo - Topic "}},
+                     "snippet":{"title":" Río ","channelTitle":" Duo - Topic ",
+                        "thumbnails":{"medium":{"url":"https://i.ytimg.com/vi/abc-def_G12/mqdefault.jpg"}}}},
                     {"id":{"kind":"youtube#video","videoId":"12345678901"},
                      "snippet":{"title":"Sol","channelTitle":"Band"}}
                 ]}),
@@ -234,6 +241,10 @@ mod tests {
         assert_eq!(songs.len(), 2);
         assert_eq!(songs[0].title, "Río");
         assert_eq!(songs[0].artist, "Duo");
+        assert_eq!(
+            songs[0].thumbnail,
+            "https://i.ytimg.com/vi/abc-def_G12/mqdefault.jpg"
+        );
         assert!(songs[0].album.is_empty());
         assert_eq!(
             songs[0].web_url().unwrap(),
@@ -241,6 +252,28 @@ mod tests {
         );
         assert_eq!(songs[1].artist, "Band");
         assert_eq!(songs[1].id, "12345678901");
+    }
+
+    #[test]
+    fn thumbnail_requests_are_public_and_confined_to_the_image_host() {
+        use super::super::video_thumbnail;
+        let agent = mock(|req| {
+            assert_eq!(
+                req.uri(),
+                "https://i.ytimg.com/vi/abc-def_G12/mqdefault.jpg"
+            );
+            assert!(!req.headers().contains_key("authorization"));
+            (404, Value::Null)
+        });
+        for url in [
+            "http://i.ytimg.com/vi/abc-def_G12/default.jpg",
+            "https://i.ytimg.com@other.invalid/vi/abc-def_G12/default.jpg",
+            "https://localhost/vi/abc-def_G12/default.jpg",
+            "https://i.ytimg.com:8443/vi/abc-def_G12/default.jpg",
+            "https://i.ytimg.com/vi/abc-def_G12/mqdefault.jpg",
+        ] {
+            assert!(video_thumbnail(&agent, url).is_none());
+        }
     }
 
     #[test]

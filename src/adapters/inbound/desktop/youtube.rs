@@ -1,6 +1,7 @@
 mod account;
 
 use std::{
+    collections::HashMap,
     rc::Rc,
     sync::{
         Arc,
@@ -11,11 +12,18 @@ use std::{
 
 use rfd::FileDialog;
 use slint::{ComponentHandle, Model};
-use toa_core::{application::CatalogOptions, domain::SourceId, ports::inbound::Command};
+use toa_core::{
+    application::CatalogOptions,
+    domain::{SourceId, Track},
+    ports::inbound::Command,
+};
 
 use super::{
     AppWindow, Controller, LibraryTab, Music, Nav, Youtube, YoutubeAccountAction, YoutubeAction,
-    YoutubeSong, YoutubeStatus, YoutubeTab, catalog::model, show_error,
+    YoutubeSong, YoutubeStatus, YoutubeTab,
+    artwork::Artwork,
+    catalog::{model, normalize},
+    show_error,
 };
 use crate::adapters::outbound::youtube_music::{Song, YouTubeMusic, is_link};
 
@@ -54,9 +62,12 @@ fn rows(view: &Youtube, provider: &YouTubeMusic, songs: Vec<Song>) {
                 title: song.title.into(),
                 artist: song.artist.into(),
                 album: song.album.into(),
+                thumbnail: song.thumbnail.into(),
+                local_copy: false,
             })
             .collect(),
     ));
+    view.invoke_prepare_rows();
 }
 
 fn linked(view: &Youtube, provider: &YouTubeMusic) {
@@ -64,6 +75,7 @@ fn linked(view: &Youtube, provider: &YouTubeMusic) {
     view.set_collections(Default::default());
     view.set_playlist(Default::default());
     view.set_songs(Default::default());
+    view.set_thumbnails(Default::default());
     view.set_status(YoutubeStatus::Linked);
     if view.get_active() {
         match provider.linked_songs() {
@@ -79,7 +91,47 @@ fn song(row: YoutubeSong) -> Song {
         title: row.title.into(),
         artist: row.artist.into(),
         album: row.album.into(),
+        thumbnail: row.thumbnail.into(),
     }
+}
+
+// Match only unambiguous recordings from folders the listener already added.
+// Keep live/remix/version labels intact. Never persist an inferred link.
+fn recording(row: &YoutubeSong) -> (String, String) {
+    let artist = normalize(row.artist.trim());
+    let title = normalize(row.title.trim());
+    let title = title
+        .strip_prefix(&artist)
+        .and_then(|rest| rest.strip_prefix(" - "))
+        .unwrap_or(&title);
+    let title = [
+        " (official video)",
+        " (official music video)",
+        " [official video]",
+    ]
+    .into_iter()
+    .find_map(|suffix| title.strip_suffix(suffix))
+    .unwrap_or(title);
+    (artist, title.to_owned())
+}
+
+fn local_copies<'a>(
+    recordings: impl Iterator<Item = (&'a str, &'a str, &'a Track)>,
+    keys: &[(String, String)],
+) -> Vec<Option<&'a Track>> {
+    let mut wanted: HashMap<_, _> = keys
+        .iter()
+        .map(|(artist, title)| ((artist.as_str(), title.as_str()), (0, None)))
+        .collect();
+    for (artist, title, track) in recordings {
+        if let Some((count, entry)) = wanted.get_mut(&(artist, title)) {
+            *count += 1;
+            *entry = (*count == 1).then_some(track);
+        }
+    }
+    keys.iter()
+        .map(|(artist, title)| wanted[&(artist.as_str(), title.as_str())].1)
+        .collect()
 }
 
 impl Controller {
@@ -90,6 +142,38 @@ impl Controller {
         formats: &'static [&'static str],
     ) {
         let view = ui.global::<Youtube>();
+        let c = self.clone();
+        view.on_match_local(move || {
+            let ui = c.ui();
+            let view = ui.global::<Youtube>();
+            let songs = view.get_songs();
+            if !view.get_active()
+                || songs.row_count() == 0
+                || view.get_status() == YoutubeStatus::Linked
+            {
+                return;
+            }
+            let keys: Vec<_> = songs.iter().map(|row| recording(&row)).collect();
+            let catalog = c.catalog.borrow();
+            let matches = local_copies(catalog.local_recordings(), &keys);
+            for (i, track) in matches.into_iter().enumerate() {
+                let mut row = songs.row_data(i).unwrap();
+                let available = track.is_some() && row.file.is_empty();
+                if row.local_copy != available {
+                    row.local_copy = available;
+                    songs.set_row_data(i, row);
+                }
+            }
+        });
+        let weak = ui.as_weak();
+        view.on_prepare_rows(move || {
+            let ui = weak.unwrap();
+            let view = ui.global::<Youtube>();
+            let songs = view.get_songs();
+            let urls = songs.iter().map(|row| row.thumbnail.to_string());
+            view.set_thumbnails(Artwork::videos(&ui, urls));
+            view.invoke_match_local();
+        });
         // Clearing the query or switching this source off invalidates the result,
         // even if it is re-enabled before the HTTP request finishes.
         let generation = Arc::new(AtomicU64::new(0));
@@ -120,6 +204,7 @@ impl Controller {
                 view.set_playlist(Default::default());
                 view.set_status(YoutubeStatus::Linked);
                 view.set_songs(Default::default());
+                view.set_thumbnails(Default::default());
             }
         });
 
@@ -144,6 +229,7 @@ impl Controller {
                 return;
             }
             view.set_songs(Default::default());
+            view.set_thumbnails(Default::default());
             view.set_tab(YoutubeTab::Linked);
             view.set_status(YoutubeStatus::Searching);
             if !submit(
@@ -165,6 +251,7 @@ impl Controller {
             let Some(row) = view.get_songs().iter().find(|row| row.video_id == id) else {
                 return;
             };
+            let local = row.local_copy.then(|| recording(&row));
             let selected = song(row);
             match action {
                 YoutubeAction::Open => {
@@ -174,8 +261,8 @@ impl Controller {
                         show_error(error.to_string());
                     }
                 }
-                YoutubeAction::Link | YoutubeAction::Unlink => {
-                    let path = if action == YoutubeAction::Link {
+                YoutubeAction::Link | YoutubeAction::LinkAndPlay | YoutubeAction::Unlink => {
+                    let path = if action != YoutubeAction::Unlink {
                         let Some(path) = FileDialog::new()
                             .set_title(ui.get_file_dialog_title().as_str())
                             .add_filter(ui.get_audio_filter().as_str(), formats)
@@ -189,6 +276,7 @@ impl Controller {
                     };
                     view.set_saving(true);
                     let links = provider.clone();
+                    let play = (action == YoutubeAction::LinkAndPlay).then(|| selected.id.clone());
                     let weak = ui.as_weak();
                     thread::spawn(move || {
                         let result = links.set_file(selected, path);
@@ -214,15 +302,25 @@ impl Controller {
                                 });
                             }
                             ui.global::<Music>().invoke_sync_catalog(view.get_source());
+                            if let Some(id) = play {
+                                view.invoke_action(YoutubeAction::Play, id.into());
+                            }
                         });
                     });
                 }
                 YoutubeAction::Play | YoutubeAction::Next | YoutubeAction::Enqueue => {
-                    if provider.linked_file(&selected.id).is_none() {
+                    let track = if provider.linked_file(&selected.id).is_some() {
+                        Some(selected.track())
+                    } else if let Some(key) = local {
+                        let catalog = c.catalog.borrow();
+                        local_copies(catalog.local_recordings(), &[key])[0].cloned()
+                    } else {
+                        None
+                    };
+                    let Some(track) = track else {
                         view.set_status(YoutubeStatus::FileError);
                         return;
-                    }
-                    let track = selected.track();
+                    };
                     c.execute(if action == YoutubeAction::Play {
                         Command::PlayTracks {
                             tracks: vec![track],

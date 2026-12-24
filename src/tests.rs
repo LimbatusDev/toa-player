@@ -1616,6 +1616,7 @@ fn youtube_links_survive_restart_and_share_the_queue_without_replacing_audio_on_
         title: "Río".into(),
         artist: "Duo".into(),
         album: "Mar".into(),
+        thumbnail: String::new(),
     };
     let remote = song.track();
     let local = Track::from_path(file.clone());

@@ -252,30 +252,65 @@ impl Api<'_> {
         {
             return None;
         }
-        // No OAuth header on the image request.
-        let mut response = self.agent.get(url.as_str()).call().ok()?;
-        let bytes = response
-            .body_mut()
-            .with_config()
-            .limit(256 * 1024)
-            .read_to_vec()
-            .ok()?;
-        let mut reader = image::ImageReader::new(Cursor::new(bytes))
-            .with_guessed_format()
-            .ok()?;
-        let mut limits = image::Limits::default();
-        limits.max_image_width = Some(512);
-        limits.max_image_height = Some(512);
-        reader.limits(limits);
         Some(
-            reader
-                .decode()
-                .ok()?
+            picture_image(self.agent, &url)?
                 .thumbnail_exact(48, 48)
                 .into_rgba8()
                 .into_raw(),
         )
     }
+}
+
+// Read only public images, with no OAuth header or redirects. A stale URL
+// in the local cache must never turn into a request to an arbitrary host.
+fn picture_image(agent: &Agent, url: &Url) -> Option<image::DynamicImage> {
+    let mut response = agent
+        .get(url.as_str())
+        .config()
+        .max_redirects(0)
+        .build()
+        .call()
+        .ok()?;
+    if !response.status().is_success() {
+        return None;
+    }
+    let bytes = response
+        .body_mut()
+        .with_config()
+        .limit(256 * 1024)
+        .read_to_vec()
+        .ok()?;
+    let mut reader = image::ImageReader::new(Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?;
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(640);
+    limits.max_image_height = Some(512);
+    reader.limits(limits);
+    reader.decode().ok()
+}
+
+pub fn video_thumbnail(agent: &Agent, source: &str) -> Option<image::RgbaImage> {
+    let url = Url::parse(source).ok()?;
+    if url.scheme() != "https"
+        || url.host_str() != Some("i.ytimg.com")
+        || url.port().is_some()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || !(url.path().starts_with("/vi/") || url.path().starts_with("/vi_webp/"))
+    {
+        return None;
+    }
+    Some(picture_image(agent, &url)?.thumbnail(224, 168).into_rgba8())
+}
+
+pub(super) fn thumbnail(snippet: &Value) -> String {
+    let thumbnails = &snippet["thumbnails"];
+    thumbnails["medium"]["url"]
+        .as_str()
+        .or_else(|| thumbnails["default"]["url"].as_str())
+        .unwrap_or_default()
+        .to_owned()
 }
 
 fn text(value: &Value, key: &str) -> String {
@@ -299,6 +334,7 @@ fn song(value: &Value, id: &str, artist: &str) -> Option<Song> {
         title: text(value, "/snippet/title"),
         artist: text(value, artist).trim_end_matches(" - Topic").to_owned(),
         album: String::new(),
+        thumbnail: thumbnail(&value["snippet"]),
     };
     song.valid().then_some(song)
 }
