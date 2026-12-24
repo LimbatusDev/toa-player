@@ -403,6 +403,32 @@ impl<A: AudioOutput> Playback<A> {
         first.chain(0..wrap)
     }
 
+    /// With no explicit selection, every occurrence participates in the shuffle.
+    pub(super) fn play_collection(
+        &mut self,
+        tracks: Vec<Track>,
+        selected: Option<usize>,
+    ) -> Result<(), PlaybackError> {
+        let start = selected.unwrap_or(0);
+        if start >= tracks.len() {
+            return Ok(());
+        }
+        let mut queue = Queue::new(tracks, selected);
+        let shuffle = selected.is_none() || self.info.shuffle;
+        if shuffle {
+            queue.shuffle(true);
+        }
+        let path = self.resolver.resolve(&queue.tracks[start].id)?;
+        self.output.play(&path, self.info.volume, Duration::ZERO)?;
+        self.queue = queue;
+        self.info.shuffle = shuffle;
+        self.begin_play(start, Duration::ZERO);
+        self.info.state = PlaybackState::Playing;
+        self.queue_dirty = true;
+        self.prepare_successor();
+        Ok(())
+    }
+
     pub(super) fn append_queue(&mut self, tracks: Vec<Track>) {
         if tracks.is_empty() {
             return;
@@ -503,20 +529,7 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
     }
 
     fn play_tracks(&mut self, tracks: Vec<Track>, start: usize) -> Result<(), PlaybackError> {
-        if start >= tracks.len() {
-            return Ok(());
-        }
-        let old = std::mem::replace(&mut self.queue, Queue::new(tracks, None));
-        if let Err(error) = self.start_with_fade(start, Duration::ZERO, Duration::ZERO) {
-            self.queue = old;
-            return Err(error);
-        }
-        if self.info.shuffle {
-            self.queue.shuffle(true);
-        }
-        self.queue_dirty = true;
-        self.prepare_successor();
-        Ok(())
+        self.play_collection(tracks, Some(start))
     }
 
     fn toggle(&mut self) -> Result<(), PlaybackError> {

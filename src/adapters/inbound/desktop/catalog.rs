@@ -3,7 +3,7 @@ mod index;
 
 use std::path::PathBuf;
 
-use slint::{ComponentHandle, ModelExt, ModelRc, VecModel};
+use slint::{ComponentHandle, Model, ModelExt, ModelRc, VecModel};
 use toa_core::{
     application::Library,
     domain::{Track, TrackId},
@@ -19,7 +19,7 @@ use index::{Index, Song, folders::Folders, search::normalize};
 #[cfg(test)]
 use super::tests::test_window;
 #[cfg(test)]
-use slint::{Image, Model};
+use slint::Image;
 
 #[derive(Default)]
 pub(super) struct Catalog {
@@ -212,6 +212,14 @@ impl Catalog {
 
     pub fn track(&self, song: SongRef) -> Option<&Track> {
         self.index.track((&song).into())
+    }
+
+    pub fn tracks(&self, songs: ModelRc<SongRef>) -> Vec<Track> {
+        songs
+            .iter()
+            .filter_map(|s| self.track(s))
+            .cloned()
+            .collect()
     }
 
     pub fn album(&self, index: i32) -> Vec<Track> {

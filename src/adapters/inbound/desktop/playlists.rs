@@ -137,18 +137,7 @@ impl Controller {
             c.playlists
                 .borrow_mut()
                 .select(i as usize, &music, &catalog);
-            let tracks: Vec<_> = c
-                .playlists
-                .borrow()
-                .selected()
-                .map(|(_, paths)| {
-                    paths
-                        .iter()
-                        .filter_map(|id| catalog.playlist_song(id).and_then(|s| catalog.track(s)))
-                        .cloned()
-                        .collect()
-                })
-                .unwrap_or_default();
+            let tracks = catalog.tracks(music.get_playlist_songs());
             if !tracks.is_empty() {
                 c.execute(Command::PlayTracks { tracks, start: 0 });
             }

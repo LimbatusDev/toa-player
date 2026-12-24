@@ -39,6 +39,8 @@ pub enum Command {
         tracks: Vec<Track>,
         start: usize,
     },
+    /// Shuffle the entire collection before selecting the first occurrence.
+    ShuffleTracks(Vec<Track>),
     PlayUpcoming(usize),
     Enqueue {
         track: Box<Track>,

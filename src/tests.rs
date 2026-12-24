@@ -594,6 +594,50 @@ impl AudioOutput for Output {
 }
 
 #[test]
+fn shuffle_collection_keeps_every_occurrence_and_only_commits_after_open() {
+    use toa_core::domain::{SourceId, Track, TrackId};
+    let dir = tempfile::tempdir().unwrap();
+    let mut player = Player::load(
+        Output::default(),
+        LocalFiles(cached_tags(dir.path().into())),
+        Database::open(&dir.path().join("music.sqlite3")).unwrap(),
+    )
+    .unwrap();
+    let tracks = ["a", "b", "b", "c"].map(|s| Track::from_path(s.into()));
+    player
+        .execute(Command::PlayTracks {
+            tracks: tracks.to_vec(),
+            start: 3,
+        })
+        .unwrap();
+    let unavailable = Track::from_id(TrackId::Remote {
+        source: SourceId("offline".into()),
+        item: "x".into(),
+    });
+    assert!(
+        player
+            .execute(Command::ShuffleTracks(vec![unavailable]))
+            .is_err()
+    );
+    assert_eq!(player.status().track, Some(&tracks[3]));
+    assert!(!player.status().shuffle);
+    player
+        .execute(Command::ShuffleTracks(tracks.to_vec()))
+        .unwrap();
+    assert!(player.status().shuffle);
+    assert_eq!(player.status().upcoming.len(), 3);
+    let mut played = Vec::new();
+    for _ in 0..4 {
+        assert_eq!(player.status().state, PlaybackState::Playing);
+        played.push(player.status().track.unwrap().title.clone());
+        player.execute(Command::Next).unwrap();
+    }
+    played.sort();
+    assert_eq!(played, ["a", "b", "b", "c"]);
+    assert_eq!(player.status().state, PlaybackState::Stopped);
+}
+
+#[test]
 fn shutdown_and_relative_seeks_use_the_audible_successor_before_the_next_tick() {
     use toa_core::domain::Track;
     for (seek, expected_ms) in [

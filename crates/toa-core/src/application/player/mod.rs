@@ -217,6 +217,7 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
                 | Command::Next
                 | Command::Previous
                 | Command::PlayTracks { .. }
+                | Command::ShuffleTracks(_)
                 | Command::PlayUpcoming(_)
         ) {
             self.capture_progress();
@@ -260,6 +261,7 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
                 Repeat::Track => Repeat::Off,
             }),
             Command::PlayTracks { tracks, start } => playback.play_tracks(tracks, start)?,
+            Command::ShuffleTracks(tracks) => playback.play_collection(tracks, None)?,
             Command::PlayUpcoming(index) => playback.play_upcoming(index)?,
             Command::Enqueue { track, next } => playback.enqueue(*track, next),
             Command::AppendQueue(tracks) => playback.append_queue(tracks),

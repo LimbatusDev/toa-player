@@ -47,15 +47,10 @@ impl Controller {
         });
         let c = self.clone();
         selection.on_enqueue(move || {
-            let catalog = c.catalog.borrow();
             let tracks = c
-                .ui()
-                .global::<Selection>()
-                .get_songs()
-                .iter()
-                .filter_map(|song| catalog.track(song))
-                .cloned()
-                .collect();
+                .catalog
+                .borrow()
+                .tracks(c.ui().global::<Selection>().get_songs());
             c.execute(Command::AppendQueue(tracks));
         });
         let c = self.clone();
