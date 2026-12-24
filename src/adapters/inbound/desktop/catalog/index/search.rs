@@ -134,6 +134,22 @@ impl Index {
         }
     }
 
+    pub fn matches_detail(&self, song: Song, query: &str, fields: &[Field]) -> bool {
+        if query.is_empty() {
+            return true;
+        }
+        let album = &self.albums[song.album];
+        let row = album.rows[song.track];
+        // Queue-only albums have their own row numbers outside the library index.
+        fields.iter().any(|&field| {
+            if song.album < self.library_albums {
+                self.normalized_field(row, field).contains(query)
+            } else {
+                field.normalized(&album.tracks[row]).contains(query)
+            }
+        })
+    }
+
     pub fn matches_album(
         &self,
         album: &AlbumGroup,

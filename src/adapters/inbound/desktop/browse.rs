@@ -113,7 +113,7 @@ impl Controller {
         let c = self.clone();
         music.on_show_artist(move |artist| {
             c.catalog
-                .borrow()
+                .borrow_mut()
                 .artist(&c.ui().global::<Music>(), artist.as_str());
         });
         let c = self.clone();

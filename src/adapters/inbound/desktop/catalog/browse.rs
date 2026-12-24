@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests;
 
-use std::{collections::BTreeMap, time::Duration};
+use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
 use slint::ComponentHandle;
 use toa_core::domain::Track;
@@ -11,7 +11,6 @@ use super::{
     AppWindow, Catalog, GroupInfo, Music, album_model, folder_model, index::search::Field, model,
     normalize, song_model,
 };
-use std::sync::Arc;
 
 struct Filter {
     query: String,

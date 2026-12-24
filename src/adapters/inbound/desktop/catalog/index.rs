@@ -24,6 +24,12 @@ pub struct Song {
     pub track: usize,
 }
 
+#[derive(Default)]
+pub struct Artist {
+    pub releases: Vec<usize>,
+    pub songs: Vec<Song>,
+}
+
 pub struct AlbumGroup {
     pub tracks: LibraryTracks,
     pub rows: Vec<usize>,
@@ -261,20 +267,19 @@ impl Index {
             .collect()
     }
 
-    pub fn artist(&self, artist: &str) -> (Vec<usize>, Vec<Song>) {
-        let mut releases = Vec::new();
-        let mut songs = Vec::new();
+    pub fn artist(&self, artist: &str) -> Artist {
+        let mut result = Artist::default();
         for (album, group) in self.albums[..self.library_albums].iter().enumerate() {
-            let before = songs.len();
+            let before = result.songs.len();
             for (track, item) in group.iter().enumerate() {
                 if item.artist == artist || item.album_key().0 == artist {
-                    songs.push(Song { album, track });
+                    result.songs.push(Song { album, track });
                 }
             }
-            if before < songs.len() {
-                releases.push(album);
+            if before < result.songs.len() {
+                result.releases.push(album);
             }
         }
-        (releases, songs)
+        result
     }
 }

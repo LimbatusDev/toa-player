@@ -85,7 +85,7 @@ fn matching_tags_and_item_names_stay_separate_across_sources() {
     index.update_favorites(&library);
     assert_eq!(index.favorites().collect::<Vec<_>>(), [one]);
     assert!(!index.liked(local));
-    assert_eq!(index.artist("Ana").1, [local, one, two, other]);
+    assert_eq!(index.artist("Ana").songs, [local, one, two, other]);
 
     let mut folders = Folders::default();
     folders.refresh(&index);
@@ -126,7 +126,8 @@ fn queued_tracks_replace_playlist_placeholders_without_entering_library_views() 
     assert_eq!(index.track(song), Some(&queued));
     assert_eq!(index.albums[song.album].iter().count(), 1);
     assert_eq!(index.songs().count(), 1);
-    assert_eq!(index.artist("").1.len(), 1);
+    assert_eq!(index.artist("").songs.len(), 1);
+    assert!(index.matches_detail(song, "rio", &[Field::Title]));
     assert_eq!(index.suggestions(song.album), [0]);
 }
 

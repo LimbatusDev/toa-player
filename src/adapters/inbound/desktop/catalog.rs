@@ -14,7 +14,11 @@ use super::{
     format_time,
 };
 pub(super) use index::search::SearchIndex;
-use index::{Index, Song, folders::Folders, search::normalize};
+use index::{
+    Artist, Index, Song,
+    folders::Folders,
+    search::{Field, normalize},
+};
 
 #[cfg(test)]
 use super::tests::test_window;
@@ -30,10 +34,12 @@ pub(super) struct Catalog {
     groups: Vec<(String, Vec<usize>)>,
     selected_artist: String,
     selected_genre: String,
+    // Detail searches only need the open artist's rows from this catalog revision.
+    artist: Option<Artist>,
 }
 
 pub(super) struct AlbumSelection {
-    first: Box<Track>,
+    first: Arc<Track>,
     in_library: bool,
 }
 
@@ -193,7 +199,7 @@ impl Catalog {
         let album = album.unwrap_or(0);
         nav.set_album(album);
         self.suggestions(&music, album);
-        if !music.get_artist_name().is_empty() {
+        if self.artist.is_some() {
             self.artist(&music, music.get_artist_name().as_str());
         }
     }
@@ -204,8 +210,9 @@ impl Catalog {
 
     pub fn album_selection(&self, album: i32) -> Option<AlbumSelection> {
         let index = album as usize;
+        let group = self.index.albums.get(index)?;
         Some(AlbumSelection {
-            first: Box::new(self.index.albums.get(index)?.first().clone()),
+            first: group.tracks.shared(group.rows[0]),
             in_library: index < self.index.library_albums,
         })
     }
@@ -249,19 +256,18 @@ impl Catalog {
             .unwrap_or_default()
     }
 
-    pub fn album_song_refs(&self, index: i32) -> Vec<SongRef> {
-        self.index
-            .albums
-            .get(index as usize)
-            .map(|album| {
-                (0..album.rows.len() as i32)
-                    .map(|track| SongRef {
-                        album: index,
-                        track,
-                    })
-                    .collect()
-            })
-            .unwrap_or_default()
+    pub fn album_song_refs(&self, index: i32, query: &str) -> Vec<SongRef> {
+        let album = index as usize;
+        let Some(group) = self.index.albums.get(album) else {
+            return Vec::new();
+        };
+        let query = normalize(query.trim());
+        let fields = [Field::Title, Field::Artist, Field::Genre, Field::Year];
+        (0..group.rows.len())
+            .map(|track| Song { album, track })
+            .filter(|&song| self.index.matches_detail(song, &query, &fields))
+            .map(SongRef::from)
+            .collect()
     }
 
     pub fn recent(&self, music: &Music, library: &Library) {
@@ -313,83 +319,43 @@ impl Catalog {
     }
 
     pub fn suggestions(&self, music: &Music, album: i32) {
-        let Some(current) = self.index.albums.get(album as usize) else {
-            music.set_album_songs(ModelRc::default());
-            music.set_suggestions(ModelRc::default());
-            return;
-        };
-        music.set_album_songs(model(
-            (0..current.rows.len() as i32)
-                .map(|track| SongRef { album, track })
-                .collect(),
-        ));
+        self.filter_album(music, album, "");
         music.set_suggestions(album_model(self.index.suggestions(album as usize)));
     }
 
     pub fn filter_album(&self, music: &Music, album: i32, query: &str) {
-        let Some(current) = self.index.albums.get(album as usize) else {
-            music.set_album_songs(ModelRc::default());
-            return;
-        };
-        let query = normalize(query.trim());
-        let songs: Vec<SongRef> = (0..current.rows.len())
-            .filter(|&row| {
-                if query.is_empty() {
-                    return true;
-                }
-                let track = &current.tracks[current.rows[row]];
-                normalize(&track.title).contains(&query)
-                    || normalize(&track.artist).contains(&query)
-                    || normalize(&track.genre).contains(&query)
-                    || track.year.is_some_and(|y| y.to_string().contains(&query))
-            })
-            .map(|track| SongRef {
-                album,
-                track: track as i32,
-            })
-            .collect();
-        music.set_album_songs(model(songs));
+        music.set_album_songs(model(self.album_song_refs(album, query)));
     }
 
-    pub fn artist(&self, music: &Music, artist: &str) {
-        let (releases, songs) = self.index.artist(artist);
+    pub fn artist(&mut self, music: &Music, artist: &str) {
+        let rows = self.index.artist(artist);
         music.set_artist_name(artist.into());
         music.set_following(self.index.follows(artist));
-        music.set_artist_cover(releases.first().map_or(-1, |&i| i as i32));
-        music.set_artist_songs(song_model(songs));
-        music.set_artist_releases(album_model(releases));
+        music.set_artist_cover(rows.releases.first().map_or(-1, |&i| i as i32));
+        self.artist = Some(rows);
+        self.filter_artist(music, "");
     }
 
     pub fn filter_artist(&self, music: &Music, query: &str) {
-        let artist = music.get_artist_name();
-        let (releases, songs) = self.index.artist(artist.as_str());
+        let Some(artist) = &self.artist else { return };
         let query = normalize(query.trim());
-        if query.is_empty() {
-            music.set_artist_songs(song_model(songs));
-            music.set_artist_releases(album_model(releases));
-            return;
-        }
-        let filtered_songs = songs.into_iter().filter(|&song| {
-            self.index.track(song).is_some_and(|track| {
-                normalize(&track.title).contains(&query)
-                    || normalize(track.album_title()).contains(&query)
-                    || normalize(&track.genre).contains(&query)
-                    || track.year.is_some_and(|y| y.to_string().contains(&query))
-            })
-        });
-        let filtered_releases = releases
-            .into_iter()
-            .filter(|&album_idx| {
-                self.index.albums.get(album_idx).is_some_and(|album| {
-                    let first = album.first();
-                    normalize(first.album_title()).contains(&query)
-                        || normalize(&first.genre).contains(&query)
-                        || first.year.is_some_and(|y| y.to_string().contains(&query))
-                })
+        let fields = [Field::Title, Field::Album, Field::Genre, Field::Year];
+        let songs = artist
+            .songs
+            .iter()
+            .copied()
+            .filter(|&song| self.index.matches_detail(song, &query, &fields));
+        let releases = artist
+            .releases
+            .iter()
+            .copied()
+            .filter(|&album| {
+                self.index
+                    .matches_detail(Song { album, track: 0 }, &query, &fields[1..])
             })
             .collect();
-        music.set_artist_songs(song_model(filtered_songs));
-        music.set_artist_releases(album_model(filtered_releases));
+        music.set_artist_songs(song_model(songs));
+        music.set_artist_releases(album_model(releases));
     }
 }
 
@@ -447,6 +413,13 @@ fn library_renders_only_visible_artwork_and_filters_normalized_fields() {
     nav.invoke_open_artist("José".into());
     ui.window().take_snapshot().unwrap();
     assert!((1..30).contains(&requested.borrow().len()));
+    catalog.filter_artist(&music, " RIO-999 ");
+    assert_eq!(music.get_artist_songs().row_count(), 1);
+    assert_eq!(music.get_artist_releases().row_count(), 0);
+    catalog.filter_artist(&music, "Disco 999");
+    assert_eq!(music.get_artist_releases().row_data(0), Some(999));
+    catalog.filter_artist(&music, "");
+    assert_eq!(music.get_artist_songs().row_count(), 1000);
 }
 
 #[test]

@@ -41,7 +41,7 @@ impl Controller {
         });
         let c = self.clone();
         selection.on_select_album(move |album| {
-            let songs = c.catalog.borrow().album_song_refs(album);
+            let songs = c.catalog.borrow().album_song_refs(album, "");
             c.select_song_list(songs);
         });
         let c = self.clone();
