@@ -112,6 +112,12 @@ impl Controller {
             }
         });
         let c = self.clone();
+        music.on_fetch_lyrics(move || {
+            c.lyrics
+                .borrow_mut()
+                .fetch_online(&c.ui().global::<Music>(), &c.sender);
+        });
+        let c = self.clone();
         music.on_seek(move |fraction| {
             if let Some(playback) = c.playback.borrow().as_ref()
                 && let Some(total) = playback.status().duration.filter(|d| !d.is_zero())

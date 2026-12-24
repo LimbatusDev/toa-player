@@ -68,6 +68,8 @@ export component AppWindow inherits Window {
     out property <string> source-unauthorized: @tr("Sign in to access this music source.");
     out property <string> source-rate-limited: @tr("Too many requests. Try again later.");
     out property <string> invalid-catalog: @tr("The source returned an invalid catalog.");
+    out property <string> lyrics-not-found: @tr("No lyrics found online for this song.");
+    out property <string> lyrics-network-error: @tr("Could not reach the lyrics service. Check your connection and try again.");
     out property <string> system-audio-output: @tr("SettingsView" => "System default");
     callback open-file();
     callback toggle-playback();

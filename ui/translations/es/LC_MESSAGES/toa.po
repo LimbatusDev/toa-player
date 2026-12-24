@@ -174,6 +174,18 @@ msgctxt "NowPlayingView"
 msgid "Place a matching .lrc file next to the song to see lyrics."
 msgstr "Guarda un archivo .lrc con el mismo nombre junto a la canción para ver la letra."
 
+msgctxt "NowPlayingView"
+msgid "Search lyrics online"
+msgstr "Buscar letra en línea"
+
+msgctxt "AppWindow"
+msgid "No lyrics found online for this song."
+msgstr "No se encontró la letra en línea para esta canción."
+
+msgctxt "AppWindow"
+msgid "Could not reach the lyrics service. Check your connection and try again."
+msgstr "No se pudo conectar con el servicio de letras. Revisa tu conexión e inténtalo de nuevo."
+
 msgctxt "SearchView"
 msgid "Searching…"
 msgstr "Buscando…"

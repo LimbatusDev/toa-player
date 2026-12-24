@@ -55,6 +55,10 @@ enum Event {
     PollDrops,
     Scan(Scan),
     Lyrics(TrackId, Lyrics),
+    OnlineLyrics(
+        TrackId,
+        Result<(Lyrics, bool), crate::adapters::outbound::lrclib::FetchError>,
+    ),
     Imported(ImportedPlaylist),
     System(SystemCommand),
     TrayPlayback(Command),
@@ -163,6 +167,11 @@ impl Controller {
                 self.lyrics
                     .borrow_mut()
                     .loaded(&self.ui().global::<Music>(), path, lines)
+            }
+            Event::OnlineLyrics(id, outcome) => {
+                self.lyrics
+                    .borrow_mut()
+                    .online_loaded(&self.ui(), id, outcome)
             }
             Event::Imported(list) => self.imported(list),
             Event::Scan(scan) => self.scanned(scan),

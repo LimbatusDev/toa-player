@@ -70,7 +70,7 @@ fn timestamp(raw: &str) -> Option<u64> {
     Some(u64::from(minutes) * 60_000 + u64::from(seconds) * 1000 + millis)
 }
 
-fn parse(text: &str) -> Result<Lyrics, LyricsError> {
+pub fn parse(text: &str) -> Result<Lyrics, LyricsError> {
     let mut lines = Vec::new();
     let mut offset = 0i32;
     for raw in text.trim_start_matches('\u{feff}').lines() {

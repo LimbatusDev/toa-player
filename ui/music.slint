@@ -74,7 +74,11 @@ export global Music {
     in property <[image]> artwork;
     in property <[string]> lyrics;
     in property <int> current-lyric: -1;
+    in property <bool> lyrics-synced: true;
+    in property <bool> lyrics-loading: false;
+    in property <string> lyrics-status;
     callback seek-lyric(int);
+    callback fetch-lyrics();
     in property <[string]> playlists;
     in property <[int]> playlist-counts;
     in property <int> playlist-index;
