@@ -41,7 +41,26 @@ pub struct Track {
     pub metadata_pending: bool,
 }
 
+/// Metadata safe to pass to a remote service. Never include paths or fallback titles.
+pub struct TaggedSong<'a> {
+    pub title: &'a str,
+    pub artist: &'a str,
+    pub album: &'a str,
+    pub duration: Option<Duration>,
+}
+
 impl Track {
+    pub fn shareable_tags(&self) -> Option<TaggedSong<'_>> {
+        let title = self.title.trim();
+        let artist = self.artist.trim();
+        (self.title_tagged && !title.is_empty() && !artist.is_empty()).then(|| TaggedSong {
+            title,
+            artist,
+            album: self.album.trim(),
+            duration: self.duration,
+        })
+    }
+
     pub fn local_path(&self) -> Option<&Path> {
         self.id.local_path()
     }

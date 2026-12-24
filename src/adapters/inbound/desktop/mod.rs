@@ -31,7 +31,7 @@ use std::{
     time::Duration,
 };
 
-use crate::adapters::{FileActions, ImportedPlaylist};
+use crate::adapters::{FileActions, ImportedPlaylist, LookupError, LyricsLookup, LyricsText};
 use slint::{LogicalSize, VecModel, Weak, winit_030::WinitWindowAccessor};
 use toa_core::{
     application::PlaybackSnapshot,
@@ -55,10 +55,7 @@ enum Event {
     PollDrops,
     Scan(Scan),
     Lyrics(TrackId, Lyrics),
-    OnlineLyrics(
-        TrackId,
-        Result<(Lyrics, bool), crate::adapters::outbound::lrclib::FetchError>,
-    ),
+    OnlineLyrics(u64, Result<LyricsText, LookupError>),
     Imported(ImportedPlaylist),
     System(SystemCommand),
     TrayPlayback(Command),
@@ -168,10 +165,10 @@ impl Controller {
                     .borrow_mut()
                     .loaded(&self.ui().global::<Music>(), path, lines)
             }
-            Event::OnlineLyrics(id, outcome) => {
+            Event::OnlineLyrics(generation, outcome) => {
                 self.lyrics
                     .borrow_mut()
-                    .online_loaded(&self.ui(), id, outcome)
+                    .online_loaded(&self.ui(), generation, outcome)
             }
             Event::Imported(list) => self.imported(list),
             Event::Scan(scan) => self.scanned(scan),
@@ -328,6 +325,7 @@ impl Desktop {
         watch: impl FnMut(&[std::path::PathBuf]) + Send + 'static,
         files: FileActions,
         lyrics: Arc<dyn LyricsProvider>,
+        online: LyricsLookup,
     ) -> Result<(), slint::PlatformError> {
         let Self {
             ui,
@@ -344,7 +342,7 @@ impl Desktop {
             sender,
             jobs,
             files,
-            lyrics::Lyrics::new(lyrics),
+            lyrics::Lyrics::new(lyrics, Some(online)),
         );
         let c = controller.clone();
         ui.on_pump(move || {

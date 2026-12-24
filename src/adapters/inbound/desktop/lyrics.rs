@@ -4,10 +4,7 @@ use std::{
 };
 
 use super::{AppWindow, Event, Music, Sender, catalog::model};
-use crate::adapters::outbound::{
-    filesystem::lrc,
-    lrclib::{self, FetchError, OnlineLyrics},
-};
+use crate::adapters::{LookupError, LyricsLookup, LyricsText};
 use slint::{ComponentHandle, SharedString};
 use toa_core::{
     domain::{Track, TrackId},
@@ -19,6 +16,8 @@ type Request = (Track, Sender);
 #[derive(Default)]
 pub(super) struct Lyrics {
     worker: Option<mpsc::Sender<Request>>,
+    online: Option<LyricsLookup>,
+    generation: u64,
     loading: bool,
     online_loading: bool,
     pending: Option<Request>,
@@ -28,7 +27,7 @@ pub(super) struct Lyrics {
 }
 
 impl Lyrics {
-    pub fn new(provider: Arc<dyn LyricsProvider>) -> Self {
+    pub fn new(provider: Arc<dyn LyricsProvider>, online: Option<LyricsLookup>) -> Self {
         let (worker, requests) = mpsc::channel::<Request>();
         std::thread::spawn(move || {
             for (track, sender) in requests {
@@ -39,6 +38,7 @@ impl Lyrics {
         });
         Self {
             worker: Some(worker),
+            online,
             ..Self::default()
         }
     }
@@ -52,12 +52,13 @@ impl Lyrics {
     ) {
         // Rescanning can change the lyrics query without changing the ID.
         if self.track.as_ref() != track {
+            self.generation += 1;
             self.track = track.cloned();
             self.times.clear();
             self.online_loading = false;
             music.set_lyrics(Default::default());
             music.set_lyrics_synced(true);
-            music.set_lyrics_loading(false);
+            music.set_lyrics_loading(self.worker.is_some() && track.is_some());
             music.set_lyrics_status(Default::default());
             if self.worker.is_some() {
                 self.pending = track.map(|t| (t.clone(), sender.clone()));
@@ -87,87 +88,59 @@ impl Lyrics {
         if self.track.as_ref().map(|t| &t.id) != Some(&id) {
             return;
         }
-        let (times, text) = lines
-            .into_iter()
-            .map(|(time, line)| (time, SharedString::from(line)))
-            .unzip();
+        music.set_lyrics_loading(false);
+        self.display(music, LyricsText::Synced(lines));
+    }
+
+    fn display(&mut self, music: &Music, lyrics: LyricsText) {
+        let (times, text): (Vec<_>, Vec<SharedString>) = match lyrics {
+            LyricsText::Synced(lines) => lines.into_iter().map(|(t, s)| (t, s.into())).unzip(),
+            LyricsText::Plain(lines) => (Vec::new(), lines.into_iter().map(Into::into).collect()),
+        };
         self.times = times;
-        music.set_lyrics_synced(true);
+        music.set_lyrics_synced(!self.times.is_empty());
+        music.set_lyrics_status(Default::default());
         music.set_lyrics(model(text));
         self.highlight(music);
     }
 
     pub fn fetch_online(&mut self, music: &Music, sender: &Sender) {
-        let Some(track) = self.track.clone() else {
+        let (Some(lookup), Some(track)) = (self.online, self.track.as_ref()) else {
             return;
         };
-        if self.online_loading {
+        if self.loading || self.online_loading || !self.times.is_empty() {
             return;
         }
         self.online_loading = true;
         music.set_lyrics_loading(true);
         music.set_lyrics_status(Default::default());
         let sender = sender.clone();
+        let generation = self.generation;
+        let track = track.clone();
         std::thread::spawn(move || {
-            let outcome = match lrclib::fetch(&track) {
-                Ok(OnlineLyrics::Synced(raw)) => match lrc::parse(&raw) {
-                    Ok(lines) if !lines.is_empty() => {
-                        if let Some(path) = track.local_path() {
-                            let _ = std::fs::write(path.with_extension("lrc"), raw.as_bytes());
-                        }
-                        Ok((lines, true))
-                    }
-                    _ => Err(FetchError::NotFound),
-                },
-                Ok(OnlineLyrics::Plain(raw)) => {
-                    let lines: Lines = raw
-                        .lines()
-                        .map(|line| (Duration::ZERO, line.to_owned()))
-                        .collect();
-                    if lines.is_empty() {
-                        Err(FetchError::NotFound)
-                    } else {
-                        Ok((lines, false))
-                    }
-                }
-                Err(error) => Err(error),
-            };
-            sender.send(Event::OnlineLyrics(track.id, outcome));
+            sender.send(Event::OnlineLyrics(generation, lookup(&track)));
         });
     }
 
     pub fn online_loaded(
         &mut self,
         ui: &AppWindow,
-        id: TrackId,
-        outcome: Result<(Lines, bool), FetchError>,
+        generation: u64,
+        outcome: Result<LyricsText, LookupError>,
     ) {
-        if self.track.as_ref().map(|t| &t.id) != Some(&id) {
+        if generation != self.generation {
             return;
         }
         self.online_loading = false;
         let music = ui.global::<Music>();
         music.set_lyrics_loading(false);
         match outcome {
-            Ok((lines, synced)) => {
-                let (times, text): (Vec<Duration>, Vec<SharedString>) = lines
-                    .into_iter()
-                    .map(|(time, line)| (time, SharedString::from(line)))
-                    .unzip();
-                self.times = if synced { times } else { Vec::new() };
-                music.set_lyrics_synced(synced);
-                music.set_lyrics_status(Default::default());
-                music.set_lyrics(model(text));
-                if synced {
-                    self.highlight(&music);
-                } else {
-                    music.set_current_lyric(-1);
-                }
-            }
-            Err(FetchError::NotFound) => {
+            Ok(lyrics) => self.display(&music, lyrics),
+            Err(LookupError::MissingTags) => music.set_lyrics_status(ui.get_lyrics_missing_tags()),
+            Err(LookupError::NotFound) => {
                 music.set_lyrics_status(ui.get_lyrics_not_found());
             }
-            Err(FetchError::Network) => {
+            Err(LookupError::Network) => {
                 music.set_lyrics_status(ui.get_lyrics_network_error());
             }
         }
@@ -215,7 +188,7 @@ mod tests {
             ui: ui.as_weak(),
             events,
         };
-        let mut lyrics = Lyrics::new(Arc::new(Titles));
+        let mut lyrics = Lyrics::new(Arc::new(Titles), None);
         let mut song = Track::from_path("first.flac".into());
         let other = Track::from_path("other.flac".into());
         lyrics.update(&music, &sender, Some(&song), Duration::ZERO);
@@ -246,7 +219,7 @@ mod tests {
             ui: ui.as_weak(),
             events,
         };
-        let mut lyrics = Lyrics::new(Arc::new(Titles));
+        let mut lyrics = Lyrics::new(Arc::new(Titles), None);
         let mut song = Track::from_path("first.flac".into());
         lyrics.update(&music, &sender, Some(&song), Duration::ZERO);
         song.title = "Corrected".into();

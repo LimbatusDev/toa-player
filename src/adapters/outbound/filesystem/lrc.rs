@@ -1,7 +1,7 @@
 //! UTF-8 LRC sidecars next to local music. Positive offsets show lyrics earlier.
 use std::{
     fs::File,
-    io::{self, Read},
+    io::{self, Read, Write},
     path::Path,
     time::Duration,
 };
@@ -12,6 +12,21 @@ use toa_core::{
 };
 
 pub struct Sidecar;
+
+/// Never replace local lyrics, even if another writer wins the race.
+pub fn save_missing(path: &Path, raw: &str) -> io::Result<()> {
+    for ext in ["lrc", "LRC"] {
+        match path.with_extension(ext).symlink_metadata() {
+            Ok(_) => return Ok(()),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
+        }
+    }
+    let mut file = tempfile::NamedTempFile::new_in(path.parent().unwrap_or(Path::new(".")))?;
+    file.write_all(raw.as_bytes())?;
+    file.persist_noclobber(path.with_extension("lrc"))?;
+    Ok(())
+}
 
 impl LyricsProvider for Sidecar {
     fn lyrics(&self, track: &Track) -> Result<Option<Lyrics>, LyricsError> {
@@ -111,6 +126,23 @@ pub fn parse(text: &str) -> Result<Lyrics, LyricsError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn downloaded_lyrics_never_replace_or_shadow_existing_sidecars() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("song.flac");
+        let upper = path.with_extension("LRC");
+        std::fs::write(&upper, "original").unwrap();
+        save_missing(&path, "new").unwrap();
+        assert_eq!(std::fs::read_to_string(&upper).unwrap(), "original");
+        std::fs::remove_file(upper).unwrap();
+        save_missing(&path, "first").unwrap();
+        save_missing(&path, "second").unwrap();
+        assert_eq!(
+            std::fs::read_to_string(path.with_extension("lrc")).unwrap(),
+            "first"
+        );
+    }
 
     #[test]
     fn reads_multiple_timestamps_and_global_offsets_in_chronological_order() {

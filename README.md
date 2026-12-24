@@ -179,7 +179,12 @@ paths for songs inside the destination folder and absolute paths elsewhere.
 Save a UTF-8 LRC file beside the track, for example **Río.lrc** beside
 **Río.flac**, then open **Now playing → Lyrics**. Toa highlights the current
 line and follows seeks. Click a line to jump to it. Multiple timestamps per
-line and a global offset in milliseconds are supported. Lyrics stay local.
+line and a global offset in milliseconds are supported.
+
+If local lyrics are missing, **Search lyrics online** sends the tagged title
+and artist, album and duration (when available) to LRCLIB. The lookup requires
+title and artist tags and runs only on request. Toa saves synchronized results
+next to local tracks when possible, preserving any existing `.lrc` or `.LRC`.
 
 ### Keyboard shortcuts
 

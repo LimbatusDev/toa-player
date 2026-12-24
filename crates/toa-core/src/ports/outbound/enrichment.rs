@@ -165,17 +165,15 @@ impl LyricsProvider for LyricsChain {
         }
         if self.allow_network
             && !self.network.is_empty()
-            && track.title_tagged
-            && !track.title.trim().is_empty()
-            && !track.artist.trim().is_empty()
+            && let Some(tags) = track.shareable_tags()
         {
             // Never pass file names, source IDs or cover cache paths to a service.
             let query = Track {
-                title: track.title.clone(),
+                title: tags.title.into(),
                 title_tagged: true,
-                artist: track.artist.clone(),
-                album: track.album.clone(),
-                duration: track.duration,
+                artist: tags.artist.into(),
+                album: tags.album.into(),
+                duration: tags.duration,
                 ..Track::default()
             };
             // Only successful remote lookups are cached. Always check local

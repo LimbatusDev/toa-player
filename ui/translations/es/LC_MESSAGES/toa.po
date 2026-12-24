@@ -183,6 +183,10 @@ msgid "No lyrics found online for this song."
 msgstr "No se encontró la letra en línea para esta canción."
 
 msgctxt "AppWindow"
+msgid "Add title and artist tags to search for lyrics online."
+msgstr "Añade las etiquetas de título y artista para buscar la letra en línea."
+
+msgctxt "AppWindow"
 msgid "Could not reach the lyrics service. Check your connection and try again."
 msgstr "No se pudo conectar con el servicio de letras. Revisa tu conexión e inténtalo de nuevo."
 

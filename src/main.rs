@@ -11,6 +11,7 @@ use adapters::{
         audio::{RodioOutput, output_devices},
         filesystem::{FORMATS, LocalFiles, lrc, m3u, reveal, trash, watch::LibraryWatcher},
         integrations::Integrations,
+        lrclib,
         metadata::{EmbeddedArtwork, Tags},
         storage::Database,
     },
@@ -113,6 +114,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         move |folders| watcher.set_folders(folders),
         file_actions(),
         Arc::new(lyrics),
+        lrclib::lookup,
     )?;
     Ok(())
 }

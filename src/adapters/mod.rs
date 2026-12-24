@@ -5,6 +5,21 @@ use std::{
     io,
     path::{Path, PathBuf},
 };
+use toa_core::{domain::Track, ports::outbound::Lyrics};
+
+pub enum LyricsText {
+    Synced(Lyrics),
+    Plain(Vec<String>),
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum LookupError {
+    MissingTags,
+    NotFound,
+    Network,
+}
+
+pub type LyricsLookup = fn(&Track) -> Result<LyricsText, LookupError>;
 
 pub struct ImportedPlaylist {
     pub name: String,
