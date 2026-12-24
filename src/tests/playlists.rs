@@ -1,0 +1,207 @@
+use super::*;
+
+#[test]
+fn bulk_favorites_keep_their_dates_until_unmarked() {
+    use toa_core::ports::outbound::{MusicStore, PreferenceStore};
+
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("music.sqlite3");
+    let paths = ["a.flac".into(), "b.flac".into()];
+    let mut store = Database::open(&file).unwrap();
+    store.set_favorites(&paths[..1], Some(123)).unwrap();
+    let mut player = Player::load(
+        RodioOutput::default(),
+        LocalFiles(cached_tags(dir.path().into())),
+        store,
+    )
+    .unwrap();
+    let saved = || Database::open(&file).unwrap().load().unwrap().0.favorites;
+
+    player.set_favorites(paths.to_vec(), true).unwrap();
+    assert_eq!(player.library().favorites[&paths[0]], Some(123));
+    let second = player.library().favorites[&paths[1]].unwrap();
+    assert_eq!(saved(), player.library().favorites);
+
+    player.set_favorites(paths[..1].to_vec(), false).unwrap();
+    assert!(!player.library().favorites.contains_key(&paths[0]));
+    assert_eq!(saved(), player.library().favorites);
+
+    player.set_favorites(paths.to_vec(), true).unwrap();
+    assert!(player.library().favorites[&paths[0]].unwrap() > 123);
+    assert_eq!(player.library().favorites[&paths[1]], Some(second));
+    assert_eq!(saved(), player.library().favorites);
+}
+
+#[test]
+fn independent_appenders_keep_both_entries_and_reject_stale_removals() {
+    use toa_core::ports::inbound::PlaylistEdit::*;
+    let dir = tempfile::tempdir().unwrap();
+    let load = || {
+        local_player(
+            Output::default(),
+            dir.path().join("art"),
+            &dir.path().join("music.sqlite3"),
+        )
+    };
+    let mut first = load();
+    first
+        .edit_playlist("", Create("Mix".into(), vec![]))
+        .unwrap();
+    let mut second = load();
+    first
+        .edit_playlist("Mix", Append(vec!["a".into()]))
+        .unwrap();
+    second
+        .edit_playlist("Mix", Append(vec!["b".into()]))
+        .unwrap();
+    let expected = ["a", "b"].map(TrackId::from);
+    assert_eq!(load().library().playlists["Mix"].as_slice(), expected);
+    assert_eq!(second.library().playlists["Mix"].as_slice(), expected);
+    assert!(first.edit_playlist("Mix", Remove(0)).is_err());
+    assert_eq!(load().library().playlists["Mix"].as_slice(), expected);
+}
+
+#[test]
+fn appending_to_a_large_playlist_writes_only_the_new_entry() {
+    use toa_core::ports::inbound::PlaylistEdit;
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("music.sqlite3");
+    let mut player = local_player(Output::default(), dir.path().join("covers"), &db);
+    let tracks = (0..10_000)
+        .map(|i| TrackId::Local(format!("{i}.flac").into()))
+        .collect();
+    player
+        .edit_playlist("", PlaylistEdit::Create("Mix".into(), tracks))
+        .unwrap();
+    let inspect = rusqlite::Connection::open(&db).unwrap();
+    inspect
+        .execute_batch(
+            "CREATE TABLE counts(deletes INTEGER, inserts INTEGER, updates INTEGER);
+         INSERT INTO counts VALUES (0,0,0);
+         CREATE TRIGGER observe_remove AFTER DELETE ON playlist_entries
+         BEGIN UPDATE counts SET deletes=deletes+1; END;
+         CREATE TRIGGER observe_insert AFTER INSERT ON playlist_entries
+         BEGIN UPDATE counts SET inserts=inserts+1; END;
+         CREATE TRIGGER observe_update AFTER UPDATE ON playlist_entries
+         BEGIN UPDATE counts SET updates=updates+1; END;",
+        )
+        .unwrap();
+    player
+        .edit_playlist("Mix", PlaylistEdit::Append(vec!["0.flac".into()]))
+        .unwrap();
+    let counts: (i64, i64, i64) = inspect
+        .query_row("SELECT * FROM counts", [], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+        })
+        .unwrap();
+    assert_eq!(counts, (0, 1, 0));
+    assert_eq!(player.library().playlists["Mix"].len(), 10_001);
+}
+
+#[test]
+fn playlists_preserve_order_duplicates_and_empty_lists_without_replacing_the_queue() {
+    use toa_core::{domain::Track, ports::inbound::PlaylistEdit::*};
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("music.sqlite3");
+    let load = || local_player(Output::default(), dir.path().join("covers"), &file);
+    let mut player = load();
+    let a = Track::from_path("A.flac".into());
+    let b = Track::from_path("B.flac".into());
+    player
+        .execute(Command::PlayTracks {
+            tracks: vec![a.clone().into(), b.clone().into()],
+            start: 0,
+        })
+        .unwrap();
+    for title in [" Río ", "Empty"] {
+        player
+            .edit_playlist("", Create(title.into(), vec![]))
+            .unwrap();
+    }
+    for edit in [
+        Append(vec![a.id.clone(), b.id.clone()]),
+        Append(vec![a.id.clone()]),
+        Move { from: 1, to: 2 },
+        Rename("Mar".into()),
+    ] {
+        player.edit_playlist("Río", edit).unwrap();
+    }
+    assert!(player.edit_playlist("Mar", Rename("Empty".into())).is_err());
+    assert!(
+        player
+            .edit_playlist("", Create(" ".into(), vec![]))
+            .is_err()
+    );
+    assert_eq!(player.queue(), &[a.clone().into(), b.clone().into()]);
+    assert_eq!(player.status().state, PlaybackState::Playing);
+    drop(player);
+    let mut player = load();
+    assert_eq!(
+        &**player.library().playlists.get("Mar").unwrap(),
+        &[a.id.clone(), a.id.clone(), b.id.clone()]
+    );
+    assert!(player.library().playlists["Empty"].is_empty());
+    assert!(!player.library().playlists.contains_key("Río"));
+    player.edit_playlist("Mar", Remove(1)).unwrap();
+    player.edit_playlist("Empty", Delete).unwrap();
+    let db = rusqlite::Connection::open(&file).unwrap();
+    db.execute_batch("CREATE TRIGGER fail_list BEFORE INSERT ON playlist_entries BEGIN SELECT RAISE(ABORT,'disk full'); END;").unwrap();
+    assert!(player.edit_playlist("Mar", Remove(0)).is_err());
+    assert_eq!(player.library().playlists, load().library().playlists);
+    assert_eq!(player.library().playlists.len(), 1);
+    assert_eq!(player.library().playlists["Mar"].as_slice(), &[a.id, b.id]);
+}
+
+#[test]
+fn repeated_discovery_is_unique_in_memory_and_sqlite_but_playlist_occurrences_survive() {
+    use std::path::PathBuf;
+    use toa_core::{
+        domain::Track,
+        ports::{
+            inbound::PlaylistEdit,
+            outbound::{Discovery, MusicSource, MusicStore},
+        },
+    };
+    struct OverlappingRoots;
+    impl MusicSource for OverlappingRoots {
+        fn discover(&self, _: &[PathBuf]) -> Discovery {
+            Discovery {
+                files: vec!["album/song.flac".into(), "album/song.flac".into()],
+                ..Discovery::default()
+            }
+        }
+
+        fn read(&self, path: &Path) -> Option<Track> {
+            Some(Track::from_path(path.to_owned()))
+        }
+    }
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("music.sqlite3");
+    let mut player = Player::load(
+        RodioOutput::default(),
+        OverlappingRoots,
+        Database::open(&file).unwrap(),
+    )
+    .unwrap();
+    player.request_scan(ScanRequest::Add(vec!["album".into()]));
+    let result = player
+        .take_scan()
+        .unwrap()
+        .run(|_, index, total| assert_eq!((index, total), (1, 1)));
+    player.finish_scan(result).unwrap();
+    assert_eq!(player.library().tracks.len(), 1);
+    let song = player.library().tracks[0].id.clone();
+    for name in ["Mix", "Mix (2)"] {
+        let import = PlaylistEdit::Import("Mix".into(), vec![song.clone(), song.clone()]);
+        assert_eq!(
+            player.edit_playlist("", import).unwrap().as_deref(),
+            Some(name)
+        );
+    }
+    let (library, _) = Database::open(&file).unwrap().load().unwrap();
+    assert_eq!(library.tracks, player.library().tracks);
+    assert_eq!(
+        library.playlists["Mix (2)"].as_slice(),
+        [song.clone(), song]
+    );
+}
