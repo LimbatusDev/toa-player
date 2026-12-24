@@ -34,15 +34,17 @@ fn song_rows_select_ranges_and_apply_actions_in_visible_order_without_playing() 
     let dir = tempfile::tempdir().unwrap();
     let database = dir.path().join("library.sqlite3");
     let mut store = Database::open(&database).unwrap();
-    let tracks = ["Río", "Bosque", "Cielo", "Mar", "Árbol"].map(|title| Track {
-        title: title.into(),
-        artist: "José García".into(),
-        album: "Paisajes".into(),
-        year: Some(2026),
-        genre: "Electrónica".into(),
-        duration: Some(Duration::from_secs(231)),
-        ..Track::from_path(format!("/Music/Paisajes/{title}.wav").into())
-    });
+    let tracks = ["Río", "Bosque", "Cielo", "Mar", "Árbol"]
+        .map(|title| Track {
+            title: title.into(),
+            artist: "José García".into(),
+            album: "Paisajes".into(),
+            year: Some(2026),
+            genre: "Electrónica".into(),
+            duration: Some(Duration::from_secs(231)),
+            ..Track::from_path(format!("/Music/Paisajes/{title}.wav").into())
+        })
+        .map(std::sync::Arc::new);
     store
         .update_library(
             &["/Music".into()],

@@ -52,7 +52,7 @@ pub struct Playback<A> {
 impl<A: AudioOutput> Playback<A> {
     pub(super) fn refresh_metadata(
         &mut self,
-        changed: &[Track],
+        changed: &[Arc<Track>],
         renamed: &HashMap<TrackId, TrackId>,
     ) {
         if changed.is_empty() || self.queue.tracks.is_empty() {
@@ -69,15 +69,11 @@ impl<A: AudioOutput> Playback<A> {
                 prepared.path = new.local_path().map(PathBuf::from);
             }
         }
-        let mut updates: HashMap<_, _> = changed
-            .iter()
-            .map(|track| (&track.id, (track, None)))
-            .collect();
+        let updates: HashMap<_, _> = changed.iter().map(|track| (&track.id, track)).collect();
         for i in 0..self.queue.tracks.len() {
             let id = &self.queue.tracks[i].id;
-            if let Some((updated, shared)) = updates.get_mut(renamed.get(id).unwrap_or(id)) {
-                let track = shared.get_or_insert_with(|| Arc::new((*updated).clone()));
-                Arc::make_mut(&mut self.queue.tracks)[i] = track.clone();
+            if let Some(&updated) = updates.get(renamed.get(id).unwrap_or(id)) {
+                Arc::make_mut(&mut self.queue.tracks)[i] = updated.clone();
                 if self.queue.current == Some(i) {
                     self.info.duration = if self.info.state == PlaybackState::Stopped {
                         updated.duration

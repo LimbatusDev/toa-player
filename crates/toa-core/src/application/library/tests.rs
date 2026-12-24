@@ -10,10 +10,10 @@ fn a_single_retag_reorders_rows_and_shares_unchanged_metadata_with_old_views() {
         album: "B".into(),
         ..Track::from_path("b.flac".into())
     };
-    library.apply(vec![other, first.clone()], Default::default());
+    library.apply(vec![other.into(), first.clone().into()], Default::default());
     let before = library.tracks.clone();
     first.album = "C".into();
-    library.apply(vec![first], Default::default());
+    library.apply(vec![first.into()], Default::default());
     assert_eq!(before[0].album, "A");
     assert_eq!(library.tracks[1].album, "C");
     assert!(std::ptr::eq(&before[1], &library.tracks[0]));
@@ -29,9 +29,9 @@ fn applying_scan_changes_keeps_unrelated_rows_and_replaces_updated_metadata() {
     let mut track = Track::from_path("music/album/1.flac".into());
     library.apply(
         vec![
-            other.clone(),
-            track.clone(),
-            Track::from_path("music/deleted.mp3".into()),
+            other.clone().into(),
+            track.clone().into(),
+            Track::from_path("music/deleted.mp3".into()).into(),
         ],
         Default::default(),
     );
@@ -39,7 +39,7 @@ fn applying_scan_changes_keeps_unrelated_rows_and_replaces_updated_metadata() {
     track.artist = "The Waves".into();
     track.album = "Low Tide".into();
     library.apply(
-        vec![track.clone()],
+        vec![track.clone().into()],
         [TrackId::from("music/deleted.mp3")].into(),
     );
     assert_eq!(library.folders, [folder]);

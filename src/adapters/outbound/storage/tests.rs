@@ -35,7 +35,7 @@ fn removing_library_tracks_preserves_remaining_playlist_occurrences_after_append
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("music.sqlite3");
     let mut db = Database::open(&file).unwrap();
-    let tracks = ["a", "b", "c", "d"].map(|s| Track::from_path(s.into()));
+    let tracks = ["a", "b", "c", "d"].map(|s| Arc::new(Track::from_path(s.into())));
     db.update_library(&[], &tracks, &Default::default(), &Default::default())
         .unwrap();
     let mut player = Player::load(
@@ -167,6 +167,7 @@ fn upgrading_a_library_keeps_covers_and_the_selected_queue_entry() {
     assert_eq!(cover.path, Path::new("big.png"));
     assert_eq!(cover.thumbnail, None);
     cover.thumbnail = Some("other/small.png".into());
+    let changed = Arc::new(changed);
     database
         .update_library(
             &[],
@@ -178,7 +179,7 @@ fn upgrading_a_library_keeps_covers_and_the_selected_queue_entry() {
     drop(database);
     let (saved, restored) = Database::open(&file).unwrap().load().unwrap();
     assert_eq!(saved.favorites, library.favorites);
-    assert_eq!(restored.tracks, [changed.into()]);
+    assert_eq!(restored.tracks, [changed]);
 }
 
 #[test]
@@ -259,7 +260,7 @@ fn reopen_preserves_metadata_and_the_order_of_duplicate_queue_entries() {
     };
     db.update_library(
         &library.folders,
-        std::slice::from_ref(&library.tracks[0]),
+        &[library.tracks.shared(0)],
         &HashSet::new(),
         &HashMap::new(),
     )
@@ -415,8 +416,9 @@ fn source_scoped_keys_survive_restarts_and_selective_removal_across_all_lists() 
             added_at: Some(100),
             ..Track::from_id(id.clone())
         })
+        .map(Arc::new)
         .collect();
-    let mut queue: Vec<_> = tracks.iter().cloned().map(std::sync::Arc::new).collect();
+    let mut queue = tracks.clone();
     queue.push(queue[1].clone());
     queue.push(Track::from_id(remote("音楽", "unindexed/\"\0")).into());
     let playlist: Vec<_> = queue.iter().map(|t| t.id.clone()).collect();

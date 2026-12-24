@@ -173,8 +173,8 @@ impl Scans {
             for folder in &removed {
                 let keep =
                     self.keep_after_removal(folder, library.folders.iter().chain(&result.folders));
-                result.changed.retain(&keep);
-                result.play.retain(keep);
+                result.changed.retain(|track| keep(track));
+                result.play.retain(|track| keep(track));
             }
             let kept: HashSet<_> = result.changed.iter().map(|t| &t.id).collect();
             result.renamed.retain(|_, new| kept.contains(new));
@@ -205,11 +205,11 @@ pub struct ScanJob {
 
 #[derive(Default)]
 pub struct ScanResult {
-    pub(super) changed: Vec<Track>,
+    pub(super) changed: Vec<Arc<Track>>,
     pub(super) removed: HashSet<TrackId>,
     pub(super) renamed: HashMap<TrackId, TrackId>,
     pub(super) folders: Vec<PathBuf>,
-    pub(super) play: Vec<Track>,
+    pub(super) play: Vec<Arc<Track>>,
     pub(super) warning: Option<String>,
     pub(super) failure: Option<(SourceId, ProviderError)>,
 }
@@ -246,7 +246,7 @@ impl ScanResult {
         let known: HashSet<_> = previous.iter().map(|t| &t.id).collect();
         let old = unique_files(previous.iter());
         let mut originals = HashMap::new();
-        for (stamp, new) in unique_files(self.changed.iter()) {
+        for (stamp, new) in unique_files(self.changed.iter().map(Arc::as_ref)) {
             if let Some(new) = new
                 && !known.contains(&new.id)
                 && let Some(Some(prior)) = old.get(&stamp)
@@ -259,8 +259,9 @@ impl ScanResult {
                 originals.insert(new.id.clone(), *prior);
             }
         }
-        for track in self.changed.iter_mut().chain(&mut self.play) {
+        for track in &mut self.changed {
             if let Some(&prior) = originals.get(&track.id) {
+                let track = Arc::make_mut(track);
                 if track.metadata_pending {
                     // The stamp identifies the same recording. Keep the last good
                     // metadata, but never reuse a fallback title from the old path.
@@ -284,17 +285,17 @@ impl ScanResult {
         let known: HashSet<_> = library
             .tracks
             .iter()
-            .chain(&self.changed)
+            .chain(self.changed.iter().map(Arc::as_ref))
             .map(|t| &t.id)
             .chain(&self.removed)
             .collect();
-        let cached = previous.iter().filter(|track| {
+        let cached = previous.iter().enumerate().filter(|(_, track)| {
             !known.contains(&track.id)
                 && track
                     .local_path()
                     .is_some_and(|path| self.folders.iter().any(|root| path.starts_with(root)))
         });
-        let restored: Vec<_> = cached.cloned().collect();
+        let restored: Vec<_> = cached.map(|(row, _)| previous.shared(row)).collect();
         self.changed.extend(restored);
     }
 }
@@ -326,6 +327,12 @@ impl ScanJob {
                 })
             }
             Target::Local(paths) => {
+                // Keep discovery order, but share changed tracks only after rename
+                // matching has restored their original tags and date.
+                enum OpenRow {
+                    Cached(usize),
+                    Changed(usize),
+                }
                 let source = self.sources.local.as_ref();
                 let revision = source.metadata_revision();
                 let discovery = source.discover_with_context(&paths, &self.context);
@@ -341,17 +348,19 @@ impl ScanJob {
                 let mut previous: HashMap<_, _> = self
                     .previous
                     .iter()
-                    .filter_map(|t| Some((t.local_path()?, t)))
+                    .enumerate()
+                    .filter_map(|(row, t)| Some((t.local_path()?, row)))
                     .collect();
                 let mut changed = Vec::new();
-                let mut play = Vec::new();
+                let mut open = Vec::new();
                 let added_at = super::unix_seconds();
                 for (index, file) in files.into_iter().enumerate() {
                     if self.context.should_stop() {
                         return ScanResult::default();
                     }
                     let stamp = source.stamp(file);
-                    let old = previous.remove(file);
+                    let prior = previous.remove(file);
+                    let old = prior.map(|row| &self.previous[row]);
                     let cached = old.is_some_and(|track| {
                         !track.metadata_pending
                             && revision == track.metadata_revision
@@ -371,9 +380,13 @@ impl ScanJob {
                     };
                     // Preserve good tags across read errors, but still record a new
                     // file identity (including the first scan of an older library).
-                    let track = match (fresh, old) {
-                        (None, Some(track)) if stamp.is_none() || stamp == track.stamp => track,
-                        (fresh, old) => {
+                    let (track, row) = match (fresh, prior) {
+                        (None, Some(row))
+                            if stamp.is_none() || stamp == self.previous[row].stamp =>
+                        {
+                            (&self.previous[row], OpenRow::Cached(row))
+                        }
+                        (fresh, _) => {
                             let mut track = fresh.unwrap_or_else(|| Track {
                                 stamp,
                                 metadata_pending: true,
@@ -383,13 +396,14 @@ impl ScanJob {
                             });
                             // A rescan must also preserve an unknown date from an older library.
                             track.added_at = old.map_or(Some(added_at), |t| t.added_at);
-                            changed.push(track);
-                            changed.last().unwrap()
+                            let row = changed.len();
+                            changed.push(Arc::new(track));
+                            (changed[row].as_ref(), OpenRow::Changed(row))
                         }
                     };
                     progress(track, index + 1, total);
                     if self.play {
-                        play.push(track.clone());
+                        open.push(row);
                     }
                 }
                 // Only complete directory walks can establish that a file disappeared.
@@ -406,11 +420,17 @@ impl ScanJob {
                         .into_iter()
                         .chain(discovery.partial_folders)
                         .collect(),
-                    play,
                     warning: discovery.warning,
                     ..Default::default()
                 };
                 result.match_renames(&self.previous, &paths, source);
+                result.play = open
+                    .into_iter()
+                    .map(|row| match row {
+                        OpenRow::Cached(i) => self.previous.shared(i),
+                        OpenRow::Changed(i) => result.changed[i].clone(),
+                    })
+                    .collect();
                 result
             }
         }
@@ -444,7 +464,7 @@ fn sync_catalog(
         track.added_at = prior.map_or(Some(now), |t| t.added_at);
         progress(&track, index + 1, total);
         if prior != Some(&track) {
-            result.changed.push(track);
+            result.changed.push(Arc::new(track));
         }
     }
     if snapshot.complete {

@@ -102,7 +102,7 @@ impl Library {
         }
     }
 
-    pub(super) fn apply(&mut self, tracks: Vec<Track>, mut removed: HashSet<TrackId>) {
+    pub(super) fn apply(&mut self, tracks: Vec<Arc<Track>>, mut removed: HashSet<TrackId>) {
         if tracks.is_empty() && removed.is_empty() {
             return;
         }
@@ -112,9 +112,9 @@ impl Library {
         if tracks.len() == 1 {
             let track = tracks.into_iter().next().unwrap();
             let at = existing.partition_point(|old| track_order(old, &track).is_lt());
-            existing.insert(at, Arc::new(track));
+            existing.insert(at, track);
         } else if !tracks.is_empty() {
-            existing.extend(tracks.into_iter().map(Arc::new));
+            existing.extend(tracks);
             self.sort();
         }
     }

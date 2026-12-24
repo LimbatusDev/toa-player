@@ -415,7 +415,7 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
         // Discovery is useful even when the first track cannot be decoded.
         if !play.is_empty() {
             self.execute(Command::PlayTracks {
-                tracks: play.into_iter().map(Arc::new).collect(),
+                tracks: play,
                 start: 0,
             })
             .map_err(ScanError::Playback)?;

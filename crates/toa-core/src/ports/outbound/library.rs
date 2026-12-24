@@ -186,7 +186,7 @@ pub trait MusicStore: PlaylistStore + PreferenceStore + SessionStore {
     fn update_library(
         &mut self,
         folders: &[PathBuf],
-        changed: &[Track],
+        changed: &[Arc<Track>],
         removed: &HashSet<TrackId>,
         renamed: &HashMap<TrackId, TrackId>,
     ) -> Result<(), StorageError>;

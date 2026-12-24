@@ -9,6 +9,7 @@ mod tests;
 use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 use rusqlite::{Connection, Transaction};
@@ -93,7 +94,7 @@ impl MusicStore for Database {
     fn update_library(
         &mut self,
         folders: &[PathBuf],
-        changed: &[Track],
+        changed: &[Arc<Track>],
         removed: &HashSet<TrackId>,
         renamed: &HashMap<TrackId, TrackId>,
     ) -> Result<(), StorageError> {

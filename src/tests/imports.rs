@@ -131,11 +131,19 @@ fn rescan_reuses_saved_tags_and_updates_duplicate_queue_entries() {
         .unwrap()
     };
     let mut player = load();
+    // Opening the whole folder must interleave newly read and cached tracks in discovery order.
+    player.request_scan(ScanRequest::Add(vec![music.join("2.wav")]));
+    let result = player.take_scan().unwrap().run(|_, _, _| {});
+    player.finish_scan(result).unwrap();
     player.request_scan(ScanRequest::Open(vec![music]));
     let result = player.take_scan().unwrap().run(|_, _, _| {});
     player.finish_scan(result).unwrap();
     let added = player.library().tracks[0].added_at.unwrap();
     assert_eq!(player.queue()[0].added_at, Some(added));
+    assert_eq!(player.queue().len(), 2);
+    for (i, track) in player.queue().iter().enumerate() {
+        assert!(std::ptr::eq(track.as_ref(), &player.library().tracks[i]));
+    }
     let visible = player.playback_snapshot();
     player
         .execute(Command::Enqueue {
@@ -144,10 +152,7 @@ fn rescan_reuses_saved_tags_and_updates_duplicate_queue_entries() {
         })
         .unwrap();
     assert_eq!(visible.tracks().len() + 1, player.queue().len());
-    assert!(std::sync::Arc::ptr_eq(
-        &visible.tracks()[0],
-        &player.queue()[0]
-    ));
+    assert!(Arc::ptr_eq(&visible.tracks()[0], &player.queue()[0]));
     player.shutdown().unwrap();
     drop(player);
 
@@ -175,9 +180,10 @@ fn rescan_reuses_saved_tags_and_updates_duplicate_queue_entries() {
     assert_eq!(load().library().tracks[0].added_at, Some(123));
     assert_eq!(player.status().upcoming[0].title, "Renamed");
     assert_ne!(before_rescan.tracks()[0].title, "Renamed");
-    assert!(std::sync::Arc::ptr_eq(
-        &player.queue()[0],
-        &player.queue()[1]
+    assert!(Arc::ptr_eq(&player.queue()[0], &player.queue()[1]));
+    assert!(std::ptr::eq(
+        player.queue()[0].as_ref(),
+        &player.library().tracks[0]
     ));
     assert_eq!(player.status().position, Duration::from_secs(8));
 

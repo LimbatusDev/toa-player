@@ -1,6 +1,7 @@
 use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 use rusqlite::{Connection, Result, Transaction, params};
@@ -49,7 +50,7 @@ pub(super) fn read(db: &Connection) -> Result<Library> {
 pub(super) fn update(
     tx: &Transaction<'_>,
     folders: &[PathBuf],
-    changed: &[Track],
+    changed: &[Arc<Track>],
     removed: &HashSet<TrackId>,
     renamed: &HashMap<TrackId, TrackId>,
 ) -> Result<()> {
