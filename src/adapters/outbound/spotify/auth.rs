@@ -84,6 +84,17 @@ impl Session {
     }
 
     pub fn authorize(&mut self, agent: &Agent, cancelled: impl Fn() -> bool) -> Result<String> {
+        self.authorize_in(agent, cancelled, |url| {
+            webbrowser::open(url.as_str()).map_err(|_| Error::Browser)
+        })
+    }
+
+    fn authorize_in(
+        &mut self,
+        agent: &Agent,
+        cancelled: impl Fn() -> bool,
+        open: impl FnOnce(&Url) -> Result<()>,
+    ) -> Result<String> {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).map_err(|_| Error::Browser)?;
         listener.set_nonblocking(true).map_err(|_| Error::Browser)?;
         let addr = listener.local_addr().map_err(|_| Error::Browser)?;
@@ -102,7 +113,7 @@ impl Session {
             ("code_challenge_method", "S256"),
             ("code_challenge", &challenge),
         ]);
-        webbrowser::open(url.as_str()).map_err(|_| Error::Browser)?;
+        open(&url)?;
         let deadline = Instant::now() + Duration::from_secs(180);
         let code = loop {
             if cancelled() {
@@ -230,6 +241,93 @@ fn parse(line: &str, state: &str) -> Option<Result<String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::{
+        collections::HashMap,
+        sync::{Arc, Mutex},
+    };
+    use ureq::{
+        Body, SendBody,
+        http::{Request, Response},
+        middleware::MiddlewareNext,
+    };
+
+    #[test]
+    fn loopback_sign_in_rotates_the_refresh_token_and_disconnect_forgets_it() {
+        let challenge = Arc::new(Mutex::new(String::new()));
+        let expected = challenge.clone();
+        let agent = Agent::config_builder()
+            .middleware(move |request: Request<SendBody>, _: MiddlewareNext| {
+                assert_eq!(request.uri(), "https://accounts.spotify.com/api/token");
+                let mut body = Vec::new();
+                request
+                    .into_body()
+                    .into_reader()
+                    .read_to_end(&mut body)
+                    .unwrap();
+                let fields = url::form_urlencoded::parse(&body).collect::<HashMap<_, _>>();
+                assert_eq!(fields["client_id"], "app");
+                assert!(!fields.contains_key("client_secret"));
+                let reply = match fields["grant_type"].as_ref() {
+                    "authorization_code" => {
+                        assert_eq!(fields["code"], "approved");
+                        let verifier = fields["code_verifier"].as_bytes();
+                        assert_eq!(
+                            URL_SAFE_NO_PAD.encode(digest::digest(&digest::SHA256, verifier)),
+                            *expected.lock().unwrap()
+                        );
+                        r#"{"access_token":"first","refresh_token":"old","expires_in":3600}"#
+                    }
+                    "refresh_token" => {
+                        assert_eq!(fields["refresh_token"], "old");
+                        r#"{"access_token":"second","refresh_token":"rotated","expires_in":3600}"#
+                    }
+                    _ => panic!("unexpected authorization flow"),
+                };
+                Ok(Response::new(Body::builder().data(reply)))
+            })
+            .build()
+            .into();
+        let mut session = Session {
+            client: "app".into(),
+            entry: keyring::Entry::new_with_credential(
+                Box::<keyring::mock::MockCredential>::default(),
+            ),
+            access: None,
+        };
+        let access = session
+            .authorize_in(
+                &agent,
+                || false,
+                |url| {
+                    assert_eq!(url.host_str(), Some("accounts.spotify.com"));
+                    let fields = url.query_pairs().collect::<HashMap<_, _>>();
+                    assert_eq!(fields["code_challenge_method"], "S256");
+                    assert!(!fields.contains_key("client_secret"));
+                    *challenge.lock().unwrap() = fields["code_challenge"].to_string();
+                    let callback = Url::parse(&fields["redirect_uri"]).unwrap();
+                    assert_eq!(callback.host_str(), Some("127.0.0.1"));
+                    assert_eq!(callback.path(), "/callback");
+                    let mut browser =
+                        TcpStream::connect((Ipv4Addr::LOCALHOST, callback.port().unwrap()))
+                            .unwrap();
+                    write!(
+                        browser,
+                        "GET /callback?code=approved&state={} HTTP/1.1\r\n\r\n",
+                        fields["state"]
+                    )
+                    .unwrap();
+                    Ok(())
+                },
+            )
+            .unwrap();
+        assert_eq!(access, "first");
+        assert_eq!(session.token(&agent).unwrap(), "first");
+        session.access = None;
+        assert_eq!(session.token(&agent).unwrap(), "second");
+        assert_eq!(session.entry.get_password().unwrap(), "rotated");
+        session.forget().unwrap();
+        assert_eq!(session.token(&agent), Err(Error::SignedOut));
+    }
 
     #[test]
     fn callback_only_accepts_one_matching_state_and_code() {

@@ -290,6 +290,11 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
         name: &str,
         edit: PlaylistEdit,
     ) -> Result<Option<String>, PlaylistError> {
+        if self.playback.streaming()
+            && matches!(edit, PlaylistEdit::AddQueue | PlaylistEdit::AddCurrent)
+        {
+            return Ok(None);
+        }
         self.library.edit_playlist(
             &mut self.store,
             name,

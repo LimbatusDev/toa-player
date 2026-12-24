@@ -435,31 +435,30 @@ impl<A: AudioOutput> Playback<A> {
         fade: Duration,
     ) -> Result<(), PlaybackError> {
         if let Some(track) = self.queue.tracks.get(index) {
-            if self.stream_item(track) {
-                let TrackId::Remote { item, .. } = &track.id else {
-                    unreachable!()
-                };
-                let volume = self.info.volume;
-                self.stream
-                    .as_mut()
-                    .unwrap()
-                    .1
-                    .play(item, volume, position)?;
+            if let (Some((id, device)), TrackId::Remote { source, item }) =
+                (&mut self.stream, &track.id)
+                && id == source
+            {
+                device.play(item, position)?;
                 self.output.stop();
-                self.device().set_volume(volume);
+                device.set_volume(self.info.volume);
                 self.begin_play(index, position);
                 self.info.duration = self.queue.tracks[index].duration;
                 self.info.state = PlaybackState::Playing;
                 return Ok(());
             }
             let path = self.resolver.resolve(&track.id)?;
-            if fade.is_zero() || !position.is_zero() {
+            if self.streaming() {
+                // Open the file before releasing the connected player. Keep it
+                // silent until the device has acknowledged the stop.
+                self.output.play(&path, 0., position)?;
+                self.device().stop();
+                self.local = None;
+                self.output.set_volume(self.info.volume);
+            } else if fade.is_zero() || !position.is_zero() {
                 self.output.play(&path, self.info.volume, position)?;
             } else {
                 self.output.crossfade(&path, self.info.volume, fade)?;
-            }
-            if self.local.take().is_some() {
-                self.device().stop();
             }
             self.begin_play(index, position);
             self.info.state = PlaybackState::Playing;
@@ -969,7 +968,7 @@ mod tests {
     struct Connected(Arc<AtomicUsize>);
 
     impl StreamOutput for Connected {
-        fn play(&mut self, _: &str, _: f32, _: Duration) -> Result<(), PlaybackError> {
+        fn play(&mut self, _: &str, _: Duration) -> Result<(), PlaybackError> {
             if self.0.load(Ordering::Relaxed) == 0 {
                 return Err(PlaybackError::SourceUnavailable);
             }
@@ -1055,6 +1054,9 @@ mod tests {
         assert_eq!(playback.status().state, PlaybackState::Stopped);
         assert_eq!(playback.status().upcoming.len(), 1);
         assert!(playback.output.playing.is_none());
+        playback.open("other".into()).unwrap();
+        assert_eq!(playback.output.playing.as_deref(), Some(Path::new("other")));
+        assert!(!playback.streaming());
     }
 
     fn prepare_remote(path: Option<&'static str>) -> (Playback<Output>, Arc<Cache>) {

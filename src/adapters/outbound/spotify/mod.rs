@@ -44,7 +44,7 @@ pub enum Reply {
     Connected,
     Disconnected,
     Token(String),
-    Page(Page),
+    Page(Result<Page>),
 }
 
 fn agent() -> Agent {
@@ -87,10 +87,9 @@ impl Account {
                         .map(|_| Reply::Connected),
                     Request::Disconnect => session.forget().map(|_| Reply::Disconnected),
                     Request::Token => session.token(&agent).map(Reply::Token),
-                    Request::Browse(collection, offset) => session
-                        .token(&agent)
-                        .and_then(|token| library::load(&agent, &token, &collection, offset))
-                        .map(Reply::Page),
+                    Request::Browse(collection, offset) => session.token(&agent).map(|token| {
+                        Reply::Page(library::load(&agent, &token, &collection, offset))
+                    }),
                 };
                 if !cancelled() {
                     deliver(id, result);
@@ -107,12 +106,16 @@ impl Account {
         self.generation.load(Ordering::Acquire)
     }
 
+    pub fn invalidate(&self) {
+        self.generation.fetch_add(1, Ordering::AcqRel);
+    }
+
     pub fn send(&self, request: Request) {
         if matches!(
             request,
             Request::Disconnect | Request::Connect | Request::Restore
         ) {
-            self.generation.fetch_add(1, Ordering::AcqRel);
+            self.invalidate();
         }
         let _ = self.requests.send((self.generation(), request));
     }

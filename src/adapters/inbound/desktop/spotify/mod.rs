@@ -294,6 +294,7 @@ impl Connection {
     }
 
     fn failure(&self, controller: &Controller, issue: SpotifyIssue) {
+        self.account.invalidate();
         self.clear(controller);
         let ui = controller.ui();
         let spotify = ui.global::<Spotify>();
@@ -339,11 +340,28 @@ impl Connection {
                 spotify.set_connecting(false);
                 spotify.invoke_browse(SpotifySection::Liked);
             }
-            Event::Account(_, Ok(Reply::Disconnected) | Err(Error::SignedOut)) => {
+            Event::Account(_, Ok(Reply::Disconnected)) => {
                 spotify.set_issue(SpotifyIssue::None);
                 spotify.set_connecting(false);
             }
-            Event::Account(_, Err(error)) => {
+            Event::Account(_, Err(Error::SignedOut)) if !spotify.get_connected() => {
+                spotify.set_issue(SpotifyIssue::None);
+                spotify.set_connecting(false);
+            }
+            Event::Account(_, Ok(Reply::Page(Err(error))))
+                if matches!(
+                    error,
+                    Error::Unavailable | Error::RateLimited | Error::Network
+                ) =>
+            {
+                spotify.set_loading(false);
+                spotify.set_issue(match error {
+                    Error::Unavailable => SpotifyIssue::Unavailable,
+                    Error::RateLimited => SpotifyIssue::RateLimited,
+                    _ => SpotifyIssue::Network,
+                });
+            }
+            Event::Account(_, Err(error) | Ok(Reply::Page(Err(error)))) => {
                 let issue = match error {
                     Error::SignedOut => SpotifyIssue::None,
                     Error::Denied => SpotifyIssue::Denied,
@@ -354,17 +372,7 @@ impl Connection {
                     Error::RateLimited => SpotifyIssue::RateLimited,
                     Error::Unavailable => SpotifyIssue::Unavailable,
                 };
-                if spotify.get_loading()
-                    && matches!(
-                        error,
-                        Error::Unavailable | Error::RateLimited | Error::Network
-                    )
-                {
-                    spotify.set_loading(false);
-                    spotify.set_issue(issue);
-                } else {
-                    self.failure(controller, issue);
-                }
+                self.failure(controller, issue);
             }
             Event::Account(_, Ok(Reply::Token(token))) => {
                 self.handle(
@@ -372,7 +380,7 @@ impl Connection {
                     Event::Script(json!({"action":"token", "token":token})),
                 );
             }
-            Event::Account(_, Ok(Reply::Page(page))) if spotify.get_connected() => {
+            Event::Account(_, Ok(Reply::Page(Ok(page)))) if spotify.get_connected() => {
                 let mut library = self.library.borrow_mut();
                 self.device.allow(page.rows.iter().filter_map(|r| {
                     let TrackId::Remote { item, .. } = &r.track.as_ref()?.id else {

@@ -32,6 +32,9 @@ pub(in crate::adapters::inbound::desktop) enum Message {
     Rejected {
         id: u64,
     },
+    Stopped {
+        id: u64,
+    },
     State {
         id: u64,
         position: u64,
@@ -134,6 +137,11 @@ impl State {
             Message::Rejected { id } if id == self.serial => {
                 self.waiting.take();
             }
+            Message::Stopped { id } if id == self.serial => {
+                if let Some(waiting) = self.waiting.take() {
+                    let _ = waiting.send(true);
+                }
+            }
             Message::State {
                 id,
                 position,
@@ -193,7 +201,7 @@ impl Device {
 }
 
 impl StreamOutput for Device {
-    fn play(&mut self, item: &str, _: f32, position: Duration) -> Result<(), PlaybackError> {
+    fn play(&mut self, item: &str, position: Duration) -> Result<(), PlaybackError> {
         let (tx, rx) = mpsc::channel();
         let id = {
             let mut state = self.state.lock().unwrap();
@@ -239,11 +247,21 @@ impl StreamOutput for Device {
     }
 
     fn stop(&mut self) {
-        let mut state = self.state.lock().unwrap();
-        state.current = None;
-        state.sample = None;
-        if state.ready {
-            self.send(json!({"action":"stop"}));
+        let (tx, rx) = mpsc::channel();
+        let id = {
+            let mut state = self.state.lock().unwrap();
+            state.sample = None;
+            if !state.ready || state.current.take().is_none() {
+                return;
+            }
+            state.serial += 1;
+            state.waiting = Some(tx);
+            state.serial
+        };
+        self.send(json!({"action":"stop", "id":id}));
+        if rx.recv_timeout(Duration::from_secs(2)).is_err() {
+            self.sender
+                .send(super::super::Event::Spotify(Event::Timeout(id)));
         }
     }
 
@@ -263,5 +281,41 @@ impl StreamOutput for Device {
 impl Device {
     pub(super) fn timed_out(&self, id: u64) -> bool {
         self.state.lock().unwrap().serial == id
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stale_or_rejected_starts_cannot_replace_or_end_the_current_track() {
+        let (tx, rx) = mpsc::channel();
+        let mut state = State {
+            serial: 3,
+            waiting: Some(tx),
+            current: Some(1),
+            sample: Some((StreamState::Playing(Duration::from_secs(5)), Instant::now())),
+            ..State::default()
+        };
+        state.receive(Message::Started { id: 2, position: 0 });
+        state.receive(Message::Ended { id: 2 });
+        assert!(matches!(rx.try_recv(), Err(mpsc::TryRecvError::Empty)));
+        state.receive(Message::Rejected { id: 3 });
+        assert!(rx.recv().is_err());
+        assert_eq!(state.current, Some(1));
+        let (tx, rx) = mpsc::channel();
+        state.waiting = Some(tx);
+        state.serial += 1;
+        state.receive(Message::Started {
+            id: 4,
+            position: 125,
+        });
+        assert!(rx.recv().unwrap());
+        state.receive(Message::Ended { id: 1 });
+        assert_eq!(state.current, Some(4));
+        assert!(
+            matches!(state.sample, Some((StreamState::Playing(p), _)) if p == Duration::from_millis(125))
+        );
     }
 }

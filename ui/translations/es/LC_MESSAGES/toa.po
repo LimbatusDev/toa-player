@@ -27,6 +27,10 @@ msgid "Open on Spotify"
 msgstr "Abrir en Spotify"
 
 msgctxt "SpotifyView"
+msgid "Forget account"
+msgstr "Olvidar cuenta"
+
+msgctxt "SpotifyView"
 msgid "Disconnect"
 msgstr "Desconectar"
 

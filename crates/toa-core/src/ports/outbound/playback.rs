@@ -79,8 +79,9 @@ pub enum StreamState {
 }
 
 pub trait StreamOutput: Send {
-    /// Return success only once this item is playing on the embedded device.
-    fn play(&mut self, item: &str, volume: f32, position: Duration) -> Result<(), PlaybackError>;
+    /// Start silently on the first handoff. Return success only once the
+    /// device confirms this item, then let the player restore the volume.
+    fn play(&mut self, item: &str, position: Duration) -> Result<(), PlaybackError>;
     fn seek(&mut self, position: Duration) -> Result<(), PlaybackError>;
     fn pause(&mut self, paused: bool) -> Result<(), PlaybackError>;
     fn set_volume(&mut self, volume: f32);

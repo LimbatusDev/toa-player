@@ -2,7 +2,7 @@ import { ListView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { Nav, Screen } from "../navigation.slint";
 import { Music } from "../music.slint";
-import { Spotify, SpotifySection } from "../spotify.slint";
+import { Spotify, SpotifySection, SpotifyIssue } from "../spotify.slint";
 import { LinkButton, PillButton, Pressable, TabButton } from "../components/controls.slint";
 import { Icon, IconName } from "../components/icons.slint";
 
@@ -24,6 +24,10 @@ export component SpotifyView inherits Rectangle {
                 accessible-label: "Spotify";
             }
             Rectangle { horizontal-stretch: 1; }
+            if !Spotify.connected && !Spotify.connecting && Spotify.issue != SpotifyIssue.none: PillButton {
+                text: @tr("Forget account");
+                clicked => { Spotify.disconnect(); }
+            }
             PillButton {
                 text: Spotify.connected ? @tr("Disconnect") : Spotify.connecting ? @tr("Cancel") : @tr("Connect Spotify");
                 primary: !Spotify.connected && !Spotify.connecting;

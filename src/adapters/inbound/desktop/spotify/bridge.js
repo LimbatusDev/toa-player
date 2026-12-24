@@ -12,6 +12,7 @@
         });
     }
     function failure(reason) {
+        clearTimeout(startup);
         device = active = pending = null;
         if (player) player.disconnect();
         send("failure", { reason });
@@ -56,7 +57,10 @@
         }
         if (!active || uri !== active.uri) {
             if (!state.paused) player.pause().catch(() => failure("playback_error"));
-            if (active) finish();
+            if (active) {
+                if (active.position >= active.duration - 2000) finish();
+                else failure("not_ready");
+            }
             return;
         }
         if (state.paused && !active.pausing &&
@@ -66,6 +70,7 @@
             return;
         }
         active.position = position;
+        active.duration = state.duration;
         send("state", { id: active.id, position, paused: state.paused });
     }
     function finish() {
@@ -126,8 +131,9 @@
                     break;
                 case "stop":
                     pending = active = null;
-                    await player.pause();
                     await player.setVolume(0);
+                    await player.pause();
+                    send("stopped", { id: message.id });
                     break;
             }
         } catch { failure("playback_error"); }
