@@ -98,10 +98,10 @@ impl Controller {
         });
         music.on_open_url(|url| {
             let url = url.as_str();
-            if url.starts_with("https://") || url.starts_with("http://") {
-                if let Err(e) = webbrowser::open(url) {
-                    show_error(e.to_string());
-                }
+            if (url.starts_with("https://") || url.starts_with("http://"))
+                && let Err(e) = webbrowser::open(url)
+            {
+                show_error(e.to_string());
             }
         });
         let c = self.clone();

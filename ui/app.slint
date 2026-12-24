@@ -9,6 +9,7 @@ import { Settings } from "settings.slint";
 import { Sidebar } from "components/sidebar.slint";
 import { PlayerBar } from "components/player-bar.slint";
 import { ListenView } from "views/listen.slint";
+import { SearchView } from "views/search.slint";
 import { LibraryView } from "views/library.slint";
 import { PlaylistsView } from "views/playlists.slint";
 import { FavoritesView } from "views/favorites.slint";
@@ -27,13 +28,29 @@ export component AppWindow inherits Window {
     icon: @image-url("../assets/branding/toa-icon.svg");
     preferred-width: 1280px;
     preferred-height: 820px;
-    min-width: Music.compact ? 420px : 960px;
-    min-height: Music.compact ? (Settings.is-macos ? 156px : 128px) : 640px;
+    min-width: 960px;
+    min-height: 640px;
+    property <length> titlebar-height: Settings.is-macos ? 28px : 0px;
+    states [
+        compact when Music.compact: {
+            min-width: 480px;
+            min-height: player.height + root.titlebar-height;
+            max-width: root.min-width;
+            max-height: root.min-height;
+        }
+    ]
     background: Theme.bg;
     default-font-family: "Figtree";
     default-font-size: 15px;
-    changed width => { root.layout-window(); }
-    changed height => { root.layout-window(); }
+    // AppKit can restore the old frame after the full-screen exit animation finishes.
+    changed width => {
+        if Settings.is-macos && Music.compact { root.width = root.min-width; }
+        root.layout-window();
+    }
+    changed height => {
+        if Settings.is-macos && Music.compact { root.height = root.min-height; }
+        root.layout-window();
+    }
 
     property <int> visit: Nav.visit;
     property <LibraryTab> library-tab: Nav.library-tab;
@@ -177,9 +194,8 @@ export component AppWindow inherits Window {
                 }
                 if (event.text == "f" || event.text == "F") && !Music.compact {
                     Nav.search-focus += 1;
-                    if Nav.screen != Screen.library && Nav.screen != Screen.album && Nav.screen != Screen.artist {
-                        Nav.library-tab = LibraryTab.songs;
-                        Nav.go(Screen.library);
+                    if Nav.screen != Screen.search && Nav.screen != Screen.library && Nav.screen != Screen.album && Nav.screen != Screen.artist {
+                        Nav.go(Screen.search);
                     } else {
                         Nav.player-open = false;
                     }
@@ -235,6 +251,7 @@ export component AppWindow inherits Window {
                         if keys.enabled && Nav.search-focus == 0 { keys.focus(); }
                     }
                     if Nav.screen == Screen.listen: ListenView { }
+                    if Nav.screen == Screen.search: SearchView { }
                     if Nav.screen == Screen.library: LibraryView { }
                     if Nav.screen == Screen.playlists: PlaylistsView { }
                     if Nav.screen == Screen.favorites: FavoritesView { }
@@ -261,7 +278,7 @@ export component AppWindow inherits Window {
         }
 
         player := PlayerBar {
-            y: Music.compact ? (Settings.is-macos ? 28px + (parent.height - 28px - self.height) / 2 : (parent.height - self.height) / 2) : parent.height - self.height;
+            y: parent.height - self.height;
             track: root.track;
             playing: root.playing;
             elapsed: root.elapsed;
@@ -286,7 +303,7 @@ export component AppWindow inherits Window {
         x: Music.compact ? 80px : (root.width < 1120px ? 80px : 96px);
         y: 0;
         width: max(0px, parent.width - self.x);
-        height: 28px;
+        height: root.titlebar-height;
         pointer-event(event) => {
             if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
                 root.drag-window();

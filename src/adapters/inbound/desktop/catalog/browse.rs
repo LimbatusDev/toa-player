@@ -30,8 +30,13 @@ impl Catalog {
         by_genre: bool,
     ) -> Vec<(String, Vec<usize>)> {
         let mut buckets: HashMap<String, (String, Vec<usize>)> = HashMap::new();
-        for i in 0..self.index.library_albums {
-            let album = &self.index.albums[i];
+        for (i, album) in self
+            .index
+            .albums
+            .iter()
+            .take(self.index.library_albums)
+            .enumerate()
+        {
             let first = album.first();
             let raw = if by_genre {
                 first.genre.trim()
@@ -228,7 +233,8 @@ impl Catalog {
                     normalize(first.album_key().0).contains(&query)
                         || album.iter().any(|t| normalize(&t.artist).contains(&query))
                 };
-                let track_title_match = || album.iter().any(|t| normalize(&t.title).contains(&query));
+                let track_title_match =
+                    || album.iter().any(|t| normalize(&t.title).contains(&query));
                 let year_match = || {
                     first
                         .year
@@ -260,10 +266,12 @@ impl Catalog {
             .collect();
         match sort {
             Some(Field::Title | Field::Album) => {
-                albums.sort_by_cached_key(|&i| normalize(self.index.albums[i].first().album_title()));
+                albums
+                    .sort_by_cached_key(|&i| normalize(self.index.albums[i].first().album_title()));
             }
             Some(Field::Artist) => {
-                albums.sort_by_cached_key(|&i| normalize(self.index.albums[i].first().album_key().0));
+                albums
+                    .sort_by_cached_key(|&i| normalize(self.index.albums[i].first().album_key().0));
             }
             Some(Field::Year) => {
                 albums.sort_by_key(|&i| self.index.albums[i].first().year);

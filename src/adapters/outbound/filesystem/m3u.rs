@@ -192,9 +192,13 @@ mod tests {
         let lists = dir.path().join("lists");
         fs::create_dir(&lists).unwrap();
         let file = lists.join("Mix.m3u");
-        write(&file, &[track.canonicalize().unwrap()]).unwrap();
+        let canonical = track.canonicalize().unwrap();
+        write(&file, std::slice::from_ref(&canonical)).unwrap();
         assert!(!fs::read_to_string(&file).unwrap().contains(r"\\?\"));
-        assert_eq!(read(&file).unwrap().paths, [track]);
+        // The runner's temp directory can use an 8.3 alias for the user name.
+        let imported = read(&file).unwrap();
+        assert_eq!(imported.paths.len(), 1);
+        assert_eq!(imported.paths[0].canonicalize().unwrap(), canonical);
     }
 
     #[test]

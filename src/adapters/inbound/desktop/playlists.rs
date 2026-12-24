@@ -134,7 +134,9 @@ impl Controller {
             let ui = c.ui();
             let music = ui.global::<Music>();
             let catalog = c.catalog.borrow();
-            c.playlists.borrow_mut().select(i as usize, &music, &catalog);
+            c.playlists
+                .borrow_mut()
+                .select(i as usize, &music, &catalog);
             let tracks: Vec<_> = c
                 .playlists
                 .borrow()

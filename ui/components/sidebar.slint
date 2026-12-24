@@ -30,6 +30,11 @@ export component Sidebar inherits Rectangle {
                 clicked => { Nav.go(Screen.listen); }
             }
             TabButton {
+                text: @tr("Search");
+                selected: Nav.section == Screen.search;
+                clicked => { Nav.go(Screen.search); }
+            }
+            TabButton {
                 text: @tr("Library");
                 selected: Nav.section == Screen.library;
                 clicked => { Nav.go(Screen.library); }

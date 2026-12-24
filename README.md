@@ -144,6 +144,9 @@ cleanup. Each new queue belongs to one service and account.
 
 ### Browse and select songs
 
+Open **Search** in the sidebar to find a song, album or artist in your
+library. Results update as you type.
+
 In **Library → Songs**, sort or filter by title, artist, album, duration
 (`m:ss`), year or genre. Click the arrow to reverse the order. The filter
 ignores case and accents. **Library → Folders** shows the folders and
@@ -317,3 +320,23 @@ desktop entry, MIME associations and icon.
 
 The macOS bundle is signed ad hoc for local use. Public distribution requires
 Developer ID signing and notarization.
+
+#### Packages on GitHub Actions
+
+The packaging workflows use the `distribution` environment. Allow the `main`
+branch and `v*` tags. Choose **Actions → Package Toa → Run workflow** on
+`main` to build the macOS DMG, Linux DEB/RPM and Windows executable.
+Download the results from **Artifacts**.
+
+Pushing a new tag starting with `v` triggers **Actions → Linux packages**.
+Use a tag matching the version in `Cargo.toml`, e.g. `v0.1.0`. Package
+versions come from Cargo. Native Ubuntu 24.04 runners build the following
+six downloadable artifacts, without creating a GitHub Release:
+
+| CPU | Ubuntu | Fedora | AppImage |
+| --- | --- | --- | --- |
+| Intel/AMD 64-bit | `.deb` (amd64) | `.rpm` (x86_64) | `x86_64.AppImage` |
+| ARM 64-bit | `.deb` (arm64) | `.rpm` (aarch64) | `aarch64.AppImage` |
+
+The workflow verifies pinned versions of `appimagetool` and its runtime
+before use. After downloading an AppImage, make it executable with `chmod +x`.

@@ -228,7 +228,10 @@ impl Catalog {
             .get(index as usize)
             .map(|album| {
                 (0..album.rows.len() as i32)
-                    .map(|track| SongRef { album: index, track })
+                    .map(|track| SongRef {
+                        album: index,
+                        track,
+                    })
                     .collect()
             })
             .unwrap_or_default()

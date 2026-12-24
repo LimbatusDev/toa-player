@@ -41,7 +41,11 @@ case "$1" in
         rsvg-convert -w 256 -h 256 "$icon" -o "$work/root/toa.png"
         ln -s toa.png "$work/root/.DirIcon"
         arch=$(uname -m)
-        ARCH="$arch" appimagetool "$work/root" "dist/Toa-$version-$arch.AppImage"
+        set -- "$work/root" "dist/Toa-$version-$arch.AppImage"
+        if [ -n "${APPIMAGE_RUNTIME:-}" ]; then
+            set -- --runtime-file "$APPIMAGE_RUNTIME" "$@"
+        fi
+        ARCH="$arch" appimagetool "$@"
         ;;
     app)
         contents=$work/Toa.app/Contents

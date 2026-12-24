@@ -1,73 +1,81 @@
 import { Theme } from "../theme.slint";
 import { Music } from "../music.slint";
 import { Nav, Screen } from "../navigation.slint";
+import { Heading, SectionTitle, IconButton } from "../components/controls.slint";
 import { Icon, IconName } from "../components/icons.slint";
-import { Heading, SectionTitle } from "../components/controls.slint";
 import { SongTable } from "../components/songs.slint";
 
 export component SearchView inherits Rectangle {
-    property <int> visit: Nav.visit;
-    changed visit => {
-        if Nav.screen == Screen.search { query.focus(); }
+    property <int> focus-request: Nav.search-focus;
+    init => { query.focus(); Nav.search-focus = 0; }
+    changed focus-request => {
+        if self.focus-request > 0 { query.focus(); Nav.search-focus = 0; }
     }
-    init => { query.focus(); }
+
     VerticalLayout {
         padding-left: 40px;
         padding-right: 40px;
         padding-top: 36px;
         padding-bottom: 24px;
-        Heading {
-            text: @tr("Search");
-        }
-        Rectangle { height: 16px; }
+        spacing: 14px;
+        Heading { text: @tr("Search"); }
         Rectangle {
-            height: 72px;
+            height: 44px;
+            border-radius: 22px;
+            background: Theme.surface;
+            border-width: query.has-focus ? 2px : 0px;
+            border-color: Theme.accent;
             Icon {
-                x: 0;
-                y: (parent.height - self.height) / 2;
+                x: 15px;
+                y: 12px;
                 name: IconName.search;
-                size: 26px;
+                size: 20px;
+                color: query.has-focus ? Theme.accent : Theme.muted;
+            }
+            if Nav.query == "": Text {
+                x: 46px;
+                width: parent.width - 60px;
+                height: parent.height;
+                text: @tr("Song, album or artist");
+                vertical-alignment: center;
+                overflow: elide;
+                color: Theme.muted;
             }
             query := TextInput {
-                text <=> Nav.query;
-                enabled: Nav.screen == Screen.search && !Nav.player-open && !Nav.about-open && !Music.compact;
-                changed has-focus => { Nav.editing = self.has-focus; }
-                x: 42px;
-                width: parent.width - 42px;
+                x: 46px;
+                width: parent.width - 90px;
                 height: parent.height;
-                font-size: 28px;
-                font-weight: 500;
-                letter-spacing: -0.5px;
+                text <=> Nav.query;
                 color: Theme.ink;
-                selection-background-color: Theme.surface;
-                selection-foreground-color: Theme.ink;
                 vertical-alignment: center;
                 accessible-label: @tr("Search for a song, album or artist");
                 single-line: true;
+                enabled: Nav.screen == Screen.search && !Nav.player-open && !Nav.about-open && !Music.compact;
+                changed has-focus => { Nav.editing = self.has-focus; }
                 edited => { Music.search(self.text); }
             }
-            Text {
-                visible: query.text == "";
-                x: 42px;
-                height: parent.height;
-                text: @tr("Song, album or artist");
-                font-size: 28px;
-                font-weight: 500;
-                letter-spacing: -0.5px;
+            if Nav.query != "": IconButton {
+                x: parent.width - self.width - 2px;
+                y: 2px;
+                size: 40px;
+                icon-size: 17px;
+                icon: IconName.close;
+                label: @tr("SongFilters" => "Clear search");
+                clicked => { Nav.query = ""; Music.search(""); query.focus(); }
+            }
+        }
+        HorizontalLayout {
+            alignment: start;
+            spacing: 10px;
+            SectionTitle {
+                text: Music.search-pending ? @tr("Searching…") : Music.results.length == 0 ? @tr("No songs found") : @tr("Songs");
+            }
+            if Music.results.length > 0: Text {
+                text: Music.results.length;
                 color: Theme.muted;
                 vertical-alignment: center;
             }
-            Rectangle {
-                y: parent.height - 2px;
-                height: 2px;
-                background: Theme.ink;
-            }
         }
-        Rectangle { height: 32px; }
-        SectionTitle {
-            text: Music.search-pending ? @tr("Searching…") : Music.results.length == 0 ? @tr("No songs found") : @tr("Songs");
-        }
-        Rectangle { height: 8px; }
         SongTable {
             vertical-stretch: 1;
             songs: Music.results;

@@ -77,6 +77,7 @@ export component SongMenu inherits FocusScope {
     property <bool> can-move-down: (in-playlist && Selection.anchor + 1 < Music.playlist-songs.length)
         || (in-queue && Selection.anchor + 1 < Music.up-next.length);
     property <int> extra-items: (local-file ? 2 : 0)
+        + (single && !in-queue ? 1 : 0)
         + (in-playlist || in-queue ? 1 : 0)
         + (can-move-up ? 1 : 0)
         + (can-move-down ? 1 : 0);
@@ -136,6 +137,10 @@ export component SongMenu inherits FocusScope {
             MenuItem {
                 label: @tr("PlaylistsView" => "Play");
                 clicked => { Music.play-songs(Selection.songs, 0); Selection.menu-open = false; }
+            }
+            if root.single && !root.in-queue: MenuItem {
+                label: @tr("QueueButtons" => "Play next");
+                clicked => { Music.enqueue(Selection.songs[0], true); Selection.menu-open = false; }
             }
             MenuItem {
                 label: @tr("QueueButtons" => "Add to queue");

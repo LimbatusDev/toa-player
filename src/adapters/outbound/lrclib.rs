@@ -53,13 +53,10 @@ pub fn fetch(track: &Track) -> Result<OnlineLyrics, FetchError> {
         if let Some(secs) = duration.as_deref() {
             params.push(("duration", secs));
         }
-        match request_json(&http, &format!("{API}/get"), &params)? {
-            Some(value) => {
-                if let Some(lyrics) = extract_lyrics(&value) {
-                    return Ok(lyrics);
-                }
-            }
-            None => {}
+        if let Some(value) = request_json(&http, &format!("{API}/get"), &params)?
+            && let Some(lyrics) = extract_lyrics(&value)
+        {
+            return Ok(lyrics);
         }
     }
 

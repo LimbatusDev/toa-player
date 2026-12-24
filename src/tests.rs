@@ -1430,6 +1430,16 @@ fn catalog_settings_disable_lookup_and_removal_invalidates_pending_results() {
     player
         .configure_catalog(&id, Some(options.clone()))
         .unwrap();
+    // A build without this adapter should not list its saved tracks.
+    // Loading it must leave the cache intact for a build with the adapter.
+    let local_only = Player::load(
+        Output::default(),
+        LocalFiles(cached_tags(dir.path().into())),
+        Database::open(&dir.path().join("music.sqlite3")).unwrap(),
+    )
+    .unwrap();
+    assert!(local_only.library().tracks.is_empty());
+    drop(local_only);
     let mut player = load();
     assert_eq!(player.catalog_settings(), [(id.clone(), options.clone())]);
     player.request_scan(ScanRequest::Rescan);
