@@ -2,7 +2,7 @@ import { ListView } from "std-widgets.slint";
 import { Action, Album, Music, PlaylistAction, Selection, TrackInfo } from "../music.slint";
 import { Nav, PlayerPane, Screen } from "../navigation.slint";
 import { Theme } from "../theme.slint";
-import { IconButton, LinkButton, PillButton, Pressable, ScrollPane, SectionTitle } from "../components/controls.slint";
+import { IconButton, LinkButton, PillButton, Pressable, ScrollBar, ScrollPane, SectionTitle } from "../components/controls.slint";
 import { IconName } from "../components/icons.slint";
 
 component MenuItem inherits Pressable {
@@ -198,13 +198,26 @@ export component SongMenu inherits FocusScope {
                     clicked => { root.playlists = false; }
                 }
             }
-            if Music.playlists.length > 0: lists := ListView {
+            if Music.playlists.length > 0: Rectangle {
                 vertical-stretch: 1;
-                horizontal-scrollbar-policy: always-off;
-                for playlist in Music.playlists: MenuItem {
-                    width: lists.visible-width;
-                    label: playlist;
-                    clicked => { Selection.add-to-list(playlist, false); Selection.menu-open = false; }
+                lists := ListView {
+                    width: parent.width;
+                    height: parent.height;
+                    horizontal-scrollbar-policy: always-off;
+                    vertical-scrollbar-policy: always-off;
+                    for playlist in Music.playlists: MenuItem {
+                        width: lists.visible-width;
+                        label: playlist;
+                        clicked => { Selection.add-to-list(playlist, false); Selection.menu-open = false; }
+                    }
+                }
+                ScrollBar {
+                    x: parent.width - self.width;
+                    y: 0;
+                    height: parent.height;
+                    viewport-height: lists.content-height;
+                    visible-height: lists.visible-height;
+                    viewport-y <=> lists.content-y;
                 }
             }
             HorizontalLayout {

@@ -370,7 +370,63 @@ export component VolumeSlider inherits Rectangle {
     }
 }
 
-// Vertical scrolling area with the design's padding and a thin scroll indicator.
+// Theme-aligned, hover-reactive, draggable vertical scrollbar overlay.
+export component ScrollBar inherits Rectangle {
+    in property <length> viewport-height;
+    in property <length> visible-height;
+    in-out property <length> viewport-y;
+
+    property <bool> scrollable: viewport-height > visible-height && visible-height > 0px;
+    property <length> max-scroll: max(0px, viewport-height - visible-height);
+    property <length> track-height: max(1px, root.height - 8px);
+    property <length> thumb-height: scrollable ? clamp(track-height * (visible-height / viewport-height), 32px, track-height) : 0px;
+    property <length> travel: max(1px, track-height - thumb-height);
+    property <float> ratio: max-scroll > 0px ? clamp(-viewport-y / max-scroll, 0, 1) : 0;
+
+    width: 12px;
+    visible: scrollable;
+
+    thumb := Rectangle {
+        property <bool> active: drag.has-hover || drag.pressed;
+        x: parent.width - self.width - 2px;
+        y: 4px + root.travel * root.ratio;
+        width: active ? 7px : 5px;
+        height: root.thumb-height;
+        border-radius: self.width / 2;
+        background: drag.pressed ? Theme.ink : drag.has-hover ? Theme.muted : Theme.bed;
+        opacity: drag.pressed ? 0.9 : drag.has-hover ? 0.85 : 0.7;
+        animate width, background, opacity { duration: Motion.hover; easing: ease-out; }
+    }
+
+    drag := TouchArea {
+        property <length> start-y;
+        property <length> start-viewport-y;
+        mouse-cursor: pointer;
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                if self.mouse-y >= thumb.y && self.mouse-y <= thumb.y + thumb.height {
+                    self.start-y = self.mouse-y;
+                    self.start-viewport-y = root.viewport-y;
+                } else {
+                    root.viewport-y = -root.max-scroll * clamp((self.mouse-y - 4px - root.thumb-height / 2) / root.travel, 0, 1);
+                    self.start-y = self.mouse-y;
+                    self.start-viewport-y = root.viewport-y;
+                }
+            }
+        }
+        moved => {
+            if self.pressed && root.max-scroll > 0px {
+                root.viewport-y = clamp(
+                    self.start-viewport-y - ((self.mouse-y - self.start-y) / root.travel) * root.max-scroll,
+                    -root.max-scroll,
+                    0px,
+                );
+            }
+        }
+    }
+}
+
+// Vertical scrolling area with the design's padding and a theme-aligned scrollbar.
 export component ScrollPane inherits Rectangle {
     in property <length> padding-x: 40px;
     in property <length> top-padding: 36px;
@@ -396,14 +452,12 @@ export component ScrollPane inherits Rectangle {
         }
     }
 
-    if flick.content-height > root.height: Rectangle {
-        property <length> track: root.height - 8px;
-        property <length> thumb: max(32px, track * root.height / flick.content-height);
-        x: root.width - 6px;
-        y: 4px + (track - thumb) * (-flick.content-y) / (flick.content-height - root.height);
-        width: 4px;
-        height: thumb;
-        border-radius: 2px;
-        background: Theme.line;
+    ScrollBar {
+        x: root.width - self.width;
+        y: 0;
+        height: root.height;
+        viewport-height: flick.content-height;
+        visible-height: flick.height;
+        viewport-y <=> flick.content-y;
     }
 }

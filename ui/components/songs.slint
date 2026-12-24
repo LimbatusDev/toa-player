@@ -3,7 +3,7 @@ import { ListView } from "std-widgets.slint";
 import { Nav } from "../navigation.slint";
 import { Action, Album, Music, Selection, SongRef, TrackInfo } from "../music.slint";
 import { Cover } from "art.slint";
-import { LinkButton, Pressable, IconButton } from "controls.slint";
+import { LinkButton, Pressable, IconButton, ScrollBar } from "controls.slint";
 import { IconName } from "icons.slint";
 import { Arrive, Motion } from "motion.slint";
 
@@ -291,15 +291,28 @@ export component SongTable inherits VerticalLayout {
         }
     }
 
-    rows := ListView {
+    Rectangle {
         vertical-stretch: 1;
-        horizontal-scrollbar-policy: always-off;
-        for song[i] in root.songs: SongRow {
-            width: rows.visible-width;
-            songs: root.songs;
-            order: i;
-            song: song;
-            play => { Music.play-songs(root.songs, i); }
+        rows := ListView {
+            width: parent.width;
+            height: parent.height;
+            horizontal-scrollbar-policy: always-off;
+            vertical-scrollbar-policy: always-off;
+            for song[i] in root.songs: SongRow {
+                width: rows.visible-width;
+                songs: root.songs;
+                order: i;
+                song: song;
+                play => { Music.play-songs(root.songs, i); }
+            }
+        }
+        ScrollBar {
+            x: parent.width - self.width;
+            y: 0;
+            height: parent.height;
+            viewport-height: rows.content-height;
+            visible-height: rows.visible-height;
+            viewport-y <=> rows.content-y;
         }
     }
 }
