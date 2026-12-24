@@ -25,25 +25,14 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential pkg-config libasound2-dev libfontconfig1-dev binutils rpm
-      - name: Build with the Google desktop client
+      - name: Build desktop packages
         shell: bash
-        env:
-          CLIENT_JSON: ${{ secrets.TOA_GOOGLE_OAUTH_JSON }}
         run: |
           set -eu
-          : "${CLIENT_JSON:?Configure TOA_GOOGLE_OAUTH_JSON in the distribution environment}"
-          umask 077
-          client=$(mktemp)
-          trap 'rm -f "$client"' EXIT
-          printf '%s' "$CLIENT_JSON" > "$client"
-          unset CLIENT_JSON
-          umask 022
-          export TOA_GOOGLE_OAUTH_FILE="$client"
           case "$RUNNER_OS" in
             macOS) make dmg ;;
             Linux) make deb rpm ;;
             Windows)
-              TOA_GOOGLE_OAUTH_FILE="$(cygpath -m "$client")"
               cargo build --release --locked -p toa --bin toa
               mkdir -p dist
               cp target/release/toa.exe dist/

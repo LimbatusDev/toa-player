@@ -22,7 +22,6 @@ use super::{
 impl Controller {
     pub(super) fn show_catalogs(ui: &AppWindow, catalogs: Vec<(SourceId, CatalogOptions)>) {
         let music = ui.global::<Music>();
-        super::youtube::configure(ui, &catalogs);
         music.set_has_active_catalog(catalogs.iter().any(|(_, options)| options.enabled));
         music.set_catalogs(model(
             catalogs

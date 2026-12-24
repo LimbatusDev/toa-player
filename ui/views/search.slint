@@ -1,26 +1,15 @@
 import { Theme } from "../theme.slint";
-import { Music, Selection } from "../music.slint";
-import { Nav, SearchScope, SettingsTab, Screen } from "../navigation.slint";
-import { Youtube, YoutubeStatus, YoutubeTab } from "../youtube.slint";
-import { LibraryFilter, SearchBox, VideoResults } from "youtube.slint";
-import { Heading, SectionTitle, LinkButton } from "../components/controls.slint";
+import { Music } from "../music.slint";
+import { Nav, Screen } from "../navigation.slint";
+import { Heading, SectionTitle, IconButton } from "../components/controls.slint";
+import { Icon, IconName } from "../components/icons.slint";
 import { SongTable } from "../components/songs.slint";
 
 export component SearchView inherits Rectangle {
-    property <bool> local: !Youtube.active || Nav.search-scope != SearchScope.youtube;
-    property <bool> online: Youtube.active && Nav.search-scope != SearchScope.library;
-    property <bool> submitted: online && Youtube.tab == YoutubeTab.search
-        && Youtube.query == Nav.query && Youtube.status != YoutubeStatus.idle;
-    property <bool> videos: submitted && Youtube.songs.length > 0;
-    property <bool> songs: local && Music.results.length > 0;
-
-    function filter(scope: SearchScope) {
-        Selection.clear();
-        Nav.search-scope = scope;
-        if scope == SearchScope.library && Youtube.status == YoutubeStatus.searching {
-            Youtube.reset();
-        }
-        query.focus-query();
+    property <int> focus-request: Nav.search-focus;
+    init => { query.focus(); Nav.search-focus = 0; }
+    changed focus-request => {
+        if self.focus-request > 0 { query.focus(); Nav.search-focus = 0; }
     }
 
     VerticalLayout {
@@ -30,84 +19,66 @@ export component SearchView inherits Rectangle {
         padding-bottom: 24px;
         spacing: 14px;
         Heading { text: @tr("Search"); }
-        query := SearchBox {
-            text <=> Nav.query;
-            online: root.online;
-            global-search: true;
-            edited => {
-                Music.search(Nav.query);
-                if root.online && Youtube.tab == YoutubeTab.search && Youtube.status != YoutubeStatus.idle {
-                    Youtube.reset();
-                }
+        Rectangle {
+            height: 44px;
+            border-radius: 22px;
+            background: Theme.surface;
+            border-width: query.has-focus ? 2px : 0px;
+            border-color: Theme.accent;
+            Icon {
+                x: 15px;
+                y: 12px;
+                name: IconName.search;
+                size: 20px;
+                color: query.has-focus ? Theme.accent : Theme.muted;
             }
-            // Only an explicit submission can copy the local query to YouTube.
-            submitted => {
-                if Youtube.query != Nav.query { Youtube.reset(); }
-                Youtube.query = Nav.query;
-                Youtube.search();
+            if Nav.query == "": Text {
+                x: 46px;
+                width: parent.width - 60px;
+                height: parent.height;
+                text: @tr("Song, album or artist");
+                vertical-alignment: center;
+                overflow: elide;
+                color: Theme.muted;
+            }
+            query := TextInput {
+                x: 46px;
+                width: parent.width - 90px;
+                height: parent.height;
+                text <=> Nav.query;
+                color: Theme.ink;
+                vertical-alignment: center;
+                accessible-label: @tr("Search for a song, album or artist");
+                single-line: true;
+                enabled: Nav.screen == Screen.search && !Nav.player-open && !Nav.about-open && !Music.compact;
+                changed has-focus => { Nav.editing = self.has-focus; }
+                edited => { Music.search(self.text); }
+            }
+            if Nav.query != "": IconButton {
+                x: parent.width - self.width - 2px;
+                y: 2px;
+                size: 40px;
+                icon-size: 17px;
+                icon: IconName.close;
+                label: @tr("SongFilters" => "Clear search");
+                clicked => { Nav.query = ""; Music.search(""); query.focus(); }
             }
         }
-        if Youtube.active: HorizontalLayout {
-            spacing: 8px;
-            LibraryFilter {
-                text: @tr("All");
-                selected: Nav.search-scope == SearchScope.all;
-                clicked => { root.filter(SearchScope.all); }
-            }
-            LibraryFilter {
-                text: @tr("My library");
-                selected: Nav.search-scope == SearchScope.library;
-                clicked => { root.filter(SearchScope.library); }
-            }
-            LibraryFilter {
-                text: "YouTube Music";
-                selected: Nav.search-scope == SearchScope.youtube;
-                clicked => { root.filter(SearchScope.youtube); }
-            }
-            Rectangle { horizontal-stretch: 1; }
-            if root.online && !Youtube.connected && Youtube.configured: LinkButton {
-                text: @tr("YoutubePane" => "Sign in with Google");
-                text-color: Theme.accent;
-                clicked => { Nav.settings-tab = SettingsTab.sources; Nav.go(Screen.settings); }
-            }
-        }
-        if root.local && (root.songs || !root.videos): HorizontalLayout {
+        HorizontalLayout {
             alignment: start;
             spacing: 10px;
             SectionTitle {
-                text: Music.search-pending ? @tr("Searching…") : Music.results.length == 0 ? @tr("No songs found") : @tr("My library");
+                text: Music.search-pending ? @tr("Searching…") : Music.results.length == 0 ? @tr("No songs found") : @tr("Songs");
             }
-            if root.songs: Text {
+            if Music.results.length > 0: Text {
                 text: Music.results.length;
                 color: Theme.muted;
                 vertical-alignment: center;
             }
         }
-        if root.songs: SongTable {
+        SongTable {
             vertical-stretch: 1;
-            // Fit whole rows when sharing the viewport with the online results.
-            show-header: !root.videos;
-            max-height: root.videos ? min(Music.results.length, max(1, floor((root.height - 350px) / 90px))) * 58px : root.height;
             songs: Music.results;
         }
-        if root.online && Youtube.account-message != "": Text {
-            text: Youtube.account-message;
-            color: Theme.accent;
-            wrap: word-wrap;
-            vertical-stretch: 0;
-        }
-        if root.submitted: VideoResults {
-            title: "YouTube Music";
-            vertical-stretch: root.videos ? 1 : 0;
-        }
-        if root.online && !root.submitted && !root.songs: Text {
-            text: Youtube.connected ? @tr("Press Enter to search YouTube Music.")
-                : Youtube.configured ? @tr("Paste a song link, or sign in to search YouTube Music.")
-                : @tr("Paste a YouTube Music song link to look it up.");
-            color: Theme.muted;
-            wrap: word-wrap;
-            vertical-stretch: 0;
-        }
-        if !root.songs && !root.videos: Rectangle { vertical-stretch: 1; }
     }
 }

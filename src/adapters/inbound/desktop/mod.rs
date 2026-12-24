@@ -23,7 +23,6 @@ mod tests;
 mod tray;
 mod window;
 mod worker;
-mod youtube;
 
 use std::{
     cell::{Cell, OnceCell, RefCell},
@@ -177,16 +176,10 @@ impl Controller {
             Event::Imported(list) => self.imported(list),
             Event::Scan(scan) => self.scanned(scan),
             Event::Updated(snapshot, update) => self.render(snapshot, update),
-            Event::Indexed(index) => {
-                let ui = self.ui();
-                let accepted = self
-                    .catalog
-                    .borrow_mut()
-                    .indexed(&ui.global::<Music>(), index);
-                if accepted {
-                    ui.global::<Youtube>().invoke_match_songs();
-                }
-            }
+            Event::Indexed(index) => self
+                .catalog
+                .borrow_mut()
+                .indexed(&self.ui().global::<Music>(), index),
             Event::Error(error) => show_error(error.message(&self.ui())),
             Event::Outputs(devices) => settings::refresh_outputs(&self.ui(), devices),
             Event::OutputSelected(device) => settings::confirm_output(&self.ui(), device),
@@ -335,7 +328,6 @@ impl Desktop {
         watch: impl FnMut(&[std::path::PathBuf]) + Send + 'static,
         files: FileActions,
         lyrics: Arc<dyn LyricsProvider>,
-        youtube: crate::adapters::outbound::youtube_music::YouTubeMusic,
     ) -> Result<(), slint::PlatformError> {
         let Self {
             ui,
@@ -425,7 +417,6 @@ impl Desktop {
         });
         let worker = worker::start(player, rx, controller.sender.clone(), watch);
         controller.bind_sources(&ui, formats, folder);
-        controller.bind_youtube(&ui, youtube, formats);
         ui.invoke_pump();
         let result = slint::run_event_loop_until_quit();
         controller.flush_equalizer();

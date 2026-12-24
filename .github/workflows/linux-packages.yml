@@ -35,18 +35,8 @@ jobs:
           sh packaging/appimage-tools.sh "$RUNNER_TEMP/appimage"
       - name: Build DEB, RPM and AppImage
         env:
-          CLIENT_JSON: ${{ secrets.TOA_GOOGLE_OAUTH_JSON }}
           APPIMAGE_EXTRACT_AND_RUN: '1'
         run: |
-          if [[ -n "$CLIENT_JSON" ]]; then
-            client=$(mktemp)
-            trap 'rm -f "$client"' EXIT
-            printf '%s' "$CLIENT_JSON" > "$client"
-            export TOA_GOOGLE_OAUTH_FILE="$client"
-          else
-            echo "::warning::TOA_GOOGLE_OAUTH_JSON is unset; Google sign-in will be unavailable."
-          fi
-          unset CLIENT_JSON
           export PATH="$RUNNER_TEMP/appimage:$PATH"
           export APPIMAGE_RUNTIME="$RUNNER_TEMP/appimage/runtime"
           make package

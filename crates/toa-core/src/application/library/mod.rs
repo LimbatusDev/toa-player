@@ -7,7 +7,7 @@ use std::{
     sync::Arc,
 };
 
-use crate::domain::{Track, TrackId};
+use crate::domain::{SourceId, Track, TrackId};
 
 /// Snapshots share the row order. A small rescan can replace that order while
 /// keeping the strings, paths and artwork of every unchanged track shared.
@@ -63,6 +63,10 @@ pub struct Library {
 }
 
 impl Library {
+    pub(super) fn hide_catalog(&mut self, source: &SourceId) {
+        Arc::make_mut(&mut self.tracks.0).retain(|track| track.id.source() != Some(source));
+    }
+
     pub fn add_folder(&mut self, folder: PathBuf) {
         if !self.folders.contains(&folder) {
             self.folders.push(folder);

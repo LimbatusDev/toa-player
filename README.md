@@ -109,129 +109,6 @@ crossfade and volume. Below 140 Hz, it uses a longer sample window to
 distinguish nearby bass tones. Analysis stops when you pause, mute Toa,
 minimize the window or leave the spectrum view.
 
-### YouTube Music
-
-Enable **YouTube Music** during setup or in **Settings → Sources**. In
-**Search**, choose **All**, **My library** or **YouTube Music**. Local results
-update as you type. In All or YouTube Music, press Enter or click **Search
-YouTube Music** to submit a query. **My library** keeps the query on your device.
-
-Sign in to search music videos via the YouTube Data API, or paste a watch
-link even when signed out. For a link, Toa sends only the video ID to YouTube
-oEmbed. Successful searches are cached in memory for up to two minutes
-(eight most recent queries). Startup, local searches and library rescans do
-not contact YouTube. The audio comes from your own files; Toa does not
-stream or download YouTube audio.
-
-#### Connect a Google account (optional)
-
-1. In **Settings → Sources → YouTube Music**, select the sections to sync
-   and click **Sign in with Google**. You can also sign in from the library.
-2. Select the account/channel in your browser and grant read-only
-   access (`youtube.readonly`). The browser returns to Toa via a temporary
-   listener on `127.0.0.1`. Toa never asks for a password or browser cookies.
-3. Open **Library → YouTube Music** to browse **Liked videos**, your own
-   **Playlists**, and **Subscriptions**. Choose **View tracks** to fetch a
-   playlist. In Sources, **Sync now** refreshes your selection and removes
-   deselected sections from the cache. To change accounts, sign out first.
-
-These lists come from the YouTube Data API and can include non-music videos
-and channels. The channel name may differ from the artist. Google limits
-`videos.list` ratings to 1,000 videos. Music-specific recommendations, saved
-albums, listening history, personal uploads and player settings aren't synced.
-
-Toa keeps the refresh token and desktop client credentials in the system
-keyring. The channel, picture, selected lists and last opened playlist are
-cached locally in `youtube-account.json`. On restore, cached content older
-than 30 days is cleared until you sync again. Disabling the source hides the
-account and retains the session. **Sign out** removes the local account cache
-and credentials and requests revocation at Google. If offline, remove access
-in [your Google Account](https://myaccount.google.com/permissions).
-
-#### Catalog and linked files
-
-Search results, likes and playlist entries show where the audio comes from:
-
-- **Linked file** uses the recording you previously chose for this video.
-- **In library** plays a matching artist and title from your music folders.
-  Toa ignores case, accents and common official video labels. It retains
-  version labels such as live and remix. If several files match, use
-  **Choose version** to select one for the current results. If a rescan
-  removes your selection, choose a replacement before playing it again.
-- **Catalog only** has no match. The external link opens the item in your
-  browser. Use **… → Link file…** to associate one of your own files.
-
-Press Play on a row or **Play available** to queue all resolved recordings
-in order, including repeats. The **…** menu also supports playing next,
-adding to the queue, and saving library songs to Toa favorites and playlists.
-Automatic matches use the existing library track and never save a link.
-When you browse videos, Toa loads visible thumbnails from YouTube's image
-server without Google credentials. Images are kept in memory for that view.
-
-Existing associations are available under **Linked files**, where you can
-play or queue those files. This tab appears only if there are saved links.
-**Unlink** keeps the audio file. Links (metadata, video IDs and local paths)
-live in `youtube-music.json` beside the library database. Signing out keeps
-these links. Disabling the source keeps links and cached catalog entries but
-blocks new playback through the provider.
-
-#### For maintainers: configure Google sign-in
-
-Register a **Desktop app** client once for Toa. Listeners don't need a
-Google Cloud project or credentials file.
-
-1. Create a [Google Cloud project](https://console.cloud.google.com/projectcreate)
-   and enable [YouTube Data API v3](https://console.cloud.google.com/apis/library/youtube.googleapis.com).
-2. In [Google Auth Platform](https://console.cloud.google.com/auth/overview),
-   set the app name and support email. For external testing, select **External**
-   and add your account under **Audience → Test users**. In **Data Access**,
-   add `https://www.googleapis.com/auth/youtube.readonly`.
-3. Under [Clients](https://console.cloud.google.com/auth/clients), choose
-   **Create client → Desktop app**. Download the JSON outside the checkout,
-   for example to `~/.config/toa/google-oauth.json`. The desktop flow uses
-   PKCE and a loopback port assigned by the OS.
-4. Set the path in your build environment before running Cargo or packaging:
-
-   ```sh
-   export TOA_GOOGLE_OAUTH_FILE="$HOME/.config/toa/google-oauth.json"
-   cargo run
-   # For a macOS distribution build:
-   make app
-   ```
-
-The build includes only the installed client's ID and client secret. As
-[Google explains](https://developers.google.com/identity/protocols/oauth2/native-app),
-desktop clients are public: anyone with the binary can recover those values.
-Never use server credentials, API keys or user tokens for this step. Keep
-the downloaded JSON out of Git. For development without a bundled client,
-set `TOA_GOOGLE_CLIENT_ID` and `TOA_GOOGLE_CLIENT_SECRET` at runtime.
-Without a configured client, new sign-ins are unavailable.
-
-External projects in **Testing** typically issue seven-day refresh tokens
-for this scope. Before public distribution, publish the consent screen and
-complete any required [Google verification](https://support.google.com/cloud/answer/9110914).
-
-#### Build with GitHub Actions
-
-1. In **Settings → Environments**, create `distribution`. Allow the `main`
-   branch and `v*` tags. Restrict who can create these tags to trusted
-   maintainers. Add an environment secret `TOA_GOOGLE_OAUTH_JSON` containing
-   the complete **Desktop app** JSON. With the GitHub CLI, after creating
-   the environment, you can upload it directly from the file:
-
-   ```sh
-   gh secret set TOA_GOOGLE_OAUTH_JSON --env distribution < "$HOME/.config/toa/google-oauth.json"
-   ```
-
-2. Once the workflow is on `main`, choose **Actions → Package Toa → Run
-   workflow** on `main`. Download the macOS DMG, Linux DEB/RPM and Windows
-   executable from **Artifacts**. The workflow does not publish a release.
-   The macOS build is ad hoc signed; see [Packaging](#packaging).
-
-The workflow uses a temporary file on each hosted runner. Pull request CI
-doesn't use this environment. Anyone with the packaged app can still inspect
-its desktop client ID and secret.
-
 ### Optional integrations
 
 Open **Settings → Integrations** and choose **Set up** for each service
@@ -266,6 +143,9 @@ Toa discards pending listens with no linked account or with a pending credential
 cleanup. Each new queue belongs to one service and account.
 
 ### Browse and select songs
+
+Open **Search** in the sidebar to find a song, album or artist in your
+library. Results update as you type.
 
 In **Library → Songs**, sort or filter by title, artist, album, duration
 (`m:ss`), year or genre. Click the arrow to reverse the order. The filter
@@ -441,7 +321,12 @@ desktop entry, MIME associations and icon.
 The macOS bundle is signed ad hoc for local use. Public distribution requires
 Developer ID signing and notarization.
 
-#### Linux packages on GitHub Actions
+#### Packages on GitHub Actions
+
+The packaging workflows use the `distribution` environment. Allow the `main`
+branch and `v*` tags. Choose **Actions → Package Toa → Run workflow** on
+`main` to build the macOS DMG, Linux DEB/RPM and Windows executable.
+Download the results from **Artifacts**.
 
 Pushing a new tag starting with `v` triggers **Actions → Linux packages**.
 Use a tag matching the version in `Cargo.toml`, e.g. `v0.1.0`. Package
@@ -454,7 +339,4 @@ six downloadable artifacts, without creating a GitHub Release:
 | ARM 64-bit | `.deb` (arm64) | `.rpm` (aarch64) | `aarch64.AppImage` |
 
 The workflow verifies pinned versions of `appimagetool` and its runtime
-before use. It uses the same `distribution` environment as manual builds.
-If `TOA_GOOGLE_OAUTH_JSON` is missing, tag builds emit a warning and still
-produce packages with Google sign-in disabled. After downloading an AppImage,
-make it executable with `chmod +x`.
+before use. After downloading an AppImage, make it executable with `chmod +x`.

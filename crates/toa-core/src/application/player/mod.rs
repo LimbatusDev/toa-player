@@ -61,10 +61,13 @@ impl<A: AudioOutput, S: MusicStore> Player<A, S> {
         mut sources: SourceRegistry,
         store: S,
     ) -> Result<Self, StorageError> {
-        let (library, session) = store.load()?;
+        let (mut library, session) = store.load()?;
         for (id, settings) in store.catalog_settings()? {
             match sources.configure(&id, settings) {
-                Ok(()) | Err(ProviderError::UnknownSource) => {}
+                Ok(()) => {}
+                // A previous build may have shipped an adapter that is no
+                // longer present. Keep the saved cache and user lists intact.
+                Err(ProviderError::UnknownSource) => library.hide_catalog(&id),
                 Err(e) => return Err(StorageError(e.to_string())),
             }
         }

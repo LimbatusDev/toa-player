@@ -1,5 +1,3 @@
-import { Youtube } from "../youtube.slint";
-import { YoutubePane } from "youtube.slint";
 import { Nav, LibraryTab, Screen } from "../navigation.slint";
 import { Action, Album, Browse, GroupInfo, Music, Selection } from "../music.slint";
 import { Theme } from "../theme.slint";
@@ -397,7 +395,7 @@ export component LibraryView inherits Rectangle {
             padding-left: 40px;
             padding-right: 40px;
             vertical-stretch: 0;
-            spacing: Youtube.active && root.width < 950px ? 12px : 24px;
+            spacing: 24px;
             Heading {
                 text: @tr("Library");
                 vertical-alignment: center;
@@ -428,14 +426,8 @@ export component LibraryView inherits Rectangle {
                 selected: Nav.library-tab == LibraryTab.folders;
                 clicked => { Nav.library-tab = LibraryTab.folders; }
             }
-            if Youtube.active: TabButton {
-                text: "YouTube Music";
-                selected: Nav.library-tab == LibraryTab.youtube;
-                clicked => { Nav.library-tab = LibraryTab.youtube; }
-            }
         }
-        if Nav.library-tab == LibraryTab.youtube: YoutubePane { vertical-stretch: 1; }
-        if Nav.library-tab != LibraryTab.youtube: HorizontalLayout {
+        HorizontalLayout {
             padding-left: 40px;
             padding-right: 40px;
             padding-top: 4px;
@@ -457,7 +449,7 @@ export component LibraryView inherits Rectangle {
                 clicked => { Music.cancel-scan(); }
             }
         }
-        if Nav.library-tab != LibraryTab.youtube: SongFilters { sidebar-width: root.sidebar-width; }
+        SongFilters { sidebar-width: root.sidebar-width; }
         if Nav.library-tab == LibraryTab.albums && Browse.albums.length == 0 && Browse.query != "": Text {
             text: @tr("No results found");
             color: Theme.muted;

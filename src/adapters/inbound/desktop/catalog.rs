@@ -13,8 +13,8 @@ use super::{
     Album, AppWindow, FolderInfo, GroupInfo, Music, Nav, Screen, Selection, SongRef, TrackInfo,
     format_time,
 };
-pub(super) use index::search::{SearchIndex, normalize};
-use index::{Index, Song, folders::Folders};
+pub(super) use index::search::SearchIndex;
+use index::{Index, Song, folders::Folders, search::normalize};
 
 #[cfg(test)]
 use super::tests::test_window;
@@ -69,12 +69,6 @@ fn info(track: &Track) -> TrackInfo {
     let path = track.local_path();
     TrackInfo {
         title: track.title.as_str().into(),
-        provider: match track.id.source() {
-            Some(id) if id.0 == crate::adapters::outbound::youtube_music::SOURCE => {
-                "YouTube Music".into()
-            }
-            _ => Default::default(),
-        },
         artist: track.artist.as_str().into(),
         year: track.year.map(|y| y.to_string()).unwrap_or_default().into(),
         genre: track.genre.as_str().into(),
@@ -220,12 +214,6 @@ impl Catalog {
         self.index.track((&song).into())
     }
 
-    pub fn local_recordings(&self) -> impl Iterator<Item = (&str, &str, SongRef)> {
-        self.index
-            .local_recordings()
-            .map(|(artist, title, song)| (artist, title, song.into()))
-    }
-
     pub fn album(&self, index: i32) -> Vec<Track> {
         self.index
             .albums
@@ -270,14 +258,10 @@ impl Catalog {
         music.set_following(self.index.follows(music.get_artist_name().as_str()));
     }
 
-    pub fn indexed(&mut self, music: &Music, index: SearchIndex) -> bool {
-        if !self.index.indexed(index) {
-            return false;
-        }
-        if !self.query.is_empty() {
+    pub fn indexed(&mut self, music: &Music, index: SearchIndex) {
+        if self.index.indexed(index) && !self.query.is_empty() {
             self.filter(music);
         }
-        true
     }
 
     pub fn search(&mut self, music: &Music, query: &str) {

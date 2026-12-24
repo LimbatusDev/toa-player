@@ -13,8 +13,6 @@ description = "Toa desktop music player"
 
 [dependencies]
 toa-core = { path = "crates/toa-core" }
-base64 = "0.22"
-chrono = { version = "0.4", default-features = false, features = ["std"] }
 crossbeam-queue = "0.3"
 discord-rich-presence = "1.2"
 dirs = "6"
@@ -24,7 +22,6 @@ lofty = "0.26"
 md5 = "0.8"
 notify = "8.2"
 rfd = "0.18"
-ring = "0.17"
 rusqlite = { version = "0.44", features = ["bundled"] }
 rustfft = "6.4"
 serde = { version = "1", features = ["derive"] }
@@ -32,7 +29,6 @@ serde_json = "1"
 tempfile = "3"
 ureq = { version = "3.6", default-features = false, features = ["rustls", "json"] }
 walkdir = "2"
-url = "2"
 webbrowser = "1"
 rodio = { version = "0.23", default-features = false, features = [
     "playback", "flac", "mp3", "mp4", "symphonia-alac", "vorbis", "wav",
@@ -71,9 +67,9 @@ keyring = { version = "3.6", features = ["windows-native"] }
 
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
 souvlaki = { version = "0.9.3", default-features = false, features = ["use_zbus"] }
+url = "2"
 
 [build-dependencies]
-serde_json = "1"
 slint-build = "1.19"
 
 [dev-dependencies]

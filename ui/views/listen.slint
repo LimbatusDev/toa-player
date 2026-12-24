@@ -1,6 +1,5 @@
 import { Theme } from "../theme.slint";
-import { Youtube } from "../youtube.slint";
-import { Nav, Screen, SearchScope } from "../navigation.slint";
+import { Nav } from "../navigation.slint";
 import { Album, Music, Action, SourceAction } from "../music.slint";
 import { Cover } from "../components/art.slint";
 import { Heading, PillButton, Pressable, ScrollPane, SectionTitle } from "../components/controls.slint";
@@ -20,10 +19,6 @@ export component ListenView inherits Rectangle {
             spacing: 22px;
             SectionTitle {
                 text: Music.scanning ? @tr("Scanning… {} songs", Music.scan-songs) : @tr("Add a folder or drop music here.");
-            }
-            if Youtube.active: PillButton {
-                text: @tr("Search YouTube Music");
-                clicked => { Nav.search-scope = SearchScope.youtube; Nav.go(Screen.search); }
             }
             PillButton {
                 text: Music.scanning ? @tr("SettingsView" => "Cancel") : @tr("Add folder…");

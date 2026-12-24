@@ -61,10 +61,6 @@ impl Controller {
                 }
             }
             self.catalog.borrow_mut().rebuild(&ui, library, queue);
-            // Video rows hold references into this catalog snapshot.
-            if library_changed {
-                ui.global::<super::Youtube>().invoke_match_songs();
-            }
             change = QueueChange::Reset;
         }
         if update.preferences || rebuild {

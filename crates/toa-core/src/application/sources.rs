@@ -118,7 +118,7 @@ impl SourceRegistry {
             Source {
                 options: CatalogOptions {
                     name,
-                    enabled: catalog.enabled_by_default(),
+                    enabled: true,
                     timeout: Duration::from_secs(120),
                 },
                 catalog,

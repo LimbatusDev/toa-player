@@ -1,7 +1,7 @@
 // View models populated by the desktop adapter. Indices belong to the current catalog.
 export struct TrackInfo {
     title: string, artist: string, duration: string, genre: string, year: string,
-    number: string, provider: string,
+    number: string,
     // Both are empty for tracks without a local file.
     file-name: string, path: string,
 }
@@ -48,8 +48,6 @@ export global Selection {
     in property <bool> all-liked;
     in property <bool> has-local-files;
     in-out property <bool> menu-open;
-    in-out property <bool> playlist-picker;
-    changed menu-open => { if !menu-open { playlist-picker = false; } }
     in-out property <length> menu-x;
     in-out property <length> menu-y;
     callback select([SongRef], int, bool, bool, bool);

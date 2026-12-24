@@ -61,7 +61,7 @@ component Detail inherits HorizontalLayout {
 }
 
 export component SongMenu inherits FocusScope {
-    property <bool> playlists <=> Selection.playlist-picker;
+    property <bool> playlists;
     property <bool> properties;
     property <bool> confirming-delete;
     property <bool> modal: properties || confirming-delete;
