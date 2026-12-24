@@ -65,7 +65,7 @@ component SongFilters inherits HorizontalLayout {
             height: parent.height;
             color: Theme.muted;
             vertical-alignment: center;
-            text: Browse.query == "" ? @tr("Filter songs…") : "";
+            text: Browse.query == "" ? @tr("Search…") : "";
             overflow: elide;
         }
         filter := TextInput {
@@ -75,10 +75,10 @@ component SongFilters inherits HorizontalLayout {
             color: Theme.ink;
             vertical-alignment: center;
             text <=> Browse.query;
-            enabled: Nav.screen == Screen.library && Nav.library-tab == LibraryTab.songs && !Nav.player-open && !Nav.about-open && !Music.compact;
+            enabled: Nav.screen == Screen.library && !Nav.player-open && !Nav.about-open && !Music.compact;
             changed has-focus => { Nav.editing = self.has-focus; }
             single-line: true;
-            accessible-label: @tr("Filter songs…");
+            accessible-label: @tr("Search…");
             edited => { Browse.update(); }
         }
         if Browse.query != "": IconButton {
@@ -86,7 +86,7 @@ component SongFilters inherits HorizontalLayout {
             size: 40px;
             icon-size: 17px;
             icon: IconName.close;
-            label: @tr("Clear filter");
+            label: @tr("Clear search");
             clicked => { Browse.query = ""; Browse.update(); filter.focus(); }
         }
     }
@@ -112,7 +112,7 @@ component FolderPane inherits VerticalLayout {
         }
     }
     if Browse.folders.length + Browse.files.length == 0: Text {
-        text: @tr("No music in this folder.");
+        text: Browse.query != "" ? @tr("LibraryView" => "No results found") : @tr("No music in this folder.");
         color: Theme.muted;
         vertical-alignment: top;
     }
@@ -238,12 +238,20 @@ export component LibraryView inherits Rectangle {
                 clicked => { Music.source(SourceAction.rescan); }
             }
         }
-        if Nav.library-tab == LibraryTab.albums: pane := ListView {
+        SongFilters {}
+        if Nav.library-tab == LibraryTab.albums && Browse.albums.length == 0 && Browse.query != "": Text {
+            text: @tr("No results found");
+            color: Theme.muted;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+            vertical-stretch: 1;
+        }
+        if Nav.library-tab == LibraryTab.albums && (Browse.query == "" || Browse.albums.length > 0): pane := ListView {
             property <length> available: max(1px, self.visible-width - 80px);
             property <int> columns: max(1, floor((self.available + 32px) / 252px));
             vertical-stretch: 1;
             horizontal-scrollbar-policy: always-off;
-            for row in ceil(Music.library-albums.length / pane.columns): Rectangle {
+            for row in ceil(Browse.albums.length / pane.columns): Rectangle {
                 width: pane.visible-width;
                 height: grid.height + 24px;
                 grid := AlbumGrid {
@@ -254,14 +262,13 @@ export component LibraryView inherits Rectangle {
                     column-gap: 32px;
                     title-size: 16px;
                     text-gap: 12px;
-                    albums: Music.library-albums;
+                    albums: Browse.albums;
                     limit: pane.columns;
                     offset: row * pane.columns;
                     animate-in: false;
                 }
             }
         }
-        if Nav.library-tab == LibraryTab.songs: SongFilters {}
         if Nav.library-tab == LibraryTab.songs && Browse.songs.length == 0 && Browse.query != "": Text {
             text: @tr("SearchView" => "No songs found");
             color: Theme.muted;

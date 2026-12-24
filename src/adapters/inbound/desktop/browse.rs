@@ -14,7 +14,7 @@ impl Controller {
             let update = move || {
                 let ui = c.ui();
                 ui.global::<Selection>().invoke_clear();
-                c.catalog.borrow().update_songs(&ui);
+                c.catalog.borrow_mut().update_browse(&ui);
             };
             if empty {
                 update();

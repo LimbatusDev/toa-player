@@ -431,12 +431,16 @@ msgid "All fields"
 msgstr "Todos los campos"
 
 msgctxt "SongFilters"
-msgid "Filter songs…"
-msgstr "Filtrar canciones…"
+msgid "Search…"
+msgstr "Buscar…"
 
 msgctxt "SongFilters"
-msgid "Clear filter"
-msgstr "Borrar filtro"
+msgid "Clear search"
+msgstr "Borrar búsqueda"
+
+msgctxt "LibraryView"
+msgid "No results found"
+msgstr "No se encontraron resultados"
 
 msgctxt "SongMenu"
 msgid "Add to playlist…"
