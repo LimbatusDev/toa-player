@@ -55,11 +55,11 @@ pub struct Library {
     pub folders: Vec<PathBuf>,
     pub tracks: LibraryTracks,
     pub recent: Vec<TrackId>,
-    pub playlists: BTreeMap<String, Arc<Vec<TrackId>>>,
+    pub playlists: Arc<BTreeMap<String, Arc<Vec<TrackId>>>>,
     /// Unix seconds when marked as a favorite. Older favorites have no known date.
-    pub favorites: HashMap<TrackId, Option<i64>>,
-    pub following: HashSet<String>,
-    pub excluded: HashSet<TrackId>,
+    pub favorites: Arc<HashMap<TrackId, Option<i64>>>,
+    pub following: Arc<HashSet<String>>,
+    pub excluded: Arc<HashSet<TrackId>>,
 }
 
 impl Library {
@@ -78,15 +78,15 @@ impl Library {
             return;
         }
         self.apply(Vec::new(), removed.clone());
-        self.favorites.retain(|id, _| !removed.contains(id));
+        Arc::make_mut(&mut self.favorites).retain(|id, _| !removed.contains(id));
         self.recent.retain(|id| !removed.contains(id));
-        for list in self.playlists.values_mut() {
+        for list in Arc::make_mut(&mut self.playlists).values_mut() {
             if list.iter().any(|id| removed.contains(id)) {
                 Arc::make_mut(list).retain(|id| !removed.contains(id));
             }
         }
         if exclude {
-            self.excluded.extend(removed.iter().cloned());
+            Arc::make_mut(&mut self.excluded).extend(removed.iter().cloned());
         }
     }
 
@@ -127,9 +127,10 @@ impl Library {
         if renamed.is_empty() {
             return;
         }
+        let favorites = Arc::make_mut(&mut self.favorites);
         for (old, new) in renamed {
-            if let Some(date) = self.favorites.remove(old) {
-                self.favorites.insert(new.clone(), date);
+            if let Some(date) = favorites.remove(old) {
+                favorites.insert(new.clone(), date);
             }
         }
         let replace = |id: &mut TrackId| {
@@ -137,7 +138,7 @@ impl Library {
                 id.clone_from(new);
             }
         };
-        for list in self.playlists.values_mut() {
+        for list in Arc::make_mut(&mut self.playlists).values_mut() {
             if list.iter().any(|id| renamed.contains_key(id)) {
                 Arc::make_mut(list).iter_mut().for_each(replace);
             }

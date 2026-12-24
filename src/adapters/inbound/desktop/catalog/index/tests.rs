@@ -73,7 +73,7 @@ fn matching_tags_and_item_names_stay_separate_across_sources() {
         tracks: tracks.to_vec().into(),
         folders: vec!["Music".into()],
         recent: vec![ids[2].clone(), ids[1].clone(), ids[3].clone()],
-        favorites: [(ids[1].clone(), None)].into(),
+        favorites: std::sync::Arc::new([(ids[1].clone(), None)].into()),
         ..Library::default()
     };
     let mut index = Index::new(&library, &[]);
@@ -82,7 +82,7 @@ fn matching_tags_and_item_names_stay_separate_across_sources() {
     assert_ne!(one.album, two.album);
     assert_eq!(other.album, two.album);
     assert_eq!(index.recent(&library), [two.album, one.album]);
-    index.update_preferences(&library);
+    index.update_favorites(&library);
     assert_eq!(index.favorites().collect::<Vec<_>>(), [one]);
     assert!(!index.liked(local));
     assert_eq!(index.artist("Ana").1, [local, one, two, other]);
@@ -112,8 +112,7 @@ fn queued_tracks_replace_playlist_placeholders_without_entering_library_views() 
     };
     let initial = Index::new(&library, &[]);
     assert!(initial.missing_queue_tracks(&queue));
-    library
-        .playlists
+    std::sync::Arc::make_mut(&mut library.playlists)
         .insert("Mix".into(), vec![queued.id.clone()].into());
     assert!(initial.missing_playlist_tracks(&library));
     let mut index = Index::new(&library, &[]);

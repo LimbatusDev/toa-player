@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use super::Library;
 use crate::{
     domain::{PlaylistError, Track},
@@ -36,7 +38,7 @@ impl Library {
                 let entries = lists.get(name).ok_or(PlaylistError::NotFound)?;
                 if matches!(edit, PlaylistEdit::Delete) {
                     store.write_playlist(Some((name, entries)), None)?;
-                    lists.remove(name);
+                    Arc::make_mut(lists).remove(name);
                     return Ok(None);
                 }
                 let mut entries = entries.as_ref().clone();
@@ -71,6 +73,7 @@ impl Library {
         let entries = store
             .write_playlist(previous, Some((target, &entries)))?
             .unwrap_or(entries);
+        let lists = Arc::make_mut(lists);
         if let Some(old) = old {
             lists.remove(old);
         }

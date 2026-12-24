@@ -86,7 +86,6 @@ struct Controller {
     #[cfg(target_os = "linux")]
     drops: linux::Drops,
     catalog: RefCell<Catalog>,
-    indexing: RefCell<Arc<()>>,
     playlists: RefCell<playlists::Playlists>,
     lyrics: RefCell<lyrics::Lyrics>,
     upcoming: Rc<VecModel<SongRef>>,
@@ -114,7 +113,6 @@ impl Controller {
             #[cfg(target_os = "linux")]
             drops: linux::Drops::default(),
             catalog: RefCell::new(Catalog::default()),
-            indexing: RefCell::default(),
             playlists: RefCell::default(),
             lyrics: RefCell::new(lyrics),
             upcoming,
@@ -126,10 +124,7 @@ impl Controller {
         });
         controller.render(
             Snapshot::capture(player, Arc::new(player.library().clone())),
-            Update {
-                preferences: true,
-                ..Update::default()
-            },
+            Update::default(),
         );
         controller.bind(ui);
         controller.bind_selection(ui, files);

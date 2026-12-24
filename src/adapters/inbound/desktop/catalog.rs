@@ -1,7 +1,7 @@
 mod browse;
 mod index;
 
-use std::path::PathBuf;
+use std::{path::PathBuf, sync::Arc};
 
 use slint::{ComponentHandle, Model, ModelExt, ModelRc, VecModel};
 use toa_core::{
@@ -24,6 +24,7 @@ use slint::Image;
 #[derive(Default)]
 pub(super) struct Catalog {
     index: Index,
+    indexing: Arc<()>,
     query: String,
     browser: Folders,
     groups: Vec<(String, Vec<usize>)>,
@@ -110,6 +111,22 @@ fn folder_model(folders: &[(PathBuf, usize)]) -> ModelRc<FolderInfo> {
 }
 
 impl Catalog {
+    pub fn index_library(&mut self, library: &Library, sender: &super::Sender) {
+        // Replacing the only strong reference cancels any obsolete worker.
+        self.indexing = Arc::new(());
+        if library.tracks.is_empty() {
+            return;
+        }
+        let current = Arc::downgrade(&self.indexing);
+        let tracks = library.tracks.clone();
+        let sender = sender.clone();
+        std::thread::spawn(move || {
+            if let Some(index) = SearchIndex::build_while(tracks, || current.strong_count() != 0) {
+                sender.send(super::Event::Indexed(index));
+            }
+        });
+    }
+
     pub fn is_current(&self, library: &Library) -> bool {
         self.index.is_current(library)
     }
@@ -255,8 +272,12 @@ impl Catalog {
     }
 
     pub fn favorites(&mut self, music: &Music, library: &Library) {
-        self.index.update_preferences(library);
+        self.index.update_favorites(library);
         music.set_favorites(song_model(self.index.favorites()));
+    }
+
+    pub fn following(&mut self, music: &Music, library: &Library) {
+        self.index.update_following(library);
         music.set_followed_artists(model(
             self.index
                 .following

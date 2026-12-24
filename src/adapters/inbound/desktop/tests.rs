@@ -151,9 +151,20 @@ fn song_rows_select_ranges_and_apply_actions_in_visible_order_without_playing() 
     let handle = worker::start(player, work, sender, |_| {});
     controller.submit(Job::Shutdown);
     handle.join().unwrap();
+    let music = ui.global::<Music>();
+    let mut checked_favorites = false;
     for event in rx.try_iter() {
+        let favorite = matches!(&event, super::Event::Updated(_, update) if update.favorites);
+        let lists = music.get_playlist_songs();
+        let artists = music.get_followed_artists();
         controller.handle(event);
+        if favorite {
+            assert_eq!(lists, music.get_playlist_songs());
+            assert_eq!(artists, music.get_followed_artists());
+            checked_favorites = true;
+        }
     }
+    assert!(checked_favorites);
     let (library, session) = Database::open(&database).unwrap().load().unwrap();
     let expected = [tracks[4].id.clone(), tracks[2].id.clone()];
     assert_eq!(library.playlists["Mix"].as_slice(), expected);

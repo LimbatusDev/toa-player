@@ -14,7 +14,6 @@ use crate::adapters::{FileActions, ImportedPlaylist};
 pub(super) struct Playlists {
     lists: Vec<(String, Arc<Vec<TrackId>>)>,
     selected: String,
-    pub(super) confirmed_selection: Option<String>,
 }
 
 impl Playlists {
@@ -25,15 +24,19 @@ impl Playlists {
             .cloned()
     }
 
-    pub fn refresh(&mut self, music: &Music, library: &Library, catalog: &Catalog) {
+    pub fn refresh(
+        &mut self,
+        music: &Music,
+        library: &Library,
+        catalog: &Catalog,
+        confirmed_selection: Option<String>,
+    ) {
         self.lists = library
             .playlists
             .iter()
             .map(|(name, songs)| (name.clone(), songs.clone()))
             .collect();
-        let target = self
-            .confirmed_selection
-            .take()
+        let target = confirmed_selection
             .filter(|name| library.playlists.contains_key(name))
             .unwrap_or_else(|| self.selected.clone());
         let index = self
@@ -50,19 +53,14 @@ impl Playlists {
         music.set_playlist_counts(model(
             self.lists
                 .iter()
-                .map(|(_, paths)| {
-                    paths
-                        .iter()
-                        .filter(|path| catalog.playlist_song(path).is_some())
-                        .count() as i32
-                })
+                // The index supplies placeholders even for unavailable tracks.
+                .map(|(_, paths)| paths.len() as i32)
                 .collect(),
         ));
         self.select(index, music, catalog);
     }
 
     fn select(&mut self, index: usize, music: &Music, catalog: &Catalog) {
-        self.confirmed_selection = None;
         let Some((name, paths)) = self.lists.get(index) else {
             self.selected.clear();
             music.set_playlist_index(-1);

@@ -1,5 +1,5 @@
 use super::{
-    Controller, Event, Music, Nav, RepeatMode, Screen, SearchIndex, Selection,
+    Controller, Music, Nav, RepeatMode, Screen, Selection,
     artwork::Artwork,
     format_time,
     worker::{QueueChange, Snapshot, Update},
@@ -12,9 +12,6 @@ impl Controller {
     pub(super) fn render(&self, snapshot: Snapshot, update: Update) {
         if update.tick {
             self.tick_pending.set(false);
-        }
-        if let Some(name) = update.select_playlist {
-            self.playlists.borrow_mut().confirmed_selection = Some(name);
         }
         let ui = self.ui();
         if let Some(settings) = update.catalogs {
@@ -36,44 +33,41 @@ impl Controller {
             QueueChange::Reset
         };
         let library_changed = !self.catalog.borrow().is_current(library);
-        let rebuild = library_changed
-            || (update.preferences && self.catalog.borrow().missing_playlist_tracks(library))
+        let rebuild = previous.is_none()
+            || library_changed
+            || (update.playlists && self.catalog.borrow().missing_playlist_tracks(library))
             || (previous != Some(status.revision)
                 && !matches!(change, QueueChange::Cursor)
                 && self.catalog.borrow().missing_queue_tracks(queue));
         if rebuild {
             if library_changed {
-                // Replacing the sole strong reference cancels obsolete work,
-                // including when the last library folder disappears.
-                let generation = std::sync::Arc::new(());
-                let current = std::sync::Arc::downgrade(&generation);
-                self.indexing.replace(generation);
-                if !library.tracks.is_empty() {
-                    let tracks = library.tracks.clone();
-                    let sender = self.sender.clone();
-                    std::thread::spawn(move || {
-                        if let Some(index) =
-                            SearchIndex::build_while(tracks, || current.strong_count() != 0)
-                        {
-                            sender.send(Event::Indexed(index));
-                        }
-                    });
-                }
+                self.catalog
+                    .borrow_mut()
+                    .index_library(library, &self.sender);
             }
             self.catalog.borrow_mut().rebuild(&ui, library, queue);
             change = QueueChange::Reset;
         }
-        if update.preferences || rebuild {
-            if matches!(
-                ui.global::<Nav>().get_screen(),
-                Screen::Favorites | Screen::Playlists
-            ) {
-                ui.global::<Selection>().invoke_clear();
-            }
+        let screen = ui.global::<Nav>().get_screen();
+        if (update.favorites && screen == Screen::Favorites)
+            || (update.playlists && screen == Screen::Playlists)
+        {
+            ui.global::<Selection>().invoke_clear();
+        }
+        if update.favorites || rebuild {
             self.catalog.borrow_mut().favorites(&music, library);
-            self.playlists
-                .borrow_mut()
-                .refresh(&music, library, &self.catalog.borrow());
+            super::selection::refresh_liked(&ui.global::<Selection>(), &self.catalog.borrow());
+        }
+        if update.following || rebuild {
+            self.catalog.borrow_mut().following(&music, library);
+        }
+        if update.playlists || rebuild {
+            self.playlists.borrow_mut().refresh(
+                &music,
+                library,
+                &self.catalog.borrow(),
+                update.select_playlist,
+            );
         }
         let track = status.track;
         self.lyrics

@@ -197,7 +197,7 @@ pub struct ScanJob {
     context: ScanContext,
     sources: Arc<SourceRegistry>,
     previous: LibraryTracks,
-    excluded: HashSet<TrackId>,
+    excluded: Arc<HashSet<TrackId>>,
     target: Target,
     play: bool,
     automatic: bool,

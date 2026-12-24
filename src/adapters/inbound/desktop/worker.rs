@@ -52,9 +52,30 @@ pub(super) enum QueueChange {
 pub(super) struct Update {
     pub catalogs: Option<Vec<(SourceId, CatalogOptions)>>,
     pub change: QueueChange,
-    pub preferences: bool,
+    pub favorites: bool,
+    pub following: bool,
+    pub playlists: bool,
     pub select_playlist: Option<String>,
     pub tick: bool,
+}
+
+impl Update {
+    /// Detect committed changes, including edits made indirectly by a scan.
+    fn refresh_library(&mut self, previous: &mut Arc<Library>, current: &Library) {
+        self.favorites = !Arc::ptr_eq(&previous.favorites, &current.favorites);
+        self.following = !Arc::ptr_eq(&previous.following, &current.following);
+        self.playlists = !Arc::ptr_eq(&previous.playlists, &current.playlists);
+        if self.favorites
+            || self.following
+            || self.playlists
+            || !previous.tracks.same_snapshot(&current.tracks)
+            || !Arc::ptr_eq(&previous.excluded, &current.excluded)
+            || previous.recent != current.recent
+            || previous.folders != current.folders
+        {
+            *previous = Arc::new(current.clone());
+        }
+    }
 }
 
 /// Each notification owns the exact state associated with its queue edit.
@@ -73,6 +94,47 @@ impl Snapshot {
     }
 }
 
+#[derive(Default)]
+struct Schedule {
+    save_at: Option<Instant>,
+    scan_in_flight: bool,
+}
+
+impl Schedule {
+    // Slint stops ticking on pause. Retry failed saves even without new commands.
+    fn receive(
+        &mut self,
+        jobs: &mpsc::Receiver<Job>,
+        player: &mut impl PlayerControls,
+    ) -> Option<Job> {
+        while let Some(deadline) = self.save_at {
+            match jobs.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+                Ok(job) => return Some(job),
+                Err(mpsc::RecvTimeoutError::Disconnected) => return None,
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    self.save_at = player.save_session().err().map(|error| {
+                        eprintln!("Could not save session: {error}");
+                        Instant::now() + Duration::from_secs(15)
+                    });
+                }
+            }
+        }
+        jobs.recv().ok()
+    }
+
+    fn after_playback(&mut self, player: &impl PlayerView) {
+        self.save_at = (player.status().state != PlaybackState::Playing)
+            .then(|| Instant::now() + Duration::from_millis(300));
+    }
+
+    fn dispatch_scan(&mut self, player: &mut impl PlayerControls, sender: &Sender) {
+        // Even an empty request must release the UI's scanning indicator.
+        let next = player.take_scan();
+        self.scan_in_flight = next.is_some();
+        sender.send(Event::Scan(Scan::Next(next)));
+    }
+}
+
 // This thread exclusively owns the player, including the device and store.
 pub(super) fn start(
     mut player: impl PlayerControls + Send + 'static,
@@ -82,177 +144,20 @@ pub(super) fn start(
 ) -> thread::JoinHandle<()> {
     thread::spawn(move || {
         let mut library = Arc::new(player.library().clone());
-        let mut scan_in_flight = false;
+        let mut schedule = Schedule::default();
         watch(&library.folders);
-        let mut save_at: Option<Instant> = None;
-        loop {
-            // Slint stops ticking on pause. Coalesce slider and queue edits, and
-            // retry failed checkpoints even if no more commands arrive.
-            let job = if let Some(deadline) = save_at {
-                match jobs.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
-                    Ok(job) => job,
-                    Err(mpsc::RecvTimeoutError::Disconnected) => break,
-                    Err(mpsc::RecvTimeoutError::Timeout) => {
-                        save_at = player.save_session().err().map(|error| {
-                            eprintln!("Could not save session: {error}");
-                            Instant::now() + Duration::from_secs(15)
-                        });
-                        continue;
-                    }
-                }
-            } else if let Ok(job) = jobs.recv() {
-                job
-            } else {
+        while let Some(job) = schedule.receive(&jobs, &mut player) {
+            if matches!(job, Job::Shutdown) {
                 break;
-            };
-            let playback_edit = matches!(
-                job,
-                Job::Execute(_) | Job::Upcoming(..) | Job::Tick | Job::Finish(..)
-            );
-            let mut update = Update {
-                preferences: matches!(
-                    job,
-                    Job::Playlist(..)
-                        | Job::VisiblePlaylist(..)
-                        | Job::Favorite(_)
-                        | Job::Favorites(..)
-                        | Job::Follow(_)
-                        | Job::RemoveTracks { .. }
-                ),
-                ..Update::default()
-            };
-            let folders_changed = matches!(job, Job::Finish(..) | Job::RemoveFolder(_));
-            let catalog_changed = matches!(job, Job::Catalog(..));
-            let dispatch_scan = matches!(job, Job::Finish(..))
-                || (!scan_in_flight && matches!(job, Job::Request(_)));
-            let result = match job {
-                // Upcoming indices are relative to the selection the user saw.
-                // A newer revision already has an update on its way to the UI.
-                Job::Upcoming(revision, _) if revision != player.status().revision => continue,
-                Job::Execute(command) | Job::Upcoming(_, command) => {
-                    update.change = match &command {
-                        Command::Next
-                        | Command::Previous
-                        | Command::PlayUpcoming(_)
-                        | Command::Play
-                        | Command::Toggle => QueueChange::Cursor,
-                        Command::Enqueue { next, .. } => QueueChange::Add(*next),
-                        Command::EditUpcoming { from, to } => QueueChange::Edit(*from, *to),
-                        _ => QueueChange::Reset,
-                    };
-                    player.execute(command).map_err(DesktopError::Playback)
-                }
-                Job::SelectOutput(device) => player
-                    .execute(Command::SetOutputDevice(device.clone()))
-                    .map(|()| sender.send(Event::OutputSelected(device)))
-                    .map_err(DesktopError::Playback),
-                Job::Tick => {
-                    update.tick = true;
-                    update.change = QueueChange::Cursor;
-                    if let Err(message) = player.tick() {
-                        eprintln!("Could not save session: {message}");
-                    }
-                    Ok(())
-                }
-                // Every committed edit replaces this list's Arc, even if two
-                // occurrences have the same ID. Other playlists stay valid.
-                Job::VisiblePlaylist(name, rows, _)
-                    if !player
-                        .library()
-                        .playlists
-                        .get(&name)
-                        .is_some_and(|current| Arc::ptr_eq(current, &rows)) =>
-                {
-                    continue;
-                }
-                Job::Playlist(name, edit) | Job::VisiblePlaylist(name, _, edit) => player
-                    .edit_playlist(&name, edit)
-                    .map(|selection| update.select_playlist = selection)
-                    .map_err(DesktopError::Playlist),
-                Job::Favorite(id) => {
-                    let liked = !player.library().favorites.contains_key(&id);
-                    player
-                        .set_favorites(vec![id], liked)
-                        .map_err(DesktopError::Storage)
-                }
-                Job::Favorites(paths, liked) => player
-                    .set_favorites(paths, liked)
-                    .map_err(DesktopError::Storage),
-                Job::Follow(artist) => player
-                    .toggle_following(&artist)
-                    .map_err(DesktopError::Storage),
-                Job::RemoveFolder(folder) => {
-                    player.remove_folder(&folder).map_err(DesktopError::Storage)
-                }
-                Job::RemoveTracks { tracks, exclude } => player
-                    .remove_tracks(tracks, exclude)
-                    .map_err(DesktopError::Storage),
-                Job::Catalog(id, change) => {
-                    let Some((_, mut options)) = player
-                        .catalog_settings()
-                        .into_iter()
-                        .find(|(source, _)| *source == id)
-                    else {
-                        continue;
-                    };
-                    let next = match change {
-                        CatalogChange::Enabled(enabled) => {
-                            options.enabled = enabled;
-                            Some(options)
-                        }
-                        CatalogChange::Timeout(timeout) => {
-                            options.timeout = timeout;
-                            Some(options)
-                        }
-                        CatalogChange::Remove if !options.enabled => None,
-                        CatalogChange::Remove => continue,
-                    };
-                    let result = player.configure_catalog(&id, next);
-                    update.catalogs = Some(player.catalog_settings());
-                    result.map_err(DesktopError::Scan)
-                }
-                Job::Request(request) => {
-                    player.request_scan(request);
-                    Ok(())
-                }
-                Job::CancelScans => {
-                    player.cancel_scans();
-                    Ok(())
-                }
-                Job::Finish(result, automatic) => match player.finish_scan(result) {
-                    Err(ScanError::Discovery(message)) if automatic => {
-                        eprintln!("Library refresh: {message}");
-                        Ok(())
-                    }
-                    other => other.map_err(DesktopError::Scan),
-                },
-                Job::Shutdown => {
-                    if let Err(error) = player.shutdown() {
-                        eprintln!("Could not save session: {error}");
-                    }
-                    break;
-                }
-            };
-            if playback_edit {
-                save_at = (player.status().state != PlaybackState::Playing)
-                    .then(|| Instant::now() + Duration::from_millis(300));
             }
-            if dispatch_scan {
-                // Even an empty request must release the UI's scanning indicator.
-                let next = player.take_scan();
-                scan_in_flight = next.is_some();
-                sender.send(Event::Scan(Scan::Next(next)));
-            }
-            if folders_changed {
+            let mut update = Update::default();
+            let Some(result) = job.apply(&mut player, &sender, &mut schedule, &mut update) else {
+                continue;
+            };
+            if library.folders != player.library().folders {
                 watch(&player.library().folders);
             }
-            if folders_changed
-                || catalog_changed
-                || update.preferences
-                || library.recent != player.library().recent
-            {
-                library = Arc::new(player.library().clone());
-            }
+            update.refresh_library(&mut library, player.library());
             sender.send(Event::Updated(
                 Snapshot::capture(&player, library.clone()),
                 update,
@@ -261,5 +166,131 @@ pub(super) fn start(
                 sender.send(Event::Error(error));
             }
         }
+        if let Err(error) = player.shutdown() {
+            eprintln!("Could not save session: {error}");
+        }
     })
+}
+
+impl Job {
+    /// Stale row actions have already been superseded by a pending UI update.
+    fn apply(
+        self,
+        player: &mut impl PlayerControls,
+        sender: &Sender,
+        schedule: &mut Schedule,
+        update: &mut Update,
+    ) -> Option<Result<(), DesktopError>> {
+        Some(match self {
+            // Upcoming indices are relative to the selection the user saw.
+            // A newer revision already has an update on its way to the UI.
+            Job::Upcoming(revision, _) if revision != player.status().revision => return None,
+            Job::Execute(command) | Job::Upcoming(_, command) => {
+                update.change = match &command {
+                    Command::Next
+                    | Command::Previous
+                    | Command::PlayUpcoming(_)
+                    | Command::Play
+                    | Command::Toggle => QueueChange::Cursor,
+                    Command::Enqueue { next, .. } => QueueChange::Add(*next),
+                    Command::EditUpcoming { from, to } => QueueChange::Edit(*from, *to),
+                    _ => QueueChange::Reset,
+                };
+                let result = player.execute(command);
+                schedule.after_playback(player);
+                result.map_err(DesktopError::Playback)
+            }
+            Job::SelectOutput(device) => player
+                .execute(Command::SetOutputDevice(device.clone()))
+                .map(|()| sender.send(Event::OutputSelected(device)))
+                .map_err(DesktopError::Playback),
+            Job::Tick => {
+                update.tick = true;
+                update.change = QueueChange::Cursor;
+                if let Err(message) = player.tick() {
+                    eprintln!("Could not save session: {message}");
+                }
+                schedule.after_playback(player);
+                Ok(())
+            }
+            // Every committed edit replaces this list's Arc, even if two
+            // occurrences have the same ID. Other playlists stay valid.
+            Job::VisiblePlaylist(name, rows, _)
+                if !player
+                    .library()
+                    .playlists
+                    .get(&name)
+                    .is_some_and(|current| Arc::ptr_eq(current, &rows)) =>
+            {
+                return None;
+            }
+            Job::Playlist(name, edit) | Job::VisiblePlaylist(name, _, edit) => player
+                .edit_playlist(&name, edit)
+                .map(|selection| update.select_playlist = selection)
+                .map_err(DesktopError::Playlist),
+            Job::Favorite(id) => {
+                let liked = !player.library().favorites.contains_key(&id);
+                player
+                    .set_favorites(vec![id], liked)
+                    .map_err(DesktopError::Storage)
+            }
+            Job::Favorites(paths, liked) => player
+                .set_favorites(paths, liked)
+                .map_err(DesktopError::Storage),
+            Job::Follow(artist) => player
+                .toggle_following(&artist)
+                .map_err(DesktopError::Storage),
+            Job::RemoveFolder(folder) => {
+                player.remove_folder(&folder).map_err(DesktopError::Storage)
+            }
+            Job::RemoveTracks { tracks, exclude } => player
+                .remove_tracks(tracks, exclude)
+                .map_err(DesktopError::Storage),
+            Job::Catalog(id, change) => {
+                let (_, mut options) = player
+                    .catalog_settings()
+                    .into_iter()
+                    .find(|(source, _)| *source == id)?;
+                let next = match change {
+                    CatalogChange::Enabled(enabled) => {
+                        options.enabled = enabled;
+                        Some(options)
+                    }
+                    CatalogChange::Timeout(timeout) => {
+                        options.timeout = timeout;
+                        Some(options)
+                    }
+                    CatalogChange::Remove if !options.enabled => None,
+                    CatalogChange::Remove => return None,
+                };
+                let result = player.configure_catalog(&id, next);
+                update.catalogs = Some(player.catalog_settings());
+                result.map_err(DesktopError::Scan)
+            }
+            Job::Request(request) => {
+                player.request_scan(request);
+                if !schedule.scan_in_flight {
+                    schedule.dispatch_scan(player, sender);
+                }
+                Ok(())
+            }
+            Job::CancelScans => {
+                player.cancel_scans();
+                Ok(())
+            }
+            Job::Finish(result, automatic) => {
+                let result = player.finish_scan(result);
+                schedule.after_playback(player);
+                schedule.dispatch_scan(player, sender);
+                match result {
+                    Err(ScanError::Discovery(message)) if automatic => {
+                        eprintln!("Library refresh: {message}");
+                        Ok(())
+                    }
+                    other => other.map_err(DesktopError::Scan),
+                }
+            }
+            Job::Shutdown => return None,
+        })
+    }
 }

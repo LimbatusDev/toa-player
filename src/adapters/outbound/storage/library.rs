@@ -17,7 +17,7 @@ use super::{
 pub(super) fn read(db: &Connection) -> Result<Library> {
     let mut library = Library {
         tracks: tracks(db)?.into(),
-        playlists: playlists::read(db)?,
+        playlists: playlists::read(db)?.into(),
         folders: db
             .prepare("SELECT path FROM folders ORDER BY rowid")?
             .query_map([], |row| Ok(row.get::<_, StoredPath>(0)?.0))?
@@ -29,15 +29,18 @@ pub(super) fn read(db: &Connection) -> Result<Library> {
         favorites: db
             .prepare("SELECT path, favorited_at FROM favorites")?
             .query_map([], |row| Ok((row.get::<_, Key>(0)?.0, row.get(1)?)))?
-            .collect::<Result<_>>()?,
+            .collect::<Result<HashMap<_, _>>>()?
+            .into(),
         following: db
             .prepare("SELECT artist FROM following")?
             .query_map([], |row| row.get(0))?
-            .collect::<Result<_>>()?,
+            .collect::<Result<HashSet<_>>>()?
+            .into(),
         excluded: db
             .prepare("SELECT path FROM excluded")?
             .query_map([], |row| Ok(row.get::<_, Key>(0)?.0))?
-            .collect::<Result<_>>()?,
+            .collect::<Result<HashSet<_>>>()?
+            .into(),
     };
     library.sort();
     Ok(library)

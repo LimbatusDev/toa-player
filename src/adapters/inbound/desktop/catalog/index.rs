@@ -209,12 +209,15 @@ impl Index {
         self.liked.contains(&song)
     }
 
-    pub fn update_preferences(&mut self, library: &Library) {
+    pub fn update_favorites(&mut self, library: &Library) {
         self.liked = library
             .favorites
             .keys()
             .filter_map(|id| self.song(id))
             .collect();
+    }
+
+    pub fn update_following(&mut self, library: &Library) {
         self.following = library.following.iter().cloned().collect();
         self.following.sort_by_cached_key(|name| normalize(name));
     }
