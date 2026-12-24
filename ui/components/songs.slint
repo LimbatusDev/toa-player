@@ -334,8 +334,8 @@ export component AlbumCard inherits Pressable {
         y: root.settle + root.lift + parent.width - self.height - 10px;
         size: 38px;
         icon-size: 16px;
-        fill: Theme.accent;
-        icon-color: Theme.bg;
+        fill: self.hovered ? #070B40CC : #070B4088;
+        icon-color: #FFFFFF;
         icon: IconName.play;
         label: @tr("AlbumView" => "Play");
         visible: root.card-hovered;
