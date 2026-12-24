@@ -111,10 +111,24 @@ impl Controller {
                 .suggestions(&c.ui().global::<Music>(), index);
         });
         let c = self.clone();
+        music.on_filter_album(move |index, query| {
+            c.ui().global::<Selection>().invoke_clear();
+            c.catalog
+                .borrow()
+                .filter_album(&c.ui().global::<Music>(), index, query.as_str());
+        });
+        let c = self.clone();
         music.on_show_artist(move |artist| {
             c.catalog
                 .borrow()
                 .artist(&c.ui().global::<Music>(), artist.as_str());
+        });
+        let c = self.clone();
+        music.on_filter_artist(move |query| {
+            c.ui().global::<Selection>().invoke_clear();
+            c.catalog
+                .borrow()
+                .filter_artist(&c.ui().global::<Music>(), query.as_str());
         });
     }
 }

@@ -10,7 +10,7 @@ export struct SongRef { album: int, track: int }
 export struct FolderInfo { name: string, path: string, songs: int }
 export struct GroupInfo { name: string, cover-album: int, albums: int, songs: int }
 export struct CatalogInfo { source: string, name: string, active: bool, timeout: int }
-export enum Action { previous, next, shuffle, repeat, play-album, play-upcoming, move-up, move-down, remove, compact }
+export enum Action { previous, next, shuffle, repeat, play-album, shuffle-album, play-upcoming, move-up, move-down, remove, compact }
 export enum PlaylistAction { create, rename, delete-list, add-current, add-queue, move-up, move-down, remove }
 export enum SourceAction { choose, scan, add, rescan, open-folder }
 export enum RepeatMode { off, queue, track }
@@ -53,6 +53,7 @@ export global Selection {
     callback select([SongRef], int, bool, bool, bool);
     callback select-song(SongRef);
     callback select-album(int);
+    callback select-songs([SongRef]);
     callback favorite(bool);
     callback enqueue();
     callback add-to-list(string, bool);
@@ -100,6 +101,7 @@ export global Music {
     in property <[int]> recently-played;
     in property <[int]> suggestions;
     in property <[int]> artist-releases;
+    in property <int> artist-cover: -1;
     in property <[SongRef]> artist-songs;
     in property <string> artist-name;
     in property <SongRef> now-playing;
@@ -138,7 +140,10 @@ export global Music {
     callback search(string);
     callback show-artist(string);
     callback show-album(int);
+    callback filter-album(int, string);
+    callback filter-artist(string);
     callback play-songs([SongRef], int);
+    callback shuffle-songs([SongRef]);
     callback play-from(SongRef);
     callback enqueue(SongRef, bool);
     callback welcome-finished();

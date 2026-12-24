@@ -331,12 +331,20 @@ msgid "Play"
 msgstr "Reproducir"
 
 msgctxt "AlbumView"
+msgid "Shuffle"
+msgstr "Aleatorio"
+
+msgctxt "AlbumView"
 msgid "Back"
 msgstr "Volver"
 
 msgctxt "AlbumView"
 msgid "Keep listening"
 msgstr "Para seguir escuchando"
+
+msgctxt "AlbumView"
+msgid "Search in album…"
+msgstr "Buscar en el disco…"
 
 msgctxt "ArtistView"
 msgid "Artist image"
@@ -365,6 +373,10 @@ msgstr "Lo más escuchado"
 msgctxt "ArtistView"
 msgid "Discography"
 msgstr "Discografía"
+
+msgctxt "ArtistView"
+msgid "Search in artist…"
+msgstr "Buscar en el artista…"
 
 msgctxt "LibraryView"
 msgid "Library"

@@ -1,7 +1,19 @@
 use super::{Action, AppWindow, Controller, Music, worker::Job};
 use slint::{ComponentHandle, Model};
-use std::{rc::Rc, time::Duration};
+use std::{
+    rc::Rc,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
 use toa_core::ports::inbound::Command;
+
+fn shuffle_start(len: usize) -> usize {
+    if len <= 1 {
+        return 0;
+    }
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.subsec_nanos() as usize % len)
+}
 
 impl Controller {
     pub(super) fn submit(&self, job: Job) {
@@ -25,6 +37,15 @@ impl Controller {
                 tracks: self.catalog.borrow().album(index),
                 start: 0,
             },
+            Action::ShuffleAlbum => {
+                let tracks = self.catalog.borrow().album(index);
+                if !tracks.is_empty() {
+                    let start = shuffle_start(tracks.len());
+                    self.execute(Command::SetShuffle(true));
+                    self.execute(Command::PlayTracks { tracks, start });
+                }
+                return;
+            }
             Action::PlayUpcoming => Command::PlayUpcoming(i),
             Action::MoveUp => Command::EditUpcoming {
                 from: i,
@@ -122,6 +143,20 @@ impl Controller {
                 tracks,
                 start: index as usize,
             });
+        });
+        let c = self.clone();
+        music.on_shuffle_songs(move |songs| {
+            let catalog = c.catalog.borrow();
+            let tracks: Vec<_> = songs
+                .iter()
+                .filter_map(|s| catalog.track(s))
+                .cloned()
+                .collect();
+            if !tracks.is_empty() {
+                let start = shuffle_start(tracks.len());
+                c.execute(Command::SetShuffle(true));
+                c.execute(Command::PlayTracks { tracks, start });
+            }
         });
         let c = self.clone();
         music.on_enqueue(move |song, next| {

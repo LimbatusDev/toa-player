@@ -28,6 +28,10 @@ impl Controller {
             c.select_album_songs(album);
         });
         let c = self.clone();
+        selection.on_select_songs(move |songs| {
+            c.select_song_list(songs.iter().collect());
+        });
+        let c = self.clone();
         selection.on_favorite(move |liked| {
             c.submit(Job::Favorites(c.selected_ids(), liked));
         });
@@ -125,10 +129,14 @@ impl Controller {
     }
 
     fn select_album_songs(&self, album: i32) {
+        let songs = self.catalog.borrow().album_song_refs(album);
+        self.select_song_list(songs);
+    }
+
+    fn select_song_list(&self, songs: Vec<SongRef>) {
         let ui = self.ui();
         let selection = ui.global::<Selection>();
         let catalog = self.catalog.borrow();
-        let songs = catalog.album_song_refs(album);
         let has_local = songs.iter().any(|song| {
             catalog
                 .track(song.clone())

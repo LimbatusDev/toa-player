@@ -1,133 +1,174 @@
 import { Theme } from "../theme.slint";
-import { Nav } from "../navigation.slint";
-import { Music } from "../music.slint";
+import { Nav, Screen } from "../navigation.slint";
+import { Music, Selection } from "../music.slint";
 import { Cover } from "../components/art.slint";
 import { ListView } from "std-widgets.slint";
 import { PillButton, ScrollBar, SectionTitle } from "../components/controls.slint";
-import { CoverRow, ReleaseRow } from "../components/songs.slint";
+import { CoverRow, DetailHeader, ReleaseRow } from "../components/songs.slint";
 
 export component ArtistView inherits Rectangle {
+    property <string> query;
 
     VerticalLayout {
-        padding-left: 40px;
-        padding-right: 40px;
-        padding-top: 32px;
-        padding-bottom: 16px;
-        if Music.artist-releases.length > 0: Cover {
-            height: min(212px, root.height * 0.25);
-            art: Music.artwork[Music.artist-releases[0]];
-            accessible-role: image;
-            accessible-label: @tr("Artist image");
-        }
-
-        HorizontalLayout {
-            padding-top: 18px;
-            spacing: 24px;
-            vertical-stretch: 0;
-            VerticalLayout {
-                horizontal-stretch: 1;
-                alignment: end;
-                Text {
-                    text: Music.artist-name;
-                    overflow: elide;
-                    font-size: root.width < 900px ? 42px : 64px;
-                    font-weight: 700;
-                    letter-spacing: -1.8px;
-                    color: Theme.ink;
-                }
-                Text {
-                    text: @tr("{n} album" | "{n} albums" % Music.artist-releases.length);
-                    font-size: 17px;
-                    color: Theme.muted;
-                }
-            }
-            VerticalLayout {
-                alignment: end;
-                HorizontalLayout {
-                    spacing: 12px;
-                    PillButton {
-                        text: @tr("Play");
-                        primary: true;
-                        enabled: Music.artist-songs.length > 0;
-                        with-play-icon: true;
-                        clicked => { Music.play-songs(Music.artist-songs, 0); }
-                    }
-                    PillButton {
-                        text: Music.following ? @tr("Following") : @tr("Follow");
-                        enabled: Music.artist-name != "";
-                        accessible-checked: Music.following;
-                        clicked => { Music.toggle-following(); }
-                    }
-                    PillButton {
-                        text: @tr("Back");
-                        clicked => { Nav.back(); }
-                    }
+        DetailHeader {
+            placeholder: @tr("Search in artist…");
+            query <=> root.query;
+            search-enabled: Nav.screen == Screen.artist && !Nav.player-open && !Nav.about-open && !Music.compact;
+            show-more: Music.artist-songs.length > 0;
+            back => { Nav.back(); }
+            query-changed(text) => { Music.filter-artist(text); }
+            open-menu(x, y) => {
+                Selection.select-songs(Music.artist-songs);
+                if Selection.songs.length > 0 {
+                    Selection.menu-x = x;
+                    Selection.menu-y = y;
+                    Selection.menu-open = true;
                 }
             }
         }
 
-        HorizontalLayout {
+        VerticalLayout {
             vertical-stretch: 1;
-            padding-top: 24px;
-            spacing: root.width < 900px ? 30px : 64px;
-            VerticalLayout {
-                horizontal-stretch: 1;
-                preferred-width: 440px;
-                SectionTitle {
-                    text: @tr("Songs");
-                }
-                Rectangle { height: 6px; }
-                Rectangle {
-                    vertical-stretch: 1;
-                    songs := ListView {
-                        width: parent.width;
-                        height: parent.height;
-                        horizontal-scrollbar-policy: always-off;
-                        vertical-scrollbar-policy: always-off;
-                        for song[i] in Music.artist-songs: CoverRow {
-                            width: songs.visible-width;
-                            songs: Music.artist-songs;
-                            order: i;
-                            song: song;
-                            play => { Music.play-songs(Music.artist-songs, i); }
-                        }
+            padding-left: 40px;
+            padding-right: 40px;
+            padding-top: 8px;
+            padding-bottom: 16px;
+
+            HorizontalLayout {
+                spacing: 24px;
+                vertical-stretch: 0;
+
+                if Music.artist-cover >= 0: VerticalLayout {
+                    alignment: center;
+                    Cover {
+                        width: 136px;
+                        height: 136px;
+                        border-radius: 68px;
+                        art: Music.artwork[Music.artist-cover];
+                        accessible-role: image;
+                        accessible-label: @tr("Artist image");
                     }
-                    ScrollBar {
-                        x: parent.width - self.width;
-                        y: 0;
-                        height: parent.height;
-                        viewport-height: songs.content-height;
-                        visible-height: songs.visible-height;
-                        viewport-y <=> songs.content-y;
+                }
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 4px;
+                    Text {
+                        text: Music.artist-name;
+                        overflow: elide;
+                        font-size: root.width < 900px ? 36px : 48px;
+                        font-weight: 700;
+                        letter-spacing: -1.4px;
+                        color: Theme.ink;
+                    }
+                    Text {
+                        text: @tr("{n} album" | "{n} albums" % Music.artist-releases.length);
+                        font-size: 16px;
+                        color: Theme.muted;
+                    }
+                    HorizontalLayout {
+                        padding-top: 10px;
+                        spacing: 12px;
+                        alignment: start;
+                        PillButton {
+                            text: @tr("Play");
+                            primary: true;
+                            enabled: Music.artist-songs.length > 0;
+                            with-play-icon: true;
+                            clicked => { Music.play-songs(Music.artist-songs, 0); }
+                        }
+                        PillButton {
+                            text: @tr("AlbumView" => "Shuffle");
+                            enabled: Music.artist-songs.length > 0;
+                            with-shuffle-icon: true;
+                            clicked => { Music.shuffle-songs(Music.artist-songs); }
+                        }
+                        PillButton {
+                            text: Music.following ? @tr("Following") : @tr("Follow");
+                            enabled: Music.artist-name != "";
+                            accessible-checked: Music.following;
+                            clicked => { Music.toggle-following(); }
+                        }
                     }
                 }
             }
-            VerticalLayout {
-                horizontal-stretch: 1;
-                preferred-width: 320px;
-                SectionTitle {
-                    text: @tr("Discography");
-                }
-                Rectangle { height: 6px; }
-                Rectangle {
-                    vertical-stretch: 1;
-                    releases := ListView {
-                        width: parent.width;
-                        height: parent.height;
-                        horizontal-scrollbar-policy: always-off;
-                        vertical-scrollbar-policy: always-off;
-                        for release in Music.artist-releases: ReleaseRow {
-                            width: releases.visible-width;
-                            index: release;
+
+            HorizontalLayout {
+                vertical-stretch: 1;
+                padding-top: 28px;
+                spacing: root.width < 900px ? 30px : 64px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    preferred-width: 440px;
+                    SectionTitle {
+                        text: @tr("Songs");
+                    }
+                    Rectangle { height: 6px; }
+                    if Music.artist-songs.length == 0 && root.query != "": Text {
+                        text: @tr("SearchView" => "No songs found");
+                        color: Theme.muted;
+                        height: 58px;
+                        vertical-alignment: center;
+                    }
+                    Rectangle {
+                        vertical-stretch: 1;
+                        songs := ListView {
+                            width: parent.width;
+                            height: parent.height;
+                            horizontal-scrollbar-policy: always-off;
+                            vertical-scrollbar-policy: always-off;
+                            for song[i] in Music.artist-songs: CoverRow {
+                                width: songs.visible-width;
+                                songs: Music.artist-songs;
+                                order: i;
+                                song: song;
+                                play => { Music.play-songs(Music.artist-songs, i); }
+                            }
+                        }
+                        ScrollBar {
+                            x: parent.width - self.width;
+                            y: 0;
+                            height: parent.height;
+                            viewport-height: songs.content-height;
+                            visible-height: songs.visible-height;
+                            viewport-y <=> songs.content-y;
                         }
                     }
-                    ScrollBar {
-                        x: parent.width - self.width;
-                        y: 0;
-                        height: parent.height;
-                        viewport-height: releases.content-height;
-                        visible-height: releases.visible-height;
-                        viewport-y <=> releases.content-y;
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    preferred-width: 320px;
+                    SectionTitle {
+                        text: @tr("Discography");
+                    }
+                    Rectangle { height: 6px; }
+                    if Music.artist-releases.length == 0 && root.query != "": Text {
+                        text: @tr("LibraryView" => "No results found");
+                        color: Theme.muted;
+                        height: 58px;
+                        vertical-alignment: center;
+                    }
+                    Rectangle {
+                        vertical-stretch: 1;
+                        releases := ListView {
+                            width: parent.width;
+                            height: parent.height;
+                            horizontal-scrollbar-policy: always-off;
+                            vertical-scrollbar-policy: always-off;
+                            for release in Music.artist-releases: ReleaseRow {
+                                width: releases.visible-width;
+                                index: release;
+                            }
+                        }
+                        ScrollBar {
+                            x: parent.width - self.width;
+                            y: 0;
+                            height: parent.height;
+                            viewport-height: releases.content-height;
+                            visible-height: releases.visible-height;
+                            viewport-y <=> releases.content-y;
+                        }
                     }
                 }
             }

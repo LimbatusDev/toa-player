@@ -182,6 +182,7 @@ export component PillButton inherits Pressable {
     in property <string> text;
     in property <bool> primary;
     in property <bool> with-play-icon;
+    in property <bool> with-shuffle-icon;
     // Taller, roomier pill used on the welcome screens.
     in property <bool> large;
     // No fill and muted text, for a secondary action such as Back.
@@ -196,13 +197,13 @@ export component PillButton inherits Pressable {
     animate background, opacity { duration: Motion.hover; easing: ease-out; }
 
     row := HorizontalLayout {
-        padding-left: with-play-icon ? 18px : large && !ghost ? 28px : 22px;
+        padding-left: (with-play-icon || with-shuffle-icon) ? 18px : large && !ghost ? 28px : 22px;
         padding-right: large && !ghost ? 28px : 22px;
         spacing: 10px;
-        if with-play-icon: VerticalLayout {
+        if with-play-icon || with-shuffle-icon: VerticalLayout {
             alignment: center;
             Icon {
-                name: IconName.play;
+                name: with-shuffle-icon ? IconName.shuffle : IconName.play;
                 size: 16px;
                 color: primary ? Theme.bg : Theme.ink;
             }

@@ -1,85 +1,114 @@
 import { Theme } from "../theme.slint";
-import { Nav } from "../navigation.slint";
-import { Album, Music, Action } from "../music.slint";
+import { Nav, Screen } from "../navigation.slint";
+import { Album, Music, Action, Selection } from "../music.slint";
 import { Cover } from "../components/art.slint";
 import { LinkButton, PillButton, ScrollPane, SectionTitle } from "../components/controls.slint";
-import { AlbumGrid, TrackRow } from "../components/songs.slint";
+import { AlbumGrid, DetailHeader, TrackRow } from "../components/songs.slint";
 
 export component AlbumView inherits Rectangle {
     property <Album> album: Music.albums[Nav.album];
     property <length> art-size: min(380px, pane.content-width * 0.4);
     property <length> gap: root.width < 900px ? 32px : 64px;
     property <length> list-width: pane.content-width - art-size - gap;
+    property <string> query;
 
-    pane := ScrollPane {
-        HorizontalLayout {
-            spacing: root.gap;
-            alignment: start;
-
-            VerticalLayout {
-                width: root.art-size;
-                alignment: start;
-                Cover {
-                    height: root.art-size;
-                    art: Music.artwork[Nav.album];
-                    accessible-role: image;
-                    accessible-label: @tr("Album cover");
-                }
-                Rectangle { height: 24px; }
-                Text {
-                    text: root.album.title;
-                    font-size: 40px;
-                    font-weight: 700;
-                    letter-spacing: -1.4px;
-                    color: Theme.ink;
-                    wrap: word-wrap;
-                }
-                HorizontalLayout {
-                    alignment: start;
-                    LinkButton {
-                        text: root.album.artist;
-                        font-size: 18px;
-                        limit: root.art-size;
-                        clicked => { Nav.open-artist(root.album.artist); }
-                    }
-                }
-                Text {
-                    text: root.album.genre + (root.album.year != "" && root.album.genre != "" ? ", " : "") + root.album.year;
-                    color: Theme.muted;
-                }
-                Rectangle { height: 22px; }
-                HorizontalLayout {
-                    spacing: 12px;
-                    alignment: start;
-                    PillButton {
-                        text: @tr("Play");
-                        primary: true;
-                        with-play-icon: true;
-                        clicked => { Music.action(Action.play-album, Nav.album); }
-                    }
-                    PillButton {
-                        text: @tr("Back");
-                        clicked => { Nav.back(); }
-                    }
+    VerticalLayout {
+        DetailHeader {
+            placeholder: @tr("Search in album…");
+            query <=> root.query;
+            search-enabled: Nav.screen == Screen.album && !Nav.player-open && !Nav.about-open && !Music.compact;
+            back => { Nav.back(); }
+            query-changed(text) => { Music.filter-album(Nav.album, text); }
+            open-menu(x, y) => {
+                Selection.select-album(Nav.album);
+                if Selection.songs.length > 0 {
+                    Selection.menu-x = x;
+                    Selection.menu-y = y;
+                    Selection.menu-open = true;
                 }
             }
+        }
 
-            VerticalLayout {
-                width: root.list-width;
+        pane := ScrollPane {
+            vertical-stretch: 1;
+            top-padding: 12px;
+
+            HorizontalLayout {
+                spacing: root.gap;
                 alignment: start;
-                for track[i] in root.album.tracks: TrackRow {
-                    song: { album: Nav.album, track: i };
-                    order: i;
+
+                VerticalLayout {
+                    width: root.art-size;
+                    alignment: start;
+                    Cover {
+                        height: root.art-size;
+                        art: Music.artwork[Nav.album];
+                        accessible-role: image;
+                        accessible-label: @tr("Album cover");
+                    }
+                    Rectangle { height: 24px; }
+                    Text {
+                        text: root.album.title;
+                        font-size: 40px;
+                        font-weight: 700;
+                        letter-spacing: -1.4px;
+                        color: Theme.ink;
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        alignment: start;
+                        LinkButton {
+                            text: root.album.artist;
+                            font-size: 18px;
+                            limit: root.art-size;
+                            clicked => { Nav.open-artist(root.album.artist); }
+                        }
+                    }
+                    Text {
+                        text: root.album.genre + (root.album.year != "" && root.album.genre != "" ? ", " : "") + root.album.year;
+                        color: Theme.muted;
+                    }
+                    Rectangle { height: 22px; }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        alignment: start;
+                        PillButton {
+                            text: @tr("Play");
+                            primary: true;
+                            with-play-icon: true;
+                            clicked => { Music.action(Action.play-album, Nav.album); }
+                        }
+                        PillButton {
+                            text: @tr("Shuffle");
+                            with-shuffle-icon: true;
+                            clicked => { Music.action(Action.shuffle-album, Nav.album); }
+                        }
+                    }
                 }
-                Rectangle { height: 40px; }
-                if Music.suggestions.length > 0: SectionTitle {
-                    text: @tr("Keep listening");
-                }
-                Rectangle { height: 14px; }
-                AlbumGrid {
-                    available: root.list-width;
-                    fixed-columns: root.list-width < 480px ? 2 : 4;
-                    albums: Music.suggestions;
+
+                VerticalLayout {
+                    width: root.list-width;
+                    alignment: start;
+                    if Music.album-songs.length == 0 && root.query != "": Text {
+                        text: @tr("SearchView" => "No songs found");
+                        color: Theme.muted;
+                        height: 58px;
+                        vertical-alignment: center;
+                    }
+                    for song[i] in Music.album-songs: TrackRow {
+                        song: song;
+                        order: i;
+                    }
+                    Rectangle { height: 40px; }
+                    if Music.suggestions.length > 0: SectionTitle {
+                        text: @tr("Keep listening");
+                    }
+                    Rectangle { height: 14px; }
+                    AlbumGrid {
+                        available: root.list-width;
+                        fixed-columns: root.list-width < 480px ? 2 : 4;
+                        albums: Music.suggestions;
+                    }
                 }
             }
         }
