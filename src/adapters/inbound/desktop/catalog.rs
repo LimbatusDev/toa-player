@@ -377,7 +377,7 @@ impl Catalog {
 
 #[test]
 fn library_renders_only_visible_artwork_and_filters_normalized_fields() {
-    use std::{cell::RefCell, collections::HashSet, rc::Rc};
+    use std::{cell::RefCell, collections::HashSet, rc::Rc, time::Duration};
 
     let ui = test_window();
     let tracks = (0..1000)
@@ -432,6 +432,19 @@ fn library_renders_only_visible_artwork_and_filters_normalized_fields() {
         ui.window().take_snapshot().unwrap();
         assert!((1..30).contains(&requested.borrow().len()));
     }
+    // The shared viewport must keep virtualizing as it scrolls past headers.
+    requested.borrow_mut().clear();
+    ui.window()
+        .dispatch_event(slint::platform::WindowEvent::PointerScrolled {
+            position: slint::LogicalPosition::new(900., 480.),
+            delta_x: 0.,
+            delta_y: -3000.,
+        });
+    i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(500));
+    slint::platform::update_timers_and_animations();
+    ui.window().take_snapshot().unwrap();
+    assert!(requested.borrow().iter().any(|&index| index > 5));
+    assert!(requested.borrow().len() < 30);
     requested.borrow_mut().clear();
     catalog.artist(&music, "José");
     nav.invoke_open_artist("José".into());

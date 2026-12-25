@@ -27,8 +27,14 @@ fn browse_timings() {
         ..Default::default()
     };
     let mut catalog = Catalog::default();
+    ui.global::<Nav>().set_library_tab(LibraryTab::Songs);
+    ui.global::<Browse>().set_query("cancion 9999".into());
+    let now = Instant::now();
     catalog.rebuild(&ui, &library, &[]);
+    eprintln!("Rebuild with pending filter: {:?}", now.elapsed());
+    assert!(ui.global::<Browse>().get_pending());
     catalog.indexed(&ui, SearchIndex::build(library.tracks.clone()));
+    assert_eq!(ui.global::<Browse>().get_songs().row_count(), 11);
     for tab in [
         LibraryTab::Songs,
         LibraryTab::Albums,
