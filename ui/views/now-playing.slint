@@ -1,12 +1,11 @@
 import { Theme } from "../theme.slint";
 import { Settings } from "../settings.slint";
-import { ListView } from "std-widgets.slint";
 import { Nav, PlayerPane } from "../navigation.slint";
 import { Album, Music, Action, SongRef } from "../music.slint";
 import { Cover } from "../components/art.slint";
-import { Pressable, IconButton, LinkButton, PillButton, ScrollBar, SectionTitle, TabButton } from "../components/controls.slint";
+import { Pressable, IconButton, LinkButton, PillButton, SectionTitle, TabButton } from "../components/controls.slint";
 import { IconName } from "../components/icons.slint";
-import { CoverRow } from "../components/songs.slint";
+import { CoverList } from "../components/songs.slint";
 import { Reveal } from "../components/motion.slint";
 
 // Lyrics that scroll under soft top and bottom fades; the current line is in the accent.
@@ -196,31 +195,10 @@ export component NowPlayingView inherits Rectangle {
                     text: @tr("The queue is empty.");
                     color: Theme.muted;
                 }
-                Rectangle {
+                CoverList {
                     height: min(256px, max(128px, root.height - 408px), 64px * Music.up-next.length);
-                    queue := ListView {
-                        width: parent.width;
-                        height: parent.height;
-                        horizontal-scrollbar-policy: always-off;
-                        vertical-scrollbar-policy: always-off;
-                        for song[i] in Music.up-next: CoverRow {
-                            width: queue.visible-width;
-                            songs: Music.up-next;
-                            order: i;
-                            song: song;
-                            show-artist: true;
-                            art-size: 44px;
-                            play => { Music.action(Action.play-upcoming, i); }
-                        }
-                    }
-                    ScrollBar {
-                        x: parent.width - self.width;
-                        y: 0;
-                        height: parent.height;
-                        viewport-height: queue.content-height;
-                        visible-height: queue.visible-height;
-                        viewport-y <=> queue.content-y;
-                    }
+                    songs: Music.up-next;
+                    play(i) => { Music.action(Action.play-upcoming, i); }
                 }
             }
         }

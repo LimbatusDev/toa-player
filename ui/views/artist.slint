@@ -2,10 +2,9 @@ import { Theme } from "../theme.slint";
 import { Nav, Screen } from "../navigation.slint";
 import { Music, Selection } from "../music.slint";
 import { Cover } from "../components/art.slint";
-import { ListView } from "std-widgets.slint";
-import { PillButton, ScrollBar, SectionTitle } from "../components/controls.slint";
+import { PillButton, ListView, SectionTitle } from "../components/controls.slint";
 import { DetailHeader } from "../components/detail-header.slint";
-import { CoverRow, ReleaseRow } from "../components/songs.slint";
+import { CoverList, ReleaseRow } from "../components/songs.slint";
 
 export component ArtistView inherits Rectangle {
     VerticalLayout {
@@ -104,29 +103,11 @@ export component ArtistView inherits Rectangle {
                         height: 58px;
                         vertical-alignment: center;
                     }
-                    Rectangle {
+                    CoverList {
                         vertical-stretch: 1;
-                        songs := ListView {
-                            width: parent.width;
-                            height: parent.height;
-                            horizontal-scrollbar-policy: always-off;
-                            vertical-scrollbar-policy: always-off;
-                            for song[i] in Music.artist-songs: CoverRow {
-                                width: songs.visible-width;
-                                songs: Music.artist-songs;
-                                order: i;
-                                song: song;
-                                play => { Music.play-songs(Music.artist-songs, i); }
-                            }
-                        }
-                        ScrollBar {
-                            x: parent.width - self.width;
-                            y: 0;
-                            height: parent.height;
-                            viewport-height: songs.content-height;
-                            visible-height: songs.visible-height;
-                            viewport-y <=> songs.content-y;
-                        }
+                        songs: Music.artist-songs;
+                        show-artist: false;
+                        play(i) => { Music.play-songs(Music.artist-songs, i); }
                     }
                 }
                 VerticalLayout {
@@ -147,20 +128,10 @@ export component ArtistView inherits Rectangle {
                         releases := ListView {
                             width: parent.width;
                             height: parent.height;
-                            horizontal-scrollbar-policy: always-off;
-                            vertical-scrollbar-policy: always-off;
                             for release in Music.artist-releases: ReleaseRow {
                                 width: releases.visible-width;
                                 index: release;
                             }
-                        }
-                        ScrollBar {
-                            x: parent.width - self.width;
-                            y: 0;
-                            height: parent.height;
-                            viewport-height: releases.content-height;
-                            visible-height: releases.visible-height;
-                            viewport-y <=> releases.content-y;
                         }
                     }
                 }

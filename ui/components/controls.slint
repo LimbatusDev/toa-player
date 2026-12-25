@@ -1,6 +1,7 @@
 import { Theme } from "../theme.slint";
 import { Motion } from "motion.slint";
 import { Icon, IconName } from "icons.slint";
+import { ScrollView } from "std-widgets.slint";
 
 // A clickable area with a pointer cursor and a button role for screen readers.
 export component Pressable inherits Rectangle {
@@ -426,6 +427,33 @@ export component ScrollBar inherits Rectangle {
                 );
             }
         }
+    }
+}
+
+// Slint recognizes ListView and these geometry properties to virtualize its
+// single repeated child. Keep the scrollbar outside the scrolling content.
+export component ListView inherits Rectangle {
+    in-out property <length> content-y <=> view.content-y;
+    in-out property <length> content-height <=> view.content-height;
+    in-out property <length> content-width <=> view.content-width;
+    out property <length> visible-height: view.visible-height;
+    out property <length> visible-width: view.visible-width;
+
+    view := ScrollView {
+        width: parent.width;
+        height: parent.height;
+        horizontal-scrollbar-policy: always-off;
+        vertical-scrollbar-policy: always-off;
+        accessible-role: list;
+        accessible-orientation: Orientation.vertical;
+        @children
+    }
+    ScrollBar {
+        x: parent.width - self.width;
+        height: parent.height;
+        viewport-height: root.content-height;
+        visible-height: root.visible-height;
+        viewport-y <=> root.content-y;
     }
 }
 

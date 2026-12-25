@@ -1,8 +1,7 @@
 import { Nav, LibraryTab } from "../navigation.slint";
 import { Browse, Music, Selection } from "../music.slint";
 import { Theme } from "../theme.slint";
-import { Heading, TabButton, LinkButton, ScrollBar } from "../components/controls.slint";
-import { ListView } from "std-widgets.slint";
+import { Heading, TabButton, LinkButton, ListView } from "../components/controls.slint";
 import { AlbumGrid } from "../components/album-grid.slint";
 import { SongTable } from "../components/song-table.slint";
 import { SongFilters } from "song-filters.slint";
@@ -93,8 +92,6 @@ export component LibraryView inherits Rectangle {
                 property <int> columns: max(4, floor((self.available + 24px) / 216px));
                 width: parent.width;
                 height: parent.height;
-                horizontal-scrollbar-policy: always-off;
-                vertical-scrollbar-policy: always-off;
                 for row in ceil(Browse.albums.length / pane.columns): Rectangle {
                     width: pane.visible-width;
                     height: grid.height + 24px;
@@ -112,14 +109,6 @@ export component LibraryView inherits Rectangle {
                         animate-in: false;
                     }
                 }
-            }
-            ScrollBar {
-                x: parent.width - self.width;
-                y: 0;
-                height: parent.height;
-                viewport-height: pane.content-height;
-                visible-height: pane.visible-height;
-                viewport-y <=> pane.content-y;
             }
         }
         if !Browse.pending && (Nav.library-tab == LibraryTab.artists || Nav.library-tab == LibraryTab.genres): GroupPane {

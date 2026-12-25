@@ -1,8 +1,7 @@
-import { ListView } from "std-widgets.slint";
 import { Action, Album, Music, PlaylistAction, Selection, TrackInfo } from "../music.slint";
 import { Nav, PlayerPane, Screen } from "../navigation.slint";
 import { Theme } from "../theme.slint";
-import { IconButton, LinkButton, PillButton, ScrollBar, ScrollPane, SectionTitle } from "../components/controls.slint";
+import { IconButton, LinkButton, PillButton, ListView, ScrollPane, SectionTitle } from "../components/controls.slint";
 import { IconName } from "../components/icons.slint";
 import { DangerPill, MenuHeader, MenuItem, MenuOverlay, MenuPanel } from "../components/menus.slint";
 
@@ -135,21 +134,11 @@ export component SongMenu inherits MenuOverlay {
                 lists := ListView {
                     width: parent.width;
                     height: parent.height;
-                    horizontal-scrollbar-policy: always-off;
-                    vertical-scrollbar-policy: always-off;
                     for playlist in Music.playlists: MenuItem {
                         width: lists.visible-width;
                         label: playlist;
                         clicked => { Selection.add-to-list(playlist, false); Selection.menu-open = false; }
                     }
-                }
-                ScrollBar {
-                    x: parent.width - self.width;
-                    y: 0;
-                    height: parent.height;
-                    viewport-height: lists.content-height;
-                    visible-height: lists.visible-height;
-                    viewport-y <=> lists.content-y;
                 }
             }
             HorizontalLayout {

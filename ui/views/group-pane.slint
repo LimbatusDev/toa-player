@@ -2,9 +2,8 @@ import { Nav } from "../navigation.slint";
 import { Action, Album, Browse, GroupInfo, Music, Selection } from "../music.slint";
 import { Theme } from "../theme.slint";
 import { Cover } from "../components/art.slint";
-import { IconButton, LinkButton, Pressable, ScrollBar } from "../components/controls.slint";
+import { IconButton, LinkButton, Pressable, ListView } from "../components/controls.slint";
 import { IconName } from "../components/icons.slint";
-import { ListView } from "std-widgets.slint";
 import { MoreButton } from "../components/detail-header.slint";
 import { TrackRow } from "../components/songs.slint";
 
@@ -100,8 +99,6 @@ export component GroupPane inherits Rectangle {
             list := ListView {
                 width: parent.width;
                 height: parent.height;
-                horizontal-scrollbar-policy: always-off;
-                vertical-scrollbar-policy: always-off;
                 for group[i] in root.groups: Pressable {
                     width: list.visible-width;
                     height: 56px;
@@ -143,14 +140,6 @@ export component GroupPane inherits Rectangle {
                     }
                 }
             }
-            ScrollBar {
-                x: parent.width - self.width;
-                y: 0;
-                height: parent.height;
-                viewport-height: list.content-height;
-                visible-height: list.visible-height;
-                viewport-y <=> list.content-y;
-            }
         }
 
         Rectangle {
@@ -164,8 +153,6 @@ export component GroupPane inherits Rectangle {
                 rows := ListView {
                     width: parent.width;
                     height: parent.height;
-                    horizontal-scrollbar-policy: always-off;
-                    vertical-scrollbar-policy: always-off;
                     for row[i] in Browse.group-rows: Rectangle {
                         width: rows.visible-width - 14px;
                         height: row.number == 0 ? (i == 0 ? 128px : 156px)
@@ -184,14 +171,6 @@ export component GroupPane inherits Rectangle {
                             standalone-album: true;
                         }
                     }
-                }
-                ScrollBar {
-                    x: parent.width - self.width;
-                    y: 0;
-                    height: parent.height;
-                    viewport-height: rows.content-height;
-                    visible-height: rows.visible-height;
-                    viewport-y <=> rows.content-y;
                 }
             }
         }

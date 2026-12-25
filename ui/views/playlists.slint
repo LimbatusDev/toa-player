@@ -1,11 +1,10 @@
-import { ListView } from "std-widgets.slint";
 import { Music, PlaylistAction } from "../music.slint";
 import { Nav } from "../navigation.slint";
 import { Theme } from "../theme.slint";
-import { Heading, IconButton, PillButton, Pressable, ScrollBar, SectionTitle } from "../components/controls.slint";
+import { Heading, IconButton, PillButton, Pressable, ListView, SectionTitle } from "../components/controls.slint";
 import { IconName } from "../components/icons.slint";
 import { MoreButton } from "../components/detail-header.slint";
-import { CoverRow } from "../components/songs.slint";
+import { CoverList } from "../components/songs.slint";
 import { DangerPill, MenuHeader, MenuItem, MenuOverlay, MenuPanel } from "../components/menus.slint";
 
 component PlaylistRow inherits Pressable {
@@ -172,8 +171,6 @@ export component PlaylistsView inherits Rectangle {
                 list := ListView {
                     width: parent.width;
                     height: parent.height;
-                    horizontal-scrollbar-policy: always-off;
-                    vertical-scrollbar-policy: always-off;
                     for playlist[i] in Music.playlists: PlaylistRow {
                         width: list.visible-width;
                         name: playlist;
@@ -183,14 +180,6 @@ export component PlaylistsView inherits Rectangle {
                         double-clicked => { Music.play-playlist(i); }
                         open-menu(x, y) => { root.open-playlist-menu(i, x, y); }
                     }
-                }
-                ScrollBar {
-                    x: parent.width - self.width;
-                    y: 0;
-                    height: parent.height;
-                    viewport-height: list.content-height;
-                    visible-height: list.visible-height;
-                    viewport-y <=> list.content-y;
                 }
             }
 
@@ -257,31 +246,10 @@ export component PlaylistsView inherits Rectangle {
                     vertical-alignment: top;
                     wrap: word-wrap;
                 }
-                if root.has-list && Music.playlist-songs.length > 0: Rectangle {
+                if root.has-list && Music.playlist-songs.length > 0: CoverList {
                     vertical-stretch: 1;
-                    rows := ListView {
-                        width: parent.width;
-                        height: parent.height;
-                        horizontal-scrollbar-policy: always-off;
-                        vertical-scrollbar-policy: always-off;
-                        for song[i] in Music.playlist-songs: CoverRow {
-                            width: rows.visible-width;
-                            songs: Music.playlist-songs;
-                            order: i;
-                            song: song;
-                            show-artist: true;
-                            art-size: 44px;
-                            play => { Music.play-songs(Music.playlist-songs, i); }
-                        }
-                    }
-                    ScrollBar {
-                        x: parent.width - self.width;
-                        y: 0;
-                        height: parent.height;
-                        viewport-height: rows.content-height;
-                        visible-height: rows.visible-height;
-                        viewport-y <=> rows.content-y;
-                    }
+                    songs: Music.playlist-songs;
+                    play(i) => { Music.play-songs(Music.playlist-songs, i); }
                 }
             }
         }

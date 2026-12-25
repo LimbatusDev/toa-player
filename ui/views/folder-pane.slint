@@ -1,7 +1,6 @@
 import { Browse, Music } from "../music.slint";
 import { Theme } from "../theme.slint";
-import { LinkButton, Pressable, ScrollBar } from "../components/controls.slint";
-import { ListView } from "std-widgets.slint";
+import { LinkButton, Pressable, ListView } from "../components/controls.slint";
 import { CoverRow } from "../components/songs.slint";
 
 export component FolderPane inherits VerticalLayout {
@@ -34,8 +33,6 @@ export component FolderPane inherits VerticalLayout {
         entries := ListView {
             width: parent.width;
             height: parent.height;
-            horizontal-scrollbar-policy: always-off;
-            vertical-scrollbar-policy: always-off;
             for i in Browse.folders.length + Browse.files.length: Rectangle {
                 width: entries.visible-width;
                 height: 64px;
@@ -92,14 +89,6 @@ export component FolderPane inherits VerticalLayout {
                     play => { Music.play-songs(Browse.files, self.order); }
                 }
             }
-        }
-        ScrollBar {
-            x: parent.width - self.width;
-            y: 0;
-            height: parent.height;
-            viewport-height: entries.content-height;
-            visible-height: entries.visible-height;
-            viewport-y <=> entries.content-y;
         }
     }
 }

@@ -2,7 +2,7 @@ import { Theme } from "../theme.slint";
 import { Nav } from "../navigation.slint";
 import { Album, Music, Selection, SongRef, TrackInfo } from "../music.slint";
 import { Cover } from "art.slint";
-import { Pressable, IconButton } from "controls.slint";
+import { Pressable, IconButton, ListView } from "controls.slint";
 import { IconName } from "icons.slint";
 import { Arrive, Motion } from "motion.slint";
 import { MoreButton } from "detail-header.slint";
@@ -243,6 +243,21 @@ export component CoverRow inherits SelectableRow {
                 open-menu(x, y) => { root.pointer-clicked(false, false, true, x, y); }
             }
         }
+    }
+}
+
+export component CoverList inherits ListView {
+    in property <[SongRef]> songs;
+    in property <bool> show-artist: true;
+    callback play(int);
+    for song[i] in root.songs: CoverRow {
+        width: root.visible-width;
+        songs: root.songs;
+        order: i;
+        song: song;
+        show-artist: root.show-artist;
+        art-size: root.show-artist ? 44px : 42px;
+        play => { root.play(i); }
     }
 }
 

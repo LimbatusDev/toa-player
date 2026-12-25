@@ -1,7 +1,6 @@
-import { ListView } from "std-widgets.slint";
 import { Nav } from "../navigation.slint";
 import { Music } from "../music.slint";
-import { Heading, LinkButton, ScrollBar, SectionTitle, TabButton } from "../components/controls.slint";
+import { Heading, LinkButton, ListView, SectionTitle, TabButton } from "../components/controls.slint";
 import { SongTable } from "../components/song-table.slint";
 
 export component FavoritesView inherits Rectangle {
@@ -35,22 +34,12 @@ export component FavoritesView inherits Rectangle {
             artists := ListView {
                 width: parent.width;
                 height: parent.height;
-                horizontal-scrollbar-policy: always-off;
-                vertical-scrollbar-policy: always-off;
                 for artist in Music.followed-artists: LinkButton {
                     text: artist;
                     font-size: 18px;
                     limit: artists.visible-width;
                     clicked => { Nav.open-artist(artist); }
                 }
-            }
-            ScrollBar {
-                x: parent.width - self.width;
-                y: 0;
-                height: parent.height;
-                viewport-height: artists.content-height;
-                visible-height: artists.visible-height;
-                viewport-y <=> artists.content-y;
             }
         }
         if (Nav.favorite-artists ? Music.followed-artists.length : Music.favorites.length) == 0: SectionTitle {
