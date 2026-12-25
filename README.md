@@ -320,8 +320,8 @@ uses the host's glibc, ALSA, Fontconfig and display libraries. `appimagetool`
 downloads its runtime during packaging.
 
 Linux CI builds and installs the DEB on Ubuntu 24.04 and the RPM on Fedora 44.
-It verifies the package version, architecture, executable, shared libraries,
-desktop entry, MIME associations and icon.
+It verifies the package version, architecture, license, executable, shared
+libraries, desktop entry, MIME associations and icon.
 
 The macOS bundle is signed ad hoc for local use. Public distribution requires
 Developer ID signing and notarization.
@@ -345,3 +345,9 @@ six downloadable artifacts, without creating a GitHub Release:
 
 The workflow verifies pinned versions of `appimagetool` and its runtime
 before use. After downloading an AppImage, make it executable with `chmod +x`.
+
+## License
+
+Toa and `toa-core` are licensed under the [GNU General Public License,
+version 3 only](LICENSE) (`GPL-3.0-only`). Third-party dependencies retain
+their respective licenses.

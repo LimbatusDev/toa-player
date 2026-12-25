@@ -4,7 +4,7 @@ Name:           toa
 Version:        %{toa_version}
 Release:        1
 Summary:        Toa desktop music player
-License:        NOASSERTION
+License:        GPL-3.0-only
 URL:            https://github.com/LimbatusDev/toa-player
 
 # Winit loads these at runtime, so RPM cannot infer them from the binary.
@@ -24,6 +24,7 @@ mkdir -p "%{buildroot}"
 cp -a "%{_topdir}/root/usr" "%{buildroot}/"
 
 %files
+%license %{_datadir}/licenses/toa/LICENSE
 %{_bindir}/toa
 %{_datadir}/applications/toa.desktop
 %{_datadir}/icons/hicolor/scalable/apps/toa.svg

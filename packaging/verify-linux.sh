@@ -9,22 +9,27 @@ case "$1" in
         test "$(dpkg-query -W -f='${Version}' toa)" = "$version"
         test "$(dpkg-query -W -f='${Architecture}' toa)" = "$(dpkg --print-architecture)"
         files=$(dpkg-query -L toa)
+        license=/usr/share/doc/toa/LICENSE
+        cmp packaging/deb/copyright /usr/share/doc/toa/copyright
         ;;
     rpm)
         test "$(rpm -q --qf '%{VERSION}' toa)" = "$version"
         test "$(rpm -q --qf '%{ARCH}' toa)" = "$(uname -m)"
+        test "$(rpm -q --qf '%{LICENSE}' toa)" = "GPL-3.0-only"
         files=$(rpm -ql toa)
+        license=/usr/share/licenses/toa/LICENSE
         ;;
     *) exit 2 ;;
 esac
 
 desktop=/usr/share/applications/toa.desktop
 icon=/usr/share/icons/hicolor/scalable/apps/toa.svg
-for path in /usr/bin/toa "$desktop" "$icon"; do
+for path in /usr/bin/toa "$desktop" "$icon" "$license"; do
     echo "$files" | grep -Fx "$path"
     test -s "$path"
 done
 test -x /usr/bin/toa
+cmp LICENSE "$license"
 cmp packaging/toa.desktop "$desktop"
 cmp assets/branding/toa-icon.svg "$icon"
 desktop-file-validate "$desktop"

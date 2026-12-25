@@ -14,11 +14,13 @@ stage_linux() {
     install -Dm755 "$binary" "$work/root/usr/bin/toa"
     install -Dm644 packaging/toa.desktop "$work/root/usr/share/applications/toa.desktop"
     install -Dm644 "$icon" "$work/root/usr/share/icons/hicolor/scalable/apps/toa.svg"
+    install -Dm644 LICENSE "$work/root/usr/share/$1/toa/LICENSE"
 }
 
 case "$1" in
     deb)
-        stage_linux
+        stage_linux doc
+        install -m644 packaging/deb/copyright "$work/root/usr/share/doc/toa/copyright"
         arch=$(dpkg --print-architecture)
         # The required glibc version depends on the build host and Rust toolchain.
         glibc=$(objdump -p "$binary" | sed -n 's/.*GLIBC_\([0-9.]*\)$/\1/p' | sort -V | tail -1)
@@ -29,13 +31,13 @@ case "$1" in
         dpkg-deb --root-owner-group --build "$work/root" dist/
         ;;
     rpm)
-        stage_linux
+        stage_linux licenses
         rpmbuild -bb --quiet --define "_topdir $work" --define "toa_version $version" \
             packaging/rpm/toa.spec
         mv "$work"/RPMS/*/toa-*.rpm dist/
         ;;
     appimage)
-        stage_linux
+        stage_linux licenses
         ln -s usr/bin/toa "$work/root/AppRun"
         ln -s usr/share/applications/toa.desktop "$work/root/toa.desktop"
         rsvg-convert -w 256 -h 256 "$icon" -o "$work/root/toa.png"
@@ -52,6 +54,7 @@ case "$1" in
         iconset=$work/Toa.iconset
         mkdir -p "$contents/MacOS" "$contents/Resources" "$iconset"
         install -m755 "$binary" "$contents/MacOS/toa"
+        install -m644 LICENSE "$contents/Resources/LICENSE"
         sed "s/@VERSION@/$version/g" packaging/macos/Info.plist > "$contents/Info.plist"
         for size in 16 32 128 256 512; do
             base=$iconset/icon_${size}x${size}

@@ -4,10 +4,12 @@ members = ["crates/toa-core"]
 # The one place the player's version is set. Crates inherit it, and About shows it.
 [workspace.package]
 version = "0.1.0"
+license = "GPL-3.0-only"
 
 [package]
 name = "toa"
 version.workspace = true
+license.workspace = true
 edition = "2024"
 description = "Toa desktop music player"
 
