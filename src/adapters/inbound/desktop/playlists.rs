@@ -173,12 +173,13 @@ impl Controller {
                 PlaylistAction::Rename => PlaylistEdit::Rename(title.to_string()),
                 PlaylistAction::DeleteList => PlaylistEdit::Delete,
                 PlaylistAction::AddCurrent => {
-                    let Some(id) = c.visible_track() else { return };
+                    let Some(id) = c.playback.visible_track() else {
+                        return;
+                    };
                     PlaylistEdit::Append(vec![id])
                 }
                 PlaylistAction::AddQueue => {
-                    let playback = c.playback.borrow();
-                    let Some(playback) = playback.as_ref() else {
+                    let Some(playback) = c.playback.visible() else {
                         return;
                     };
                     let queue = playback.tracks();

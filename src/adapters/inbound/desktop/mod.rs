@@ -33,9 +33,8 @@ use std::{
 };
 
 use crate::adapters::{FileActions, ImportedPlaylist, LookupError, LyricsLookup, LyricsText};
-use slint::{LogicalSize, VecModel, Weak};
+use slint::{LogicalSize, Weak};
 use toa_core::{
-    application::PlaybackSnapshot,
     domain::{Equalizer, TrackId},
     ports::{
         inbound::{Command, PlayerControls, PlayerView, ScanRequest},
@@ -89,10 +88,7 @@ struct Controller {
     catalog: RefCell<Catalog>,
     playlists: RefCell<playlists::Playlists>,
     lyrics: RefCell<lyrics::Lyrics>,
-    upcoming: Rc<VecModel<SongRef>>,
-    playback: RefCell<Option<PlaybackSnapshot>>,
-    elapsed: Cell<Option<(u64, Option<u64>)>>,
-    tick_pending: Cell<bool>,
+    playback: rendering::PlaybackView,
     equalizer_save: slint::Timer,
     normal_size: Cell<LogicalSize>,
 }
@@ -106,8 +102,6 @@ impl Controller {
         files: FileActions,
         lyrics: lyrics::Lyrics,
     ) -> Rc<Self> {
-        let upcoming = Rc::new(VecModel::default());
-        ui.global::<Music>().set_up_next(upcoming.clone().into());
         let controller = Rc::new(Self {
             jobs,
             sender,
@@ -116,10 +110,7 @@ impl Controller {
             catalog: RefCell::new(Catalog::default()),
             playlists: RefCell::default(),
             lyrics: RefCell::new(lyrics),
-            upcoming,
-            playback: RefCell::default(),
-            elapsed: Cell::new(None),
-            tick_pending: Cell::new(false),
+            playback: rendering::PlaybackView::new(&ui.global::<Music>()),
             equalizer_save: slint::Timer::default(),
             normal_size: Cell::new(LogicalSize::new(1280., 820.)),
         });
@@ -138,10 +129,6 @@ impl Controller {
 
     fn ui(&self) -> AppWindow {
         self.sender.ui.unwrap()
-    }
-
-    fn visible_track(&self) -> Option<TrackId> {
-        Some(self.playback.borrow().as_ref()?.status().track?.id.clone())
     }
 
     fn handle(&self, event: Event) {

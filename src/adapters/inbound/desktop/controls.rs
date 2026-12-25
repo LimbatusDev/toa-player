@@ -46,7 +46,7 @@ impl Controller {
             command,
             Command::PlayUpcoming(_) | Command::EditUpcoming { .. }
         ) {
-            if let Some(playback) = self.playback.borrow().as_ref() {
+            if let Some(playback) = self.playback.visible() {
                 self.submit(Job::Upcoming(playback.status().revision, command));
             }
         } else {
@@ -61,7 +61,7 @@ impl Controller {
         let music = ui.global::<Music>();
         let c = self.clone();
         ui.on_tick(move || {
-            if !c.tick_pending.replace(true) {
+            if c.playback.request_tick() {
                 c.submit(Job::Tick);
             }
         });
@@ -86,7 +86,7 @@ impl Controller {
         ui.global::<super::LyricsState>()
             .on_seek_lyric(move |index| {
                 if let Some(time) = c.lyrics.borrow().timestamp(index)
-                    && let Some(playback) = c.playback.borrow().as_ref()
+                    && let Some(playback) = c.playback.visible()
                 {
                     c.execute(Command::SeekVisible {
                         play_id: playback.status().play_id,
@@ -102,7 +102,7 @@ impl Controller {
         });
         let c = self.clone();
         music.on_seek(move |fraction| {
-            if let Some(playback) = c.playback.borrow().as_ref()
+            if let Some(playback) = c.playback.visible()
                 && let Some(total) = playback.status().duration.filter(|d| !d.is_zero())
             {
                 let time = total.mul_f32(fraction.clamp(0., 1.));

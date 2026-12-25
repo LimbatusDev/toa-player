@@ -70,7 +70,7 @@ impl Controller {
         });
         let c = self.clone();
         music.on_toggle_favorite(move || {
-            if let Some(id) = c.visible_track() {
+            if let Some(id) = c.playback.visible_track() {
                 c.submit(Job::Favorite(id));
             }
         });

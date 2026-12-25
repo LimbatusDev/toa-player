@@ -1,5 +1,5 @@
-use super::{Controller, Nav, Selection, catalog::Catalog, worker::QueueChange};
-use slint::{ComponentHandle, Model};
+use super::{SongRef, catalog::Catalog, worker::QueueChange};
+use slint::{Model, VecModel};
 use std::sync::Arc;
 use toa_core::domain::Track;
 
@@ -21,22 +21,10 @@ impl QueueChange {
         };
         catalog.missing_queue_tracks(added)
     }
-}
 
-impl Controller {
-    pub(super) fn update_queue(
-        &self,
-        catalog: &Catalog,
-        upcoming: &[Arc<Track>],
-        change: QueueChange,
-    ) {
-        let ui = self.ui();
-        if ui.global::<Nav>().get_player_open() {
-            ui.global::<Selection>().invoke_clear();
-        }
-        let rows = &self.upcoming;
+    pub fn apply(self, rows: &VecModel<SongRef>, catalog: &Catalog, upcoming: &[Arc<Track>]) {
         let count = rows.row_count();
-        match change {
+        match self {
             QueueChange::Cursor if upcoming.len() + 1 == count => {
                 rows.remove(0);
             }

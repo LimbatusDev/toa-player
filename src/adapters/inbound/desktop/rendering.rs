@@ -1,18 +1,31 @@
 use super::{
-    Controller, Music, Nav, RepeatMode, Screen, Selection,
+    AppWindow, Controller, Music, Nav, RepeatMode, Screen, Selection, SongRef,
     artwork::Artwork,
     format_time,
     worker::{QueueChange, Snapshot, Update},
 };
-use slint::ComponentHandle;
-use std::time::Duration;
-use toa_core::domain::{PlaybackState, Repeat};
+use slint::{ComponentHandle, VecModel};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+    time::Duration,
+};
+use toa_core::{
+    application::PlaybackSnapshot,
+    domain::{PlaybackState, PlaybackStatus, Repeat, TrackId},
+};
+
+#[derive(Default)]
+pub(super) struct PlaybackView {
+    // Callbacks target the visible revision even after the worker has advanced.
+    visible: RefCell<Option<PlaybackSnapshot>>,
+    upcoming: Rc<VecModel<SongRef>>,
+    elapsed: Cell<Option<(u64, Option<u64>)>>,
+    tick_pending: Cell<bool>,
+}
 
 impl Controller {
     pub(super) fn render(&self, snapshot: Snapshot, update: Update) {
-        if update.tick {
-            self.tick_pending.set(false);
-        }
         let ui = self.ui();
         if let Some(settings) = update.catalogs {
             Self::show_catalogs(&ui, settings);
@@ -21,12 +34,7 @@ impl Controller {
         let library = snapshot.library.as_ref();
         let status = snapshot.playback.status();
         let queue = snapshot.playback.tracks();
-        // Keep the rendered queue shared until the next update. UI callbacks
-        // can still target its tracks after the worker has advanced.
-        let previous = self
-            .playback
-            .replace(Some(snapshot.playback.clone()))
-            .map(|p| p.status().revision);
+        let previous = self.playback.replace(&snapshot.playback, update.tick);
         let mut change = if previous.is_some_and(|r| r + 1 == status.revision) {
             update.change
         } else {
@@ -83,6 +91,46 @@ impl Controller {
         );
         let liked = track.is_some_and(|track| library.favorites.contains_key(&track.id));
         music.set_liked(liked);
+        self.playback.render_status(&ui, &status);
+        if rebuild || previous != Some(status.revision) {
+            let catalog = self.catalog.borrow();
+            self.playback
+                .render_queue(&ui, &snapshot.playback, &catalog, change, rebuild);
+            catalog.recent(&music, library);
+        }
+    }
+}
+
+impl PlaybackView {
+    pub fn new(music: &Music) -> Self {
+        let view = Self::default();
+        music.set_up_next(view.upcoming.clone().into());
+        view
+    }
+
+    pub fn visible(&self) -> Option<PlaybackSnapshot> {
+        self.visible.borrow().clone()
+    }
+
+    pub fn visible_track(&self) -> Option<TrackId> {
+        Some(self.visible.borrow().as_ref()?.status().track?.id.clone())
+    }
+
+    pub fn request_tick(&self) -> bool {
+        !self.tick_pending.replace(true)
+    }
+
+    fn replace(&self, snapshot: &PlaybackSnapshot, tick: bool) -> Option<u64> {
+        if tick {
+            self.tick_pending.set(false);
+        }
+        self.visible
+            .replace(Some(snapshot.clone()))
+            .map(|p| p.status().revision)
+    }
+
+    fn render_status(&self, ui: &AppWindow, status: &PlaybackStatus<'_>) {
+        let music = ui.global::<Music>();
         music.set_playing(status.state == PlaybackState::Playing);
         ui.set_can_stop(status.state != PlaybackState::Stopped);
         ui.set_volume(status.volume);
@@ -109,21 +157,31 @@ impl Controller {
         music.set_progress(duration.map_or(0., |d| {
             (status.position.as_secs_f32() / d.as_secs_f32()).min(1.)
         }));
-        if !rebuild && previous == Some(status.revision) {
-            return;
-        }
-        let catalog = self.catalog.borrow();
-        music.set_has_track(track.is_some());
-        music.set_has_queue(!queue.is_empty());
-        if let Some(track) = track {
+    }
+
+    fn render_queue(
+        &self,
+        ui: &AppWindow,
+        playback: &PlaybackSnapshot,
+        catalog: &super::Catalog,
+        change: QueueChange,
+        rebuild: bool,
+    ) {
+        let music = ui.global::<Music>();
+        let status = playback.status();
+        music.set_has_track(status.track.is_some());
+        music.set_has_queue(!playback.tracks().is_empty());
+        if let Some(track) = status.track {
             let song = catalog.song(track).unwrap_or_default();
             if rebuild || song != music.get_now_playing() || ui.get_track().is_empty() {
                 ui.set_track(track.title.as_str().into());
                 music.set_now_playing(song);
-                music.set_current_artwork(Artwork::Playing.model(&ui, vec![track.cover.clone()]));
+                music.set_current_artwork(Artwork::Playing.model(ui, vec![track.cover.clone()]));
             }
         }
-        self.update_queue(&catalog, status.upcoming, change);
-        catalog.recent(&music, library);
+        if ui.global::<Nav>().get_player_open() {
+            ui.global::<Selection>().invoke_clear();
+        }
+        change.apply(&self.upcoming, catalog, status.upcoming);
     }
 }
