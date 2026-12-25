@@ -1,7 +1,7 @@
 use super::{ScanJob, ScanResult};
 use crate::domain::{Track, TrackId};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -24,11 +24,15 @@ impl ScanJob {
         if self.context.should_stop() {
             return ScanResult::default();
         }
-        let files: Vec<_> = discovery
-            .unique_files()
-            .into_iter()
-            .filter(|file| !self.excluded.contains(&TrackId::Local((*file).to_owned())))
-            .collect();
+        let mut files = discovery.unique_files();
+        if !self.excluded.is_empty() {
+            let excluded: HashSet<_> = self
+                .excluded
+                .iter()
+                .filter_map(TrackId::local_path)
+                .collect();
+            files.retain(|path| !excluded.contains(*path));
+        }
         let total = files.len();
         let mut previous: HashMap<_, _> = self
             .previous

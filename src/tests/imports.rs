@@ -27,6 +27,12 @@ fn a_pending_scan_cannot_restore_a_trashed_track() {
     let result = scan(&mut player);
     player.finish_scan(result).unwrap();
     assert_eq!(player.library().tracks.len(), 1);
+    player
+        .remove_tracks(vec![TrackId::Local(file.clone())], true)
+        .unwrap();
+    let result = scan(&mut player);
+    player.finish_scan(result).unwrap();
+    assert!(player.library().tracks.is_empty());
 }
 
 #[cfg(unix)]
