@@ -1,10 +1,7 @@
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
 use rfd::FileDialog;
-use slint::{
-    ComponentHandle, Model,
-    winit_030::{EventResult, WinitWindowAccessor, winit},
-};
+use slint::{ComponentHandle, Model};
 use toa_core::{
     application::{CatalogOptions, ScanJob},
     domain::SourceId,
@@ -12,7 +9,7 @@ use toa_core::{
 };
 
 use super::{
-    AppWindow, CatalogInfo, Controller, Event, Music, Nav, Settings, SourceAction,
+    AppWindow, CatalogInfo, Controller, Event, Music, Nav, SourceAction,
     artwork::Artwork,
     catalog::model,
     scan::{self, Scan},
@@ -195,41 +192,6 @@ impl Controller {
             if let Some(path) = c.catalog.borrow().folder_path(index) {
                 c.submit(Job::RemoveFolder(path));
             }
-        });
-
-        let c = self.clone();
-        let dropped = Rc::new(RefCell::new(Vec::new()));
-        let wayland = ui.global::<Settings>().get_native_wayland();
-        let mut cursor = winit::dpi::PhysicalPosition::default();
-        ui.window().on_winit_window_event(move |window, event| {
-            // Wayland lets the compositor offer "Always on Top" using the
-            // serial of the user's pointer press. Clients cannot set it.
-            if wayland {
-                use winit::event::{ElementState, MouseButton, WindowEvent};
-                match event {
-                    WindowEvent::CursorMoved { position, .. } => cursor = *position,
-                    WindowEvent::MouseInput {
-                        button: MouseButton::Right,
-                        state: ElementState::Pressed,
-                        ..
-                    } if c.ui().global::<Music>().get_compact() => {
-                        window.with_winit_window(|w| w.show_window_menu(cursor));
-                        return EventResult::PreventDefault;
-                    }
-                    _ => {}
-                }
-            }
-            if let winit::event::WindowEvent::DroppedFile(path) = event {
-                dropped.borrow_mut().push(path.clone());
-                if dropped.borrow().len() == 1 {
-                    let c = c.clone();
-                    let batch = dropped.clone();
-                    slint::Timer::single_shot(Duration::from_millis(80), move || {
-                        c.receive_drop(batch.take());
-                    });
-                }
-            }
-            EventResult::Propagate
         });
     }
 }

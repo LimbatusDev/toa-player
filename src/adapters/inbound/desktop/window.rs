@@ -1,6 +1,13 @@
 use super::{AppWindow, Controller, Event, Music, Selection, Settings, SystemCommand, tray};
-use slint::{ComponentHandle, winit_030::WinitWindowAccessor};
-use std::{cell::OnceCell, rc::Rc, time::Duration};
+use slint::{
+    ComponentHandle,
+    winit_030::{EventResult, WinitWindowAccessor, winit},
+};
+use std::{
+    cell::{OnceCell, RefCell},
+    rc::Rc,
+    time::Duration,
+};
 
 fn position_traffic_lights(ui: &AppWindow) {
     let logical = ui.window().size().to_logical(ui.window().scale_factor());
@@ -27,10 +34,11 @@ impl Controller {
     }
 
     pub(super) fn start_window(
-        &self,
+        self: &Rc<Self>,
         ui: &AppWindow,
         start_hidden: bool,
     ) -> Result<Rc<OnceCell<tray::Tray>>, slint::PlatformError> {
+        self.bind_window_events(ui);
         let tray = Rc::new(OnceCell::<tray::Tray>::new());
         let close_tray = Rc::downgrade(&tray);
         let weak = ui.as_weak();
@@ -91,6 +99,41 @@ impl Controller {
             tray::install_dock_reopen_handler(reopen_sender.clone());
         });
         Ok(tray)
+    }
+
+    fn bind_window_events(self: &Rc<Self>, ui: &AppWindow) {
+        use winit::event::{ElementState, MouseButton, WindowEvent};
+        let controller = self.clone();
+        let dropped = Rc::new(RefCell::new(Vec::new()));
+        let wayland = ui.global::<Settings>().get_native_wayland();
+        let mut cursor = winit::dpi::PhysicalPosition::default();
+        ui.window().on_winit_window_event(move |window, event| {
+            match event {
+                // Only the compositor can offer "Always on Top" on Wayland.
+                // Opening its menu requires the serial of the pointer press.
+                WindowEvent::CursorMoved { position, .. } if wayland => cursor = *position,
+                WindowEvent::MouseInput {
+                    button: MouseButton::Right,
+                    state: ElementState::Pressed,
+                    ..
+                } if wayland && controller.ui().global::<Music>().get_compact() => {
+                    window.with_winit_window(|w| w.show_window_menu(cursor));
+                    return EventResult::PreventDefault;
+                }
+                WindowEvent::DroppedFile(path) => {
+                    dropped.borrow_mut().push(path.clone());
+                    if dropped.borrow().len() == 1 {
+                        let controller = controller.clone();
+                        let batch = dropped.clone();
+                        slint::Timer::single_shot(Duration::from_millis(80), move || {
+                            controller.receive_drop(batch.take());
+                        });
+                    }
+                }
+                _ => {}
+            }
+            EventResult::Propagate
+        });
     }
 
     pub(super) fn toggle_compact(&self) {
