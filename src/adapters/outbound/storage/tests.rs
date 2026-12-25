@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use toa_core::application::QueueCheckpoint;
 use toa_core::domain::{Cover, FileStamp, Repeat, SourceId};
 
 use super::*;
@@ -275,7 +276,11 @@ fn reopen_preserves_metadata_and_the_order_of_duplicate_queue_entries() {
         recent: None,
     };
     db.save_session(Checkpoint {
-        queue: Some((&session.tracks, &session.original_order)),
+        queue: Some(QueueCheckpoint {
+            saved_prefix: 0,
+            tracks: &session.tracks,
+            original_order: &session.original_order,
+        }),
         recent: Some(&library.recent),
         ..checkpoint(Duration::ZERO)
     })
@@ -433,7 +438,11 @@ fn source_scoped_keys_survive_restarts_and_selective_removal_across_all_lists() 
         volume: 0.5,
         shuffle: true,
         repeat: Repeat::Queue,
-        queue: Some((&queue, &[4, 1, 0, 2, 3, 5])),
+        queue: Some(QueueCheckpoint {
+            saved_prefix: 0,
+            tracks: &queue,
+            original_order: &[4, 1, 0, 2, 3, 5],
+        }),
         recent: Some(&ids),
     })
     .unwrap();

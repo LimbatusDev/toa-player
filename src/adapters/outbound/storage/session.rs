@@ -80,11 +80,13 @@ pub(super) fn write(tx: &Transaction<'_>, session: Checkpoint<'_>) -> Result<()>
             insert.execute([Key(id)])?;
         }
     }
-    if let Some((tracks, order)) = session.queue {
-        tx.execute("DELETE FROM queue", [])?;
+    if let Some(queue) = session.queue {
+        if queue.saved_prefix == 0 {
+            tx.execute("DELETE FROM queue", [])?;
+        }
         let mut insert = tx.prepare("INSERT INTO queue(path, original) VALUES (?,?)")?;
-        for (i, track) in tracks.iter().enumerate() {
-            let rank = order.get(i).map(|rank| *rank as i64);
+        for (i, track) in queue.tracks.iter().enumerate() {
+            let rank = queue.original_order.get(i).map(|rank| *rank as i64);
             insert.execute(params![Key(&track.id), rank])?;
         }
     }

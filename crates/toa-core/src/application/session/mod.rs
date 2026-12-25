@@ -2,7 +2,7 @@ use std::{sync::Arc, time::Duration};
 
 use crate::domain::{Repeat, Track, TrackId};
 
-/// A checkpoint borrows the queue and history only when they need replacing.
+/// A checkpoint borrows the queue and history only when they change.
 /// `Some` with an empty slice clears a previously persisted list.
 pub struct Checkpoint<'a> {
     pub current: Option<usize>,
@@ -10,8 +10,16 @@ pub struct Checkpoint<'a> {
     pub volume: f32,
     pub shuffle: bool,
     pub repeat: Repeat,
-    pub queue: Option<(&'a [Arc<Track>], &'a [usize])>,
+    pub queue: Option<QueueCheckpoint<'a>>,
     pub recent: Option<&'a [TrackId]>,
+}
+
+pub struct QueueCheckpoint<'a> {
+    /// Zero replaces the queue. Otherwise the saved prefix is unchanged and
+    /// the slices contain only the new tail, with absolute shuffle ranks.
+    pub saved_prefix: usize,
+    pub tracks: &'a [Arc<Track>],
+    pub original_order: &'a [usize],
 }
 
 #[derive(Clone, Debug)]

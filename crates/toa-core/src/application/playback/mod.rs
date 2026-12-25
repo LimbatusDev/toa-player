@@ -46,7 +46,7 @@ pub struct Playback<A> {
     info: PlaybackInfo,
     crossfade: Duration,
     fade_failed: bool,
-    queue_dirty: bool,
+    queue_dirty_from: Option<usize>,
 }
 
 impl<A: AudioOutput> Playback<A> {
@@ -177,7 +177,7 @@ impl<A: AudioOutput> Playback<A> {
         self.info.shuffle = shuffle;
         self.begin_play(start, Duration::ZERO);
         self.info.state = PlaybackState::Playing;
-        self.queue_dirty = true;
+        self.queue_dirty_from = Some(0);
         self.prepare_successor();
         Ok(())
     }
@@ -186,13 +186,16 @@ impl<A: AudioOutput> Playback<A> {
         if tracks.is_empty() {
             return;
         }
+        let start = self.queue.tracks.len();
         self.queue.append(tracks);
-        self.queue_changed();
+        self.queue_changed(start);
     }
 
-    fn queue_changed(&mut self) {
+    fn queue_changed(&mut self, from: usize) {
         self.prepare_successor();
-        self.queue_dirty = true;
+        // Coalesce appends until a successful save. Any reorder, insertion
+        // or removal invalidates the prefix, including after a failed save.
+        self.queue_dirty_from = Some(self.queue_dirty_from.map_or(from, |old| old.min(from)));
         self.info.revision += 1;
     }
 }
@@ -252,7 +255,7 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
         if self.info.shuffle != enabled {
             self.info.shuffle = enabled;
             self.queue.shuffle(enabled);
-            self.queue_changed();
+            self.queue_changed(0);
         }
     }
 
@@ -264,13 +267,14 @@ impl<A: AudioOutput> PlaybackControls for Playback<A> {
     }
 
     fn enqueue(&mut self, track: Arc<Track>, next: bool) {
+        let start = if next { 0 } else { self.queue.tracks.len() };
         self.queue.add(track, next);
-        self.queue_changed();
+        self.queue_changed(start);
     }
 
     fn edit_upcoming(&mut self, from: usize, to: Option<usize>) {
         if self.queue.edit(from, to) {
-            self.queue_changed();
+            self.queue_changed(0);
         }
     }
 

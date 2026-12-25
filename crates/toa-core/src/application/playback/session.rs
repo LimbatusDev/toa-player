@@ -2,7 +2,7 @@ use std::{sync::Arc, time::Duration};
 
 use super::{Playback, PlaybackInfo};
 use crate::{
-    application::{Checkpoint, Session, queue::Queue},
+    application::{Checkpoint, QueueCheckpoint, Session, queue::Queue},
     domain::{PlaybackState, TrackId},
     ports::outbound::{AudioOutput, LocalResolver},
 };
@@ -44,13 +44,13 @@ impl<A: AudioOutput> Playback<A> {
             },
             crossfade: Duration::ZERO,
             fade_failed: false,
-            queue_dirty: false,
+            queue_dirty_from: None,
         }
     }
 
     pub(in crate::application) fn clear_restored_session(&mut self) {
         self.queue = Queue::new(Vec::new(), None);
-        self.queue_dirty = true;
+        self.queue_dirty_from = Some(0);
         self.info.position = Duration::ZERO;
         self.info.duration = None;
         self.info.state = PlaybackState::Stopped;
@@ -67,19 +67,20 @@ impl<A: AudioOutput> Playback<A> {
             volume: self.info.volume,
             shuffle: self.info.shuffle,
             repeat: self.info.repeat,
-            queue: self.queue_dirty.then_some((
-                &self.queue.tracks,
-                if self.info.shuffle {
-                    &self.queue.order
+            queue: self.queue_dirty_from.map(|saved_prefix| QueueCheckpoint {
+                saved_prefix,
+                tracks: &self.queue.tracks[saved_prefix..],
+                original_order: if self.info.shuffle {
+                    &self.queue.order[saved_prefix..]
                 } else {
                     &[]
                 },
-            )),
+            }),
             recent,
         }
     }
 
     pub(in crate::application) fn saved(&mut self) {
-        self.queue_dirty = false;
+        self.queue_dirty_from = None;
     }
 }

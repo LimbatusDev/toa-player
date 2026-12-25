@@ -1,6 +1,102 @@
 use super::*;
 
 #[test]
+fn queue_appends_retry_atomically_and_keep_shuffle_ranks() {
+    use toa_core::domain::Track;
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("music.sqlite3");
+    let load = || local_player(Output::default(), dir.path().into(), &file);
+    let track = |name: &str| std::sync::Arc::new(Track::from_path(name.into()));
+    let mut player = load();
+    player
+        .execute(Command::AppendQueue(vec![track("a"), track("b")]))
+        .unwrap();
+    player.execute(Command::SetShuffle(true)).unwrap();
+    player.save_session().unwrap();
+    drop(player);
+    let mut player = load();
+    let db = rusqlite::Connection::open(&file).unwrap();
+    db.execute_batch(
+        "CREATE TRIGGER protect_prefix BEFORE DELETE ON queue
+            BEGIN SELECT RAISE(ABORT, 'rewrote saved prefix'); END;
+         CREATE TRIGGER fail_append BEFORE INSERT ON queue WHEN new.original = 3
+            BEGIN SELECT RAISE(ABORT, 'disk full'); END;",
+    )
+    .unwrap();
+    player
+        .execute(Command::AppendQueue(vec![track("c"), track("a")]))
+        .unwrap();
+    assert!(player.save_session().is_err());
+    assert_eq!(load().queue().len(), 2);
+    db.execute_batch("DROP TRIGGER fail_append").unwrap();
+    player
+        .execute(Command::Enqueue {
+            track: track("d"),
+            next: false,
+        })
+        .unwrap();
+    player.save_session().unwrap();
+    let mut restored = load();
+    assert_eq!(restored.queue(), player.queue());
+    restored.execute(Command::SetShuffle(false)).unwrap();
+    assert_eq!(
+        restored
+            .queue()
+            .iter()
+            .map(|t| t.title.as_str())
+            .collect::<Vec<_>>(),
+        ["a", "b", "c", "a", "d"]
+    );
+    db.execute_batch("DROP TRIGGER protect_prefix").unwrap();
+    player
+        .execute(Command::AppendQueue(vec![track("e")]))
+        .unwrap();
+    player
+        .execute(Command::EditUpcoming { from: 1, to: None })
+        .unwrap();
+    player.save_session().unwrap();
+    assert_eq!(load().queue(), player.queue());
+}
+
+#[test]
+#[ignore = "manual SQLite timing after appending to a long queue"]
+fn queue_save_timings() {
+    use toa_core::domain::Track;
+    for count in [1000, 10_000, 100_000] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut player = local_player(
+            Output::default(),
+            dir.path().into(),
+            &dir.path().join("music.sqlite3"),
+        );
+        let tracks = (0..count)
+            .map(|i| {
+                Track::from_path(
+                    format!("Music/Artista {}/Album {}/{i}.flac", i / 100, i / 10).into(),
+                )
+                .into()
+            })
+            .collect();
+        player.execute(Command::AppendQueue(tracks)).unwrap();
+        player.save_session().unwrap();
+        let mut times = Vec::new();
+        for _ in 0..7 {
+            player
+                .execute(Command::Enqueue {
+                    track: player.queue()[0].clone(),
+                    next: false,
+                })
+                .unwrap();
+            let now = std::time::Instant::now();
+            player.save_session().unwrap();
+            times.push(now.elapsed());
+        }
+        times.sort();
+        eprintln!("Save after append ({count} tracks): {:?}", times[3]);
+    }
+}
+
+#[test]
 fn clearing_restored_playback_also_clears_the_persisted_queue() {
     let dir = tempfile::tempdir().unwrap();
     let load = || {
