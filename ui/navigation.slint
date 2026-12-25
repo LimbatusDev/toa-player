@@ -1,4 +1,4 @@
-import { Music, SourceAction } from "music.slint";
+import { Music, Sources, SourceAction } from "music.slint";
 // Which screen is on view. This is UI state only; nothing here plays music.
 export enum Screen { listen, search, library, album, artist, favorites, playlists, settings }
 export enum SettingsTab { sources, playback, equalizer, appearance, shortcuts, general, integrations }
@@ -63,8 +63,8 @@ export global Nav {
     }
 
     public function start-scan() {
-        if !Music.scanning { Music.source(SourceAction.scan); }
-        if Music.scanning { onboarding-step = 2; }
+        if !Sources.scanning { Sources.source(SourceAction.scan); }
+        if Sources.scanning { onboarding-step = 2; }
     }
 
     public function onboarding-back() {

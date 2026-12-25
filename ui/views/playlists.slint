@@ -1,4 +1,4 @@
-import { Music, PlaylistAction } from "../music.slint";
+import { Music, PlaylistState, PlaylistAction } from "../music.slint";
 import { Nav } from "../navigation.slint";
 import { Theme } from "../theme.slint";
 import { Heading, IconButton, PillButton, Pressable, ListView, SectionTitle } from "../components/controls.slint";
@@ -57,8 +57,8 @@ component PlaylistRow inherits Pressable {
 }
 
 export component PlaylistsView inherits Rectangle {
-    property <bool> has-list: Music.playlist-index >= 0 && Music.playlist-index < Music.playlists.length;
-    property <string> current-name: has-list ? Music.playlists[Music.playlist-index] : "";
+    property <bool> has-list: PlaylistState.playlist-index >= 0 && PlaylistState.playlist-index < PlaylistState.playlists.length;
+    property <string> current-name: has-list ? PlaylistState.playlists[PlaylistState.playlist-index] : "";
     property <length> sidebar-width: min(280px, max(240px, root.width * 0.25));
 
     property <bool> menu-open;
@@ -79,8 +79,8 @@ export component PlaylistsView inherits Rectangle {
     }
 
     function open-playlist-menu(index: int, abs-x: length, abs-y: length) {
-        if index != Music.playlist-index {
-            Music.select-playlist(index);
+        if index != PlaylistState.playlist-index {
+            PlaylistState.select-playlist(index);
         }
         root.menu-x = abs-x - root.absolute-position.x;
         root.menu-y = abs-y - root.absolute-position.y;
@@ -106,7 +106,7 @@ export component PlaylistsView inherits Rectangle {
                     text: @tr("Import M3U…");
                     clicked => {
                         root.close-overlays();
-                        Music.import-playlist();
+                        PlaylistState.import-playlist();
                     }
                 }
             }
@@ -124,19 +124,19 @@ export component PlaylistsView inherits Rectangle {
             }
         }
 
-        if Music.skipped-entries > 0: HorizontalLayout {
+        if PlaylistState.skipped-entries > 0: HorizontalLayout {
             padding-left: 40px;
             padding-right: 40px;
             padding-bottom: 12px;
             vertical-stretch: 0;
             Text {
-                text: @tr("Last import skipped {} unavailable or unsupported entries.", Music.skipped-entries);
+                text: @tr("Last import skipped {} unavailable or unsupported entries.", PlaylistState.skipped-entries);
                 color: Theme.muted;
                 wrap: word-wrap;
             }
         }
 
-        if Music.playlists.length == 0: VerticalLayout {
+        if PlaylistState.playlists.length == 0: VerticalLayout {
             vertical-stretch: 1;
             alignment: center;
             spacing: 16px;
@@ -159,7 +159,7 @@ export component PlaylistsView inherits Rectangle {
             }
         }
 
-        if Music.playlists.length > 0: HorizontalLayout {
+        if PlaylistState.playlists.length > 0: HorizontalLayout {
             vertical-stretch: 1;
             padding-left: 40px;
             padding-right: 40px;
@@ -171,13 +171,13 @@ export component PlaylistsView inherits Rectangle {
                 list := ListView {
                     width: parent.width;
                     height: parent.height;
-                    for playlist[i] in Music.playlists: PlaylistRow {
+                    for playlist[i] in PlaylistState.playlists: PlaylistRow {
                         width: list.visible-width;
                         name: playlist;
-                        count: i < Music.playlist-counts.length ? Music.playlist-counts[i] : 0;
-                        selected: i == Music.playlist-index;
-                        clicked => { Music.select-playlist(i); }
-                        double-clicked => { Music.play-playlist(i); }
+                        count: i < PlaylistState.playlist-counts.length ? PlaylistState.playlist-counts[i] : 0;
+                        selected: i == PlaylistState.playlist-index;
+                        clicked => { PlaylistState.select-playlist(i); }
+                        double-clicked => { PlaylistState.play-playlist(i); }
                         open-menu(x, y) => { root.open-playlist-menu(i, x, y); }
                     }
                 }
@@ -206,14 +206,14 @@ export component PlaylistsView inherits Rectangle {
                             overflow: elide;
                         }
                         Text {
-                            text: @tr("ListenView" => "{n} song" | "{n} songs" % Music.playlist-songs.length);
+                            text: @tr("ListenView" => "{n} song" | "{n} songs" % PlaylistState.playlist-songs.length);
                             color: Theme.muted;
                         }
                     }
                     VerticalLayout {
                         alignment: center;
                         MoreButton {
-                            open-menu(x, y) => { root.open-playlist-menu(Music.playlist-index, x, y); }
+                            open-menu(x, y) => { root.open-playlist-menu(PlaylistState.playlist-index, x, y); }
                         }
                     }
                 }
@@ -223,33 +223,33 @@ export component PlaylistsView inherits Rectangle {
                     alignment: start;
                     PillButton {
                         text: @tr("Play");
-                        enabled: Music.playlist-songs.length > 0;
+                        enabled: PlaylistState.playlist-songs.length > 0;
                         primary: true;
                         with-play-icon: true;
-                        clicked => { Music.play-songs(Music.playlist-songs, 0); }
+                        clicked => { Music.play-songs(PlaylistState.playlist-songs, 0); }
                     }
                     PillButton {
                         text: @tr("Add song");
                         enabled: Music.has-track;
-                        clicked => { Music.edit-playlist(PlaylistAction.add-current, "", 0); }
+                        clicked => { PlaylistState.edit-playlist(PlaylistAction.add-current, "", 0); }
                     }
                     PillButton {
                         text: @tr("Add queue");
                         enabled: Music.has-queue;
-                        clicked => { Music.edit-playlist(PlaylistAction.add-queue, "", 0); }
+                        clicked => { PlaylistState.edit-playlist(PlaylistAction.add-queue, "", 0); }
                     }
                 }
-                if root.has-list && Music.playlist-songs.length == 0: Text {
+                if root.has-list && PlaylistState.playlist-songs.length == 0: Text {
                     vertical-stretch: 1;
                     text: @tr("Add the current song or the entire queue.");
                     color: Theme.muted;
                     vertical-alignment: top;
                     wrap: word-wrap;
                 }
-                if root.has-list && Music.playlist-songs.length > 0: CoverList {
+                if root.has-list && PlaylistState.playlist-songs.length > 0: CoverList {
                     vertical-stretch: 1;
-                    songs: Music.playlist-songs;
-                    play(i) => { Music.play-songs(Music.playlist-songs, i); }
+                    songs: PlaylistState.playlist-songs;
+                    play(i) => { Music.play-songs(PlaylistState.playlist-songs, i); }
                 }
             }
         }
@@ -260,7 +260,7 @@ export component PlaylistsView inherits Rectangle {
         dismiss => { root.menu-open = false; }
         MenuPanel {
             width: 240px;
-            height: (Music.playlist-songs.length > 0 ? 222px : 182px);
+            height: (PlaylistState.playlist-songs.length > 0 ? 222px : 182px);
             x: clamp(root.menu-x, 10px, parent.width - self.width - 10px);
             y: clamp(root.menu-y, 10px, parent.height - self.height - 10px);
             VerticalLayout {
@@ -269,11 +269,11 @@ export component PlaylistsView inherits Rectangle {
                 alignment: start;
                 MenuHeader { title: root.current-name; }
                 Rectangle { height: 1px; background: Theme.line; }
-                if Music.playlist-songs.length > 0: MenuItem {
+                if PlaylistState.playlist-songs.length > 0: MenuItem {
                     label: @tr("Play");
                     clicked => {
                         root.menu-open = false;
-                        Music.play-songs(Music.playlist-songs, 0);
+                        Music.play-songs(PlaylistState.playlist-songs, 0);
                     }
                 }
                 MenuItem {
@@ -288,7 +288,7 @@ export component PlaylistsView inherits Rectangle {
                     label: @tr("Export M3U…");
                     clicked => {
                         root.menu-open = false;
-                        Music.export-playlist();
+                        PlaylistState.export-playlist();
                     }
                 }
                 Rectangle { height: 1px; background: Theme.line; }
@@ -358,9 +358,9 @@ export component PlaylistsView inherits Rectangle {
                         accepted => {
                             if root.draft-name != "" {
                                 if root.creating {
-                                    Music.edit-playlist(PlaylistAction.create, root.draft-name, 0);
+                                    PlaylistState.edit-playlist(PlaylistAction.create, root.draft-name, 0);
                                 } else {
-                                    Music.edit-playlist(PlaylistAction.rename, root.draft-name, 0);
+                                    PlaylistState.edit-playlist(PlaylistAction.rename, root.draft-name, 0);
                                 }
                                 root.close-overlays();
                             }
@@ -381,9 +381,9 @@ export component PlaylistsView inherits Rectangle {
                         text: root.creating ? @tr("Create") : @tr("Rename");
                         clicked => {
                             if root.creating {
-                                Music.edit-playlist(PlaylistAction.create, root.draft-name, 0);
+                                PlaylistState.edit-playlist(PlaylistAction.create, root.draft-name, 0);
                             } else {
-                                Music.edit-playlist(PlaylistAction.rename, root.draft-name, 0);
+                                PlaylistState.edit-playlist(PlaylistAction.rename, root.draft-name, 0);
                             }
                             root.close-overlays();
                         }
@@ -400,7 +400,7 @@ export component PlaylistsView inherits Rectangle {
                     side-padding: 22px;
                     text: @tr("Delete");
                     clicked => {
-                        Music.edit-playlist(PlaylistAction.delete-list, "", 0);
+                        PlaylistState.edit-playlist(PlaylistAction.delete-list, "", 0);
                         root.close-overlays();
                     }
                 }

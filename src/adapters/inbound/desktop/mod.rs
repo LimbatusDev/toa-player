@@ -151,7 +151,7 @@ impl Controller {
             Event::Lyrics(path, lines) => {
                 self.lyrics
                     .borrow_mut()
-                    .loaded(&self.ui().global::<Music>(), path, lines)
+                    .loaded(&self.ui().global::<LyricsState>(), path, lines)
             }
             Event::OnlineLyrics(generation, outcome) => {
                 self.lyrics

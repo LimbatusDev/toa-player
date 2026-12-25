@@ -1,4 +1,4 @@
-import { Action, Album, Music, PlaylistAction, Selection, TrackInfo } from "../music.slint";
+import { Action, Album, Music, PlaylistState, PlaylistAction, Selection, TrackInfo } from "../music.slint";
 import { Nav, PlayerPane, Screen } from "../navigation.slint";
 import { Theme } from "../theme.slint";
 import { IconButton, LinkButton, PillButton, ListView, ScrollPane, SectionTitle } from "../components/controls.slint";
@@ -33,11 +33,11 @@ export component SongMenu inherits MenuOverlay {
     property <bool> single: Selection.songs.length == 1;
     property <bool> local-file: single && track.path != "";
     property <bool> in-playlist: !Nav.player-open && Nav.screen == Screen.playlists && single
-        && Selection.menu-row >= 0 && Selection.menu-row < Music.playlist-songs.length;
+        && Selection.menu-row >= 0 && Selection.menu-row < PlaylistState.playlist-songs.length;
     property <bool> in-queue: Nav.player-open && Nav.pane == PlayerPane.queue && single
         && Selection.menu-row >= 0 && Selection.menu-row < Music.up-next.length;
     property <bool> can-move-up: (in-playlist || in-queue) && Selection.menu-row > 0;
-    property <bool> can-move-down: (in-playlist && Selection.menu-row + 1 < Music.playlist-songs.length)
+    property <bool> can-move-down: (in-playlist && Selection.menu-row + 1 < PlaylistState.playlist-songs.length)
         || (in-queue && Selection.menu-row + 1 < Music.up-next.length);
     property <int> extra-items: (local-file ? 2 : 0)
         + (single && !in-queue ? 1 : 0)
@@ -50,7 +50,7 @@ export component SongMenu inherits MenuOverlay {
     MenuPanel {
         width: root.properties ? 540px : root.confirming-delete ? 500px : root.playlists ? 328px : 286px;
         height: root.properties ? 400px : root.confirming-delete ? 236px
-            : root.playlists ? 136px + min(6, Music.playlists.length) * 38px
+            : root.playlists ? 136px + min(6, PlaylistState.playlists.length) * 38px
             : 262px + root.extra-items * 40px;
         x: root.modal ? (parent.width - self.width) / 2 : clamp(Selection.menu-x, 10px, parent.width - self.width - 10px);
         y: root.modal ? (parent.height - self.height) / 2 : clamp(Selection.menu-y, 32px, parent.height - self.height - 10px);
@@ -91,7 +91,7 @@ export component SongMenu inherits MenuOverlay {
             if root.can-move-up: MenuItem {
                 label: @tr("NowPlayingView" => "Move up");
                 clicked => {
-                    if root.in-playlist { Music.edit-playlist(PlaylistAction.move-up, "", Selection.menu-row); }
+                    if root.in-playlist { PlaylistState.edit-playlist(PlaylistAction.move-up, "", Selection.menu-row); }
                     else { Music.action(Action.move-up, Selection.menu-row); }
                     Selection.clear();
                 }
@@ -99,14 +99,14 @@ export component SongMenu inherits MenuOverlay {
             if root.can-move-down: MenuItem {
                 label: @tr("NowPlayingView" => "Move down");
                 clicked => {
-                    if root.in-playlist { Music.edit-playlist(PlaylistAction.move-down, "", Selection.menu-row); }
+                    if root.in-playlist { PlaylistState.edit-playlist(PlaylistAction.move-down, "", Selection.menu-row); }
                     else { Music.action(Action.move-down, Selection.menu-row); }
                     Selection.clear();
                 }
             }
             if root.in-playlist: MenuItem {
                 label: @tr("PlaylistsView" => "Remove from playlist");
-                clicked => { Music.edit-playlist(PlaylistAction.remove, "", Selection.menu-row); Selection.clear(); }
+                clicked => { PlaylistState.edit-playlist(PlaylistAction.remove, "", Selection.menu-row); Selection.clear(); }
             }
             if root.in-queue: MenuItem {
                 label: @tr("NowPlayingView" => "Remove from queue");
@@ -129,12 +129,12 @@ export component SongMenu inherits MenuOverlay {
                     clicked => { root.playlists = false; }
                 }
             }
-            if Music.playlists.length > 0: Rectangle {
+            if PlaylistState.playlists.length > 0: Rectangle {
                 vertical-stretch: 1;
                 lists := ListView {
                     width: parent.width;
                     height: parent.height;
-                    for playlist in Music.playlists: MenuItem {
+                    for playlist in PlaylistState.playlists: MenuItem {
                         width: lists.visible-width;
                         label: playlist;
                         clicked => { Selection.add-to-list(playlist, false); Selection.menu-open = false; }

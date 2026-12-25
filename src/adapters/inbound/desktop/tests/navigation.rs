@@ -126,11 +126,11 @@ fn song_rows_select_ranges_and_apply_actions_in_visible_order_without_playing() 
     let mut checked_favorites = false;
     for event in rx.try_iter() {
         let favorite = matches!(&event, Event::Updated(_, update) if update.favorites);
-        let lists = music.get_playlist_songs();
+        let lists = ui.global::<PlaylistState>().get_playlist_songs();
         let artists = music.get_followed_artists();
         controller.handle(event);
         if favorite {
-            assert_eq!(lists, music.get_playlist_songs());
+            assert_eq!(lists, ui.global::<PlaylistState>().get_playlist_songs());
             assert_eq!(artists, music.get_followed_artists());
             checked_favorites = true;
         }

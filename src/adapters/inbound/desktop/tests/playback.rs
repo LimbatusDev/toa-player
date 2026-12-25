@@ -113,12 +113,12 @@ fn playlist_edits_require_the_visible_rows_of_only_the_target_playlist() {
     }
 
     let snapshot = before_render(player, |ui, _| {
-        let music = ui.global::<Music>();
-        let edit = |action, row| music.invoke_edit_playlist(action, "".into(), row);
+        let lists = ui.global::<PlaylistState>();
+        let edit = |action, row| lists.invoke_edit_playlist(action, "".into(), row);
         edit(PlaylistAction::Remove, 0);
         edit(PlaylistAction::Remove, 1); // B is still visible at row 1, not C.
-        music.invoke_edit_playlist(PlaylistAction::Rename, "Old mix".into(), 0);
-        music.invoke_select_playlist(1);
+        lists.invoke_edit_playlist(PlaylistAction::Rename, "Old mix".into(), 0);
+        lists.invoke_select_playlist(1);
         edit(PlaylistAction::Remove, 0);
         // Row 1 still has the same ID but now refers to the second copy.
         edit(PlaylistAction::MoveDown, 1);
@@ -202,11 +202,12 @@ fn favorites_and_playlist_additions_use_the_visible_track_and_queue() {
         let music = ui.global::<Music>();
         ui.invoke_tick();
         music.invoke_toggle_favorite();
-        music.invoke_edit_playlist(PlaylistAction::AddCurrent, "".into(), 0);
+        let lists = ui.global::<PlaylistState>();
+        lists.invoke_edit_playlist(PlaylistAction::AddCurrent, "".into(), 0);
         controller.execute(Command::AppendQueue(vec![
             Track::from_path("c.wav".into()).into(),
         ]));
-        music.invoke_edit_playlist(PlaylistAction::AddQueue, "".into(), 0);
+        lists.invoke_edit_playlist(PlaylistAction::AddQueue, "".into(), 0);
     });
     let [a, b] = ["a.wav", "b.wav"].map(TrackId::from);
     assert_eq!(snapshot.playback.status().track.unwrap().id, b);
@@ -228,10 +229,10 @@ fn timeline_and_lyric_seeks_cannot_jump_into_a_new_play_of_the_same_song() {
             "a.wav".into(),
             vec![(Duration::from_secs(42), "Line".into())],
         ));
-        assert_eq!(music.get_lyrics().row_count(), 1);
+        assert_eq!(ui.global::<LyricsState>().get_lyrics().row_count(), 1);
         ui.invoke_tick();
         music.invoke_seek(0.5);
-        music.invoke_seek_lyric(0);
+        ui.global::<LyricsState>().invoke_seek_lyric(0);
     });
     assert!(snapshot.playback.status().upcoming.is_empty());
     assert_eq!(snapshot.playback.status().position, Duration::ZERO);

@@ -1,5 +1,5 @@
 import { Nav, LibraryTab } from "../navigation.slint";
-import { Browse, Music, Selection } from "../music.slint";
+import { Browse, Music, Sources, Selection } from "../music.slint";
 import { Theme } from "../theme.slint";
 import { Heading, TabButton, LinkButton, ListView } from "../components/controls.slint";
 import { AlbumGrid } from "../components/album-grid.slint";
@@ -56,7 +56,7 @@ export component LibraryView inherits Rectangle {
             vertical-stretch: 0;
             spacing: 20px;
             Text {
-                text: Music.scanning ? @tr("Scanning… {} songs", Music.scan-songs)
+                text: Sources.scanning ? @tr("Scanning… {} songs", Sources.scan-songs)
                     : Music.library-songs.length == 0 ? @tr("Add a folder or drop music here.")
                     : Selection.songs.length > 1 ? @tr("{} selected", Selection.songs.length)
                     : @tr("ListenView" => "{n} song" | "{n} songs" % (Nav.library-tab == LibraryTab.songs ? Browse.songs.length : Music.library-songs.length));
@@ -65,9 +65,9 @@ export component LibraryView inherits Rectangle {
                 vertical-alignment: center;
                 overflow: elide;
             }
-            if Music.scanning: LinkButton {
+            if Sources.scanning: LinkButton {
                 text: @tr("SettingsView" => "Cancel");
-                clicked => { Music.cancel-scan(); }
+                clicked => { Sources.cancel-scan(); }
             }
         }
         SongFilters { sidebar-width: root.sidebar-width; }

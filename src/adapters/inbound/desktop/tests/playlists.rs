@@ -14,7 +14,7 @@ fn context_menu_targets_the_selected_occurrence_after_a_toggle() {
         )
         .unwrap();
     let (_controller, _, _) = test_controller(&ui, &player);
-    let rows = ui.global::<Music>().get_playlist_songs();
+    let rows = ui.global::<PlaylistState>().get_playlist_songs();
     let selection = ui.global::<Selection>();
     selection.invoke_select(rows.clone(), 2, false, false, false);
     selection.invoke_select(rows.clone(), 1, true, false, false);
@@ -48,8 +48,8 @@ fn playlist_rows_keep_their_indices_when_files_leave_the_library() {
     ui.global::<Nav>().invoke_go(Screen::Playlists);
     ui.show().unwrap();
     ui.window().take_snapshot().unwrap();
-    let music = ui.global::<Music>();
-    let songs = music.get_playlist_songs();
+    let view = ui.global::<PlaylistState>();
+    let songs = view.get_playlist_songs();
     assert_eq!(songs.row_count(), 3);
     assert_eq!(songs.row_data(0), songs.row_data(2));
     let selection = ui.global::<Selection>();
@@ -64,7 +64,7 @@ fn playlist_rows_keep_their_indices_when_files_leave_the_library() {
         matches!(work.try_recv(), Ok(Job::Playlist(_, PlaylistEdit::Create(_, paths)))
         if paths.len() == 2 && paths[0] == paths[1])
     );
-    music.invoke_play_songs(songs, 1);
+    ui.global::<Music>().invoke_play_songs(songs, 1);
     assert!(
         matches!(work.try_recv(),Ok(Job::Execute(toa_core::ports::inbound::Command::PlayTracks{tracks,start:1})) if tracks[1].id == toa_core::domain::TrackId::from("other.wav"))
     );
@@ -83,20 +83,20 @@ fn editing_another_list_keeps_the_visible_rows_until_the_catalog_changes() {
     }
     let (controller, work, rx) = test_controller(&ui, &player);
     let handle = worker::start(player, work, controller.sender.clone(), |_| {});
-    let music = ui.global::<Music>();
-    let original = music.get_playlist_songs();
+    let view = ui.global::<PlaylistState>();
+    let original = view.get_playlist_songs();
     for (track, reused) in [("a", true), ("unknown", false)] {
         controller.submit(Job::Playlist(
             "Other".into(),
             PlaylistEdit::Append(vec![track.into()]),
         ));
         controller.handle(rx.recv_timeout(Duration::from_secs(5)).unwrap());
-        assert_eq!(music.get_playlist_songs() == original, reused);
+        assert_eq!(view.get_playlist_songs() == original, reused);
     }
     controller.submit(Job::Shutdown);
     handle.join().unwrap();
-    music.invoke_select_playlist(1);
-    assert_eq!(music.get_playlist_songs().row_count(), 3);
+    view.invoke_select_playlist(1);
+    assert_eq!(view.get_playlist_songs().row_count(), 3);
 }
 
 #[test]
@@ -113,17 +113,16 @@ fn playlist_selection_follows_only_committed_creates_and_renames() {
     }
     let (controller, work, rx) = test_controller(&ui, &player);
     let handle = worker::start(player, work, controller.sender.clone(), |_| {});
-    let music = ui.global::<Music>();
-    music.invoke_select_playlist(1);
+    let view = ui.global::<PlaylistState>();
+    view.invoke_select_playlist(1);
     let selected = || {
-        music
-            .get_playlists()
-            .row_data(music.get_playlist_index() as usize)
+        view.get_playlists()
+            .row_data(view.get_playlist_index() as usize)
             .unwrap()
     };
     let receive = || rx.recv_timeout(Duration::from_secs(5)).unwrap();
     for action in [PlaylistAction::Create, PlaylistAction::Rename] {
-        music.invoke_edit_playlist(action, "First".into(), 0);
+        view.invoke_edit_playlist(action, "First".into(), 0);
         controller.handle(receive());
         assert!(matches!(
             receive(),
@@ -137,7 +136,7 @@ fn playlist_selection_follows_only_committed_creates_and_renames() {
         (PlaylistAction::Create, " Third "),
         (PlaylistAction::Rename, " Renamed "),
     ] {
-        music.invoke_edit_playlist(action, title.into(), 0);
+        view.invoke_edit_playlist(action, title.into(), 0);
         controller.handle(receive());
         assert_eq!(selected(), title.trim());
     }
@@ -171,7 +170,8 @@ fn a_queue_can_be_saved_before_starting_playback() {
     assert!(!music.get_has_track());
     assert!(music.get_has_queue());
     assert_eq!(music.get_up_next().row_count(), 1);
-    music.invoke_edit_playlist(PlaylistAction::AddQueue, "".into(), 0);
+    ui.global::<PlaylistState>()
+        .invoke_edit_playlist(PlaylistAction::AddQueue, "".into(), 0);
     controller.submit(Job::Shutdown);
     handle.join().unwrap();
     let player = test_player(dir.path());

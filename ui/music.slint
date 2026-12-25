@@ -77,10 +77,7 @@ export global Selection {
     }
 }
 
-export global Music {
-    in property <[float]> spectrum;
-    in property <[Album]> albums;
-    in property <[image]> artwork;
+export global LyricsState {
     in property <[string]> lyrics;
     in property <int> current-lyric: -1;
     in property <bool> lyrics-synced: true;
@@ -88,6 +85,9 @@ export global Music {
     in property <string> lyrics-status;
     callback seek-lyric(int);
     callback fetch-lyrics();
+}
+
+export global PlaylistState {
     in property <[string]> playlists;
     in property <[int]> playlist-counts;
     in property <int> playlist-index;
@@ -98,6 +98,32 @@ export global Music {
     callback select-playlist(int);
     callback play-playlist(int);
     callback edit-playlist(PlaylistAction, string, int);
+}
+
+export global Sources {
+    in property <string> folder;
+    in property <[FolderInfo]> folders;
+    in property <bool> scanning;
+    in property <float> scan-progress;
+    in property <int> scan-songs;
+    in property <int> scan-albums;
+    in property <[image]> scan-covers;
+    in property <[CatalogInfo]> catalogs;
+    in property <bool> has-active-catalog;
+    out property <bool> can-rescan: folders.length > 0 || has-active-catalog;
+    callback sync-catalog(string);
+    callback cancel-scan();
+    callback enable-catalog(string, bool);
+    callback catalog-timeout(string, int);
+    callback remove-catalog(string);
+    callback source(SourceAction);
+    callback remove-folder(int);
+}
+
+export global Music {
+    in property <[float]> spectrum;
+    in property <[Album]> albums;
+    in property <[image]> artwork;
     in property <[SongRef]> favorites;
     in property <[string]> followed-artists;
     in property <bool> liked;
@@ -130,23 +156,6 @@ export global Music {
     in property <bool> shuffle;
     in property <RepeatMode> repeat-mode;
     in-out property <bool> compact;
-    in property <string> folder;
-    in property <[FolderInfo]> folders;
-    in property <bool> scanning;
-    in property <float> scan-progress;
-    in property <int> scan-songs;
-    in property <int> scan-albums;
-    in property <[image]> scan-covers;
-    in property <[CatalogInfo]> catalogs;
-    in property <bool> has-active-catalog;
-    out property <bool> can-rescan: folders.length > 0 || has-active-catalog;
-    callback sync-catalog(string);
-    callback cancel-scan();
-    callback enable-catalog(string, bool);
-    callback catalog-timeout(string, int);
-    callback remove-catalog(string);
-    callback source(SourceAction);
-    callback remove-folder(int);
     callback action(Action, int);
     callback seek(float);
     callback skip(int);

@@ -83,21 +83,22 @@ impl Controller {
             });
         });
         let c = self.clone();
-        music.on_seek_lyric(move |index| {
-            if let Some(time) = c.lyrics.borrow().timestamp(index)
-                && let Some(playback) = c.playback.borrow().as_ref()
-            {
-                c.execute(Command::SeekVisible {
-                    play_id: playback.status().play_id,
-                    position: time,
-                });
-            }
-        });
+        ui.global::<super::LyricsState>()
+            .on_seek_lyric(move |index| {
+                if let Some(time) = c.lyrics.borrow().timestamp(index)
+                    && let Some(playback) = c.playback.borrow().as_ref()
+                {
+                    c.execute(Command::SeekVisible {
+                        play_id: playback.status().play_id,
+                        position: time,
+                    });
+                }
+            });
         let c = self.clone();
-        music.on_fetch_lyrics(move || {
+        ui.global::<super::LyricsState>().on_fetch_lyrics(move || {
             c.lyrics
                 .borrow_mut()
-                .fetch_online(&c.ui().global::<Music>(), &c.sender);
+                .fetch_online(&c.ui().global::<super::LyricsState>(), &c.sender);
         });
         let c = self.clone();
         music.on_seek(move |fraction| {

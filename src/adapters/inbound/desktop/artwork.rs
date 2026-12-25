@@ -107,7 +107,7 @@ fn start(ui: slint::Weak<AppWindow>, target: Artwork) -> mpsc::Sender<(Weak<()>,
                 let music = ui.global::<Music>();
                 let model = match target {
                     Artwork::Albums => music.get_artwork(),
-                    Artwork::Scan => music.get_scan_covers(),
+                    Artwork::Scan => ui.global::<super::Sources>().get_scan_covers(),
                     Artwork::Playing => music.get_current_artwork(),
                 };
                 let Some(model) = model.as_any().downcast_ref::<Covers>() else {

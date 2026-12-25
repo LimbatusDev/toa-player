@@ -64,7 +64,7 @@ impl Controller {
         }
         if update.playlists || rebuild {
             let changed = self.playlists.borrow_mut().refresh(
-                &music,
+                &ui.global::<super::PlaylistState>(),
                 library,
                 &self.catalog.borrow(),
                 update.select_playlist,
@@ -75,9 +75,12 @@ impl Controller {
             }
         }
         let track = status.track;
-        self.lyrics
-            .borrow_mut()
-            .update(&music, &self.sender, track, status.position);
+        self.lyrics.borrow_mut().update(
+            &ui.global::<super::LyricsState>(),
+            &self.sender,
+            track,
+            status.position,
+        );
         let liked = track.is_some_and(|track| library.favorites.contains_key(&track.id));
         music.set_liked(liked);
         music.set_playing(status.state == PlaybackState::Playing);

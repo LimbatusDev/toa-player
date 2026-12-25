@@ -1,6 +1,6 @@
 import { Theme, ThemeMode } from "../theme.slint";
 import { Nav } from "../navigation.slint";
-import { Music, SourceAction } from "../music.slint";
+import { Sources, SourceAction } from "../music.slint";
 import { Waves } from "../components/waves.slint";
 import { Cover } from "../components/art.slint";
 import { Logo, BrandMark, Wordmark } from "../components/brand.slint";
@@ -57,15 +57,15 @@ component CoverSlots inherits Rectangle {
         background: Theme.surface;
 
         // Found covers pop in, as the design's `pop`: growing from 88% as they appear.
-        property <float> pop: root.show-found && i < Music.scan-covers.length ? 1 : 0;
+        property <float> pop: root.show-found && i < Sources.scan-covers.length ? 1 : 0;
         animate pop { duration: Motion.pop; easing: Motion.settle; }
 
-        if i < Music.scan-covers.length: Cover {
+        if i < Sources.scan-covers.length: Cover {
             width: parent.width * (0.88 + 0.12 * pop);
             height: self.width;
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
-            art: Music.scan-covers[i];
+            art: Sources.scan-covers[i];
         }
 
         // A curtain in the slot's colour hides the cover until it is found.
@@ -208,8 +208,8 @@ component StepActions inherits HorizontalLayout {
 // The welcome flow: hello, music sources, scan, and theme, over a river that fills as you go.
 export component OnboardingView inherits Rectangle {
     property <int> step: Nav.onboarding-step;
-    property <float> progress: step == 0 ? 0.10 : step == 1 ? 0.34 : step == 2 ? 0.34 + Music.scan-progress * 0.40 : 1.0;
-    property <bool> ready: !Music.scanning;
+    property <float> progress: step == 0 ? 0.10 : step == 1 ? 0.34 : step == 2 ? 0.34 + Sources.scan-progress * 0.40 : 1.0;
+    property <bool> ready: !Sources.scanning;
     property <bool> small: root.width < 1180px || root.height < 740px;
     property <length> wave-height: small ? 84px : 150px;
     property <length> gap: small ? 32px : 96px;
@@ -313,7 +313,7 @@ export component OnboardingView inherits Rectangle {
                 border-width: 2px;
                 border-color: self.hovered ? Theme.accent : Theme.line;
                 animate border-color { duration: Motion.hover; easing: ease-out; }
-                clicked => { Music.source(SourceAction.choose); }
+                clicked => { Sources.source(SourceAction.choose); }
                 HorizontalLayout {
                     padding-left: 20px;
                     padding-right: 20px;
@@ -325,7 +325,7 @@ export component OnboardingView inherits Rectangle {
                     SourceText {
                         horizontal-stretch: 1;
                         name: @tr("This computer");
-                        note: Music.folder == "" ? @tr("Choose a folder") : Music.folder;
+                        note: Sources.folder == "" ? @tr("Choose a folder") : Sources.folder;
                     }
                     Text {
                         text: @tr("Change");
@@ -346,12 +346,12 @@ export component OnboardingView inherits Rectangle {
             alignment: center;
             Title {
                 font-size: root.small ? 38px : 56px;
-                text: root.ready ? (Music.scan-songs == 0 ? @tr("No songs found") : @tr("Your music is here")) : @tr("Finding your music");
+                text: root.ready ? (Sources.scan-songs == 0 ? @tr("No songs found") : @tr("Your music is here")) : @tr("Finding your music");
             }
             Rectangle { height: 18px; }
             Text {
-                property <int> songs: Music.scan-songs;
-                property <int> albums: Music.scan-albums;
+                property <int> songs: Sources.scan-songs;
+                property <int> albums: Sources.scan-albums;
                 text: @tr("{n} song" | "{n} songs" % songs) + ", " + @tr("{n} album" | "{n} albums" % albums);
                 font-size: 22px;
                 font-weight: 600;
@@ -369,7 +369,7 @@ export component OnboardingView inherits Rectangle {
             if !root.ready: TabButton {
                 text: @tr("SettingsView" => "Cancel");
                 clicked => {
-                    Music.cancel-scan();
+                    Sources.cancel-scan();
                     Nav.onboarding-step = 1;
                 }
             }

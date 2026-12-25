@@ -1,6 +1,6 @@
 import { Theme } from "../theme.slint";
 import { Nav } from "../navigation.slint";
-import { Album, Music, Action, SourceAction } from "../music.slint";
+import { Album, Music, Sources, Action, SourceAction } from "../music.slint";
 import { Cover } from "../components/art.slint";
 import { Heading, PillButton, Pressable, ScrollPane, SectionTitle } from "../components/controls.slint";
 import { AlbumGrid } from "../components/album-grid.slint";
@@ -18,14 +18,14 @@ export component ListenView inherits Rectangle {
             padding-top: 56px;
             spacing: 22px;
             SectionTitle {
-                text: Music.scanning ? @tr("Scanning… {} songs", Music.scan-songs) : @tr("Add a folder or drop music here.");
+                text: Sources.scanning ? @tr("Scanning… {} songs", Sources.scan-songs) : @tr("Add a folder or drop music here.");
             }
             PillButton {
-                text: Music.scanning ? @tr("SettingsView" => "Cancel") : @tr("Add folder…");
+                text: Sources.scanning ? @tr("SettingsView" => "Cancel") : @tr("Add folder…");
                 primary: true;
                 clicked => {
-                    if Music.scanning { Music.cancel-scan(); }
-                    else { Music.source(SourceAction.add); }
+                    if Sources.scanning { Sources.cancel-scan(); }
+                    else { Sources.source(SourceAction.add); }
                 }
             }
         }

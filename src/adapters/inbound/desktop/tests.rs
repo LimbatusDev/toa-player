@@ -13,7 +13,10 @@ use slint::{
 };
 use toa_core::ports::inbound::{PlayerControls, PlayerView, ScanRequest};
 
-use super::{Action, AppWindow, Controller, Event, Job, Music, Nav, Screen, Sender, worker};
+use super::{
+    Action, AppWindow, Controller, Event, Job, LyricsState, Music, Nav, PlaylistState, Screen,
+    Sender, Sources, worker,
+};
 use crate::{Database, LocalFiles, Player, RodioOutput, adapters::outbound::metadata::cached_tags};
 
 pub(super) fn test_window() -> AppWindow {

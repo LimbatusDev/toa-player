@@ -9,7 +9,7 @@ use toa_core::{
 };
 
 use super::{
-    AppWindow, CatalogInfo, Controller, Event, Music, Nav, SourceAction,
+    AppWindow, CatalogInfo, Controller, Event, Nav, SourceAction, Sources,
     artwork::Artwork,
     catalog::model,
     scan::{self, Scan},
@@ -18,9 +18,9 @@ use super::{
 
 impl Controller {
     pub(super) fn show_catalogs(ui: &AppWindow, catalogs: Vec<(SourceId, CatalogOptions)>) {
-        let music = ui.global::<Music>();
-        music.set_has_active_catalog(catalogs.iter().any(|(_, options)| options.enabled));
-        music.set_catalogs(model(
+        let sources = ui.global::<Sources>();
+        sources.set_has_active_catalog(catalogs.iter().any(|(_, options)| options.enabled));
+        sources.set_catalogs(model(
             catalogs
                 .into_iter()
                 .map(|(id, options)| CatalogInfo {
@@ -34,52 +34,52 @@ impl Controller {
     }
 
     pub(super) fn bind_catalogs(self: &Rc<Self>, ui: &AppWindow) {
-        let music = ui.global::<Music>();
+        let sources = ui.global::<Sources>();
         let c = self.clone();
-        music.on_cancel_scan(move || c.submit(Job::CancelScans));
+        sources.on_cancel_scan(move || c.submit(Job::CancelScans));
         let c = self.clone();
-        music.on_enable_catalog(move |id, enabled| {
+        sources.on_enable_catalog(move |id, enabled| {
             c.submit(Job::Catalog(
                 SourceId(id.to_string()),
                 CatalogChange::Enabled(enabled),
             ))
         });
         let c = self.clone();
-        music.on_catalog_timeout(move |id, seconds| {
+        sources.on_catalog_timeout(move |id, seconds| {
             c.submit(Job::Catalog(
                 SourceId(id.to_string()),
                 CatalogChange::Timeout(Duration::from_secs(seconds as u64)),
             ))
         });
         let c = self.clone();
-        music.on_remove_catalog(move |id| {
+        sources.on_remove_catalog(move |id| {
             c.submit(Job::Catalog(
                 SourceId(id.to_string()),
                 CatalogChange::Remove,
             ))
         });
         let controller = self.clone();
-        music.on_sync_catalog(move |id| {
+        sources.on_sync_catalog(move |id| {
             controller.scan(ScanRequest::Sync(SourceId(id.to_string())))
         });
     }
 
     pub(super) fn scan(&self, request: ScanRequest) {
-        self.ui().global::<Music>().set_scanning(true);
+        self.ui().global::<Sources>().set_scanning(true);
         self.submit(Job::Request(request));
     }
 
     fn start_scan(&self, job: ScanJob) {
         let ui = self.ui();
-        let music = ui.global::<Music>();
-        music.set_scanning(!job.is_automatic());
+        let sources = ui.global::<Sources>();
+        sources.set_scanning(!job.is_automatic());
         if job.is_automatic() {
-            music.set_scan_progress(1.);
+            sources.set_scan_progress(1.);
         } else {
-            music.set_scan_progress(0.);
-            music.set_scan_songs(0);
-            music.set_scan_albums(0);
-            music.set_scan_covers(Default::default());
+            sources.set_scan_progress(0.);
+            sources.set_scan_songs(0);
+            sources.set_scan_albums(0);
+            sources.set_scan_covers(Default::default());
         }
         let sender = self.sender.clone();
         scan::start(job, move |event| sender.send(Event::Scan(event)));
@@ -87,12 +87,12 @@ impl Controller {
 
     pub(super) fn scanned(&self, event: Scan) {
         let ui = self.ui();
-        let music = ui.global::<Music>();
+        let sources = ui.global::<Sources>();
         match event {
             Scan::Next(Some(job)) => self.start_scan(job),
             Scan::Next(None) => {
-                music.set_scanning(false);
-                music.set_scan_progress(1.);
+                sources.set_scanning(false);
+                sources.set_scan_progress(1.);
             }
             Scan::Progress {
                 songs,
@@ -100,11 +100,11 @@ impl Controller {
                 total,
                 covers,
             } => {
-                music.set_scan_songs(songs as i32);
-                music.set_scan_albums(albums as i32);
-                music.set_scan_progress(songs as f32 / total as f32);
-                if covers.len() != music.get_scan_covers().row_count() {
-                    music.set_scan_covers(Artwork::Scan.model(&ui, covers));
+                sources.set_scan_songs(songs as i32);
+                sources.set_scan_albums(albums as i32);
+                sources.set_scan_progress(songs as f32 / total as f32);
+                if covers.len() != sources.get_scan_covers().row_count() {
+                    sources.set_scan_covers(Artwork::Scan.model(&ui, covers));
                 }
             }
             Scan::Done(result, automatic) => self.submit(Job::Finish(result, automatic)),
@@ -147,12 +147,12 @@ impl Controller {
 
         let folder = folder.or_else(|| dirs::audio_dir().filter(|path| path.is_dir()));
         if let Some(path) = &folder {
-            ui.global::<Music>()
+            ui.global::<Sources>()
                 .set_folder(path.to_string_lossy().as_ref().into());
         }
         let folder = RefCell::new(folder);
         let c = self.clone();
-        ui.global::<Music>().on_source(move |action| {
+        ui.global::<Sources>().on_source(move |action| {
             let request = match action {
                 SourceAction::Choose | SourceAction::Scan => {
                     let selected = if action == SourceAction::Scan {
@@ -164,7 +164,7 @@ impl Controller {
                         return;
                     };
                     c.ui()
-                        .global::<Music>()
+                        .global::<Sources>()
                         .set_folder(path.to_string_lossy().as_ref().into());
                     folder.replace(Some(path.clone()));
                     if action == SourceAction::Choose {
@@ -188,7 +188,7 @@ impl Controller {
         });
 
         let c = self.clone();
-        ui.global::<Music>().on_remove_folder(move |index| {
+        ui.global::<Sources>().on_remove_folder(move |index| {
             if let Some(path) = c.catalog.borrow().folder_path(index) {
                 c.submit(Job::RemoveFolder(path));
             }

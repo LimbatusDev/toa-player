@@ -1,7 +1,7 @@
 import { Theme } from "../theme.slint";
 import { Settings } from "../settings.slint";
 import { Nav, PlayerPane } from "../navigation.slint";
-import { Album, Music, Action, SongRef } from "../music.slint";
+import { Album, Music, LyricsState, Action, SongRef } from "../music.slint";
 import { Cover } from "../components/art.slint";
 import { Pressable, IconButton, LinkButton, PillButton, SectionTitle, TabButton } from "../components/controls.slint";
 import { IconName } from "../components/icons.slint";
@@ -18,7 +18,7 @@ component Lyrics inherits Rectangle {
         running: !root.ready;
         triggered => { root.ready = true; }
     }
-    property <int> current-line: ready ? Music.current-lyric : -1;
+    property <int> current-line: ready ? LyricsState.current-lyric : -1;
     changed current-line => {
         if current-line < 0 { root.current-offset = 0px; }
     }
@@ -39,10 +39,10 @@ component Lyrics inherits Rectangle {
             width: root.width;
             padding-top: 48px;
             padding-bottom: root.height * 0.75;
-            for line[i] in Music.lyrics: Pressable {
+            for line[i] in LyricsState.lyrics: Pressable {
                 label: line;
-                enabled: Music.lyrics-synced;
-                property <bool> current: Music.lyrics-synced && i == root.current-line;
+                enabled: LyricsState.lyrics-synced;
+                property <bool> current: LyricsState.lyrics-synced && i == root.current-line;
                 changed current => {
                     if self.current { root.current-offset = self.y; }
                 }
@@ -50,7 +50,7 @@ component Lyrics inherits Rectangle {
                     if self.current { root.current-offset = self.y; }
                 }
                 clicked => {
-                    if Music.lyrics-synced { Music.seek-lyric(i); }
+                    if LyricsState.lyrics-synced { LyricsState.seek-lyric(i); }
                 }
                 VerticalLayout {
                     padding-top: 8px;
@@ -61,8 +61,8 @@ component Lyrics inherits Rectangle {
                         font-weight: 700;
                         letter-spacing: -0.8px;
                         wrap: word-wrap;
-                        color: !Music.lyrics-synced ? Theme.ink
-                            : i == Music.current-lyric ? Theme.accent : Theme.muted;
+                        color: !LyricsState.lyrics-synced ? Theme.ink
+                            : i == LyricsState.current-lyric ? Theme.accent : Theme.muted;
                     }
                 }
             }
@@ -250,24 +250,24 @@ export component NowPlayingView inherits Rectangle {
             VerticalLayout {
                 horizontal-stretch: 1;
                 padding-top: 52px;
-                if Music.lyrics.length == 0: VerticalLayout {
+                if LyricsState.lyrics.length == 0: VerticalLayout {
                     alignment: start;
                     spacing: 18px;
                     SectionTitle {
                         wrap: word-wrap;
-                        text: Music.lyrics-status != "" ? Music.lyrics-status
+                        text: LyricsState.lyrics-status != "" ? LyricsState.lyrics-status
                             : @tr("Place a matching .lrc file next to the song to see lyrics.");
                     }
                     if Music.has-track: HorizontalLayout {
                         alignment: start;
                         PillButton {
-                            text: Music.lyrics-loading ? @tr("SearchView" => "Searching…") : @tr("Search lyrics online");
-                            enabled: !Music.lyrics-loading;
-                            clicked => { Music.fetch-lyrics(); }
+                            text: LyricsState.lyrics-loading ? @tr("SearchView" => "Searching…") : @tr("Search lyrics online");
+                            enabled: !LyricsState.lyrics-loading;
+                            clicked => { LyricsState.fetch-lyrics(); }
                         }
                     }
                 }
-                if Music.lyrics.length > 0: Lyrics {
+                if LyricsState.lyrics.length > 0: Lyrics {
                     vertical-stretch: 1;
                 }
             }
