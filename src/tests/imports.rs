@@ -1,5 +1,34 @@
 use super::*;
 
+#[test]
+fn a_pending_scan_cannot_restore_a_trashed_track() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("music.sqlite3");
+    let load = || local_player(Output::default(), dir.path().join("covers"), &db);
+    let file = dir.path().join("song.wav");
+    fs::write(&file, []).unwrap();
+    let mut player = load();
+    let scan = |player: &mut dyn PlayerControls| {
+        player.request_scan(ScanRequest::Open(vec![file.clone()]));
+        player.take_scan().unwrap().run(|_, _, _| {})
+    };
+    let result = scan(&mut player);
+    player.finish_scan(result).unwrap();
+    fs::write(&file, [1, 2]).unwrap();
+    let result = scan(&mut player);
+    fs::remove_file(&file).unwrap();
+    player
+        .remove_tracks(vec![TrackId::Local(file.clone())], false)
+        .unwrap();
+    player.finish_scan(result).unwrap();
+    assert!(load().library().tracks.is_empty());
+    assert_eq!(player.status().state, PlaybackState::Stopped);
+    fs::write(&file, []).unwrap();
+    let result = scan(&mut player);
+    player.finish_scan(result).unwrap();
+    assert_eq!(player.library().tracks.len(), 1);
+}
+
 #[cfg(unix)]
 #[test]
 fn importing_a_parent_does_not_prune_an_independently_watched_directory_link() {

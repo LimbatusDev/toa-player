@@ -21,6 +21,7 @@ pub(super) struct Scans {
     active_source: Option<SourceId>,
     context: ScanContext,
     removed_during_scan: HashSet<PathBuf>,
+    trashed_during_scan: HashSet<TrackId>,
 }
 
 impl Scans {
@@ -42,6 +43,7 @@ impl Scans {
             active_source: None,
             context: ScanContext::default(),
             removed_during_scan: HashSet::new(),
+            trashed_during_scan: HashSet::new(),
         }
     }
 
@@ -152,9 +154,16 @@ impl Scans {
         }
     }
 
+    pub fn trashed(&mut self, tracks: &HashSet<TrackId>) {
+        if self.active_tracks.is_some() {
+            self.trashed_during_scan.extend(tracks.iter().cloned());
+        }
+    }
+
     pub fn complete(&mut self, mut result: ScanResult, library: &Library) -> ScanResult {
         let previous = self.active_tracks.take();
         let removed = std::mem::take(&mut self.removed_during_scan);
+        let trashed = std::mem::take(&mut self.trashed_during_scan);
         self.active_source = None;
         if self.context.cancelled() {
             return ScanResult::default();
@@ -176,12 +185,16 @@ impl Scans {
                 result.changed.retain(|track| keep(track));
                 result.play.retain(|track| keep(track));
             }
+        }
+        if !library.excluded.is_empty() || !trashed.is_empty() {
+            let keep =
+                |t: &Arc<Track>| !library.excluded.contains(&t.id) && !trashed.contains(&t.id);
+            result.changed.retain(keep);
+            result.play.retain(keep);
+        }
+        if !result.renamed.is_empty() {
             let kept: HashSet<_> = result.changed.iter().map(|t| &t.id).collect();
             result.renamed.retain(|_, new| kept.contains(new));
-        }
-        if !library.excluded.is_empty() {
-            result.changed.retain(|t| !library.excluded.contains(&t.id));
-            result.play.retain(|t| !library.excluded.contains(&t.id));
         }
         result
     }

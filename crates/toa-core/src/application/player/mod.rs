@@ -313,6 +313,9 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
             return Ok(());
         }
         self.store.remove_tracks(&removed, exclude)?;
+        if !exclude {
+            self.scans.trashed(&removed);
+        }
         self.library.remove_tracks(&removed, exclude);
         if self
             .playback
