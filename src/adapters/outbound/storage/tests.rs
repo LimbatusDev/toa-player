@@ -10,13 +10,14 @@ fn reopening_v6_compacts_existing_gaps_before_appending() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("music.sqlite3");
     let db = Database::open(&file).unwrap();
-    db.0.execute_batch(
-        "DROP INDEX playlist_entries_path;
+    db.connection
+        .execute_batch(
+            "DROP INDEX playlist_entries_path;
          INSERT INTO playlists VALUES ('Mix');
          INSERT INTO playlist_entries VALUES ('Mix', 1, x'61'), ('Mix', 3, x'61');
          PRAGMA user_version=6;",
-    )
-    .unwrap();
+        )
+        .unwrap();
     drop(db);
     let mut db = Database::open(&file).unwrap();
     let previous = db.load().unwrap().0.playlists;
@@ -86,8 +87,9 @@ fn equivalent_local_keys_merge_without_collapsing_queue_or_playlist_occurrences(
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("music.sqlite3");
     let db = Database::open(&file).unwrap();
-    db.0.execute_batch(
-        "ALTER TABLE tracks DROP COLUMN metadata_revision;
+    db.connection
+        .execute_batch(
+            "ALTER TABLE tracks DROP COLUMN metadata_revision;
          PRAGMA user_version=2;
          INSERT INTO tracks(path,title,artist,album,album_artist,genre,modified_ns,added_at)
            VALUES (CAST('Music/song.wav' AS BLOB),'Old','','','','',1,100),
@@ -98,8 +100,8 @@ fn equivalent_local_keys_merge_without_collapsing_queue_or_playlist_occurrences(
          INSERT INTO playlist_entries SELECT 'Mix', rowid-1, path FROM tracks;
          INSERT INTO favorites VALUES (CAST('Music//song.wav' AS BLOB),123);
          INSERT INTO folders VALUES ('Music/'), (CAST('Music' AS BLOB));",
-    )
-    .unwrap();
+        )
+        .unwrap();
     drop(db);
     let mut db = Database::open(&file).unwrap();
     let (lib, session) = db.load().unwrap();
@@ -285,10 +287,10 @@ fn reopen_preserves_metadata_and_the_order_of_duplicate_queue_entries() {
         ..checkpoint(Duration::ZERO)
     })
     .unwrap();
-    let before = db.0.total_changes();
+    let before = db.connection.total_changes();
     db.save_session(checkpoint(session.position)).unwrap();
     db.save_session(checkpoint(session.position)).unwrap();
-    assert_eq!(db.0.total_changes() - before, 1);
+    assert_eq!(db.connection.total_changes() - before, 1);
     drop(db);
     let (saved, restored) = Database::open(&file).unwrap().load().unwrap();
     assert_eq!(saved.tracks, library.tracks);

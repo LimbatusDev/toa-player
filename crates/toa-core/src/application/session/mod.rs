@@ -15,9 +15,10 @@ pub struct Checkpoint<'a> {
 }
 
 pub struct QueueCheckpoint<'a> {
-    /// Zero replaces the queue. Otherwise the saved prefix is unchanged and
-    /// the slices contain only the new tail, with absolute shuffle ranks.
+    /// Number of unchanged entries since the last successful save. Stores
+    /// can write just the tail if their copy of the prefix is still current.
     pub saved_prefix: usize,
+    /// The entire queue, borrowed so a store can also replace a stale prefix.
     pub tracks: &'a [Arc<Track>],
     pub original_order: &'a [usize],
 }

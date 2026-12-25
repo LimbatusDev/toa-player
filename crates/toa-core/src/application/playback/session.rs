@@ -69,9 +69,9 @@ impl<A: AudioOutput> Playback<A> {
             repeat: self.info.repeat,
             queue: self.queue_dirty_from.map(|saved_prefix| QueueCheckpoint {
                 saved_prefix,
-                tracks: &self.queue.tracks[saved_prefix..],
+                tracks: &self.queue.tracks,
                 original_order: if self.info.shuffle {
-                    &self.queue.order[saved_prefix..]
+                    &self.queue.order
                 } else {
                     &[]
                 },

@@ -2,7 +2,7 @@ use std::{collections::HashMap, time::Duration};
 
 use rusqlite::{Connection, OptionalExtension, Result, Transaction, params};
 use toa_core::{
-    application::{Checkpoint, LibraryTracks, Session},
+    application::{Checkpoint, LibraryTracks, QueueCheckpoint, Session},
     domain::{Repeat, Track},
 };
 
@@ -53,7 +53,27 @@ pub(super) fn read(db: &Connection, tracks: &LibraryTracks) -> Result<Session> {
     Ok(session)
 }
 
-pub(super) fn write(tx: &Transaction<'_>, session: Checkpoint<'_>) -> Result<()> {
+fn prefix_matches(tx: &Transaction<'_>, queue: &QueueCheckpoint<'_>) -> Result<bool> {
+    let mut select = tx.prepare("SELECT path, original FROM queue ORDER BY rowid")?;
+    let mut rows = select.query([])?;
+    for (i, track) in queue.tracks.iter().take(queue.saved_prefix).enumerate() {
+        let Some(row) = rows.next()? else {
+            return Ok(false);
+        };
+        if row.get::<_, Key>(0)?.0 != track.id
+            || row.get::<_, Option<i64>>(1)? != queue.original_order.get(i).map(|&rank| rank as i64)
+        {
+            return Ok(false);
+        }
+    }
+    Ok(rows.next()?.is_none())
+}
+
+pub(super) fn write(
+    tx: &Transaction<'_>,
+    session: Checkpoint<'_>,
+    queue_version: i64,
+) -> Result<i64> {
     tx.execute(
         "INSERT INTO session(rowid,current,position,volume,shuffle,repeat_mode)
          VALUES (1,?,?,?,?,?) ON CONFLICT(rowid) DO UPDATE SET
@@ -80,15 +100,21 @@ pub(super) fn write(tx: &Transaction<'_>, session: Checkpoint<'_>) -> Result<()>
             insert.execute([Key(id)])?;
         }
     }
-    if let Some(queue) = session.queue {
-        if queue.saved_prefix == 0 {
-            tx.execute("DELETE FROM queue", [])?;
-        }
-        let mut insert = tx.prepare("INSERT INTO queue(path, original) VALUES (?,?)")?;
-        for (i, track) in queue.tracks.iter().enumerate() {
-            let rank = queue.original_order.get(i).map(|rank| *rank as i64);
-            insert.execute(params![Key(&track.id), rank])?;
-        }
+    let Some(queue) = session.queue else {
+        return Ok(queue_version);
+    };
+    // The session write already holds the writer lock. Only another connection
+    // can change data_version; unrelated edits needn't force a queue rewrite.
+    let version = tx.pragma_query_value(None, "data_version", |row| row.get::<_, i64>(0))?;
+    let mut start = queue.saved_prefix;
+    if start == 0 || (version != queue_version && !prefix_matches(tx, &queue)?) {
+        tx.execute("DELETE FROM queue", [])?;
+        start = 0;
     }
-    Ok(())
+    let mut insert = tx.prepare("INSERT INTO queue(path, original) VALUES (?,?)")?;
+    for (i, track) in queue.tracks.iter().enumerate().skip(start) {
+        let rank = queue.original_order.get(i).map(|rank| *rank as i64);
+        insert.execute(params![Key(&track.id), rank])?;
+    }
+    Ok(version)
 }

@@ -1,6 +1,25 @@
 use super::*;
 
 #[test]
+fn appending_after_another_instance_saves_does_not_mix_queues() {
+    use toa_core::domain::Track;
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("music.sqlite3");
+    let load = || local_player(Output::default(), dir.path().into(), &file);
+    let append = |name: &str| Command::AppendQueue(vec![Track::from_path(name.into()).into()]);
+    let mut player = load();
+    player.execute(append("a")).unwrap();
+    player.save_session().unwrap();
+    let mut other = load();
+    other.clear_restored_session();
+    other.execute(append("b")).unwrap();
+    other.save_session().unwrap();
+    player.execute(append("c")).unwrap();
+    player.save_session().unwrap();
+    assert_eq!(load().queue(), player.queue());
+}
+
+#[test]
 fn queue_appends_retry_atomically_and_keep_shuffle_ranks() {
     use toa_core::domain::Track;
     let dir = tempfile::tempdir().unwrap();

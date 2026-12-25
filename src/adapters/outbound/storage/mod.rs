@@ -19,7 +19,11 @@ use toa_core::{
     ports::outbound::{MusicStore, PlaylistStore, PreferenceStore, SessionStore},
 };
 
-pub struct Database(Connection, i64);
+pub struct Database {
+    connection: Connection,
+    opened_version: i64,
+    queue_version: i64,
+}
 
 impl Database {
     pub fn open(path: &Path) -> Result<Self, StorageError> {
@@ -29,16 +33,21 @@ impl Database {
         let version = db
             .pragma_query_value(None, "data_version", |row| row.get(0))
             .map_err(storage_error)?;
-        Ok(Self(db, version))
+        Ok(Self {
+            connection: db,
+            opened_version: version,
+            queue_version: version,
+        })
     }
 
-    fn write(
+    fn write<T>(
         &mut self,
-        apply: impl FnOnce(&Transaction<'_>) -> rusqlite::Result<()>,
-    ) -> Result<(), StorageError> {
-        let tx = self.0.transaction().map_err(storage_error)?;
-        apply(&tx).map_err(storage_error)?;
-        tx.commit().map_err(storage_error)
+        apply: impl FnOnce(&Transaction<'_>) -> rusqlite::Result<T>,
+    ) -> Result<T, StorageError> {
+        let tx = self.connection.transaction().map_err(storage_error)?;
+        let result = apply(&tx).map_err(storage_error)?;
+        tx.commit().map_err(storage_error)?;
+        Ok(result)
     }
 }
 
@@ -49,7 +58,7 @@ fn storage_error(error: rusqlite::Error) -> StorageError {
 impl MusicStore for Database {
     fn catalog_settings(&self) -> Result<HashMap<SourceId, Option<CatalogOptions>>, StorageError> {
         let mut query = self
-            .0
+            .connection
             .prepare("SELECT source, name, enabled, timeout_seconds FROM catalogs")
             .map_err(storage_error)?;
         query
@@ -84,7 +93,10 @@ impl MusicStore for Database {
 
     fn load(&self) -> Result<(Library, Session), StorageError> {
         // Resolve queue metadata against the same snapshot as the library.
-        let tx = self.0.unchecked_transaction().map_err(storage_error)?;
+        let tx = self
+            .connection
+            .unchecked_transaction()
+            .map_err(storage_error)?;
         let library = library::read(&tx).map_err(storage_error)?;
         let session = session::read(&tx, &library.tracks).map_err(storage_error)?;
         tx.commit().map_err(storage_error)?;
@@ -125,7 +137,7 @@ impl PlaylistStore for Database {
         replacement: Option<(&str, &[TrackId])>,
     ) -> Result<Option<Vec<TrackId>>, StorageError> {
         let tx = self
-            .0
+            .connection
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .map_err(storage_error)?;
         let mut merged = None;
@@ -133,7 +145,7 @@ impl PlaylistStore for Database {
             && tx
                 .pragma_query_value(None, "data_version", |row| row.get::<_, i64>(0))
                 .map_err(storage_error)?
-                != self.1
+                != self.opened_version
         {
             let current = playlists::read_one(&tx, name).map_err(storage_error)?;
             if current.as_deref() != Some(before) {
@@ -168,12 +180,14 @@ impl PreferenceStore for Database {
     }
 
     fn set_following(&mut self, artist: &str, following: bool) -> Result<(), StorageError> {
-        library::set_following(&self.0, artist, following).map_err(storage_error)
+        library::set_following(&self.connection, artist, following).map_err(storage_error)
     }
 }
 
 impl SessionStore for Database {
     fn save_session(&mut self, checkpoint: Checkpoint<'_>) -> Result<(), StorageError> {
-        self.write(|tx| session::write(tx, checkpoint))
+        let version = self.queue_version;
+        self.queue_version = self.write(|tx| session::write(tx, checkpoint, version))?;
+        Ok(())
     }
 }
