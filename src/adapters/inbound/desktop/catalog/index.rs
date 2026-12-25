@@ -95,7 +95,7 @@ pub struct Index {
 impl Index {
     pub fn rebuild(&mut self, library: &Library, queue: &[Arc<Track>]) {
         // New queue or playlist entries do not invalidate library search results.
-        let fields = if self.tracks.same_snapshot(&library.tracks) {
+        let fields = if self.has_tracks(library) {
             std::mem::take(&mut self.fields)
         } else {
             Vec::new()
@@ -162,8 +162,12 @@ impl Index {
         }
     }
 
-    pub fn is_current(&self, library: &Library) -> bool {
+    pub fn has_tracks(&self, library: &Library) -> bool {
         self.tracks.same_snapshot(&library.tracks)
+    }
+
+    pub fn is_current(&self, library: &Library) -> bool {
+        self.has_tracks(library)
             && self
                 .folders
                 .iter()

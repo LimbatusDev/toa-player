@@ -118,6 +118,9 @@ fn folder_model(folders: &[(PathBuf, usize)]) -> ModelRc<FolderInfo> {
 
 impl Catalog {
     pub fn index_library(&mut self, library: &Library, sender: &super::Sender) {
+        if self.index.has_tracks(library) {
+            return;
+        }
         // Replacing the only strong reference cancels any obsolete worker.
         self.indexing = Arc::new(());
         if library.tracks.is_empty() {
@@ -298,9 +301,15 @@ impl Catalog {
         music.set_following(self.index.follows(music.get_artist_name().as_str()));
     }
 
-    pub fn indexed(&mut self, music: &Music, index: SearchIndex) {
-        if self.index.indexed(index) && !self.query.is_empty() {
-            self.filter(music);
+    pub fn indexed(&mut self, ui: &AppWindow, index: SearchIndex) {
+        if !self.index.indexed(index) {
+            return;
+        }
+        if !self.query.is_empty() {
+            self.filter(&ui.global::<Music>());
+        }
+        if ui.global::<super::Browse>().get_pending() {
+            self.update_browse(ui);
         }
     }
 
@@ -387,9 +396,9 @@ fn library_renders_only_visible_artwork_and_filters_normalized_fields() {
     let music = ui.global::<Music>();
     catalog.search(&music, " RIO-999 ");
     assert!(music.get_search_pending());
-    catalog.indexed(&music, SearchIndex::build(library.tracks.clone()));
+    catalog.indexed(&ui, SearchIndex::build(library.tracks.clone()));
     // A slower result from a previous scan cannot replace the active index.
-    catalog.indexed(&music, SearchIndex::build(Default::default()));
+    catalog.indexed(&ui, SearchIndex::build(Default::default()));
     assert!(!music.get_search_pending());
     assert_eq!(music.get_results().row_count(), 1);
     assert_eq!(music.get_results().row_data(0).unwrap().album, 999);

@@ -72,14 +72,21 @@ export component LibraryView inherits Rectangle {
             }
         }
         SongFilters { sidebar-width: root.sidebar-width; }
-        if Nav.library-tab == LibraryTab.albums && Browse.albums.length == 0 && Browse.query != "": Text {
+        if Browse.pending: Text {
+            text: @tr("SearchView" => "Searching…");
+            color: Theme.muted;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+            vertical-stretch: 1;
+        }
+        if !Browse.pending && Nav.library-tab == LibraryTab.albums && Browse.albums.length == 0 && Browse.query != "": Text {
             text: @tr("No results found");
             color: Theme.muted;
             vertical-alignment: center;
             horizontal-alignment: center;
             vertical-stretch: 1;
         }
-        if Nav.library-tab == LibraryTab.albums && (Browse.query == "" || Browse.albums.length > 0): Rectangle {
+        if !Browse.pending && Nav.library-tab == LibraryTab.albums && (Browse.query == "" || Browse.albums.length > 0): Rectangle {
             vertical-stretch: 1;
             pane := ListView {
                 property <length> available: max(1px, self.visible-width - 80px);
@@ -115,7 +122,7 @@ export component LibraryView inherits Rectangle {
                 viewport-y <=> pane.content-y;
             }
         }
-        if Nav.library-tab == LibraryTab.artists || Nav.library-tab == LibraryTab.genres: GroupPane {
+        if !Browse.pending && (Nav.library-tab == LibraryTab.artists || Nav.library-tab == LibraryTab.genres): GroupPane {
             vertical-stretch: 1;
             groups: Browse.groups;
             selected-index: Browse.group-index;
@@ -125,20 +132,20 @@ export component LibraryView inherits Rectangle {
             selected(index) => { Browse.select-group(index); }
             play-group(index) => { Browse.play-group(index); }
         }
-        if Nav.library-tab == LibraryTab.songs && Browse.songs.length == 0 && Browse.query != "": Text {
+        if !Browse.pending && Nav.library-tab == LibraryTab.songs && Browse.songs.length == 0 && Browse.query != "": Text {
             text: @tr("SearchView" => "No songs found");
             color: Theme.muted;
             vertical-alignment: center;
             horizontal-alignment: center;
             vertical-stretch: 1;
         }
-        if Nav.library-tab == LibraryTab.songs && (Browse.query == "" || Browse.songs.length > 0): SongTable {
+        if !Browse.pending && Nav.library-tab == LibraryTab.songs && (Browse.query == "" || Browse.songs.length > 0): SongTable {
             vertical-stretch: 1;
             padding-left: 40px;
             padding-right: 40px;
             padding-bottom: 24px;
             songs: Browse.songs;
         }
-        if Nav.library-tab == LibraryTab.folders: FolderPane { vertical-stretch: 1; }
+        if !Browse.pending && Nav.library-tab == LibraryTab.folders: FolderPane { vertical-stretch: 1; }
     }
 }

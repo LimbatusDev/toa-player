@@ -40,6 +40,18 @@ impl Catalog {
     pub fn update_browse(&mut self, ui: &AppWindow) {
         let browse = ui.global::<Browse>();
         let filter = Filter::read(&browse);
+        let needs_fields = !filter.query.is_empty()
+            || matches!(
+                filter.sort,
+                Some(Field::Title | Field::Artist | Field::Album | Field::Genre)
+            );
+        // Never normalize the entire library on the event loop while the
+        // search worker is already doing that work for this snapshot.
+        let pending = needs_fields && self.index.search_pending();
+        browse.set_pending(pending);
+        if pending {
+            return;
+        }
         match ui.global::<Nav>().get_library_tab() {
             LibraryTab::Albums if filter.original_order() => {
                 browse.set_albums(ui.global::<Music>().get_library_albums());
@@ -198,8 +210,7 @@ impl Catalog {
 
     pub fn enter(&mut self, ui: &AppWindow, index: i32) {
         self.browser.enter(usize::try_from(index).ok());
-        let browse = ui.global::<Browse>();
-        self.update_folders(&browse, &Filter::read(&browse));
+        self.update_browse(ui);
     }
 
     fn update_folders(&mut self, browse: &Browse, filter: &Filter) {

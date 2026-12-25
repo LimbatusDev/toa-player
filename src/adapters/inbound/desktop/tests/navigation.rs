@@ -69,6 +69,7 @@ fn song_rows_select_ranges_and_apply_actions_in_visible_order_without_playing() 
     nav.set_library_tab(LibraryTab::Songs);
     browse.set_sort_field(1);
     browse.invoke_update();
+    controller.handle(rx.recv_timeout(Duration::from_secs(5)).unwrap());
     slint::select_bundled_translation("es").unwrap();
     ui.show().unwrap();
     ui.window().set_size(slint::LogicalSize::new(960., 640.));

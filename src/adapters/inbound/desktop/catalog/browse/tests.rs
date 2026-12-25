@@ -28,10 +28,7 @@ fn browse_timings() {
     };
     let mut catalog = Catalog::default();
     catalog.rebuild(&ui, &library, &[]);
-    catalog.indexed(
-        &ui.global::<Music>(),
-        SearchIndex::build(library.tracks.clone()),
-    );
+    catalog.indexed(&ui, SearchIndex::build(library.tracks.clone()));
     for tab in [
         LibraryTab::Songs,
         LibraryTab::Albums,
@@ -186,13 +183,14 @@ fn only_active_tab_refreshes_and_groups_keep_their_selections() {
     browse.set_query("jose".into());
     browse.set_filter_field(2);
     catalog.update_browse(&ui);
+    assert!(browse.get_pending());
+    catalog.indexed(&ui, SearchIndex::build(Default::default()));
+    assert!(browse.get_pending());
+    catalog.indexed(&ui, SearchIndex::build(library.tracks.clone()));
+    assert!(!browse.get_pending());
     assert_eq!(browse.get_group_rows().row_count(), 2);
     assert_eq!(browse.get_albums(), albums);
     assert_eq!(browse.get_songs().row_count(), 0);
-    catalog.indexed(
-        &ui.global::<Music>(),
-        SearchIndex::build(library.tracks.clone()),
-    );
     nav.set_library_tab(LibraryTab::Songs);
     catalog.update_browse(&ui);
     assert_eq!(browse.get_songs().row_count(), 1);
@@ -236,10 +234,7 @@ fn song_filters_and_sorting_use_track_tags_and_keep_catalog_indices() {
     };
     let mut catalog = Catalog::default();
     catalog.rebuild(&ui, &library, &[]);
-    catalog.indexed(
-        &ui.global::<Music>(),
-        SearchIndex::build(library.tracks.clone()),
-    );
+    catalog.indexed(&ui, SearchIndex::build(library.tracks.clone()));
     let browse = ui.global::<Browse>();
     let original = ui.global::<Music>().get_library_songs();
     let second = original.row_data(1);
@@ -283,6 +278,7 @@ fn folder_browser_distinguishes_equal_names_and_recovers_after_removal() {
     };
     let mut catalog = Catalog::default();
     catalog.rebuild(&ui, &library, &[]);
+    catalog.indexed(&ui, SearchIndex::build(library.tracks.clone()));
     let browse = ui.global::<Browse>();
     assert_eq!(browse.get_folders().row_count(), 2);
     catalog.enter(&ui, 1);
