@@ -17,7 +17,9 @@ fn browse_timings() {
                 genre: format!("Género {}", i % 40),
                 year: Some(2000 + i % 20),
                 duration: Some(Duration::from_secs(180)),
-                ..Track::from_path(format!("Music/{i}.flac").into())
+                ..Track::from_path(
+                    format!("Music/Artist {}/Album {}/{i}.flac", i / 100, i / 10).into(),
+                )
             })
             .collect::<Vec<_>>()
             .into(),
@@ -38,6 +40,14 @@ fn browse_timings() {
         LibraryTab::Folders,
     ] {
         ui.global::<Nav>().set_library_tab(tab);
+        if tab == LibraryTab::Folders {
+            ui.global::<Browse>().set_query("".into());
+            catalog.update_browse(&ui);
+            let now = Instant::now();
+            catalog.enter(&ui, 0);
+            eprintln!("Open Music: {:?}", now.elapsed());
+            assert_eq!(ui.global::<Browse>().get_folders().row_count(), 1000);
+        }
         let mut elapsed = Vec::new();
         for i in 0..10 {
             ui.global::<Browse>()
@@ -218,6 +228,13 @@ fn folder_browser_distinguishes_equal_names_and_recovers_after_removal() {
     catalog.enter(&ui, 1);
     assert_eq!(browse.get_directory(), "B/Music");
     assert_eq!(browse.get_folders().row_data(0).unwrap().name, "Live");
+    assert_eq!(browse.get_files().row_count(), 1);
+    browse.set_query("missing".into());
+    catalog.update_browse(&ui);
+    assert_eq!(browse.get_folders().row_count(), 0);
+    assert_eq!(browse.get_files().row_count(), 0);
+    browse.set_query("".into());
+    catalog.update_browse(&ui);
     assert_eq!(browse.get_files().row_count(), 1);
     catalog.enter(&ui, 0);
     assert_eq!(

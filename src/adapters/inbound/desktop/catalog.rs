@@ -162,6 +162,7 @@ impl Catalog {
         let nav = ui.global::<Nav>();
         let selected = self.album_selection(nav.get_album());
         self.index.rebuild(library, queue);
+        self.browser.invalidate();
 
         let mut covers = Vec::with_capacity(self.index.albums.len());
         let albums = self
