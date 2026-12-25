@@ -64,6 +64,52 @@ fn browse_timings() {
 }
 
 #[test]
+#[ignore = "manual timing including Slint software rendering"]
+fn group_render_timings() {
+    let ui = test_window();
+    let nav = ui.global::<Nav>();
+    nav.set_onboarding_step(-1);
+    nav.invoke_go(super::super::Screen::Library);
+    ui.show().unwrap();
+    ui.window().set_size(slint::LogicalSize::new(1280., 820.));
+    let mut catalog = Catalog::default();
+    for n in [100, 1000, 2000] {
+        let library = toa_core::application::Library {
+            tracks: (0..n)
+                .map(|i| Track {
+                    title: format!("Canción {i}"),
+                    artist: format!("Artista {}", i / 100),
+                    album: format!("Álbum {}", i / 10),
+                    genre: "Rock".into(),
+                    year: Some(2023),
+                    duration: Some(Duration::from_secs(220)),
+                    ..Track::from_path(format!("Music/{i}.flac").into())
+                })
+                .collect::<Vec<_>>()
+                .into(),
+            ..Default::default()
+        };
+        catalog.rebuild(&ui, &library, &[]);
+        let mut switch = |tab| {
+            nav.set_library_tab(tab);
+            catalog.update_browse(&ui);
+            ui.window().take_snapshot().unwrap();
+        };
+        for tab in [LibraryTab::Songs, LibraryTab::Genres] {
+            let mut times = Vec::new();
+            for _ in 0..5 {
+                switch(LibraryTab::Albums);
+                let start = std::time::Instant::now();
+                switch(tab);
+                times.push(start.elapsed());
+            }
+            times.sort();
+            eprintln!("{tab:?} ({n} songs) with render: {:?}", times[2]);
+        }
+    }
+}
+
+#[test]
 fn group_albums_and_playback_follow_the_selected_sort() {
     let ui = test_window();
     let browse = ui.global::<Browse>();
@@ -88,7 +134,21 @@ fn group_albums_and_playback_follow_the_selected_sort() {
         for (descending, first) in [(false, 1), (true, 0)] {
             browse.set_descending(descending);
             catalog.update_browse(&ui);
-            assert_eq!(browse.get_group_albums().row_data(0), Some(first));
+            let rows = browse.get_group_rows();
+            assert_eq!(
+                rows.row_data(0),
+                Some(GroupRow {
+                    album: first,
+                    number: 0
+                })
+            );
+            assert_eq!(
+                rows.row_data(1),
+                Some(GroupRow {
+                    album: first,
+                    number: 1
+                })
+            );
             assert_eq!(
                 catalog.group_tracks(0)[0].id,
                 library.tracks[first as usize].id
@@ -126,7 +186,7 @@ fn only_active_tab_refreshes_and_groups_keep_their_selections() {
     browse.set_query("jose".into());
     browse.set_filter_field(2);
     catalog.update_browse(&ui);
-    assert_eq!(browse.get_group_albums().row_count(), 1);
+    assert_eq!(browse.get_group_rows().row_count(), 2);
     assert_eq!(browse.get_albums(), albums);
     assert_eq!(browse.get_songs().row_count(), 0);
     catalog.indexed(

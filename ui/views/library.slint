@@ -119,7 +119,6 @@ export component LibraryView inherits Rectangle {
             vertical-stretch: 1;
             groups: Browse.groups;
             selected-index: Browse.group-index;
-            albums: Browse.group-albums;
             show-art: Nav.library-tab == LibraryTab.artists;
             sidebar-width: root.sidebar-width;
             empty-text: self.show-art ? @tr("No artists found") : @tr("No genres found");

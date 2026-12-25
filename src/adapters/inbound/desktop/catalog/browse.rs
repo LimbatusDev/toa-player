@@ -6,7 +6,7 @@ use std::{collections::BTreeMap, sync::Arc, time::Duration};
 use slint::ComponentHandle;
 use toa_core::domain::Track;
 
-use super::super::{Browse, LibraryTab, Nav};
+use super::super::{Browse, GroupRow, LibraryTab, Nav};
 use super::{
     AppWindow, Catalog, GroupInfo, Music, album_model, folder_model, index::search::Field, model,
     normalize, song_model,
@@ -86,7 +86,11 @@ impl Catalog {
         }
         self.groups = buckets.into_values().collect();
         // The sidebar stays alphabetical; sort releases within each group.
-        let group_field = if by_genre { Field::Genre } else { Field::Artist };
+        let group_field = if by_genre {
+            Field::Genre
+        } else {
+            Field::Artist
+        };
         if filter.sort.is_some_and(|field| field != group_field) {
             for (_, albums) in &mut self.groups {
                 Self::sort_albums(&self.index, albums, filter);
@@ -126,7 +130,7 @@ impl Catalog {
         let browse = ui.global::<Browse>();
         let Some((name, albums)) = self.groups.get(index as usize) else {
             browse.set_group_index(-1);
-            browse.set_group_albums(Default::default());
+            browse.set_group_rows(Default::default());
             return;
         };
         match ui.global::<Nav>().get_library_tab() {
@@ -135,7 +139,15 @@ impl Catalog {
             _ => return,
         }
         browse.set_group_index(index);
-        browse.set_group_albums(album_model(albums.clone()));
+        // A single ListView can virtualize both headers and songs, even for a
+        // group consisting of one very large album.
+        let rows = albums.iter().flat_map(|&album| {
+            (0..=self.index.albums[album].rows.len() as i32).map(move |number| GroupRow {
+                album: album as i32,
+                number,
+            })
+        });
+        browse.set_group_rows(model(rows.collect()));
     }
 
     pub fn group_tracks(&self, index: i32) -> Vec<Arc<Track>> {

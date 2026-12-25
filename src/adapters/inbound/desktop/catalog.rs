@@ -374,6 +374,7 @@ fn library_renders_only_visible_artwork_and_filters_normalized_fields() {
         .map(|i| Track {
             album: format!("Disco {i}"),
             artist: "José".into(),
+            genre: "Jazz".into(),
             ..Track::from_path(format!("music/Río-{i}.wav").into())
         })
         .collect::<Vec<_>>();
@@ -414,6 +415,13 @@ fn library_renders_only_visible_artwork_and_filters_normalized_fields() {
         ui.window().take_snapshot().unwrap();
     }
     assert!((1..30).contains(&requested.borrow().len()));
+    for tab in [super::LibraryTab::Artists, super::LibraryTab::Genres] {
+        requested.borrow_mut().clear();
+        nav.set_library_tab(tab);
+        catalog.update_browse(&ui);
+        ui.window().take_snapshot().unwrap();
+        assert!((1..30).contains(&requested.borrow().len()));
+    }
     requested.borrow_mut().clear();
     catalog.artist(&music, "José");
     nav.invoke_open_artist("José".into());

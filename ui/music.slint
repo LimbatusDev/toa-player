@@ -9,6 +9,8 @@ export struct Album { title: string, artist: string, genre: string, year: string
 export struct SongRef { album: int, track: int }
 export struct FolderInfo { name: string, path: string, songs: int }
 export struct GroupInfo { name: string, cover-album: int, albums: int, songs: int }
+// Number zero is the release header, followed by one-based track numbers.
+export struct GroupRow { album: int, number: int }
 export struct CatalogInfo { source: string, name: string, active: bool, timeout: int }
 export enum Action { previous, next, shuffle, repeat, play-album, shuffle-album, play-upcoming, move-up, move-down, remove, compact }
 export enum PlaylistAction { create, rename, delete-list, add-current, add-queue, move-up, move-down, remove }
@@ -27,7 +29,7 @@ export global Browse {
     in property <[int]> albums;
     in property <[GroupInfo]> groups;
     in property <int> group-index;
-    in property <[int]> group-albums;
+    in property <[GroupRow]> group-rows;
     callback select-group(int);
     callback play-group(int);
     in property <[SongRef]> songs;
