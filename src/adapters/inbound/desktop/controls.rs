@@ -3,6 +3,14 @@ use slint::ComponentHandle;
 use std::{rc::Rc, time::Duration};
 use toa_core::ports::inbound::Command;
 
+pub(super) fn adjacent_row(from: usize, move_up: bool) -> usize {
+    if move_up {
+        from.saturating_sub(1)
+    } else {
+        from.saturating_add(1)
+    }
+}
+
 impl Controller {
     pub(super) fn submit(&self, job: Job) {
         if self.jobs.send(job).is_err() {
@@ -27,13 +35,9 @@ impl Controller {
             },
             Action::ShuffleAlbum => Command::ShuffleTracks(self.catalog.borrow().album(index)),
             Action::PlayUpcoming => Command::PlayUpcoming(i),
-            Action::MoveUp => Command::EditUpcoming {
+            Action::MoveUp | Action::MoveDown => Command::EditUpcoming {
                 from: i,
-                to: Some(i.saturating_sub(1)),
-            },
-            Action::MoveDown => Command::EditUpcoming {
-                from: i,
-                to: Some(i.saturating_add(1)),
+                to: Some(adjacent_row(i, action == Action::MoveUp)),
             },
             Action::Remove => Command::EditUpcoming { from: i, to: None },
             Action::Compact => return self.toggle_compact(),

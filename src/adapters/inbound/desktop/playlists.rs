@@ -187,13 +187,9 @@ impl Controller {
                     }
                     PlaylistEdit::Append(queue.iter().map(|track| track.id.clone()).collect())
                 }
-                PlaylistAction::MoveUp => PlaylistEdit::Move {
+                PlaylistAction::MoveUp | PlaylistAction::MoveDown => PlaylistEdit::Move {
                     from,
-                    to: from.saturating_sub(1),
-                },
-                PlaylistAction::MoveDown => PlaylistEdit::Move {
-                    from,
-                    to: from.saturating_add(1),
+                    to: super::controls::adjacent_row(from, action == PlaylistAction::MoveUp),
                 },
                 PlaylistAction::Remove => PlaylistEdit::Remove(from),
             };
