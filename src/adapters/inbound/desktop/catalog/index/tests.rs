@@ -114,14 +114,13 @@ fn queued_tracks_replace_playlist_placeholders_without_entering_library_views() 
     assert!(initial.missing_queue_tracks(&queue));
     std::sync::Arc::make_mut(&mut library.playlists)
         .insert("Mix".into(), vec![queued.id.clone()].into());
-    assert!(initial.missing_playlist_tracks(&library));
+    assert!(initial.song(&queued.id).is_none());
     let mut index = Index::new(&library, &[]);
     assert!(index.missing_queue_tracks(&queue));
     assert!(index.indexed(SearchIndex::build(library.tracks.clone())));
     index.rebuild(&library, &queue);
     assert_eq!(index.search("azul").count(), 1);
     assert!(!index.missing_queue_tracks(&queue));
-    assert!(!index.missing_playlist_tracks(&library));
     let song = index.song(&queued.id).unwrap();
     assert_eq!(index.track(song), Some(&queued));
     assert_eq!(index.albums[song.album].iter().count(), 1);

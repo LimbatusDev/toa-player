@@ -17,6 +17,18 @@ pub(super) struct Playlists {
 }
 
 impl Playlists {
+    pub fn needs_rebuild(&self, library: &Library, catalog: &Catalog) -> bool {
+        // Both lists are in BTreeMap order. A committed edit replaces only
+        // the affected Arc, including when SQLite rebased a concurrent append.
+        library.playlists.iter().any(|(name, ids)| {
+            let unchanged = self
+                .lists
+                .binary_search_by(|(old, _)| old.cmp(name))
+                .is_ok_and(|i| Arc::ptr_eq(&self.lists[i].1, ids));
+            !unchanged && ids.iter().any(|id| catalog.playlist_song(id).is_none())
+        })
+    }
+
     fn selected(&self) -> Option<(String, Arc<Vec<TrackId>>)> {
         self.lists
             .iter()
@@ -30,7 +42,9 @@ impl Playlists {
         library: &Library,
         catalog: &Catalog,
         confirmed_selection: Option<String>,
-    ) {
+        rebuilt: bool,
+    ) -> bool {
+        let previous = self.selected();
         self.lists = library
             .playlists
             .iter()
@@ -57,7 +71,17 @@ impl Playlists {
                 .map(|(_, paths)| paths.len() as i32)
                 .collect(),
         ));
+        if !rebuilt
+            && let Some((name, rows)) = previous
+            && let Some((next, current)) = self.lists.get(index)
+            && name == *next
+            && Arc::ptr_eq(&rows, current)
+        {
+            music.set_playlist_index(index as i32);
+            return false;
+        }
         self.select(index, music, catalog);
+        true
     }
 
     fn select(&mut self, index: usize, music: &Music, catalog: &Catalog) {

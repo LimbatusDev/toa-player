@@ -45,6 +45,7 @@ pub(super) enum QueueChange {
     /// The selected position can change, but the queue contents stay intact.
     Cursor,
     Add(bool),
+    Append(usize),
     Edit(usize, Option<usize>),
 }
 
@@ -193,6 +194,7 @@ impl Job {
                     | Command::Play
                     | Command::Toggle => QueueChange::Cursor,
                     Command::Enqueue { next, .. } => QueueChange::Add(*next),
+                    Command::AppendQueue(tracks) => QueueChange::Append(tracks.len()),
                     Command::EditUpcoming { from, to } => QueueChange::Edit(*from, *to),
                     _ => QueueChange::Reset,
                 };

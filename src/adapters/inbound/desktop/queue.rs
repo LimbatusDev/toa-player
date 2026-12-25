@@ -3,6 +3,26 @@ use slint::{ComponentHandle, Model};
 use std::sync::Arc;
 use toa_core::domain::Track;
 
+impl QueueChange {
+    pub fn needs_rebuild(
+        &self,
+        catalog: &Catalog,
+        queue: &[Arc<Track>],
+        upcoming: &[Arc<Track>],
+    ) -> bool {
+        let added = match self {
+            Self::Cursor => return false,
+            // An edit can change which duplicate supplies queue-only metadata.
+            Self::Edit(..) if !catalog.has_extra_albums() => return false,
+            Self::Add(true) => upcoming.first_chunk::<1>().map_or(queue, |one| one),
+            Self::Add(false) => queue.last_chunk::<1>().map_or(queue, |one| one),
+            Self::Append(count) => &queue[queue.len().saturating_sub(*count)..],
+            Self::Reset | Self::Edit(..) => queue,
+        };
+        catalog.missing_queue_tracks(added)
+    }
+}
+
 impl Controller {
     pub(super) fn update_queue(
         &self,
@@ -31,6 +51,9 @@ impl Controller {
                 if let Some(song) = catalog.song(&upcoming[index]) {
                     rows.insert(index, song);
                 }
+            }
+            QueueChange::Append(n) if upcoming.len() == count + n => {
+                rows.extend(upcoming[count..].iter().filter_map(|t| catalog.song(t)));
             }
             QueueChange::Edit(from, None) if from < count => {
                 rows.remove(from);

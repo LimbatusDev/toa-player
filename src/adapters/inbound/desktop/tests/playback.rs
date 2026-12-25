@@ -30,12 +30,19 @@ fn queued_edits_are_rendered_in_order_after_the_worker_has_shut_down() {
         to: Some(0),
     });
     controller.execute(Command::EditUpcoming { from: 2, to: None });
+    controller.execute(Command::AppendQueue(vec![
+        controller.catalog.borrow().shared_track(b.clone()).unwrap(),
+        controller.catalog.borrow().shared_track(a.clone()).unwrap(),
+    ]));
     controller.submit(Job::Shutdown);
     handle.join().unwrap();
     for event in rx.try_iter() {
         controller.handle(event);
     }
-    assert_eq!(music.get_up_next().iter().collect::<Vec<_>>(), [a, b]);
+    assert_eq!(
+        music.get_up_next().iter().collect::<Vec<_>>(),
+        [a.clone(), b.clone(), b, a]
+    );
 }
 
 #[test]

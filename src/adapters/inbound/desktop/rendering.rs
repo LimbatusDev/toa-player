@@ -35,10 +35,13 @@ impl Controller {
         let library_changed = !self.catalog.borrow().is_current(library);
         let rebuild = previous.is_none()
             || library_changed
-            || (update.playlists && self.catalog.borrow().missing_playlist_tracks(library))
+            || (update.playlists
+                && self
+                    .playlists
+                    .borrow()
+                    .needs_rebuild(library, &self.catalog.borrow()))
             || (previous != Some(status.revision)
-                && !matches!(change, QueueChange::Cursor)
-                && self.catalog.borrow().missing_queue_tracks(queue));
+                && change.needs_rebuild(&self.catalog.borrow(), queue, status.upcoming));
         if rebuild {
             if library_changed {
                 self.catalog
@@ -49,9 +52,7 @@ impl Controller {
             change = QueueChange::Reset;
         }
         let screen = ui.global::<Nav>().get_screen();
-        if (update.favorites && screen == Screen::Favorites)
-            || (update.playlists && screen == Screen::Playlists)
-        {
+        if update.favorites && screen == Screen::Favorites {
             ui.global::<Selection>().invoke_clear();
         }
         if update.favorites || rebuild {
@@ -62,12 +63,16 @@ impl Controller {
             self.catalog.borrow_mut().following(&music, library);
         }
         if update.playlists || rebuild {
-            self.playlists.borrow_mut().refresh(
+            let changed = self.playlists.borrow_mut().refresh(
                 &music,
                 library,
                 &self.catalog.borrow(),
                 update.select_playlist,
+                rebuild,
             );
+            if changed && screen == Screen::Playlists && !ui.global::<Nav>().get_player_open() {
+                ui.global::<Selection>().invoke_clear();
+            }
         }
         let track = status.track;
         self.lyrics

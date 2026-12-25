@@ -71,6 +71,35 @@ fn playlist_rows_keep_their_indices_when_files_leave_the_library() {
 }
 
 #[test]
+fn editing_another_list_keeps_the_visible_rows_until_the_catalog_changes() {
+    use toa_core::ports::inbound::PlaylistEdit;
+    let ui = test_window();
+    let dir = tempfile::tempdir().unwrap();
+    let mut player = test_player(dir.path());
+    for name in ["Mix", "Other"] {
+        player
+            .edit_playlist("", PlaylistEdit::Create(name.into(), vec!["a".into()]))
+            .unwrap();
+    }
+    let (controller, work, rx) = test_controller(&ui, &player);
+    let handle = worker::start(player, work, controller.sender.clone(), |_| {});
+    let music = ui.global::<Music>();
+    let original = music.get_playlist_songs();
+    for (track, reused) in [("a", true), ("unknown", false)] {
+        controller.submit(Job::Playlist(
+            "Other".into(),
+            PlaylistEdit::Append(vec![track.into()]),
+        ));
+        controller.handle(rx.recv_timeout(Duration::from_secs(5)).unwrap());
+        assert_eq!(music.get_playlist_songs() == original, reused);
+    }
+    controller.submit(Job::Shutdown);
+    handle.join().unwrap();
+    music.invoke_select_playlist(1);
+    assert_eq!(music.get_playlist_songs().row_count(), 3);
+}
+
+#[test]
 fn playlist_selection_follows_only_committed_creates_and_renames() {
     use toa_core::ports::inbound::PlaylistEdit;
 

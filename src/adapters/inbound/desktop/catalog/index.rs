@@ -175,14 +175,6 @@ impl Index {
                 .eq(&library.folders)
     }
 
-    pub fn missing_playlist_tracks(&self, library: &Library) -> bool {
-        library
-            .playlists
-            .values()
-            .flat_map(|ids| ids.iter())
-            .any(|id| !self.by_id.contains_key(id))
-    }
-
     pub fn missing_queue_tracks(&self, queue: &[Arc<Track>]) -> bool {
         let mut seen = HashSet::new();
         queue.iter().any(|track| match self.song(&track.id) {

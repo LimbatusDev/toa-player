@@ -140,8 +140,8 @@ impl Catalog {
         self.index.is_current(library)
     }
 
-    pub fn missing_playlist_tracks(&self, library: &Library) -> bool {
-        self.index.missing_playlist_tracks(library)
+    pub fn has_extra_albums(&self) -> bool {
+        self.index.albums.len() > self.index.library_albums
     }
 
     pub fn missing_queue_tracks(&self, queue: &[Arc<Track>]) -> bool {
