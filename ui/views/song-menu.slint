@@ -34,12 +34,12 @@ export component SongMenu inherits MenuOverlay {
     property <bool> single: Selection.songs.length == 1;
     property <bool> local-file: single && track.path != "";
     property <bool> in-playlist: !Nav.player-open && Nav.screen == Screen.playlists && single
-        && Selection.anchor >= 0 && Selection.anchor < Music.playlist-songs.length;
+        && Selection.menu-row >= 0 && Selection.menu-row < Music.playlist-songs.length;
     property <bool> in-queue: Nav.player-open && Nav.pane == PlayerPane.queue && single
-        && Selection.anchor >= 0 && Selection.anchor < Music.up-next.length;
-    property <bool> can-move-up: (in-playlist || in-queue) && Selection.anchor > 0;
-    property <bool> can-move-down: (in-playlist && Selection.anchor + 1 < Music.playlist-songs.length)
-        || (in-queue && Selection.anchor + 1 < Music.up-next.length);
+        && Selection.menu-row >= 0 && Selection.menu-row < Music.up-next.length;
+    property <bool> can-move-up: (in-playlist || in-queue) && Selection.menu-row > 0;
+    property <bool> can-move-down: (in-playlist && Selection.menu-row + 1 < Music.playlist-songs.length)
+        || (in-queue && Selection.menu-row + 1 < Music.up-next.length);
     property <int> extra-items: (local-file ? 2 : 0)
         + (single && !in-queue ? 1 : 0)
         + (in-playlist || in-queue ? 1 : 0)
@@ -92,26 +92,26 @@ export component SongMenu inherits MenuOverlay {
             if root.can-move-up: MenuItem {
                 label: @tr("NowPlayingView" => "Move up");
                 clicked => {
-                    if root.in-playlist { Music.edit-playlist(PlaylistAction.move-up, "", Selection.anchor); }
-                    else { Music.action(Action.move-up, Selection.anchor); }
+                    if root.in-playlist { Music.edit-playlist(PlaylistAction.move-up, "", Selection.menu-row); }
+                    else { Music.action(Action.move-up, Selection.menu-row); }
                     Selection.clear();
                 }
             }
             if root.can-move-down: MenuItem {
                 label: @tr("NowPlayingView" => "Move down");
                 clicked => {
-                    if root.in-playlist { Music.edit-playlist(PlaylistAction.move-down, "", Selection.anchor); }
-                    else { Music.action(Action.move-down, Selection.anchor); }
+                    if root.in-playlist { Music.edit-playlist(PlaylistAction.move-down, "", Selection.menu-row); }
+                    else { Music.action(Action.move-down, Selection.menu-row); }
                     Selection.clear();
                 }
             }
             if root.in-playlist: MenuItem {
                 label: @tr("PlaylistsView" => "Remove from playlist");
-                clicked => { Music.edit-playlist(PlaylistAction.remove, "", Selection.anchor); Selection.clear(); }
+                clicked => { Music.edit-playlist(PlaylistAction.remove, "", Selection.menu-row); Selection.clear(); }
             }
             if root.in-queue: MenuItem {
                 label: @tr("NowPlayingView" => "Remove from queue");
-                clicked => { Music.action(Action.remove, Selection.anchor); Selection.clear(); }
+                clicked => { Music.action(Action.remove, Selection.menu-row); Selection.clear(); }
             }
             Rectangle { height: 1px; background: Theme.line; }
             MenuItem {

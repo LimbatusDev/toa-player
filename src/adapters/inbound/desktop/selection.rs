@@ -128,7 +128,8 @@ impl Controller {
     fn select_song_list(&self, songs: Vec<SongRef>) {
         let ui = self.ui();
         let selection = ui.global::<Selection>();
-        selection.set_anchor(-1);
+        selection.set_range_anchor(-1);
+        selection.set_menu_row(-1);
         selection.set_rows(ModelRc::default());
         show_selection(&selection, &self.catalog.borrow(), songs);
     }
@@ -164,12 +165,14 @@ impl Controller {
         } else {
             vec![false; songs.row_count()]
         };
-        let anchor = selection.get_anchor() as usize;
+        let anchor = selection.get_range_anchor() as usize;
+        // A toggled-off row can still anchor a Shift range, never a menu edit.
+        selection.set_menu_row(if context { row } else { -1 });
         if context {
             if !rows[index] {
                 rows.fill(false);
                 rows[index] = true;
-                selection.set_anchor(row);
+                selection.set_range_anchor(row);
             }
         } else if range && anchor < rows.len() {
             if !toggle {
@@ -181,7 +184,7 @@ impl Controller {
                 rows.fill(false);
             }
             rows[index] = !rows[index];
-            selection.set_anchor(row);
+            selection.set_range_anchor(row);
         }
         let selected: Vec<_> = rows
             .iter()

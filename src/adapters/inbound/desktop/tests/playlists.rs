@@ -2,6 +2,29 @@ use super::super::{DesktopError, PlaylistAction, Selection};
 use super::*;
 
 #[test]
+fn context_menu_targets_the_selected_occurrence_after_a_toggle() {
+    use toa_core::ports::inbound::PlaylistEdit;
+    let ui = test_window();
+    let dir = tempfile::tempdir().unwrap();
+    let mut player = test_player(dir.path());
+    player
+        .edit_playlist(
+            "",
+            PlaylistEdit::Create("Mix".into(), vec!["a".into(), "b".into(), "a".into()]),
+        )
+        .unwrap();
+    let (_controller, _, _) = test_controller(&ui, &player);
+    let rows = ui.global::<Music>().get_playlist_songs();
+    let selection = ui.global::<Selection>();
+    selection.invoke_select(rows.clone(), 2, false, false, false);
+    selection.invoke_select(rows.clone(), 1, true, false, false);
+    selection.invoke_select(rows.clone(), 1, true, false, false);
+    selection.invoke_select(rows, 2, false, false, true);
+    assert_eq!(selection.get_menu_row(), 2);
+    assert_eq!(selection.get_range_anchor(), 1);
+}
+
+#[test]
 fn playlist_rows_keep_their_indices_when_files_leave_the_library() {
     use toa_core::ports::inbound::PlaylistEdit;
     let ui = test_window();

@@ -38,7 +38,8 @@ export global Browse {
 }
 
 export global Selection {
-    in-out property <int> anchor: -1;
+    in-out property <int> range-anchor: -1;
+    in-out property <int> menu-row: -1;
     in-out property <[bool]> rows;
     in-out property <[SongRef]> songs;
     in property <bool> all-liked;
@@ -66,7 +67,8 @@ export global Selection {
 
     public function clear() {
         menu-open = false;
-        anchor = -1;
+        range-anchor = -1;
+        menu-row = -1;
         rows = [];
         songs = [];
     }
