@@ -5,6 +5,19 @@ use slint::ComponentHandle;
 use std::{rc::Rc, time::Duration};
 use toa_core::ports::inbound::Command;
 
+fn debounce(timer: &slint::Timer, query: slint::SharedString, update: impl Fn(&str) + 'static) {
+    timer.stop();
+    if query.trim().is_empty() {
+        update("");
+    } else {
+        timer.start(
+            slint::TimerMode::SingleShot,
+            Duration::from_millis(150),
+            move || update(&query),
+        );
+    }
+}
+
 impl Controller {
     pub(super) fn bind_browse(self: &Rc<Self>, ui: &AppWindow) {
         let music = ui.global::<Music>();
@@ -17,23 +30,13 @@ impl Controller {
         });
         let c = self.clone();
         ui.global::<Browse>().on_update(move || {
-            filter.stop();
             let c = c.clone();
-            let empty = c.ui().global::<Browse>().get_query().trim().is_empty();
-            let update = move || {
+            let query = c.ui().global::<Browse>().get_query();
+            debounce(&filter, query, move |_| {
                 let ui = c.ui();
                 ui.global::<Selection>().invoke_clear();
                 c.catalog.borrow_mut().update_browse(&ui);
-            };
-            if empty {
-                update();
-            } else {
-                filter.start(
-                    slint::TimerMode::SingleShot,
-                    Duration::from_millis(150),
-                    update,
-                );
-            }
+            });
         });
         let c = self.clone();
         ui.global::<Browse>().on_enter(move |index| {
@@ -55,24 +58,15 @@ impl Controller {
             }
         });
         let c = self.clone();
-        let debounce = slint::Timer::default();
+        let search = slint::Timer::default();
         music.on_search(move |query| {
-            debounce.stop();
             c.ui().global::<Selection>().invoke_clear();
-            if query.trim().is_empty() {
-                c.catalog.borrow_mut().search(&c.ui().global::<Music>(), "");
-                return;
-            }
             let c = c.clone();
-            debounce.start(
-                slint::TimerMode::SingleShot,
-                Duration::from_millis(150),
-                move || {
-                    c.catalog
-                        .borrow_mut()
-                        .search(&c.ui().global::<Music>(), &query);
-                },
-            );
+            debounce(&search, query, move |query| {
+                c.catalog
+                    .borrow_mut()
+                    .search(&c.ui().global::<Music>(), query);
+            });
         });
         let c = self.clone();
         music.on_toggle_favorite(move || {

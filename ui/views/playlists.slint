@@ -5,7 +5,7 @@ import { Heading, IconButton, PillButton, Pressable, ListView, SectionTitle } fr
 import { IconName } from "../components/icons.slint";
 import { MoreButton } from "../components/detail-header.slint";
 import { CoverList } from "../components/songs.slint";
-import { DangerPill, MenuHeader, MenuItem, MenuOverlay, MenuPanel } from "../components/menus.slint";
+import { DangerPill, DeleteConfirmation, MenuHeader, MenuItem, MenuOverlay, MenuPanel } from "../components/menus.slint";
 
 component PlaylistRow inherits Pressable {
     in property <string> name;
@@ -391,50 +391,17 @@ export component PlaylistsView inherits Rectangle {
                 }
             }
 
-            if root.confirming-delete: VerticalLayout {
-                padding: 24px;
-                spacing: 12px;
-                HorizontalLayout {
-                    SectionTitle {
-                        text: @tr("Delete playlist");
-                        horizontal-stretch: 1;
-                        vertical-alignment: center;
-                    }
-                    IconButton {
-                        label: @tr("SongMenu" => "Close");
-                        icon: IconName.close;
-                        clicked => { root.close-overlays(); }
-                    }
-                }
-                Text {
-                    text: root.current-name;
-                    color: Theme.ink;
-                    font-size: 15px;
-                    font-weight: 600;
-                    overflow: elide;
-                }
-                Text {
-                    text: @tr("This removes the playlist only; your songs stay in the library.");
-                    color: Theme.muted;
-                    font-size: 14px;
-                    wrap: word-wrap;
-                    vertical-stretch: 1;
-                }
-                HorizontalLayout {
-                    alignment: end;
-                    spacing: 10px;
-                    PillButton {
-                        ghost: true;
-                        text: @tr("SettingsView" => "Cancel");
-                        clicked => { root.close-overlays(); }
-                    }
-                    DangerPill {
-                        side-padding: 22px;
-                        text: @tr("Delete");
-                        clicked => {
-                            Music.edit-playlist(PlaylistAction.delete-list, "", 0);
-                            root.close-overlays();
-                        }
+            if root.confirming-delete: DeleteConfirmation {
+                title: @tr("Delete playlist");
+                subject: root.current-name;
+                message: @tr("This removes the playlist only; your songs stay in the library.");
+                cancel => { root.close-overlays(); }
+                DangerPill {
+                    side-padding: 22px;
+                    text: @tr("Delete");
+                    clicked => {
+                        Music.edit-playlist(PlaylistAction.delete-list, "", 0);
+                        root.close-overlays();
                     }
                 }
             }

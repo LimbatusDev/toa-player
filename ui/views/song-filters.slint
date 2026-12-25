@@ -1,27 +1,14 @@
 import { LibraryTab, Nav, Screen } from "../navigation.slint";
 import { Browse, Music } from "../music.slint";
 import { Theme } from "../theme.slint";
-import { Dropdown, IconButton, LinkButton } from "../components/controls.slint";
-import { IconName } from "../components/icons.slint";
+import { Dropdown, LinkButton } from "../components/controls.slint";
+import { SearchField } from "../components/search-field.slint";
 
 export component SongFilters inherits HorizontalLayout {
     in property <length> sidebar-width: 240px;
-    property <int> focus-request: Nav.search-focus;
     pure function fields(first: string) -> [string] {
         return [first, @tr("Title"), @tr("SongTable" => "Artist"), @tr("SongTable" => "Album"),
                 @tr("SongTable" => "Duration"), @tr("Year"), @tr("Genre")];
-    }
-    init => {
-        if Nav.search-focus > 0 {
-            filter.focus();
-            Nav.search-focus = 0;
-        }
-    }
-    changed focus-request => {
-        if self.focus-request > 0 {
-            filter.focus();
-            Nav.search-focus = 0;
-        }
     }
     spacing: 49px;
     padding-left: 40px;
@@ -66,42 +53,12 @@ export component SongFilters inherits HorizontalLayout {
             current-index: Browse.filter-field;
             selected(index) => { Browse.filter-field = index; Browse.update(); }
         }
-        Rectangle {
-            height: 40px;
+        SearchField {
             horizontal-stretch: 1;
-            border-radius: 10px;
-            border-width: filter.has-focus ? 2px : 1px;
-            border-color: filter.has-focus ? Theme.accent : Theme.line;
-            Text {
-                x: 14px;
-                width: parent.width - 28px;
-                height: parent.height;
-                color: Theme.muted;
-                vertical-alignment: center;
-                text: Browse.query == "" ? @tr("Search…") : "";
-                overflow: elide;
-            }
-            filter := TextInput {
-                x: 14px;
-                width: parent.width - 52px;
-                height: parent.height;
-                color: Theme.ink;
-                vertical-alignment: center;
-                text <=> Browse.query;
-                enabled: Nav.screen == Screen.library && !Nav.player-open && !Nav.about-open && !Music.compact;
-                changed has-focus => { Nav.editing = self.has-focus; }
-                single-line: true;
-                accessible-label: @tr("Search…");
-                edited => { Browse.update(); }
-            }
-            if Browse.query != "": IconButton {
-                x: parent.width - self.width;
-                size: 40px;
-                icon-size: 17px;
-                icon: IconName.close;
-                label: @tr("Clear search");
-                clicked => { Browse.query = ""; Browse.update(); filter.focus(); }
-            }
+            show-icon: false;
+            query <=> Browse.query;
+            enabled: Nav.screen == Screen.library && !Nav.player-open && !Nav.about-open && !Music.compact;
+            edited => { Browse.update(); }
         }
     }
 }

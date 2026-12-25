@@ -1,5 +1,5 @@
 import { Theme } from "../theme.slint";
-import { Nav } from "../navigation.slint";
+import { SearchField } from "search-field.slint";
 import { Music } from "../music.slint";
 import { Pressable, IconButton } from "controls.slint";
 import { Icon, IconName } from "icons.slint";
@@ -23,14 +23,6 @@ export component DetailHeader inherits HorizontalLayout {
     in property <bool> show-more: true;
     callback back();
     callback open-menu(length, length);
-
-    property <int> focus-request: Nav.search-focus;
-    changed focus-request => {
-        if self.focus-request > 0 && root.search-enabled {
-            search-input.focus();
-            Nav.search-focus = 0;
-        }
-    }
 
     vertical-stretch: 0;
     padding-left: 40px;
@@ -72,60 +64,14 @@ export component DetailHeader inherits HorizontalLayout {
 
     Rectangle { horizontal-stretch: 1; }
 
-    Rectangle {
+    SearchField {
         width: min(260px, max(160px, root.width * 0.28));
         height: 36px;
-        border-radius: 10px;
-        border-width: search-input.has-focus ? 2px : 1px;
-        border-color: search-input.has-focus ? Theme.accent : Theme.line;
-
-        Icon {
-            x: 11px;
-            y: (parent.height - self.height) / 2;
-            name: IconName.search;
-            size: 15px;
-            color: Theme.muted;
-        }
-
-        Text {
-            x: 34px;
-            width: parent.width - 66px;
-            height: parent.height;
-            color: Theme.muted;
-            font-size: 14px;
-            vertical-alignment: center;
-            text: Music.detail-query == "" ? root.placeholder : "";
-            overflow: elide;
-        }
-
-        search-input := TextInput {
-            x: 34px;
-            width: parent.width - (Music.detail-query != "" ? 68px : 44px);
-            height: parent.height;
-            color: Theme.ink;
-            font-size: 14px;
-            vertical-alignment: center;
-            text <=> Music.detail-query;
-            enabled: root.search-enabled;
-            changed has-focus => { Nav.editing = self.has-focus; }
-            single-line: true;
-            accessible-label: root.placeholder;
-            edited => { Music.filter-detail(); }
-        }
-
-        if Music.detail-query != "": IconButton {
-            x: parent.width - self.width - 2px;
-            y: (parent.height - self.height) / 2;
-            size: 32px;
-            icon-size: 15px;
-            icon: IconName.close;
-            label: @tr("SongFilters" => "Clear search");
-            clicked => {
-                Music.detail-query = "";
-                Music.filter-detail();
-                search-input.focus();
-            }
-        }
+        text-size: 14px;
+        query <=> Music.detail-query;
+        placeholder: root.placeholder;
+        enabled: root.search-enabled;
+        edited => { Music.filter-detail(); }
     }
 
     if root.show-more: VerticalLayout {

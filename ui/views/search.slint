@@ -1,17 +1,11 @@
 import { Theme } from "../theme.slint";
 import { Music } from "../music.slint";
 import { Nav, Screen } from "../navigation.slint";
-import { Heading, SectionTitle, IconButton } from "../components/controls.slint";
-import { Icon, IconName } from "../components/icons.slint";
+import { Heading, SectionTitle } from "../components/controls.slint";
+import { SearchField } from "../components/search-field.slint";
 import { SongTable } from "../components/song-table.slint";
 
 export component SearchView inherits Rectangle {
-    property <int> focus-request: Nav.search-focus;
-    init => { query.focus(); Nav.search-focus = 0; }
-    changed focus-request => {
-        if self.focus-request > 0 { query.focus(); Nav.search-focus = 0; }
-    }
-
     VerticalLayout {
         padding-left: 40px;
         padding-right: 40px;
@@ -19,50 +13,15 @@ export component SearchView inherits Rectangle {
         padding-bottom: 24px;
         spacing: 14px;
         Heading { text: @tr("Search"); }
-        Rectangle {
+        SearchField {
             height: 44px;
-            border-radius: 22px;
-            background: Theme.surface;
-            border-width: query.has-focus ? 2px : 0px;
-            border-color: Theme.accent;
-            Icon {
-                x: 15px;
-                y: 12px;
-                name: IconName.search;
-                size: 20px;
-                color: query.has-focus ? Theme.accent : Theme.muted;
-            }
-            if Nav.query == "": Text {
-                x: 46px;
-                width: parent.width - 60px;
-                height: parent.height;
-                text: @tr("Song, album or artist");
-                vertical-alignment: center;
-                overflow: elide;
-                color: Theme.muted;
-            }
-            query := TextInput {
-                x: 46px;
-                width: parent.width - 90px;
-                height: parent.height;
-                text <=> Nav.query;
-                color: Theme.ink;
-                vertical-alignment: center;
-                accessible-label: @tr("Search for a song, album or artist");
-                single-line: true;
-                enabled: Nav.screen == Screen.search && !Nav.player-open && !Nav.about-open && !Music.compact;
-                changed has-focus => { Nav.editing = self.has-focus; }
-                edited => { Music.search(self.text); }
-            }
-            if Nav.query != "": IconButton {
-                x: parent.width - self.width - 2px;
-                y: 2px;
-                size: 40px;
-                icon-size: 17px;
-                icon: IconName.close;
-                label: @tr("SongFilters" => "Clear search");
-                clicked => { Nav.query = ""; Music.search(""); query.focus(); }
-            }
+            prominent: true;
+            auto-focus: true;
+            query <=> Nav.query;
+            placeholder: @tr("Song, album or artist");
+            label: @tr("Search for a song, album or artist");
+            enabled: Nav.screen == Screen.search && !Nav.player-open && !Nav.about-open && !Music.compact;
+            edited => { Music.search(Nav.query); }
         }
         HorizontalLayout {
             alignment: start;

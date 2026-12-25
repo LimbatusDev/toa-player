@@ -1,5 +1,52 @@
 import { Theme } from "../theme.slint";
-import { Pressable } from "controls.slint";
+import { IconButton, PillButton, Pressable, SectionTitle } from "controls.slint";
+import { IconName } from "icons.slint";
+
+export component DeleteConfirmation inherits VerticalLayout {
+    in property <string> title;
+    in property <string> subject;
+    in property <string> message;
+    callback cancel();
+
+    padding: 24px;
+    spacing: 12px;
+    HorizontalLayout {
+        SectionTitle {
+            text: root.title;
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+        }
+        IconButton {
+            label: @tr("SongMenu" => "Close");
+            icon: IconName.close;
+            clicked => { root.cancel(); }
+        }
+    }
+    Text {
+        text: root.subject;
+        color: Theme.ink;
+        font-size: 15px;
+        font-weight: 600;
+        overflow: elide;
+    }
+    Text {
+        text: root.message;
+        color: Theme.muted;
+        font-size: 14px;
+        wrap: word-wrap;
+        vertical-stretch: 1;
+    }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 10px;
+        PillButton {
+            ghost: true;
+            text: @tr("SettingsView" => "Cancel");
+            clicked => { root.cancel(); }
+        }
+        @children
+    }
+}
 
 export component MenuItem inherits Pressable {
     in property <color> text-color: Theme.ink;

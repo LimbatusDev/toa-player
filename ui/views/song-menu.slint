@@ -3,7 +3,7 @@ import { Nav, PlayerPane, Screen } from "../navigation.slint";
 import { Theme } from "../theme.slint";
 import { IconButton, LinkButton, PillButton, ListView, ScrollPane, SectionTitle } from "../components/controls.slint";
 import { IconName } from "../components/icons.slint";
-import { DangerPill, MenuHeader, MenuItem, MenuOverlay, MenuPanel } from "../components/menus.slint";
+import { DangerPill, DeleteConfirmation, MenuHeader, MenuItem, MenuOverlay, MenuPanel } from "../components/menus.slint";
 
 component Detail inherits HorizontalLayout {
     in property <string> label;
@@ -213,58 +213,25 @@ export component SongMenu inherits MenuOverlay {
                 }
             }
         }
-        if root.confirming-delete: VerticalLayout {
-            padding: 24px;
-            spacing: 12px;
-            HorizontalLayout {
-                SectionTitle {
-                    text: @tr("Remove from library");
-                    horizontal-stretch: 1;
-                    vertical-alignment: center;
-                }
-                IconButton {
-                    label: @tr("Close");
-                    icon: IconName.close;
-                    clicked => { Selection.menu-open = false; }
+        if root.confirming-delete: DeleteConfirmation {
+            title: @tr("Remove from library");
+            subject: root.single ? root.track.title : @tr("LibraryView" => "{} selected", Selection.songs.length);
+            message: Selection.has-local-files
+                ? @tr("You can remove it from your Toa library only, or also move the audio files to the Trash.")
+                : @tr("This will hide it from your Toa library.");
+            cancel => { Selection.menu-open = false; }
+            PillButton {
+                text: @tr("Library only");
+                clicked => {
+                    Selection.remove-from-library(false);
+                    Selection.clear();
                 }
             }
-            Text {
-                text: root.single ? root.track.title : @tr("LibraryView" => "{} selected", Selection.songs.length);
-                color: Theme.ink;
-                font-size: 15px;
-                font-weight: 600;
-                overflow: elide;
-            }
-            Text {
-                text: Selection.has-local-files
-                    ? @tr("You can remove it from your Toa library only, or also move the audio files to the Trash.")
-                    : @tr("This will hide it from your Toa library.");
-                color: Theme.muted;
-                font-size: 14px;
-                wrap: word-wrap;
-                vertical-stretch: 1;
-            }
-            HorizontalLayout {
-                alignment: end;
-                spacing: 10px;
-                PillButton {
-                    ghost: true;
-                    text: @tr("SettingsView" => "Cancel");
-                    clicked => { Selection.menu-open = false; }
-                }
-                PillButton {
-                    text: @tr("Library only");
-                    clicked => {
-                        Selection.remove-from-library(false);
-                        Selection.clear();
-                    }
-                }
-                if Selection.has-local-files: DangerPill {
-                    text: @tr("Move to Trash");
-                    clicked => {
-                        Selection.remove-from-library(true);
-                        Selection.clear();
-                    }
+            if Selection.has-local-files: DangerPill {
+                text: @tr("Move to Trash");
+                clicked => {
+                    Selection.remove-from-library(true);
+                    Selection.clear();
                 }
             }
         }
