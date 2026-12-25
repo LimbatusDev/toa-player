@@ -199,10 +199,7 @@ pub trait MusicStore: PlaylistStore + PreferenceStore + SessionStore {
         &mut self,
         removed: &HashSet<TrackId>,
         exclude: bool,
-    ) -> Result<(), StorageError> {
-        let _ = (removed, exclude);
-        Ok(())
-    }
+    ) -> Result<(), StorageError>;
 }
 
 pub trait SessionStore {
