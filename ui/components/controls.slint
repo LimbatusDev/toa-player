@@ -73,6 +73,7 @@ export component Pressable inherits Rectangle {
 export component Dropdown inherits Pressable {
     in property <[string]> model;
     in property <int> current-index;
+    in property <int> hidden-index: -1;
     callback selected(int);
 
     property <string> current-text: current-index >= 0 && current-index < model.length ? model[current-index] : "";
@@ -132,8 +133,9 @@ export component Dropdown inherits Pressable {
             VerticalLayout {
                 padding: 6px;
                 spacing: 2px;
-                for item[i] in root.model: Pressable {
-                    label: item;
+                for slot in root.model.length - (root.hidden-index >= 0 ? 1 : 0): Pressable {
+                    property <int> i: root.hidden-index >= 0 && slot >= root.hidden-index ? slot + 1 : slot;
+                    label: root.model[i];
                     height: 36px;
                     border-radius: 7px;
                     background: self.hovered ? Theme.line : transparent;
@@ -147,7 +149,7 @@ export component Dropdown inherits Pressable {
                         padding-left: 12px;
                         padding-right: 12px;
                         Text {
-                            text: item;
+                            text: root.model[i];
                             color: i == root.current-index ? Theme.accent : Theme.ink;
                             font-size: 15px;
                             font-weight: i == root.current-index ? 600 : 500;

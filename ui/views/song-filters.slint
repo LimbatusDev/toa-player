@@ -1,4 +1,4 @@
-import { Nav, Screen } from "../navigation.slint";
+import { LibraryTab, Nav, Screen } from "../navigation.slint";
 import { Browse, Music } from "../music.slint";
 import { Theme } from "../theme.slint";
 import { Dropdown, IconButton, LinkButton } from "../components/controls.slint";
@@ -43,7 +43,9 @@ export component SongFilters inherits HorizontalLayout {
                 horizontal-stretch: 1;
                 label: @tr("Sort by");
                 model: root.fields(@tr("Default"));
-                current-index: Browse.sort-field;
+                // Sorting releases by the grouping key would leave them all tied.
+                hidden-index: Nav.library-tab == LibraryTab.artists ? 2 : Nav.library-tab == LibraryTab.genres ? 6 : -1;
+                current-index: Browse.sort-field == self.hidden-index ? 0 : Browse.sort-field;
                 selected(index) => { Browse.sort-field = index; Browse.update(); }
             }
             LinkButton {

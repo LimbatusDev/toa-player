@@ -54,6 +54,40 @@ fn browse_timings() {
 }
 
 #[test]
+fn group_albums_and_playback_follow_the_selected_sort() {
+    let ui = test_window();
+    let browse = ui.global::<Browse>();
+    let mut catalog = Catalog::default();
+    let library = toa_core::application::Library {
+        tracks: [("A", 2024), ("B", 1999)]
+            .map(|(album, year)| Track {
+                artist: "Ana".into(),
+                genre: "Jazz".into(),
+                album: album.into(),
+                year: Some(year),
+                ..Track::from_path(format!("{album}.wav").into())
+            })
+            .to_vec()
+            .into(),
+        ..Default::default()
+    };
+    catalog.rebuild(&ui, &library, &[]);
+    browse.set_sort_field(5);
+    for tab in [LibraryTab::Artists, LibraryTab::Genres] {
+        ui.global::<Nav>().set_library_tab(tab);
+        for (descending, first) in [(false, 1), (true, 0)] {
+            browse.set_descending(descending);
+            catalog.update_browse(&ui);
+            assert_eq!(browse.get_group_albums().row_data(0), Some(first));
+            assert_eq!(
+                catalog.group_tracks(0)[0].id,
+                library.tracks[first as usize].id
+            );
+        }
+    }
+}
+
+#[test]
 fn only_active_tab_refreshes_and_groups_keep_their_selections() {
     use toa_core::application::Library;
     let ui = test_window();

@@ -85,6 +85,13 @@ impl Catalog {
             }
         }
         self.groups = buckets.into_values().collect();
+        // The sidebar stays alphabetical; sort releases within each group.
+        let group_field = if by_genre { Field::Genre } else { Field::Artist };
+        if filter.sort.is_some_and(|field| field != group_field) {
+            for (_, albums) in &mut self.groups {
+                Self::sort_albums(&self.index, albums, filter);
+            }
+        }
         if filter.descending {
             self.groups.reverse();
         }
@@ -149,10 +156,16 @@ impl Catalog {
                     .matches_album(&groups[i], &filter.query, filter.field, None)
             })
             .collect();
+        Self::sort_albums(&self.index, &mut albums, filter);
+        albums
+    }
+
+    fn sort_albums(index: &super::Index, albums: &mut [usize], filter: &Filter) {
+        let groups = &index.albums;
         match filter.sort {
             Some(Field::Title | Field::Album) => {
                 albums.sort_by_cached_key(|&i| {
-                    self.index.normalized_field(groups[i].rows[0], Field::Album)
+                    index.normalized_field(groups[i].rows[0], Field::Album)
                 });
             }
             Some(Field::Artist) => albums.sort_by_key(|&i| &groups[i].artist),
@@ -169,7 +182,6 @@ impl Catalog {
         if filter.descending {
             albums.reverse();
         }
-        albums
     }
 
     pub fn enter(&mut self, ui: &AppWindow, index: i32) {
