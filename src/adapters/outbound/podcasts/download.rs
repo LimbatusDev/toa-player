@@ -1,7 +1,7 @@
 //! HTTP fetching for RSS feeds, podcast covers, and audio episode downloads.
 
 use std::{
-    fs::{self, File},
+    fs,
     io::{self, Read, Write},
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
@@ -144,14 +144,12 @@ pub fn download_episode(
         return Err(PodcastError::Cancelled);
     }
     let show_dir = download_dir.join(sanitize_filename(podcast_title, "Podcast"));
-    fs::create_dir_all(&show_dir).map_err(|e| PodcastError::Io(e.to_string()))?;
+    fs::create_dir_all(&show_dir).map_err(io_error)?;
 
     let ext = extension_from_url(url);
     let short_hash = format!("{:x}", md5::compute(guid.as_bytes()));
-    let stem = sanitize_filename(episode_title, "episode");
-    let filename = format!("{stem}-{}.{ext}", &short_hash[..8]);
-    let target = show_dir.join(filename);
-    let part = show_dir.join(format!(".{stem}-{}.part", &short_hash[..8]));
+    let title = sanitize_filename(episode_title, "episode");
+    let stem = format!("{title}-{}", &short_hash[..8]);
 
     let http = crate::adapters::outbound::http_agent_stream(
         10,
@@ -164,7 +162,7 @@ pub fn download_episode(
         .call()
         .map_err(|e| PodcastError::Network(e.to_string()))?;
     let status = response.status().as_u16();
-    if !(200..=299).contains(&status) {
+    if status != 200 {
         return Err(PodcastError::Network(format!("HTTP {status}")));
     }
     let total = response
@@ -173,35 +171,24 @@ pub fn download_episode(
         .and_then(|v| v.to_str().ok())
         .and_then(|s| s.trim().parse::<u64>().ok())
         .filter(|&n| n > 0);
-    on_progress(0, total);
-
+    let mut file = tempfile::NamedTempFile::new_in(&show_dir).map_err(io_error)?;
     let mut reader = response.body_mut().as_reader();
-    let mut file = File::create(&part).map_err(|e| PodcastError::Io(e.to_string()))?;
+    on_progress(0, total);
     let mut buf = [0u8; 32 * 1024];
     let mut downloaded = 0u64;
     let mut last_report = Instant::now();
 
     loop {
         if cancel.load(Ordering::Relaxed) {
-            drop(file);
-            let _ = fs::remove_file(&part);
             return Err(PodcastError::Cancelled);
         }
         let read = match reader.read(&mut buf) {
             Ok(0) => break,
             Ok(n) => n,
             Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-            Err(e) => {
-                drop(file);
-                let _ = fs::remove_file(&part);
-                return Err(PodcastError::Network(e.to_string()));
-            }
+            Err(e) => return Err(PodcastError::Network(e.to_string())),
         };
-        if let Err(e) = file.write_all(&buf[..read]) {
-            drop(file);
-            let _ = fs::remove_file(&part);
-            return Err(PodcastError::Io(e.to_string()));
-        }
+        file.write_all(&buf[..read]).map_err(io_error)?;
         downloaded += read as u64;
         if last_report.elapsed() >= Duration::from_millis(80) {
             on_progress(downloaded, total);
@@ -209,19 +196,34 @@ pub fn download_episode(
         }
     }
 
-    if let Err(e) = file.sync_all() {
-        drop(file);
-        let _ = fs::remove_file(&part);
-        return Err(PodcastError::Io(e.to_string()));
+    if downloaded == 0 || total.is_some_and(|size| size != downloaded) {
+        return Err(PodcastError::Network("Incomplete episode download".into()));
     }
-    drop(file);
+    file.as_file().sync_all().map_err(io_error)?;
     on_progress(downloaded, total);
 
-    fs::rename(&part, &target).map_err(|e| {
-        let _ = fs::remove_file(&part);
-        PodcastError::Io(e.to_string())
-    })?;
-    Ok(target)
+    // Different shows can share a sanitized title and episode GUID. Reserve
+    // the final name atomically, including when two downloads finish together.
+    let mut target = show_dir.join(format!("{stem}.{ext}"));
+    let mut copy = 1;
+    loop {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(PodcastError::Cancelled);
+        }
+        match file.persist_noclobber(&target) {
+            Ok(_) => return Ok(target),
+            Err(e) if e.error.kind() == io::ErrorKind::AlreadyExists => {
+                file = e.file;
+                copy += 1;
+                target = show_dir.join(format!("{stem} ({copy}).{ext}"));
+            }
+            Err(e) => return Err(io_error(e.error)),
+        }
+    }
+}
+
+fn io_error(error: io::Error) -> PodcastError {
+    PodcastError::Io(error.to_string())
 }
 
 fn extension_from_url(url: &str) -> &'static str {
@@ -238,4 +240,40 @@ fn extension_from_url(url: &str) -> &'static str {
     } else {
         "mp3"
     }
+}
+
+#[test]
+fn duplicate_download_never_overwrites_an_existing_file() {
+    use std::net::TcpListener;
+    let dir = tempfile::tempdir().unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/episode.mp3", listener.local_addr().unwrap());
+    let server = std::thread::spawn(move || {
+        for body in ["one", "two"] {
+            let (mut socket, _) = listener.accept().unwrap();
+            let mut request = [0; 1024];
+            let _ = socket.read(&mut request).unwrap();
+            write!(
+                socket,
+                "HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\n{body}"
+            )
+            .unwrap();
+        }
+    });
+    let download = || {
+        download_episode(
+            &url,
+            dir.path(),
+            "Show",
+            "Episode",
+            "1",
+            &AtomicBool::new(false),
+            |_, _| {},
+        )
+    };
+    let first = download().unwrap();
+    let second = download().unwrap();
+    server.join().unwrap();
+    assert_eq!(fs::read(first).unwrap(), b"one");
+    assert_eq!(fs::read(second).unwrap(), b"two");
 }
