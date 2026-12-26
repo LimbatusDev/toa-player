@@ -256,7 +256,9 @@ pub(super) fn setup(
                 ..general
             },
         ) {
-            show_error(format!("Could not save settings. Changes apply only until you quit: {error}"));
+            show_error(format!(
+                "Could not save settings. Changes apply only until you quit: {error}"
+            ));
         }
     });
     settings.on_check_updates(|| {
