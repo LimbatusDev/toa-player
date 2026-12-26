@@ -161,6 +161,7 @@ impl<A: AudioOutput> Playback<A> {
         &mut self,
         tracks: Vec<Arc<Track>>,
         selected: Option<usize>,
+        position: Duration,
     ) -> Result<(), PlaybackError> {
         let start = selected.unwrap_or(0);
         if start >= tracks.len() {
@@ -172,10 +173,11 @@ impl<A: AudioOutput> Playback<A> {
             queue.shuffle(true);
         }
         let path = self.resolver.resolve(&queue.tracks[start].id)?;
-        self.output.play(&path, self.info.volume, Duration::ZERO)?;
+        let position = resume_position(position, queue.tracks[start].duration);
+        self.output.play(&path, self.info.volume, position)?;
         self.queue = queue;
         self.info.shuffle = shuffle;
-        self.begin_play(start, Duration::ZERO);
+        self.begin_play(start, position);
         self.info.state = PlaybackState::Playing;
         self.queue_dirty_from = Some(0);
         self.prepare_successor();
@@ -200,13 +202,25 @@ impl<A: AudioOutput> Playback<A> {
     }
 }
 
+fn resume_position(position: Duration, duration: Option<Duration>) -> Duration {
+    if duration.is_some_and(|end| position >= end) {
+        Duration::ZERO
+    } else {
+        position
+    }
+}
+
 impl<A: AudioOutput> PlaybackControls for Playback<A> {
     fn open(&mut self, path: PathBuf) -> Result<(), PlaybackError> {
         self.play_tracks(vec![Track::from_path(path)], 0)
     }
 
     fn play_tracks(&mut self, tracks: Vec<Track>, start: usize) -> Result<(), PlaybackError> {
-        self.play_collection(tracks.into_iter().map(Arc::new).collect(), Some(start))
+        self.play_collection(
+            tracks.into_iter().map(Arc::new).collect(),
+            Some(start),
+            Duration::ZERO,
+        )
     }
 
     fn toggle(&mut self) -> Result<(), PlaybackError> {

@@ -1,3 +1,4 @@
+mod playback;
 mod refresh;
 
 use refresh::Refresh;
@@ -10,14 +11,10 @@ use std::{
         Arc,
         atomic::{AtomicBool, Ordering},
     },
-    time::Duration,
 };
 
 use slint::{ComponentHandle, Image, Model, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel};
-use toa_core::{
-    domain::{Cover, PlaybackStatus, Track, TrackId},
-    ports::inbound::Command,
-};
+use toa_core::domain::Cover;
 
 use super::{
     AppWindow, Controller, EpisodeInfo, Event, PodcastInfo, PodcastSearchResult, PodcastState,
@@ -28,7 +25,7 @@ use crate::{
         FileActions,
         outbound::podcasts::{
             Episode, FeedFetch, Podcast, PodcastError, PodcastStore, SearchResult, download,
-            format_duration, itunes,
+            format_duration, itunes, store::EpisodeProgress,
         },
     },
     preferences,
@@ -101,9 +98,8 @@ pub(super) struct Podcasts {
     detail_generation: u64,
     search_results: Vec<SearchResult>,
     search_covers: Rc<VecModel<Image>>,
-    active_episode: Option<(String, String, PathBuf)>,
-    last_saved_position: u64,
-    pending_seek: Option<(PathBuf, u64)>,
+    active_episode: Option<EpisodeProgress>,
+    play_id: Option<u64>,
 }
 
 impl Podcasts {
@@ -142,8 +138,7 @@ impl Podcasts {
             search_results: Vec::new(),
             search_covers: Rc::new(VecModel::default()),
             active_episode: None,
-            last_saved_position: 0,
-            pending_seek: None,
+            play_id: None,
         };
         state.reload_from_store(None);
         state
@@ -214,7 +209,7 @@ impl Podcasts {
         let playing = self
             .active_episode
             .as_ref()
-            .is_some_and(|(feed, guid, _)| feed == &ep.podcast_url && guid == &ep.guid);
+            .is_some_and(|active| active.feed_url == ep.podcast_url && active.guid == ep.guid);
         let progress = match ep.duration_secs {
             Some(d) if d > 0 => (ep.position_secs as f32 / d as f32).clamp(0.0, 1.0),
             _ => 0.0,
@@ -244,8 +239,7 @@ impl Podcasts {
         }
     }
 
-    fn sync_ui(&mut self, ui: &AppWindow) {
-        let state = ui.global::<PodcastState>();
+    fn sync_podcast_rows(&self, state: &PodcastState<'_>) {
         let podcast_rows: Vec<PodcastInfo> = self
             .podcasts
             .iter()
@@ -259,7 +253,11 @@ impl Podcasts {
             })
             .collect();
         state.set_podcasts(Rc::new(VecModel::from(podcast_rows)).into());
+    }
 
+    fn sync_ui(&mut self, ui: &AppWindow) {
+        let state = ui.global::<PodcastState>();
+        self.sync_podcast_rows(&state);
         let covers: Vec<Option<Cover>> = self
             .podcasts
             .iter()
@@ -392,6 +390,7 @@ impl Controller {
     pub(super) fn bind_podcasts(self: &Rc<Self>, ui: &AppWindow, files: FileActions) {
         self.podcasts.borrow_mut().sync_ui(ui);
         self.spawn_episode_cover_loads();
+        self.bind_episode_playback(ui);
         let state = ui.global::<PodcastState>();
 
         let c = Rc::downgrade(self);
@@ -548,6 +547,13 @@ impl Controller {
             if let Some(refreshing) = &mut pod.refreshing {
                 refreshing.remove(&feed_url);
             }
+            if pod
+                .active_episode
+                .as_ref()
+                .is_some_and(|ep| ep.feed_url == feed_url)
+            {
+                pod.active_episode = None;
+            }
             for ((feed, _), download) in &pod.downloading {
                 if feed == &feed_url {
                     download.cancel.store(true, Ordering::Relaxed);
@@ -701,57 +707,6 @@ impl Controller {
         });
 
         let c = Rc::downgrade(self);
-        state.on_play_episode(move |index| {
-            let Some(c) = c.upgrade() else { return };
-            let track_and_seek = {
-                let mut pod = c.podcasts.borrow_mut();
-                let Some(podcast) = pod.selected_podcast().cloned() else {
-                    return;
-                };
-                let Some(ep_idx) = pod.episode_index_at(index) else {
-                    return;
-                };
-                let ep = pod.episodes[ep_idx].clone();
-                let Some(track) = build_episode_track(&podcast, &ep) else {
-                    return;
-                };
-                let local_path = ep.local_path.unwrap();
-                let resume = (!ep.played && ep.position_secs > 5).then_some(ep.position_secs);
-                pod.active_episode = Some((ep.podcast_url, ep.guid, local_path.clone()));
-                pod.last_saved_position = ep.position_secs;
-                pod.pending_seek = resume.map(|secs| (local_path, secs));
-                pod.sync_episodes_ui(&c.ui().global::<PodcastState>());
-                track
-            };
-            c.execute(Command::PlayTracks {
-                tracks: vec![track_and_seek.into()],
-                start: 0,
-            });
-        });
-
-        let c = Rc::downgrade(self);
-        state.on_enqueue_episode(move |index, next| {
-            let Some(c) = c.upgrade() else { return };
-            let track = {
-                let pod = c.podcasts.borrow();
-                let Some(podcast) = pod.selected_podcast() else {
-                    return;
-                };
-                let Some(ep_idx) = pod.episode_index_at(index) else {
-                    return;
-                };
-                let Some(track) = build_episode_track(podcast, &pod.episodes[ep_idx]) else {
-                    return;
-                };
-                track
-            };
-            c.execute(Command::Enqueue {
-                track: track.into(),
-                next,
-            });
-        });
-
-        let c = Rc::downgrade(self);
         state.on_delete_episode_file(move |index| {
             let Some(c) = c.upgrade() else { return };
             let mut pod = c.podcasts.borrow_mut();
@@ -782,13 +737,24 @@ impl Controller {
             let Some(ep_idx) = pod.episode_index_at(index) else {
                 return;
             };
-            let ep = pod.episodes[ep_idx].clone();
+            let ep = &pod.episodes[ep_idx];
             let next_played = !ep.played;
-            if let Some(store) = pod.store.as_ref() {
-                let _ = store.set_episode_played(&ep.podcast_url, &ep.guid, next_played);
+            let Some(store) = pod.store.as_ref() else {
+                return;
+            };
+            if let Err(error) = store.set_episode_played(&ep.podcast_url, &ep.guid, next_played) {
+                show_error(error.to_string());
+                return;
             }
-            let feed = ep.podcast_url;
-            pod.reload_from_store(Some(&feed));
+            if pod
+                .active_episode
+                .as_ref()
+                .is_some_and(|a| a.feed_url == ep.podcast_url && a.guid == ep.guid)
+                && let Some(active) = &mut pod.active_episode
+            {
+                active.played = next_played;
+            }
+            pod.reload_from_store(None);
             pod.sync_ui(&c.ui());
         });
 
@@ -799,8 +765,17 @@ impl Controller {
             let Some(feed_url) = pod.selected_podcast().map(|p| p.feed_url.clone()) else {
                 return;
             };
-            if let Some(store) = pod.store.as_ref() {
-                let _ = store.mark_all_played(&feed_url);
+            let Some(store) = pod.store.as_ref() else {
+                return;
+            };
+            if let Err(error) = store.mark_all_played(&feed_url) {
+                show_error(error.to_string());
+                return;
+            }
+            if let Some(active) = &mut pod.active_episode
+                && active.feed_url == feed_url
+            {
+                active.played = true;
             }
             pod.reload_from_store(Some(&feed_url));
             pod.sync_ui(&c.ui());
@@ -1022,88 +997,6 @@ impl Controller {
             }
         }
     }
-
-    pub(super) fn on_podcast_playback(&self, status: &PlaybackStatus<'_>) {
-        let seek_to = {
-            let mut pod = self.podcasts.borrow_mut();
-            let current_path = status.track.and_then(Track::local_path);
-            let mut seek_to = None;
-
-            if let Some((pending_path, secs)) = pod.pending_seek.as_ref()
-                && current_path == Some(pending_path.as_path())
-            {
-                seek_to = Some(*secs);
-                pod.pending_seek = None;
-            }
-
-            let active_matches = pod
-                .active_episode
-                .as_ref()
-                .is_some_and(|(_, _, path)| current_path == Some(path.as_path()));
-
-            if active_matches {
-                let (feed_url, guid, _) = pod.active_episode.clone().unwrap();
-                let pos = status.position.as_secs();
-                let duration_secs = status.duration.map(|d| d.as_secs()).filter(|&d| d > 0);
-                let finished = duration_secs.is_some_and(|d| pos + 10 >= d);
-                if finished || pos.abs_diff(pod.last_saved_position) >= 5 {
-                    pod.last_saved_position = if finished { 0 } else { pos };
-                    if let Some(store) = pod.store.as_ref() {
-                        let _ = store.set_episode_position(
-                            &feed_url,
-                            &guid,
-                            if finished { 0 } else { pos },
-                            finished,
-                        );
-                    }
-                    if let Some(ep) = pod
-                        .episodes
-                        .iter_mut()
-                        .find(|e| e.podcast_url == feed_url && e.guid == guid)
-                    {
-                        ep.position_secs = if finished { 0 } else { pos };
-                        if finished {
-                            ep.played = true;
-                        }
-                    }
-                    if finished {
-                        pod.update_episode_row(&feed_url, &guid);
-                    }
-                }
-            } else if pod.active_episode.is_some() {
-                pod.active_episode = None;
-                pod.pending_seek = None;
-                pod.sync_episodes_ui(&self.ui().global::<PodcastState>());
-            }
-            seek_to
-        };
-        if let Some(secs) = seek_to {
-            self.execute(Command::Seek(Duration::from_secs(secs)));
-        }
-    }
-}
-
-fn build_episode_track(podcast: &Podcast, ep: &Episode) -> Option<Track> {
-    let local_path = ep.local_path.as_ref().filter(|p| p.is_file())?.clone();
-    Some(Track {
-        id: TrackId::Local(local_path),
-        title: ep.title.clone(),
-        title_tagged: false,
-        artist: if podcast.author.is_empty() {
-            podcast.title.clone()
-        } else {
-            podcast.author.clone()
-        },
-        album: podcast.title.clone(),
-        album_artist: podcast.author.clone(),
-        genre: "Podcast".into(),
-        duration: ep.duration_secs.map(Duration::from_secs),
-        cover: podcast.cover_path.clone().map(|path| Cover {
-            path,
-            thumbnail: None,
-        }),
-        ..Track::default()
-    })
 }
 
 fn load_cached_cover_pixels(

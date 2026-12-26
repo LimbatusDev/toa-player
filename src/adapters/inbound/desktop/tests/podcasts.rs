@@ -42,3 +42,59 @@ fn late_refresh_does_not_restore_an_unsubscribed_show_or_change_selection() {
     assert_eq!(state.get_selected_index(), 0);
     assert_eq!(state.get_podcasts().row_data(0).unwrap().title, "A");
 }
+
+#[test]
+fn stopping_an_episode_preserves_its_resume_position() {
+    use toa_core::ports::inbound::Command;
+    let dir = tempfile::tempdir().unwrap();
+    let ui = test_window();
+    let mut player = Player::load(
+        crate::tests::Output::default(),
+        LocalFiles(cached_tags(dir.path().join("covers"))),
+        Database::open(&dir.path().join("music.sqlite3")).unwrap(),
+    )
+    .unwrap();
+    let (controller, work, _) = test_controller(&ui, &player);
+    let state = ui.global::<PodcastState>();
+    subscribe(&controller, "A");
+    let path = dir.path().join("one.mp3");
+    std::fs::write(&path, []).unwrap();
+    controller.handle_podcast_event(PodcastEvent::EpisodeDownloaded {
+        feed_url: "A".into(),
+        guid: "1".into(),
+        result: Ok(path),
+    });
+    let play = || {
+        state.invoke_play_episode(0);
+        let Job::Execute(command) = work.try_recv().unwrap() else {
+            panic!("missing play command")
+        };
+        command
+    };
+    let render = |player: &Player<_, _>| {
+        controller
+            .podcasts
+            .borrow_mut()
+            .playback(&ui, &player.status());
+    };
+    player.execute(play()).unwrap();
+    player
+        .execute(Command::Seek(Duration::from_secs(30)))
+        .unwrap();
+    render(&player);
+    player.execute(Command::Stop).unwrap();
+    render(&player);
+    state.invoke_select_podcast(0);
+    assert_eq!(state.get_episodes().row_data(0).unwrap().progress, 0.25);
+    assert!(!state.get_episodes().row_data(0).unwrap().playing);
+    player.execute(play()).unwrap();
+    assert_eq!(player.status().position, Duration::from_secs(30));
+    assert_eq!(player.status().listened, Duration::ZERO);
+    player
+        .execute(Command::Seek(Duration::from_secs(115)))
+        .unwrap();
+    render(&player);
+    render(&player);
+    assert!(state.get_episodes().row_data(0).unwrap().played);
+    assert_eq!(state.get_podcasts().row_data(0).unwrap().unplayed_count, 0);
+}

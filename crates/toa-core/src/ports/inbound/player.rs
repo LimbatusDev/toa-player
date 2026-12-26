@@ -40,6 +40,11 @@ pub enum Command {
         tracks: Vec<Arc<Track>>,
         start: usize,
     },
+    /// Open a single track at a saved position as one playback operation.
+    PlayAt {
+        track: Arc<Track>,
+        position: Duration,
+    },
     /// Shuffle the entire collection before selecting the first occurrence.
     ShuffleTracks(Vec<Arc<Track>>),
     PlayUpcoming(usize),

@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 
 use super::{Episode, ParsedFeed, Podcast, PodcastError, unix_seconds};
 
@@ -37,7 +37,16 @@ CREATE TABLE IF NOT EXISTS podcast_episodes (
 );
 CREATE INDEX IF NOT EXISTS podcast_episodes_order
     ON podcast_episodes(podcast_url, published_ts DESC);
+CREATE INDEX IF NOT EXISTS podcast_downloads
+    ON podcast_episodes(local_path) WHERE local_path IS NOT NULL;
 ";
+
+pub struct EpisodeProgress {
+    pub feed_url: String,
+    pub guid: String,
+    pub position_secs: u64,
+    pub played: bool,
+}
 
 pub struct PodcastStore {
     conn: Connection,
@@ -277,6 +286,19 @@ impl PodcastStore {
             )
             .map_err(store_err)?;
         Ok(())
+    }
+
+    pub fn progress_for_path(&self, path: &Path) -> Result<Option<EpisodeProgress>, PodcastError> {
+        self.conn.query_row(
+            "SELECT podcast_url, guid, position_secs, played FROM podcast_episodes WHERE local_path = ?1",
+            [path.to_string_lossy()],
+            |row| Ok(EpisodeProgress {
+                feed_url: row.get(0)?,
+                guid: row.get(1)?,
+                position_secs: row.get::<_, i64>(2)?.max(0) as u64,
+                played: row.get(3)?,
+            }),
+        ).optional().map_err(store_err)
     }
 
     pub fn mark_all_played(&self, feed_url: &str) -> Result<(), PodcastError> {

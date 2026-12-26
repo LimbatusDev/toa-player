@@ -217,6 +217,7 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
                 | Command::Next
                 | Command::Previous
                 | Command::PlayTracks { .. }
+                | Command::PlayAt { .. }
                 | Command::ShuffleTracks(_)
                 | Command::PlayUpcoming(_)
         ) {
@@ -261,9 +262,14 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
                 Repeat::Track => Repeat::Off,
             }),
             Command::PlayTracks { tracks, start } => {
-                playback.play_collection(tracks, Some(start))?
+                playback.play_collection(tracks, Some(start), Duration::ZERO)?
             }
-            Command::ShuffleTracks(tracks) => playback.play_collection(tracks, None)?,
+            Command::PlayAt { track, position } => {
+                playback.play_collection(vec![track], Some(0), position)?
+            }
+            Command::ShuffleTracks(tracks) => {
+                playback.play_collection(tracks, None, Duration::ZERO)?
+            }
             Command::PlayUpcoming(index) => playback.play_upcoming(index)?,
             Command::Enqueue { track, next } => playback.enqueue(track, next),
             Command::AppendQueue(tracks) => playback.append_queue(tracks),

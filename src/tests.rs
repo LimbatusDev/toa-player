@@ -21,7 +21,7 @@ use super::{
 };
 
 // Exercise the real discovery, metadata and SQLite adapters without an audio device.
-struct Output {
+pub(crate) struct Output {
     state: Rc<Cell<PlaybackState>>,
     position: Rc<Cell<Duration>>,
     boundary: Rc<Cell<Option<&'static Path>>>,

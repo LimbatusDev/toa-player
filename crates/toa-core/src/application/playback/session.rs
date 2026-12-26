@@ -19,12 +19,9 @@ impl<A: AudioOutput> Playback<A> {
             queue.order = session.original_order;
         }
         let duration = queue.current.and_then(|i| queue.tracks[i].duration);
-        let position = if queue.current.is_none() || duration.is_some_and(|d| session.position >= d)
-        {
-            Duration::ZERO
-        } else {
-            session.position
-        };
+        let position = queue.current.map_or(Duration::ZERO, |_| {
+            super::resume_position(session.position, duration)
+        });
         Self {
             output,
             resolver: Arc::new(LocalResolver),
