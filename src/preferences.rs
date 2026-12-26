@@ -135,6 +135,7 @@ pub struct GeneralSettings {
     pub hide_from_dock: bool,
     pub mini_player_on_top: bool,
     pub use_xwayland: bool,
+    pub mpris: bool,
     pub notify_track_change: bool,
     pub auto_update: bool,
 }
@@ -147,6 +148,7 @@ impl Default for GeneralSettings {
             hide_from_dock: false,
             mini_player_on_top: true,
             use_xwayland: false,
+            mpris: true,
             notify_track_change: false,
             auto_update: true,
         }
@@ -162,6 +164,7 @@ pub fn load_general(dir: Option<&Path>) -> GeneralSettings {
             "hide_from_dock" => general.hide_from_dock = value == "true",
             "mini_player_on_top" => general.mini_player_on_top = value != "false",
             "use_xwayland" => general.use_xwayland = value == "true",
+            "mpris" => general.mpris = value != "false",
             "notify_track_change" => general.notify_track_change = value == "true",
             "auto_update" => general.auto_update = value != "false",
             _ => {}
@@ -172,12 +175,13 @@ pub fn load_general(dir: Option<&Path>) -> GeneralSettings {
 
 pub fn save_general(dir: Option<&Path>, general: &GeneralSettings) {
     let content = format!(
-        "open_on_startup={}\nkeep_playing_on_close={}\nhide_from_dock={}\nmini_player_on_top={}\nuse_xwayland={}\nnotify_track_change={}\nauto_update={}\n",
+        "open_on_startup={}\nkeep_playing_on_close={}\nhide_from_dock={}\nmini_player_on_top={}\nuse_xwayland={}\nmpris={}\nnotify_track_change={}\nauto_update={}\n",
         general.open_on_startup,
         general.keep_playing_on_close,
         general.hide_from_dock,
         general.mini_player_on_top,
         general.use_xwayland,
+        general.mpris,
         general.notify_track_change,
         general.auto_update,
     );
@@ -447,6 +451,8 @@ mod tests {
         )
         .unwrap();
         let mut general = load_general(dir);
+        assert!(general.mpris);
+        general.mpris = false;
         general.keep_playing_on_close = false;
         general.hide_from_dock = true;
         general.mini_player_on_top = false;

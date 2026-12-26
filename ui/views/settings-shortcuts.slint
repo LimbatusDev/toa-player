@@ -127,7 +127,20 @@ export component ShortcutSettings inherits VerticalLayout {
         KeyCap { text: ","; }
     }
 
-    SettingRow {
+    if Settings.supports-mpris: SettingRow {
+        title: @tr("Desktop controls (MPRIS)");
+        subtitle: @tr("Share titles, artists, albums, playback progress and the local cover path with apps in this desktop session. Turn off to disable desktop media controls.");
+        ToggleSwitch {
+            label: @tr("Desktop controls (MPRIS)");
+            checked <=> Settings.mpris;
+            toggled(enabled) => {
+                Settings.mpris-changed(enabled);
+                Settings.general-changed();
+            }
+        }
+    }
+
+    if !Settings.supports-mpris || Settings.mpris: SettingRow {
         title: @tr("SettingsView" => "Media keys");
         subtitle: @tr("SettingsView" => "Work even when Toa is in the background");
 

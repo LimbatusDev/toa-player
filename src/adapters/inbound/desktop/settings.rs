@@ -152,6 +152,8 @@ pub(super) fn setup(
     settings.set_eq_preset(matching_preset(&band_ints));
     settings.set_eq_bands(Rc::new(VecModel::from(band_ints.to_vec())).into());
     settings.set_is_macos(cfg!(target_os = "macos"));
+    settings.set_supports_mpris(cfg!(target_os = "linux"));
+    settings.set_mpris(general.mpris);
     settings.set_media_keys(media_keys);
     settings.set_podcasts_enabled(podcasts.enabled);
     settings.set_podcast_download_dir(
@@ -247,6 +249,7 @@ pub(super) fn setup(
                 hide_from_dock: state.get_hide_from_dock(),
                 mini_player_on_top: state.get_mini_player_on_top(),
                 use_xwayland: state.get_use_xwayland(),
+                mpris: state.get_mpris(),
                 // Preserve legacy options that have no implementation yet.
                 ..general
             },

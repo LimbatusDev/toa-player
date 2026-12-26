@@ -67,6 +67,9 @@ export global Settings {
 
     // Shortcuts
     in property <bool> is-macos: false;
+    in property <bool> supports-mpris;
+    in-out property <bool> mpris: true;
+    callback mpris-changed(bool);
     in-out property <bool> media-keys: true;
     callback shortcuts-changed();
 

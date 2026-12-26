@@ -175,7 +175,11 @@ impl Controller {
             Event::TrayPlayback(command) => self.execute(command),
             #[cfg(any(target_os = "linux", target_os = "macos", test))]
             Event::System(SystemCommand::Playback(command)) => {
-                if self.ui().global::<Settings>().get_media_keys() {
+                let ui = self.ui();
+                let settings = ui.global::<Settings>();
+                if settings.get_media_keys()
+                    && (!settings.get_supports_mpris() || settings.get_mpris())
+                {
                     self.execute(command);
                 }
             }
@@ -296,7 +300,14 @@ impl Desktop {
         self.loaded.equalizer
     }
 
-    pub fn system_commands(&self) -> impl Fn(SystemCommand) + Send + 'static {
+    #[cfg(target_os = "linux")]
+    pub fn bind_mpris(&self, toggle: impl Fn(bool) + 'static) {
+        let settings = self.ui.global::<Settings>();
+        toggle(settings.get_mpris());
+        settings.on_mpris_changed(toggle);
+    }
+
+    pub fn system_commands(&self) -> impl Fn(SystemCommand) + Send + Clone + 'static {
         let sender = self.sender.clone();
         move |command| sender.send(Event::System(command))
     }

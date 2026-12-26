@@ -10,6 +10,14 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+msgctxt "ShortcutSettings"
+msgid "Desktop controls (MPRIS)"
+msgstr "Controles del escritorio (MPRIS)"
+
+msgctxt "ShortcutSettings"
+msgid "Share titles, artists, albums, playback progress and the local cover path with apps in this desktop session. Turn off to disable desktop media controls."
+msgstr "Comparte títulos, artistas, álbumes, progreso y la ruta local de la portada con las aplicaciones de esta sesión. Si lo desactivas, se deshabilitarán los controles multimedia del escritorio."
+
 msgctxt "AppWindow"
 msgid "Open audio file"
 msgstr "Abrir archivo de audio"

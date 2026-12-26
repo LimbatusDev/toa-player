@@ -101,9 +101,15 @@ fn main() -> Result<(), Box<dyn Error>> {
         player.clear_restored_session();
     }
     #[cfg(any(target_os = "linux", target_os = "macos"))]
-    player.add_now_playing(adapters::inbound::media::Media::connect(
-        desktop.system_commands(),
-    ));
+    {
+        let media = adapters::inbound::media::Media::default();
+        let send = desktop.system_commands();
+        player.add_now_playing(media.clone());
+        #[cfg(target_os = "linux")]
+        desktop.bind_mpris(move |enabled| media.set_enabled(enabled, send.clone()));
+        #[cfg(target_os = "macos")]
+        media.set_enabled(true, send);
+    }
     let integrations = Integrations::start(&data, desktop.integration_updates());
     desktop.bind_integrations(integrations.controls.clone());
     player.add_now_playing(integrations.publisher());

@@ -3,30 +3,40 @@ mod commands;
 
 use super::SystemCommand;
 use souvlaki::{MediaControls, MediaMetadata, MediaPlayback, MediaPosition, PlatformConfig};
-use std::time::Duration;
+use std::{
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 use toa_core::{
     domain::{PlaybackState, PlaybackStatus, Track},
     ports::outbound::NowPlaying,
 };
 
-pub struct Media(Option<Connection>);
+#[derive(Clone, Default)]
+pub struct Media(Arc<Mutex<Option<Connection>>>);
 
 impl Media {
-    pub fn connect(send: impl Fn(SystemCommand) + Send + 'static) -> Self {
-        let connection = Connection::connect(send)
-            .map_err(|e| eprintln!("Media controls unavailable: {e:?}"))
-            .ok();
-        Self(connection)
+    pub fn set_enabled(&self, enabled: bool, send: impl Fn(SystemCommand) + Send + 'static) {
+        let mut active = self.0.lock().unwrap();
+        if !enabled {
+            // Dropping MediaControls also releases the MPRIS name on D-Bus.
+            *active = None;
+        } else if active.is_none() {
+            *active = Connection::connect(send)
+                .map_err(|e| eprintln!("Media controls unavailable: {e:?}"))
+                .ok();
+        }
     }
 }
 
 impl NowPlaying for Media {
     fn publish(&mut self, status: &PlaybackStatus<'_>) {
-        if let Some(connection) = &mut self.0
+        let mut active = self.0.lock().unwrap();
+        if let Some(connection) = active.as_mut()
             && let Err(error) = connection.publish(status)
         {
             eprintln!("Media controls unavailable: {error:?}");
-            self.0 = None;
+            *active = None;
         }
     }
 }

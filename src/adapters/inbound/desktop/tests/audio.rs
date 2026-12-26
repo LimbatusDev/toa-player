@@ -22,6 +22,11 @@ fn disabling_media_keys_preserves_tray_controls() {
         assert!(matches!(work.try_recv(), Ok(Job::Execute(cmd)) if cmd == expected));
     }
     ui.global::<Settings>().set_media_keys(true);
+    ui.global::<Settings>().set_supports_mpris(true);
+    ui.global::<Settings>().set_mpris(false);
+    controller.handle(Event::System(SystemCommand::Playback(Command::Toggle)));
+    assert!(work.try_recv().is_err());
+    ui.global::<Settings>().set_mpris(true);
     controller.handle(Event::System(SystemCommand::Playback(Command::Toggle)));
     assert!(matches!(work.try_recv(), Ok(Job::Execute(Command::Toggle))));
 }
