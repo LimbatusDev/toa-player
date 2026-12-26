@@ -48,7 +48,8 @@ fn test_controller(
         ui: ui.as_weak(),
         events,
     };
-    let podcast_dir = tempfile::tempdir().unwrap().keep();
+    let podcasts =
+        super::podcasts::Podcasts::open(std::path::Path::new(":memory:"), Default::default());
     let controller = Controller::new(
         ui,
         player,
@@ -56,7 +57,7 @@ fn test_controller(
         jobs,
         crate::file_actions(),
         Default::default(),
-        &podcast_dir,
+        podcasts,
     );
     (controller, work, rx)
 }

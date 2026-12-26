@@ -105,7 +105,7 @@ impl Controller {
         jobs: mpsc::Sender<Job>,
         files: FileActions,
         lyrics: lyrics::Lyrics,
-        data_dir: &std::path::Path,
+        podcasts: podcasts::Podcasts,
     ) -> Rc<Self> {
         let controller = Rc::new(Self {
             jobs,
@@ -114,7 +114,7 @@ impl Controller {
             drops: linux::Drops::default(),
             catalog: RefCell::new(Catalog::default()),
             playlists: RefCell::default(),
-            podcasts: RefCell::new(podcasts::Podcasts::new(data_dir)),
+            podcasts: RefCell::new(podcasts),
             lyrics: RefCell::new(lyrics),
             playback: rendering::PlaybackView::new(&ui.global::<Music>()),
             equalizer_save: slint::Timer::default(),
@@ -326,7 +326,7 @@ impl Desktop {
             jobs,
             files,
             lyrics::Lyrics::new(lyrics, Some(online)),
-            &data_dir,
+            podcasts::Podcasts::new(&data_dir),
         );
         let c = controller.clone();
         ui.on_pump(move || {

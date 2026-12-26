@@ -110,9 +110,14 @@ pub(super) struct Podcasts {
 
 impl Podcasts {
     pub(super) fn new(data_dir: &Path) -> Self {
-        let db_path = data_dir.join("podcasts.sqlite3");
-        let covers_dir = data_dir.join("podcast-covers");
-        let store = match PodcastStore::open(&db_path) {
+        Self::open(
+            &data_dir.join("podcasts.sqlite3"),
+            data_dir.join("podcast-covers"),
+        )
+    }
+
+    pub(super) fn open(db_path: &Path, covers_dir: PathBuf) -> Self {
+        let store = match PodcastStore::open(db_path) {
             Ok(store) => Some(store),
             Err(error) => {
                 eprintln!("Could not open podcast store: {error}");
