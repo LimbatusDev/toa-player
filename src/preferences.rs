@@ -314,7 +314,7 @@ pub struct PodcastSettings {
 impl Default for PodcastSettings {
     fn default() -> Self {
         Self {
-            enabled: false,
+            enabled: true,
             download_dir: None,
             refresh_interval_minutes: 60,
         }
@@ -355,7 +355,7 @@ pub fn load_podcasts(dir: Option<&Path>) -> PodcastSettings {
     let mut settings = PodcastSettings::default();
     for (key, value) in entries(&read(dir, "podcasts").unwrap_or_default()) {
         match key {
-            "enabled" => settings.enabled = value == "true",
+            "enabled" => settings.enabled = value != "false",
             "download_dir" => {
                 settings.download_dir = (!value.is_empty()).then(|| PathBuf::from(value));
             }
