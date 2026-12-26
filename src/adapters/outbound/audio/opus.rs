@@ -9,7 +9,7 @@ use symphonia::{
         formats::{FormatOptions, FormatReader, SeekMode, SeekTo},
         io::MediaSourceStream,
     },
-    default::formats::OggReader,
+    default::formats::{IsoMp4Reader, OggReader},
 };
 
 // Ogg Opus timestamps always count 48 kHz frames, regardless of the input rate.
@@ -20,7 +20,7 @@ const MAX_PAGE_FRAMES: u64 = 255 * MAX_PACKET_SAMPLES as u64;
 type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
 
 pub(super) struct OpusSource {
-    reader: OggReader,
+    reader: Box<dyn FormatReader>,
     track: u32,
     decoder: OpusMSDecoder,
     channels: ChannelCount,
@@ -42,6 +42,26 @@ impl OpusSource {
                 ..Default::default()
             },
         )?;
+        Self::from_reader(Box::new(reader), false)
+    }
+
+    pub(super) fn open_mp4(file: File) -> Option<Result<Self>> {
+        let reader = IsoMp4Reader::try_new(
+            MediaSourceStream::new(Box::new(file), Default::default()),
+            &FormatOptions {
+                enable_gapless: true,
+                ..Default::default()
+            },
+        )
+        .ok()?;
+        reader
+            .tracks()
+            .iter()
+            .any(|track| track.codec_params.codec == CODEC_TYPE_OPUS)
+            .then(|| Self::from_reader(Box::new(reader), true))
+    }
+
+    fn from_reader(reader: Box<dyn FormatReader>, is_mp4: bool) -> Result<Self> {
         let track = reader
             .tracks()
             .iter()
@@ -50,6 +70,7 @@ impl OpusSource {
         let params = &track.codec_params;
         // Symphonia validates the identification packet. Read the original
         // pre-skip here because a short final page can change its delay estimate.
+        // In MP4, `dOps` stores pre-skip and gain big-endian; Ogg stores them little-endian.
         let head = params
             .extra_data
             .as_deref()
@@ -57,8 +78,17 @@ impl OpusSource {
             .ok_or("Missing Opus identification header")?;
         let channels = ChannelCount::new(head[9].into()).ok_or("Missing Opus channels")?;
         let count = usize::from(channels.get());
-        let pre_skip = u64::from(u16::from_le_bytes([head[10], head[11]]));
-        let gain = i16::from_le_bytes([head[16], head[17]]);
+        let (pre_skip, gain) = if is_mp4 {
+            (
+                u64::from(u16::from_be_bytes([head[10], head[11]])),
+                i16::from_be_bytes([head[16], head[17]]),
+            )
+        } else {
+            (
+                u64::from(u16::from_le_bytes([head[10], head[11]])),
+                i16::from_le_bytes([head[16], head[17]]),
+            )
+        };
         let mut decoder = OpusMSDecoder::new(RATE as i32, count, head[18])?;
         let layout = decoder.layout();
         if head[18] != 0
@@ -84,7 +114,7 @@ impl OpusSource {
             pre_skip,
             // With only one audio page Symphonia can mistake end padding
             // for start delay, shifting timestamps after the first packet.
-            seek_from_start: params.padding.is_none() && frames <= MAX_PAGE_FRAMES,
+            seek_from_start: !is_mp4 && params.padding.is_none() && frames <= MAX_PAGE_FRAMES,
             reader,
             decoder,
             channels,

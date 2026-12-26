@@ -1,4 +1,5 @@
 use std::{
+    io::Seek,
     path::{Path, PathBuf},
     sync::{
         Arc, OnceLock,
@@ -94,11 +95,28 @@ struct Prepared {
 fn decode(path: &Path) -> Result<AudioSource, PlaybackError> {
     let probe =
         super::super::metadata::probe(path).map_err(|e| PlaybackError::OpenFile(e.to_string()))?;
-    let opus = probe.file_type() == Some(FileType::Opus);
-    let file = probe.into_inner().into_inner();
-    if opus {
+    let file_type = probe.file_type();
+    let mut file = probe.into_inner().into_inner();
+    file.rewind()
+        .map_err(|e| PlaybackError::OpenFile(e.to_string()))?;
+    if file_type == Some(FileType::Opus) {
         let source = super::opus::OpusSource::open(file)
             .map_err(|e| PlaybackError::DecodeAudio(e.to_string()))?;
+        return Ok(Box::new(source));
+    }
+    if file_type == Some(FileType::Mp4) {
+        let mut fallback = file
+            .try_clone()
+            .map_err(|e| PlaybackError::OpenFile(e.to_string()))?;
+        if let Some(result) = super::opus::OpusSource::open_mp4(file) {
+            let source = result.map_err(|e| PlaybackError::DecodeAudio(e.to_string()))?;
+            return Ok(Box::new(source));
+        }
+        fallback
+            .rewind()
+            .map_err(|e| PlaybackError::OpenFile(e.to_string()))?;
+        let source =
+            Decoder::try_from(fallback).map_err(|e| PlaybackError::DecodeAudio(e.to_string()))?;
         return Ok(Box::new(source));
     }
     let source = Decoder::try_from(file).map_err(|e| PlaybackError::DecodeAudio(e.to_string()))?;
@@ -554,6 +572,39 @@ mod tests {
         assert_eq!(output.duration(), Some(Duration::from_millis(1250)));
         assert!((output.gain.scale.unwrap() - 0.501187).abs() < 0.001);
         assert!(samples.take(4800).any(|s| s.abs() > 0.02));
+    }
+
+    #[test]
+    fn opus_and_vorbis_decode_even_with_mp3_extension() {
+        let dir = tempfile::tempdir().unwrap();
+        let opus = dir.path().join("disguised.mp3");
+        std::fs::copy(fixture("tone.opus"), &opus).unwrap();
+        let mut source = decode(&opus).unwrap();
+        assert_eq!(source.total_duration(), Some(Duration::from_millis(1250)));
+        assert!(source.by_ref().take(4800).any(|s| s.abs() > 0.02));
+
+        let vorbis = dir.path().join("disguised-vorbis.mp3");
+        std::fs::copy(fixture("vorbis.ogg"), &vorbis).unwrap();
+        assert!(decode(&vorbis).unwrap().count() > 0);
+    }
+
+    #[test]
+    fn mp4_opus_decodes_and_seeks_even_with_mp3_extension() {
+        let dir = tempfile::tempdir().unwrap();
+        let mp4 = dir.path().join("podcast-opus.mp3");
+        std::fs::copy(fixture("opus.mp4"), &mp4).unwrap();
+        let mut source = decode(&mp4).unwrap();
+        assert_eq!(source.channels().get(), 1);
+        assert_eq!(source.sample_rate().get(), 48_000);
+        let duration = source.total_duration().unwrap();
+        assert!(duration > Duration::from_millis(1200) && duration <= Duration::from_millis(1260));
+        let pcm: Vec<_> = source.by_ref().collect();
+        assert!(!pcm.is_empty());
+        assert!(pcm[..4800].iter().any(|s| s.abs() > 0.02));
+        source.try_seek(Duration::from_millis(620)).unwrap();
+        let middle: Vec<_> = source.by_ref().take(1000).collect();
+        assert_eq!(middle.len(), 1000);
+        assert!(middle.iter().all(|s| s.abs() < 0.002));
     }
 
     #[test]

@@ -4,7 +4,7 @@ use std::{fs::File, io::BufReader, path::Path};
 
 use lofty::{
     error::FileParseError,
-    file::{AudioFile, FileType, TaggedFileExt},
+    file::{AudioFile, TaggedFileExt},
     picture::PictureType,
     prelude::{Accessor, ItemKey},
     probe::Probe,
@@ -14,14 +14,10 @@ use toa_core::{
     ports::outbound::{ArtworkProvider, MetadataReader},
 };
 
-// The .ogg extension alone cannot distinguish Opus from Vorbis. Use the same
-// decision for tags, ReplayGain and playback, including after a file rename.
+// Extensions can be ambiguous (.ogg) or wrong (e.g. Ogg Opus saved as .mp3).
+// Use the same content-based decision for tags, ReplayGain and playback.
 pub(super) fn probe(path: &Path) -> Result<Probe<BufReader<File>>, FileParseError> {
-    let probe = Probe::open(path)?;
-    if matches!(probe.file_type(), Some(FileType::Vorbis | FileType::Opus)) {
-        return Ok(probe.guess_file_type()?);
-    }
-    Ok(probe)
+    Ok(Probe::open(path)?.guess_file_type()?)
 }
 
 pub struct Tags<A>(pub A);
