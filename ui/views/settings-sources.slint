@@ -1,4 +1,6 @@
 import { Theme } from "../theme.slint";
+import { Nav, Screen } from "../navigation.slint";
+import { Spotify } from "../spotify.slint";
 import { Sources, SourceAction } from "../music.slint";
 import { Dropdown, PillButton } from "../components/controls.slint";
 import { Divider, SettingRow } from "../components/settings-controls.slint";
@@ -57,6 +59,19 @@ export component SourceSettings inherits VerticalLayout {
         if Sources.scanning: PillButton {
             text: @tr("SettingsView" => "Cancel");
             clicked => { Sources.cancel-scan(); }
+        }
+    }
+
+    if Spotify.configured: SettingRow {
+        title: "Spotify Premium";
+        subtitle: Spotify.status;
+        PillButton {
+            text: Spotify.connected ? @tr("SettingsView" => "Open library") : @tr("SettingsView" => "Connect Spotify");
+            enabled: !Spotify.connecting;
+            clicked => {
+                Nav.go(Screen.spotify);
+                if !Spotify.connected { Spotify.connect(); }
+            }
         }
     }
 

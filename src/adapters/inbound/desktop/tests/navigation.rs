@@ -23,6 +23,42 @@ fn press(ui: &AppWindow, key: impl Into<SharedString>) {
 }
 
 #[test]
+fn spotify_search_keeps_keyboard_focus_and_lyrics_stay_local() {
+    use super::super::Spotify;
+
+    let (ui, toggles) = keyboard_window();
+    let spotify = ui.global::<Spotify>();
+    spotify.set_configured(true);
+    spotify.set_connected(true);
+    spotify.set_ready(true);
+    let nav = ui.global::<Nav>();
+    nav.invoke_go(Screen::Spotify);
+    ui.window().take_snapshot().unwrap();
+    let shortcut = |key: &str| {
+        ui.window().dispatch_event(WindowEvent::KeyPressed {
+            text: Key::Control.into(),
+        });
+        press(&ui, key);
+        ui.window().dispatch_event(WindowEvent::KeyReleased {
+            text: Key::Control.into(),
+        });
+    };
+    shortcut("f");
+    ui.window().take_snapshot().unwrap();
+    press(&ui, "m");
+    press(&ui, " ");
+    assert_eq!(spotify.get_query(), "m ");
+    assert_eq!(toggles.get(), 0);
+    press(&ui, Key::Escape);
+    ui.global::<Music>().set_streaming(true);
+    shortcut("l");
+    assert!(!nav.get_player_open());
+    ui.global::<Music>().set_streaming(false);
+    shortcut("l");
+    assert!(nav.get_player_open());
+}
+
+#[test]
 fn song_rows_select_ranges_and_apply_actions_in_visible_order_without_playing() {
     use slint::platform::PointerEventButton::{Left, Right};
     use toa_core::{

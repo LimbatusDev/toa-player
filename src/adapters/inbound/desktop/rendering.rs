@@ -34,6 +34,19 @@ impl Controller {
         let library = snapshot.library.as_ref();
         let status = snapshot.playback.status();
         let queue = snapshot.playback.tracks();
+        let streaming = status.track.is_some_and(|track| {
+            track
+                .id
+                .source()
+                .is_some_and(|source| source.0 == "spotify")
+        });
+        let switched = music.get_streaming() != streaming;
+        if switched {
+            music.set_streaming(streaming);
+            ui.global::<Nav>().set_pane(super::PlayerPane::Queue);
+            ui.global::<super::Spotify>()
+                .set_current_link(Default::default());
+        }
         let previous = self.playback.replace(&snapshot.playback, update.tick);
         let mut change = if previous.is_some_and(|r| r + 1 == status.revision) {
             update.change
@@ -42,6 +55,7 @@ impl Controller {
         };
         let library_changed = !self.catalog.borrow().is_current(library);
         let rebuild = previous.is_none()
+            || switched
             || library_changed
             || (update.playlists
                 && self
@@ -87,7 +101,7 @@ impl Controller {
         self.lyrics.borrow_mut().update(
             &ui.global::<super::LyricsState>(),
             &self.sender,
-            track,
+            track.filter(|_| !streaming),
             status.position,
         );
         let liked = track.is_some_and(|track| library.favorites.contains_key(&track.id));
@@ -97,6 +111,13 @@ impl Controller {
             let catalog = self.catalog.borrow();
             self.playback
                 .render_queue(&ui, &snapshot.playback, &catalog, change, rebuild);
+            #[cfg(any(target_os = "macos", target_os = "windows"))]
+            if streaming
+                && let Some(connection) = self.spotify.get()
+                && let Some(track) = track
+            {
+                connection.show_track(self, &track.id);
+            }
             catalog.recent(&music, library);
         }
     }
@@ -177,8 +198,14 @@ impl PlaybackView {
             if rebuild || song != music.get_now_playing() || ui.get_track().is_empty() {
                 ui.set_track(track.title.as_str().into());
                 music.set_now_playing(song);
-                music.set_current_artwork(Artwork::Playing.model(ui, vec![track.cover.clone()]));
+                if !music.get_streaming() {
+                    music
+                        .set_current_artwork(Artwork::Playing.model(ui, vec![track.cover.clone()]));
+                }
             }
+        } else {
+            ui.set_track(Default::default());
+            music.set_current_artwork(Default::default());
         }
         if ui.global::<Nav>().get_player_open() {
             ui.global::<Selection>().invoke_clear();

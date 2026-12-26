@@ -24,6 +24,8 @@ impl<A: AudioOutput> Playback<A> {
         });
         Self {
             output,
+            stream: None,
+            local: None,
             resolver: Arc::new(LocalResolver),
             prepared: None,
             cancelled: None,
@@ -54,24 +56,28 @@ impl<A: AudioOutput> Playback<A> {
         self.info.revision += 1;
     }
 
+    pub(super) fn local_session(&self) -> (&Queue, &PlaybackInfo) {
+        match &self.local {
+            Some((queue, info)) => (queue, info),
+            None => (&self.queue, &self.info),
+        }
+    }
+
     pub(in crate::application) fn checkpoint<'a>(
         &'a self,
         recent: Option<&'a [TrackId]>,
     ) -> Checkpoint<'a> {
+        let (queue, info) = self.local_session();
         Checkpoint {
-            current: self.queue.current,
-            position: self.info.position,
+            current: queue.current,
+            position: info.position,
             volume: self.info.volume,
-            shuffle: self.info.shuffle,
-            repeat: self.info.repeat,
+            shuffle: info.shuffle,
+            repeat: info.repeat,
             queue: self.queue_dirty_from.map(|saved_prefix| QueueCheckpoint {
                 saved_prefix,
-                tracks: &self.queue.tracks,
-                original_order: if self.info.shuffle {
-                    &self.queue.order
-                } else {
-                    &[]
-                },
+                tracks: &queue.tracks,
+                original_order: if info.shuffle { &queue.order } else { &[] },
             }),
             recent,
         }

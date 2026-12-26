@@ -1,5 +1,5 @@
 use super::*;
-use crate::{domain::SourceId, ports::outbound::AudioCapabilities};
+use crate::ports::outbound::{AudioCapabilities, StreamState};
 use std::{
     path::Path,
     sync::atomic::{AtomicUsize, Ordering},
@@ -149,6 +149,146 @@ fn remote(source: &str) -> Track {
         source: SourceId(source.into()),
         item: "42".into(),
     })
+}
+
+struct Connected(Arc<AtomicUsize>);
+
+impl StreamOutput for Connected {
+    fn play(&mut self, _: &str, _: Duration) -> Result<(), PlaybackError> {
+        if self.0.load(Ordering::Relaxed) == 0 {
+            return Err(PlaybackError::SourceUnavailable);
+        }
+        self.0.store(1, Ordering::Relaxed);
+        Ok(())
+    }
+    fn pause(&mut self, paused: bool) -> Result<(), PlaybackError> {
+        self.0.store(if paused { 2 } else { 1 }, Ordering::Relaxed);
+        Ok(())
+    }
+    fn seek(&mut self, _: Duration) -> Result<(), PlaybackError> {
+        Ok(())
+    }
+    fn set_volume(&mut self, _: f32) {}
+    fn stop(&mut self) {
+        self.0.store(4, Ordering::Relaxed);
+    }
+    fn state(&self) -> StreamState {
+        match self.0.load(Ordering::Relaxed) {
+            1 => StreamState::Playing(Duration::from_secs(2)),
+            2 => StreamState::Paused(Duration::from_secs(2)),
+            3 => StreamState::Ended,
+            _ => StreamState::Unavailable,
+        }
+    }
+}
+
+#[test]
+fn stream_handoff_is_transactional_and_preserves_the_file_checkpoint() {
+    let state = Arc::new(AtomicUsize::new(0));
+    let mut playback = Playback::new(Output::default());
+    let source = SourceId("stream".into());
+    playback.attach_stream(source.clone(), Box::new(Connected(state.clone())));
+    playback.open("local".into()).unwrap();
+    playback.seek(Duration::from_secs(3)).unwrap();
+    let files = playback.session();
+    let queue = vec![remote("stream"), remote("stream")];
+    assert!(playback.play_tracks(queue.clone(), 0).is_err());
+    assert_eq!(playback.tracks(), files.tracks);
+    assert_eq!(playback.status().position, files.position);
+    assert_eq!(playback.output.playing.as_deref(), Some(Path::new("local")));
+
+    state.store(1, Ordering::Relaxed);
+    playback.play_tracks(queue, 0).unwrap();
+    assert!(playback.output.playing.is_none());
+    assert!(
+        playback
+            .check_queue(&files.tracks, playback.streaming())
+            .is_err()
+    );
+    playback.toggle().unwrap();
+    assert_eq!(playback.status().state, PlaybackState::Paused);
+    assert_eq!(state.load(Ordering::Relaxed), 2);
+    playback.toggle().unwrap();
+    playback.tick();
+    assert_eq!(playback.status().position, Duration::from_secs(2));
+    let checkpoint = playback.checkpoint(None);
+    assert_eq!(checkpoint.queue.unwrap().tracks, files.tracks);
+    assert_eq!(checkpoint.position, files.position);
+    state.store(3, Ordering::Relaxed);
+    assert_eq!(playback.status().upcoming.len(), 1);
+    playback.tick();
+    assert!(playback.status().upcoming.is_empty());
+    playback.disconnect_stream(&source);
+    assert_eq!(state.load(Ordering::Relaxed), 4);
+    assert_eq!(playback.status().state, PlaybackState::Stopped);
+    assert_eq!(playback.tracks(), files.tracks);
+    assert_eq!(playback.status().position, files.position);
+}
+
+#[test]
+fn losing_a_stream_device_does_not_advance_or_reopen_local_audio() {
+    let state = Arc::new(AtomicUsize::new(1));
+    let mut playback = Playback::new(Output::default());
+    playback.attach_stream(
+        SourceId("stream".into()),
+        Box::new(Connected(state.clone())),
+    );
+    playback.open("local".into()).unwrap();
+    playback
+        .play_tracks(vec![remote("stream"), remote("stream")], 0)
+        .unwrap();
+    assert!(playback.play_tracks(vec![remote("missing")], 0).is_err());
+    assert_eq!(state.load(Ordering::Relaxed), 1);
+    state.store(0, Ordering::Relaxed);
+    playback.tick();
+    assert_eq!(playback.status().state, PlaybackState::Stopped);
+    assert_eq!(playback.status().upcoming.len(), 1);
+    assert!(playback.output.playing.is_none());
+    playback.open("other".into()).unwrap();
+    assert_eq!(playback.output.playing.as_deref(), Some(Path::new("other")));
+    assert!(!playback.streaming());
+}
+
+#[test]
+fn streaming_keeps_episode_resume_and_pending_local_appends_intact() {
+    let mut playback = Playback::new(Output::default());
+    let source = SourceId("stream".into());
+    playback.attach_stream(
+        source.clone(),
+        Box::new(Connected(Arc::new(AtomicUsize::new(1)))),
+    );
+    let episode = Arc::new(Track::from_path("episode".into()));
+    let position = Duration::from_secs(6);
+    playback
+        .play_collection(vec![episode.clone()], Some(0), position)
+        .unwrap();
+    playback.saved();
+    playback.enqueue(Arc::new(Track::from_path("next".into())), false);
+    let files = playback.session();
+    let streamed = Arc::new(remote("stream"));
+    assert!(
+        playback
+            .play_collection(vec![episode, streamed.clone()], None, Duration::ZERO)
+            .is_err()
+    );
+    playback
+        .play_collection(vec![streamed], None, Duration::ZERO)
+        .unwrap();
+    playback.set_volume(0.4);
+    let saved = playback.checkpoint(None);
+    assert_eq!(saved.position, position);
+    assert!(!saved.shuffle);
+    let queue = saved.queue.unwrap();
+    assert_eq!(queue.saved_prefix, 1);
+    assert_eq!(queue.tracks, files.tracks);
+    playback.saved();
+    playback.set_shuffle(false);
+    assert!(playback.checkpoint(None).queue.is_none());
+    playback.disconnect_stream(&source);
+    playback.toggle().unwrap();
+    assert_eq!(playback.output.position, position);
+    assert_eq!(playback.status().volume, 0.4);
+    assert_eq!(playback.tracks(), files.tracks);
 }
 
 fn prepare_remote(path: Option<&'static str>) -> (Playback<Output>, Arc<Cache>) {

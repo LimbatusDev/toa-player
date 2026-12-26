@@ -4,6 +4,8 @@ pub mod integrations;
 pub mod lrclib;
 pub mod metadata;
 pub mod podcasts;
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+pub mod spotify;
 pub mod storage;
 
 pub(super) fn http_agent(redirects: u32) -> ureq::Agent {

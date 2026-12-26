@@ -2,8 +2,11 @@ use std::time::Duration;
 
 use super::{Playback, PlaybackSnapshot, Preparation};
 use crate::{
-    domain::{PlaybackError, PlaybackState, Repeat},
-    ports::{inbound::PlaybackControls, outbound::AudioOutput},
+    domain::{PlaybackError, PlaybackState, Repeat, TrackId},
+    ports::{
+        inbound::PlaybackControls,
+        outbound::{AudioOutput, StreamState},
+    },
 };
 
 impl<A: AudioOutput> Playback<A> {
@@ -17,7 +20,12 @@ impl<A: AudioOutput> Playback<A> {
         self.prepared = None;
         self.cancelled = None;
         self.queue.current = Some(index);
-        self.info.duration = self.output.duration().or(self.queue.tracks[index].duration);
+        let duration = self.queue.tracks[index].duration;
+        self.info.duration = if self.streaming() {
+            duration
+        } else {
+            self.output.duration().or(duration)
+        };
         self.info.play_id += 1;
         self.fade_failed = false;
         self.info.listened = Duration::ZERO;
@@ -38,8 +46,10 @@ impl<A: AudioOutput> Playback<A> {
 
     /// Replacement commands (notably Next) still target the displayed queue.
     pub(in crate::application) fn capture_progress(&mut self) -> Option<PlaybackSnapshot> {
-        (self.info.state == PlaybackState::Playing && self.record_progress(self.output.position()))
-            .then(|| self.snapshot())
+        (!self.streaming()
+            && self.info.state == PlaybackState::Playing
+            && self.record_progress(self.output.position()))
+        .then(|| self.snapshot())
     }
 
     /// Adopt a source that is already audible, without opening it again.
@@ -69,7 +79,7 @@ impl<A: AudioOutput> Playback<A> {
     /// Settle a command or shutdown without starting audio or advancing on EOF.
     /// Returns whether there is a new state or progress to publish.
     pub(in crate::application) fn sync_progress(&mut self) -> bool {
-        if self.info.state == PlaybackState::Stopped {
+        if self.streaming() || self.info.state == PlaybackState::Stopped {
             return false;
         }
         let previous = self.info.play_id;
@@ -97,15 +107,38 @@ impl<A: AudioOutput> Playback<A> {
         position: Duration,
         fade: Duration,
     ) -> Result<(), PlaybackError> {
-        if let Some(track) = self.queue.tracks.get(index) {
-            let path = self.resolver.resolve(&track.id)?;
-            if fade.is_zero() || !position.is_zero() {
-                self.output.play(&path, self.info.volume, position)?;
-            } else {
-                self.output.crossfade(&path, self.info.volume, fade)?;
-            }
+        if let Some(track) = self.queue.tracks.get(index).cloned() {
+            self.open_track(&track.id, position, fade)?;
             self.begin_play(index, position);
             self.info.state = PlaybackState::Playing;
+        }
+        Ok(())
+    }
+
+    pub(super) fn open_track(
+        &mut self,
+        id: &TrackId,
+        position: Duration,
+        fade: Duration,
+    ) -> Result<(), PlaybackError> {
+        if let (Some((attached, device)), TrackId::Remote { source, item }) = (&mut self.stream, id)
+            && attached == source
+        {
+            device.play(item, position)?;
+            self.output.stop();
+            device.set_volume(self.info.volume);
+            return Ok(());
+        }
+        let path = self.resolver.resolve(id)?;
+        if self.streaming() {
+            // Keep the file silent until the connected player has stopped.
+            self.output.play(&path, 0., position)?;
+            self.device().stop();
+            self.output.set_volume(self.info.volume);
+        } else if fade.is_zero() || !position.is_zero() {
+            self.output.play(&path, self.info.volume, position)?;
+        } else {
+            self.output.crossfade(&path, self.info.volume, fade)?;
         }
         Ok(())
     }
@@ -144,6 +177,9 @@ impl<A: AudioOutput> Playback<A> {
     }
 
     pub(super) fn prepare_successor(&mut self) {
+        if self.streaming() {
+            return;
+        }
         let fade = self.fade_duration();
         let remaining = self
             .info
@@ -190,6 +226,8 @@ impl<A: AudioOutput> Playback<A> {
         for index in self.candidates(automatic) {
             match self.start(index, Duration::ZERO) {
                 Ok(()) => return Ok(()),
+                // A device or network error affects the whole stream queue.
+                Err(e) if self.streaming() => return Err(e),
                 Err(e) => error = Some(e),
             }
         }
@@ -203,6 +241,25 @@ impl<A: AudioOutput> Playback<A> {
     /// Return the outgoing play's last progress if this tick starts a crossfade.
     pub(in crate::application) fn tick_with_outgoing(&mut self) -> Option<PlaybackSnapshot> {
         if self.info.state == PlaybackState::Stopped {
+            return None;
+        }
+        if self.streaming() {
+            match self.device().state() {
+                StreamState::Playing(p) => {
+                    self.info.position = p;
+                    self.info.state = PlaybackState::Playing;
+                }
+                StreamState::Paused(p) => {
+                    self.info.position = p;
+                    self.info.state = PlaybackState::Paused;
+                }
+                StreamState::Ended => {
+                    if self.advance(true).is_err() {
+                        self.stop();
+                    }
+                }
+                StreamState::Unavailable => self.stop(),
+            }
             return None;
         }
         let position = self.active_position();

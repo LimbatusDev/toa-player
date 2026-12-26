@@ -20,12 +20,18 @@ mod selection;
 mod settings;
 mod sources;
 mod spectrum;
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+mod spotify;
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+pub use spotify::probe as spotify_probe;
 #[cfg(test)]
 mod tests;
 mod tray;
 mod window;
 mod worker;
 
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+use std::cell::OnceCell;
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
@@ -52,6 +58,8 @@ use worker::{Job, Snapshot, Update};
 slint::include_modules!();
 
 enum Event {
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    Spotify(spotify::Event),
     #[cfg(target_os = "linux")]
     PollDrops,
     Scan(Scan),
@@ -83,6 +91,8 @@ impl Sender {
 }
 
 struct Controller {
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    spotify: OnceCell<spotify::Connection>,
     sender: Sender,
     jobs: mpsc::Sender<Job>,
     #[cfg(target_os = "linux")]
@@ -108,6 +118,8 @@ impl Controller {
         podcasts: podcasts::Podcasts,
     ) -> Rc<Self> {
         let controller = Rc::new(Self {
+            #[cfg(any(target_os = "macos", target_os = "windows"))]
+            spotify: OnceCell::new(),
             jobs,
             sender,
             #[cfg(target_os = "linux")]
@@ -152,6 +164,12 @@ impl Controller {
 
     fn handle(&self, event: Event) {
         match event {
+            #[cfg(any(target_os = "macos", target_os = "windows"))]
+            Event::Spotify(event) => {
+                if let Some(connection) = self.spotify.get() {
+                    connection.handle(self, event);
+                }
+            }
             #[cfg(target_os = "linux")]
             Event::PollDrops => self.drops.poll(self),
             Event::Lyrics(path, lines) => {
@@ -199,6 +217,8 @@ impl Controller {
 }
 
 pub struct Desktop {
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    spotify: Option<(String, spotify::Device)>,
     ui: AppWindow,
     sender: Sender,
     events: mpsc::Receiver<Event>,
@@ -266,6 +286,8 @@ impl Desktop {
             appearance::setup(&ui, config);
         }
         Ok(Some(Self {
+            #[cfg(any(target_os = "macos", target_os = "windows"))]
+            spotify: spotify::client_id().map(|id| (id, spotify::Device::new(sender.clone()))),
             ui,
             sender,
             events,
@@ -278,6 +300,11 @@ impl Desktop {
 
     pub fn resume_on_start(&self) -> bool {
         self.loaded.playback.resume_on_start
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    pub fn spotify_output(&self) -> Option<impl toa_core::ports::outbound::StreamOutput + 'static> {
+        self.spotify.as_ref().map(|(_, device)| device.clone())
     }
 
     pub fn normalize_volume(&self) -> bool {
@@ -336,9 +363,19 @@ impl Desktop {
         });
         let tray = controller.start_window(&ui, start_hidden)?;
         let worker = worker::start(player, rx, controller.sender.clone(), watch);
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        if let Some((id, device)) = self.spotify {
+            controller
+                .spotify
+                .get_or_init(|| spotify::Connection::new(id, device, controller.sender.clone()));
+        }
         controller.bind_sources(&ui, files.audio_extensions, folder);
         ui.invoke_pump();
         let result = slint::run_event_loop_until_quit();
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        if let Some(connection) = controller.spotify.get() {
+            connection.close();
+        }
         controller.flush_equalizer();
         #[cfg(target_os = "linux")]
         controller.drops.detach();

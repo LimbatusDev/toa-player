@@ -1,9 +1,10 @@
 import { Theme } from "../theme.slint";
 import { Settings } from "../settings.slint";
-import { Nav, PlayerPane } from "../navigation.slint";
+import { Nav, PlayerPane, Screen } from "../navigation.slint";
+import { Spotify } from "../spotify.slint";
 import { Album, Music, LyricsState, Action, SongRef } from "../music.slint";
 import { Cover } from "../components/art.slint";
-import { Pressable, IconButton, LinkButton, PillButton, SectionTitle, TabButton } from "../components/controls.slint";
+import { Pressable, IconButton, LinkButton, ListView, PillButton, SectionTitle, TabButton } from "../components/controls.slint";
 import { IconName } from "../components/icons.slint";
 import { CoverList } from "../components/songs.slint";
 import { Reveal } from "../components/motion.slint";
@@ -173,7 +174,10 @@ export component NowPlayingView inherits Rectangle {
                         text: root.artist;
                         limit: 360px;
                         font-size: 22px;
-                        clicked => { Nav.open-artist(root.artist); }
+                        clicked => {
+                            if Music.streaming { Nav.go(Screen.spotify); }
+                            else { Nav.open-artist(root.artist); }
+                        }
                     }
                 }
                 HorizontalLayout {
@@ -183,7 +187,10 @@ export component NowPlayingView inherits Rectangle {
                         limit: 360px;
                         font-size: 17px;
                         text-color: Theme.muted;
-                        clicked => { Nav.open-album(root.now.album); }
+                        clicked => {
+                            if Music.streaming { Nav.go(Screen.spotify); }
+                            else { Nav.open-album(root.now.album); }
+                        }
                     }
                 }
                 Rectangle { height: root.height < 570px ? 16px : 36px; }
@@ -195,10 +202,26 @@ export component NowPlayingView inherits Rectangle {
                     text: @tr("The queue is empty.");
                     color: Theme.muted;
                 }
-                CoverList {
+                if !Music.streaming: CoverList {
                     height: min(256px, max(128px, root.height - 408px), 64px * Music.up-next.length);
                     songs: Music.up-next;
                     play(i) => { Music.action(Action.play-upcoming, i); }
+                }
+                if Music.streaming: stream-queue := ListView {
+                    height: min(256px, max(128px, root.height - 408px), 64px * Music.up-next.length);
+                    for song[i] in Music.up-next: Pressable {
+                        width: stream-queue.visible-width;
+                        height: 64px;
+                        label: Music.albums[song.album].tracks[song.track].title;
+                        background: self.hovered ? Theme.surface : transparent;
+                        clicked => { Music.action(Action.play-upcoming, i); }
+                        Text {
+                            text: parent.label;
+                            overflow: elide;
+                            color: Theme.ink;
+                            vertical-alignment: center;
+                        }
+                    }
                 }
             }
         }
@@ -324,12 +347,16 @@ export component NowPlayingView inherits Rectangle {
             selected: Nav.pane == PlayerPane.queue;
             clicked => { Nav.pane = PlayerPane.queue; }
         }
-        TabButton {
+        if Music.streaming: TabButton {
+            text: @tr("Open on Spotify");
+            clicked => { Music.open-url(Spotify.current-link); }
+        }
+        if !Music.streaming: TabButton {
             text: @tr("Lyrics");
             selected: Nav.pane == PlayerPane.lyrics;
             clicked => { Nav.pane = PlayerPane.lyrics; }
         }
-        if Settings.supports-spectrum: TabButton {
+        if Settings.supports-spectrum && !Music.streaming: TabButton {
             text: @tr("Spectrum");
             selected: Nav.pane == PlayerPane.spectrum;
             clicked => { Nav.pane = PlayerPane.spectrum; }

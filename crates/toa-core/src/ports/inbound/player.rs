@@ -18,6 +18,7 @@ pub enum Command {
     Pause,
     Toggle,
     Stop,
+    DisconnectStream(SourceId),
     Next,
     Previous,
     Seek(Duration),
