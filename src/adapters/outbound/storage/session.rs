@@ -1,4 +1,4 @@
-use std::{collections::HashMap, time::Duration};
+use std::{cell::LazyCell, collections::HashMap, time::Duration};
 
 use rusqlite::{Connection, OptionalExtension, Result, Transaction, params};
 use toa_core::{
@@ -31,11 +31,14 @@ pub(super) fn read(db: &Connection, tracks: &LibraryTracks) -> Result<Session> {
         )
         .optional()?
         .unwrap_or_default();
-    let index: HashMap<_, _> = tracks
-        .iter()
-        .enumerate()
-        .map(|(i, track)| (&track.id, i))
-        .collect();
+    // A library can have thousands of tracks and no saved queue.
+    let index = LazyCell::new(|| {
+        tracks
+            .iter()
+            .enumerate()
+            .map(|(i, track)| (&track.id, i))
+            .collect::<HashMap<_, _>>()
+    });
     let mut queue = db.prepare("SELECT path, original FROM queue ORDER BY rowid")?;
     let mut entries = queue.query([])?;
     while let Some(row) = entries.next()? {
