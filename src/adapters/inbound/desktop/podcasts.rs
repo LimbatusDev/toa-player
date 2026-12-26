@@ -275,23 +275,30 @@ impl Podcasts {
             .map(|(idx, _)| idx)
             .collect();
 
-        let mut rows = Vec::with_capacity(self.visible_episodes.len());
+        self.sync_episode_rows();
         let show_art = self
             .selected_podcast()
             .map_or("", |show| show.artwork_url.as_str());
         let mut urls = Vec::with_capacity(self.visible_episodes.len());
         for &idx in &self.visible_episodes {
             let ep = &self.episodes[idx];
-            rows.push(self.build_episode_info(ep));
             urls.push(if ep.artwork_url == show_art {
                 String::new()
             } else {
                 ep.artwork_url.clone()
             });
         }
-        self.episode_model.set_vec(rows);
         state.set_episodes(self.episode_model.clone().into());
         state.set_episode_covers(Artwork::Episodes.remote_model(ui, urls, Some(&self.covers_dir)));
+    }
+
+    fn sync_episode_rows(&self) {
+        let rows: Vec<_> = self
+            .visible_episodes
+            .iter()
+            .map(|&i| self.build_episode_info(&self.episodes[i]))
+            .collect();
+        self.episode_model.set_vec(rows);
     }
 
     fn update_episode_row(&self, feed_url: &str, guid: &str) {
@@ -305,6 +312,55 @@ impl Podcasts {
             self.episode_model
                 .set_row_data(row_idx, self.build_episode_info(&self.episodes[ep_idx]));
         }
+    }
+
+    fn toggle_played(&mut self, ui: &AppWindow, i: usize) {
+        let (Some(store), Some(index)) = (&self.store, self.selected_index) else {
+            return;
+        };
+        let show = &mut self.podcasts[index];
+        let ep = &mut self.episodes[i];
+        if let Err(error) = store.set_episode_played(&show.feed_url, &ep.guid, !ep.played) {
+            show_error(error.to_string());
+            return;
+        }
+        ep.played = !ep.played;
+        if ep.played {
+            ep.position_secs = 0;
+        }
+        adjust_unplayed_count(show, ep.played);
+        if let Some(active) = &mut self.active_episode
+            && active.feed_url == show.feed_url
+            && active.guid == ep.guid
+        {
+            active.played = ep.played;
+        }
+        let ep = &self.episodes[i];
+        self.update_episode_row(&ep.podcast_url, &ep.guid);
+        self.sync_podcast_rows(&ui.global::<PodcastState>());
+    }
+
+    fn mark_all_played(&mut self, ui: &AppWindow) {
+        let (Some(store), Some(index)) = (&self.store, self.selected_index) else {
+            return;
+        };
+        let show = &mut self.podcasts[index];
+        if let Err(error) = store.mark_all_played(&show.feed_url) {
+            show_error(error.to_string());
+            return;
+        }
+        show.unplayed_count = 0;
+        for ep in &mut self.episodes {
+            ep.position_secs = 0;
+            ep.played = true;
+        }
+        if let Some(active) = &mut self.active_episode
+            && active.feed_url == show.feed_url
+        {
+            active.played = true;
+        }
+        self.sync_episode_rows();
+        self.sync_podcast_rows(&ui.global::<PodcastState>());
     }
 
     fn sync_search_results_ui(&self, state: &PodcastState<'_>) {
@@ -367,6 +423,14 @@ impl Podcasts {
                 Ok(true)
             }
         }
+    }
+}
+
+fn adjust_unplayed_count(show: &mut Podcast, played: bool) {
+    if played {
+        show.unplayed_count = show.unplayed_count.saturating_sub(1);
+    } else {
+        show.unplayed_count += 1;
     }
 }
 
@@ -700,48 +764,13 @@ impl Controller {
             let Some(ep_idx) = pod.episode_index_at(index) else {
                 return;
             };
-            let ep = &pod.episodes[ep_idx];
-            let next_played = !ep.played;
-            let Some(store) = pod.store.as_ref() else {
-                return;
-            };
-            if let Err(error) = store.set_episode_played(&ep.podcast_url, &ep.guid, next_played) {
-                show_error(error.to_string());
-                return;
-            }
-            if pod
-                .active_episode
-                .as_ref()
-                .is_some_and(|a| a.feed_url == ep.podcast_url && a.guid == ep.guid)
-                && let Some(active) = &mut pod.active_episode
-            {
-                active.played = next_played;
-            }
-            pod.reload_from_store(None);
-            pod.sync_ui(&c.ui());
+            pod.toggle_played(&c.ui(), ep_idx);
         });
 
         let c = Rc::downgrade(self);
         state.on_mark_all_played(move || {
             let Some(c) = c.upgrade() else { return };
-            let mut pod = c.podcasts.borrow_mut();
-            let Some(feed_url) = pod.selected_podcast().map(|p| p.feed_url.clone()) else {
-                return;
-            };
-            let Some(store) = pod.store.as_ref() else {
-                return;
-            };
-            if let Err(error) = store.mark_all_played(&feed_url) {
-                show_error(error.to_string());
-                return;
-            }
-            if let Some(active) = &mut pod.active_episode
-                && active.feed_url == feed_url
-            {
-                active.played = true;
-            }
-            pod.reload_from_store(Some(&feed_url));
-            pod.sync_ui(&c.ui());
+            c.podcasts.borrow_mut().mark_all_played(&c.ui());
         });
 
         let c = Rc::downgrade(self);

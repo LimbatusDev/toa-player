@@ -127,11 +127,7 @@ impl Podcasts {
                     .iter_mut()
                     .find(|p| p.feed_url == active.feed_url)
                 {
-                    if finished {
-                        show.unplayed_count = show.unplayed_count.saturating_sub(1);
-                    } else {
-                        show.unplayed_count += 1;
-                    }
+                    super::adjust_unplayed_count(show, finished);
                     self.sync_podcast_rows(&ui.global::<PodcastState>());
                 }
             }
