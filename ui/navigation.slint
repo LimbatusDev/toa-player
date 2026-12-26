@@ -25,7 +25,7 @@ export global Nav {
     in-out property <PlayerPane> pane: PlayerPane.queue;
     in-out property <bool> about-open: false;
 
-    // Welcome flow: steps 0-3, or -1 once the app is showing.
+    // Welcome flow: steps 0-4, or -1 once the app is showing.
     in-out property <int> onboarding-step: 0;
 
     public function go(target: Screen) {
@@ -68,7 +68,11 @@ export global Nav {
     }
 
     public function onboarding-back() {
-        onboarding-step -= 1;
+        if onboarding-step == 3 && Sources.folder == "" && !Sources.scanning {
+            onboarding-step = 1;
+        } else {
+            onboarding-step -= 1;
+        }
     }
 
     public function finish-onboarding() {

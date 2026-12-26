@@ -771,8 +771,20 @@ msgid "Like your system"
 msgstr "Como tu sistema"
 
 msgctxt "OnboardingView"
-msgid "Step {} of 4"
-msgstr "Paso {} de 4"
+msgid "Step {} of 5"
+msgstr "Paso {} de 5"
+
+msgctxt "OnboardingView"
+msgid "Choose later"
+msgstr "Elegir más tarde"
+
+msgctxt "OnboardingView"
+msgid "Connect your services"
+msgstr "Conecta tus servicios"
+
+msgctxt "OnboardingView"
+msgid "All services are optional. You can change your choices later in Settings → Integrations."
+msgstr "Todos los servicios son opcionales. Puedes cambiar tus preferencias en Ajustes → Integraciones."
 
 msgctxt "AboutDialog"
 msgid "About Toa"

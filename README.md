@@ -124,8 +124,9 @@ system keyring (Secret Service on Linux) to store and retrieve encrypted links.
 
 ### Optional integrations
 
-Open **Settings → Integrations** and choose **Set up** for each service
-you want. All three are off by default. Only tracks with title and artist
+Choose **Set up** for each service you want in the final welcome step or in
+**Settings → Integrations**. You can skip connecting accounts or choose
+offline mode. All three are off by default. Only tracks with title and artist
 tags are shared. Audio, file paths and local artwork stay on your device.
 
 - **Last.fm:** [Register an API account](https://www.last.fm/api/account/create)

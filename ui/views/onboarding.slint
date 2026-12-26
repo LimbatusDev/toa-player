@@ -4,7 +4,9 @@ import { Sources, SourceAction } from "../music.slint";
 import { Waves } from "../components/waves.slint";
 import { Cover } from "../components/art.slint";
 import { Logo, BrandMark, Wordmark } from "../components/brand.slint";
-import { PillButton, Pressable, TabButton } from "../components/controls.slint";
+import { PillButton, Pressable, TabButton, ScrollPane } from "../components/controls.slint";
+import { OfflineSwitch } from "../components/settings-controls.slint";
+import { Integrations } from "integrations.slint";
 import { Motion, Reveal } from "../components/motion.slint";
 import { ThemeCard } from "../components/theme-cards.slint";
 
@@ -205,10 +207,11 @@ component StepActions inherits HorizontalLayout {
     }
 }
 
-// The welcome flow: hello, music sources, scan, and theme, over a river that fills as you go.
+// The welcome flow: hello, music sources, scan, theme and optional services.
 export component OnboardingView inherits Rectangle {
     property <int> step: Nav.onboarding-step;
-    property <float> progress: step == 0 ? 0.10 : step == 1 ? 0.34 : step == 2 ? 0.34 + Sources.scan-progress * 0.40 : 1.0;
+    property <float> progress: step == 0 ? 0.10 : step == 1 ? 0.28
+        : step == 2 ? 0.28 + Sources.scan-progress * 0.32 : step == 3 ? 0.78 : 1.0;
     property <bool> ready: !Sources.scanning;
     property <bool> small: root.width < 1180px || root.height < 740px;
     property <length> wave-height: small ? 84px : 150px;
@@ -275,7 +278,7 @@ export component OnboardingView inherits Rectangle {
         }
     }
 
-    // Steps 2-4 share a header with the logo and Skip.
+    // Steps 2-5 share a header with the logo and Skip.
     if step > 0: Rectangle {
         y: 36px;
         height: 44px;
@@ -337,8 +340,11 @@ export component OnboardingView inherits Rectangle {
             }
             Rectangle { height: 28px; }
             StepActions {
-                text: @tr("Continue");
-                next => { Nav.start-scan(); }
+                text: Sources.folder == "" && !Sources.scanning ? @tr("Choose later") : @tr("Continue");
+                next => {
+                    if Sources.folder == "" && !Sources.scanning { Nav.onboarding-step = 3; }
+                    else { Nav.start-scan(); }
+                }
             }
         }
         if root.step == 2: VerticalLayout {
@@ -402,8 +408,8 @@ export component OnboardingView inherits Rectangle {
             }
             Rectangle { height: 32px; }
             StepActions {
-                text: @tr("Start listening");
-                next => { Nav.finish-onboarding(); }
+                text: @tr("Continue");
+                next => { Nav.onboarding-step = 4; }
             }
         }
         HorizontalLayout {
@@ -427,11 +433,49 @@ export component OnboardingView inherits Rectangle {
         }
     }
 
+    // Keep the action buttons in reach even with several setup forms open.
+    if step == 4: Reveal {
+        y: 88px;
+        height: root.height - 88px - root.wave-height;
+        HorizontalLayout {
+            padding-left: root.gap;
+            padding-right: root.gap;
+            spacing: root.gap;
+            alignment: center;
+            VerticalLayout {
+                width: min(440px, root.available * 0.43);
+                alignment: center;
+                Title {
+                    font-size: root.small ? 38px : 50px;
+                    text: @tr("Connect your services");
+                }
+                Rectangle { height: 16px; }
+                Lead {
+                    text: @tr("All services are optional. You can change your choices later in Settings → Integrations.");
+                }
+                Rectangle { height: 8px; }
+                OfflineSwitch {}
+                Rectangle { height: 24px; }
+                StepActions {
+                    text: @tr("Start listening");
+                    next => { Nav.finish-onboarding(); }
+                }
+            }
+            ScrollPane {
+                width: min(630px, root.available * 0.57);
+                padding-x: 12px;
+                top-padding: 18px;
+                bottom-padding: 18px;
+                Integrations {}
+            }
+        }
+    }
+
     // The river: it fills as you move through the steps.
     River {
         y: root.height - root.wave-height;
         height: root.wave-height;
         progress: root.progress;
-        accessible-label: @tr("Step {} of 4", root.step + 1);
+        accessible-label: @tr("Step {} of 5", root.step + 1);
     }
 }
