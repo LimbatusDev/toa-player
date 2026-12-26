@@ -1,4 +1,5 @@
 mod equalizer;
+mod opus;
 mod replaygain;
 mod rodio;
 mod spectrum;

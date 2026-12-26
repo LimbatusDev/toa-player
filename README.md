@@ -9,7 +9,7 @@
 
 <p align="center">
   A simple desktop player for your local music files.<br>
-  <strong>MP3 · FLAC · WAV · M4A / AAC · Ogg Vorbis</strong>
+  <strong>MP3 · FLAC · WAV · M4A / AAC · Ogg Vorbis · Opus</strong>
 </p>
 
 ## Getting started
@@ -38,6 +38,10 @@ checks saved folders at startup and watches for new, changed and deleted
 music files. **Rescan** runs an immediate check. To play files
 directly, drop them or a folder onto the player, or use **Open file…** or
 **Open folder…** in the sidebar.
+
+Toa plays Ogg Opus recordings with either the `.opus` or `.ogg` extension.
+It reads the stream header to distinguish Opus from Vorbis. You can open,
+seek through and queue both formats without installing extra codecs.
 
 On Linux, choose **Open With → Toa** in Nautilus or Dolphin. Set Toa as the
 default player for a file type to play it with a double click. You can also run

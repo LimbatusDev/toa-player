@@ -34,7 +34,7 @@ cmp packaging/toa.desktop "$desktop"
 cmp assets/branding/toa-icon.svg "$icon"
 desktop-file-validate "$desktop"
 grep -Fx 'Exec=toa -- %F' "$desktop"
-for type in mpeg flac vnd.wave x-wav mp4 aac ogg x-vorbis+ogg; do
+for type in mpeg flac vnd.wave x-wav mp4 aac ogg x-vorbis+ogg x-opus+ogg; do
     grep -F "audio/$type=" /usr/share/applications/mimeinfo.cache | grep -F 'toa.desktop;'
 done
 

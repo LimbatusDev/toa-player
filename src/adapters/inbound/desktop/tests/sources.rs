@@ -108,7 +108,11 @@ fn file_drops_submit_one_ordered_batch_and_only_open_after_setup() {
     assert_eq!(nav.get_onboarding_step(), 0);
     assert!(work.try_recv().is_err());
 
-    let paths = vec![dir.path().join("Río #1.flac"), dir.path().join("Álbum")];
+    let paths = vec![
+        dir.path().join("Río #1.flac"),
+        dir.path().join("Voz.opus"),
+        dir.path().join("Álbum"),
+    ];
     controller.receive_drop(paths.clone());
     assert_eq!(nav.get_onboarding_step(), 2);
     assert!(matches!(work.try_recv(), Ok(Job::Request(ScanRequest::Add(batch))) if batch == paths));

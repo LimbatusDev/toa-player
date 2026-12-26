@@ -17,7 +17,7 @@ Requires:       libXcursor.so.1%{?so_suffix}, libXi.so.6%{?so_suffix}
 Requires:       libXrandr.so.2%{?so_suffix}, libwayland-client.so.0%{?so_suffix}
 
 %description
-Play local MP3, FLAC, WAV, M4A and Ogg Vorbis files.
+Play local MP3, FLAC, WAV, M4A, Ogg Vorbis and Ogg Opus files.
 
 %install
 mkdir -p "%{buildroot}"

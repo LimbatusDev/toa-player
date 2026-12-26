@@ -8,7 +8,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use lofty::{config::ParseOptions, file::TaggedFileExt, prelude::ItemKey, probe::Probe};
+use lofty::{config::ParseOptions, file::TaggedFileExt, prelude::ItemKey};
 use rodio::Source;
 
 fn factor(gain: &str, peak: Option<&str>) -> Option<f32> {
@@ -62,7 +62,11 @@ fn read(path: &Path) -> Option<f32> {
     let options = ParseOptions::new()
         .read_properties(false)
         .read_cover_art(false);
-    let file = Probe::open(path).ok()?.options(options).read().ok()?;
+    let file = super::super::metadata::probe(path)
+        .ok()?
+        .options(options)
+        .read()
+        .ok()?;
     for (gain, peak) in [
         (ItemKey::ReplayGainTrackGain, ItemKey::ReplayGainTrackPeak),
         (ItemKey::ReplayGainAlbumGain, ItemKey::ReplayGainAlbumPeak),
