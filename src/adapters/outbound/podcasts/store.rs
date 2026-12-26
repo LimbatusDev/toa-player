@@ -52,10 +52,20 @@ impl PodcastStore {
         conn.pragma_update(None, "foreign_keys", "ON")
             .map_err(store_err)?;
         conn.execute_batch(SCHEMA).map_err(store_err)?;
-        let _ = conn.execute(
-            "ALTER TABLE podcast_episodes ADD COLUMN artwork_url TEXT NOT NULL DEFAULT ''",
-            [],
-        );
+        let has_artwork: bool = conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM pragma_table_info('podcast_episodes') WHERE name = 'artwork_url')",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(store_err)?;
+        if !has_artwork {
+            conn.execute(
+                "ALTER TABLE podcast_episodes ADD COLUMN artwork_url TEXT NOT NULL DEFAULT ''",
+                [],
+            )
+            .map_err(store_err)?;
+        }
         Ok(Self { conn })
     }
 
