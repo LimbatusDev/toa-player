@@ -1,6 +1,4 @@
 use std::{
-    fs::File,
-    io::BufReader,
     path::{Path, PathBuf},
     sync::{
         Arc, OnceLock,
@@ -9,6 +7,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
+use lofty::file::FileType;
 use rodio::{
     Decoder, DeviceSinkBuilder, MixerDeviceSink, Player, Source,
     cpal::{
@@ -85,14 +84,25 @@ impl Queued {
     }
 }
 
+type AudioSource = Box<dyn Source + Send>;
+
 struct Prepared {
     path: PathBuf,
-    decoder: Option<(SystemTime, Decoder<BufReader<File>>)>,
+    decoder: Option<(SystemTime, AudioSource)>,
 }
 
-fn decode(path: &Path) -> Result<Decoder<BufReader<File>>, PlaybackError> {
-    let file = File::open(path).map_err(|e| PlaybackError::OpenFile(e.to_string()))?;
-    Decoder::try_from(file).map_err(|e| PlaybackError::DecodeAudio(e.to_string()))
+fn decode(path: &Path) -> Result<AudioSource, PlaybackError> {
+    let probe =
+        super::super::metadata::probe(path).map_err(|e| PlaybackError::OpenFile(e.to_string()))?;
+    let opus = probe.file_type() == Some(FileType::Opus);
+    let file = probe.into_inner().into_inner();
+    if opus {
+        let source = super::opus::OpusSource::open(file)
+            .map_err(|e| PlaybackError::DecodeAudio(e.to_string()))?;
+        return Ok(Box::new(source));
+    }
+    let source = Decoder::try_from(file).map_err(|e| PlaybackError::DecodeAudio(e.to_string()))?;
+    Ok(Box::new(source))
 }
 
 fn open_sink(device_name: Option<&str>) -> Result<MixerDeviceSink, PlaybackError> {
@@ -472,6 +482,98 @@ impl AudioOutput for RodioOutput {
 mod tests {
     use super::*;
     use rodio::buffer::SamplesBuffer;
+
+    // FFmpeg-generated 997 Hz tones. The mono Opus file has a silent middle
+    // and the stereo file fits on one audio page. No device is required.
+    fn fixture(name: &str) -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("src/tests/fixtures")
+            .join(name)
+    }
+
+    #[test]
+    fn opus_trims_both_ends_and_seeks_across_pages() {
+        let mut source = decode(&fixture("tone.opus")).unwrap();
+        let duration = Duration::from_millis(1250);
+        assert_eq!(source.total_duration(), Some(duration));
+        assert_eq!(source.channels().get(), 1);
+        assert_eq!(source.sample_rate().get(), 48_000);
+        let pcm: Vec<_> = source.by_ref().collect();
+        assert_eq!(pcm.len(), 60_000);
+        assert!(pcm[..4800].iter().any(|s| s.abs() > 0.02));
+        source.try_seek(Duration::from_millis(1100)).unwrap();
+        let end: Vec<_> = source.by_ref().collect();
+        assert_eq!(end.len(), 7200);
+        assert!(end.iter().any(|s| s.abs() > 0.02));
+        source.try_seek(Duration::from_millis(620)).unwrap();
+        let middle: Vec<_> = source.by_ref().take(1000).collect();
+        assert_eq!(middle.len(), 1000);
+        assert!(middle.iter().all(|s| s.abs() < 0.002));
+        source.try_seek(duration).unwrap();
+        assert_eq!(source.next(), None);
+        source.try_seek(Duration::ZERO).unwrap();
+        assert!(source.take(1000).eq(pcm.into_iter().take(1000)));
+    }
+
+    #[test]
+    fn seeking_a_single_page_opus_stream_keeps_stereo_frames_aligned() {
+        let mut source = decode(&fixture("short.opus")).unwrap();
+        assert_eq!(source.channels().get(), 2);
+        let pcm: Vec<_> = source.by_ref().collect();
+        assert_eq!(pcm.len(), 230 * 48 * 2);
+        source.try_seek(Duration::from_millis(115)).unwrap();
+        let tail: Vec<_> = source.collect();
+        let expected = &pcm[115 * 48 * 2..];
+        assert_eq!(tail.len(), expected.len());
+        // The decoder rebuilds its predictor from the pre-roll on seek.
+        let mse = tail
+            .iter()
+            .zip(expected)
+            .map(|(a, b)| (a - b).powi(2))
+            .sum::<f32>()
+            / tail.len() as f32;
+        assert!(mse.sqrt() < 0.01);
+    }
+
+    #[test]
+    fn vorbis_and_opus_share_the_ogg_extension_and_gapless_queue() {
+        let dir = tempfile::tempdir().unwrap();
+        let opus = dir.path().join("next.ogg");
+        std::fs::copy(fixture("tone.opus"), &opus).unwrap();
+        let vorbis = fixture("vorbis.ogg");
+        let len = decode(&vorbis).unwrap().count();
+        assert!(len > 0);
+        let (player, mut samples) = Player::new();
+        let mut output = RodioOutput::default();
+        output.attach(player, decode(&vorbis).unwrap(), Duration::ZERO);
+        output.prepare_gapless(&opus);
+        assert!(samples.nth(len - 1).is_some());
+        assert!(output.take_gapless_transition().is_none());
+        assert!(samples.next().is_some());
+        assert_eq!(output.take_gapless_transition(), Some(opus.as_path()));
+        assert_eq!(output.duration(), Some(Duration::from_millis(1250)));
+        assert!((output.gain.scale.unwrap() - 0.501187).abs() < 0.001);
+        assert!(samples.take(4800).any(|s| s.abs() > 0.02));
+    }
+
+    #[test]
+    fn truncated_opus_cannot_replace_the_playing_track() {
+        let dir = tempfile::tempdir().unwrap();
+        let invalid = dir.path().join("broken.opus");
+        std::fs::write(
+            &invalid,
+            &include_bytes!("../../../tests/fixtures/tone.opus")[..100],
+        )
+        .unwrap();
+        let (player, mut samples) = Player::new();
+        let mut output = RodioOutput::default();
+        output.attach(player, tone(), Duration::ZERO);
+        assert!(matches!(
+            output.play(&invalid, 1.0, Duration::ZERO),
+            Err(PlaybackError::DecodeAudio(_))
+        ));
+        assert_eq!(samples.next(), Some(1.0));
+    }
 
     fn tone() -> SamplesBuffer {
         SamplesBuffer::new(

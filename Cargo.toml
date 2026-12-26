@@ -24,12 +24,14 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 lofty = "0.26"
 md5 = "0.8"
 notify = "8.2"
+opus-pure = "0.2.7"
 rfd = "0.18"
 roxmltree = "0.21"
 rusqlite = { version = "0.44", features = ["bundled"] }
 rustfft = "6.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+symphonia = { version = "0.5.5", default-features = false, features = ["ogg"] }
 tempfile = "3"
 ureq = { version = "3.6", default-features = false, features = ["rustls", "json"] }
 walkdir = "2"

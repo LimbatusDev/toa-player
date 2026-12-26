@@ -1,6 +1,34 @@
 use super::*;
 
 #[test]
+fn importing_opus_reads_tags_duration_and_artwork_under_both_extensions() {
+    assert!(crate::file_actions().audio_extensions.contains(&"opus"));
+    let dir = tempfile::tempdir().unwrap();
+    let music = dir.path().join("music");
+    fs::create_dir(&music).unwrap();
+    for name in ["one.OPUS", "two.ogg"] {
+        fs::write(music.join(name), include_bytes!("fixtures/tone.opus")).unwrap();
+    }
+    let mut player = local_player(
+        Output::default(),
+        dir.path().join("covers"),
+        &dir.path().join("music.sqlite3"),
+    );
+    player.request_scan(ScanRequest::Add(vec![music]));
+    let result = player.take_scan().unwrap().run(|_, _, _| {});
+    player.finish_scan(result).unwrap();
+    let library = player.library();
+    assert_eq!(library.tracks.len(), 2);
+    for track in library.tracks.iter() {
+        assert_eq!(track.title, "Pulse");
+        assert_eq!(track.artist, "Toa");
+        assert_eq!(track.album, "Signals");
+        assert_eq!(track.duration, Some(Duration::from_millis(1250)));
+        assert!(track.cover.as_ref().unwrap().path.is_file());
+    }
+}
+
+#[test]
 fn a_pending_scan_cannot_restore_a_trashed_track() {
     let dir = tempfile::tempdir().unwrap();
     let db = dir.path().join("music.sqlite3");

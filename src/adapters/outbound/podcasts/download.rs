@@ -227,10 +227,12 @@ fn io_error(error: io::Error) -> PodcastError {
 }
 
 fn extension_from_url(url: &str) -> &'static str {
-    let without_query = url.split('?').next().unwrap_or(url);
+    let without_query = url.split(['?', '#']).next().unwrap_or(url);
     let lower = without_query.to_ascii_lowercase();
     if lower.ends_with(".m4a") {
         "m4a"
+    } else if lower.ends_with(".opus") {
+        "opus"
     } else if lower.ends_with(".ogg") || lower.ends_with(".oga") {
         "ogg"
     } else if lower.ends_with(".flac") {
@@ -240,6 +242,14 @@ fn extension_from_url(url: &str) -> &'static str {
     } else {
         "mp3"
     }
+}
+
+#[test]
+fn opus_downloads_keep_their_extension() {
+    assert_eq!(
+        extension_from_url("https://example.com/show.Opus?dl=1"),
+        "opus"
+    );
 }
 
 #[test]

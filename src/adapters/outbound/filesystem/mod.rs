@@ -13,7 +13,7 @@ use toa_core::{
 };
 use walkdir::WalkDir;
 
-pub const FORMATS: &[&str] = &["mp3", "flac", "wav", "m4a", "aac", "ogg"];
+pub const FORMATS: &[&str] = &["mp3", "flac", "wav", "m4a", "aac", "ogg", "opus"];
 
 fn supported(path: &Path) -> bool {
     path.extension()
