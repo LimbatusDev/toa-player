@@ -14,6 +14,9 @@
 
 ## Getting started
 
+Download a Linux package from [Releases](https://github.com/LimbatusDev/toa-player/releases/latest)
+or follow the instructions below to build from source.
+
 ### Requirements
 
 Install [Git](https://git-scm.com/downloads) and [stable Rust with Cargo](https://rustup.rs/).
@@ -348,10 +351,10 @@ branch and `v*` tags. Choose **Actions → Package Toa → Run workflow** on
 `main` to build the macOS DMG, Linux DEB/RPM and Windows executable.
 Download the results from **Artifacts**.
 
-Pushing a new tag starting with `v` triggers **Actions → Linux packages**.
-Use a tag matching the version in `Cargo.toml`, e.g. `v0.1.0`. Package
-versions come from Cargo. Native Ubuntu 24.04 runners build the following
-six downloadable artifacts, without creating a GitHub Release:
+After CI passes, push an annotated `vMAJOR.MINOR.PATCH` tag matching the
+workspace version in `Cargo.toml`, e.g. `v0.1.0`. **Actions → Linux packages**
+uses the tag message as release notes. Native Ubuntu 24.04 runners build
+these six packages:
 
 | CPU | Ubuntu | Fedora | AppImage |
 | --- | --- | --- | --- |
@@ -359,7 +362,11 @@ six downloadable artifacts, without creating a GitHub Release:
 | ARM 64-bit | `.deb` (arm64) | `.rpm` (aarch64) | `aarch64.AppImage` |
 
 The workflow verifies pinned versions of `appimagetool` and its runtime
-before use. After downloading an AppImage, make it executable with `chmod +x`.
+before use. Once both builds succeed, it publishes a GitHub Release with
+all six packages and `SHA256SUMS`. GitHub also provides source archives for
+the tag. To verify a download, save `SHA256SUMS` in the same directory and
+run `sha256sum --check --ignore-missing SHA256SUMS` on Linux. Make an
+AppImage executable with `chmod +x` before running it.
 
 ## License
 
