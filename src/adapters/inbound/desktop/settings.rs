@@ -223,7 +223,6 @@ pub(super) fn setup(
         }
     });
     let weak = ui.as_weak();
-    let folder_dir = config_dir.clone();
     settings.on_choose_podcast_folder(move || {
         let ui = weak.unwrap();
         let state = ui.global::<Settings>();
@@ -234,16 +233,7 @@ pub(super) fn setup(
         }
         if let Some(chosen) = dialog.pick_folder() {
             state.set_podcast_download_dir(chosen.to_string_lossy().into_owned().into());
-            preferences::save_podcasts(
-                folder_dir.as_deref(),
-                &PodcastSettings {
-                    enabled: state.get_podcasts_enabled(),
-                    download_dir: Some(chosen),
-                    refresh_interval_minutes: preferences::podcast_refresh_from_index(
-                        state.get_podcast_refresh_index(),
-                    ),
-                },
-            );
+            state.invoke_podcasts_settings_changed();
         }
     });
     let weak = ui.as_weak();
