@@ -260,8 +260,18 @@ fn strip_html(input: &str) -> String {
                     .to_ascii_lowercase();
                 if matches!(
                     name.as_str(),
-                    "br" | "p" | "div" | "li" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6"
-                        | "blockquote" | "tr" | "hr"
+                    "br" | "p"
+                        | "div"
+                        | "li"
+                        | "h1"
+                        | "h2"
+                        | "h3"
+                        | "h4"
+                        | "h5"
+                        | "h6"
+                        | "blockquote"
+                        | "tr"
+                        | "hr"
                 ) {
                     normalized.push('\n');
                     if name == "li" && !is_closing {

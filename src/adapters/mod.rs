@@ -30,6 +30,7 @@ pub struct ImportedPlaylist {
 /// File actions belong to the desktop shell, outside the playback domain.
 #[derive(Clone, Copy)]
 pub struct FileActions {
+    pub audio_extensions: &'static [&'static str],
     pub playlist_format: &'static str,
     pub playlist_extensions: &'static [&'static str],
     pub import: fn(&Path) -> io::Result<ImportedPlaylist>,

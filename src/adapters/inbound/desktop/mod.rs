@@ -304,7 +304,6 @@ impl Desktop {
     pub fn run(
         self,
         player: impl PlayerControls + Send + 'static,
-        formats: &'static [&'static str],
         watch: impl FnMut(&[std::path::PathBuf]) + Send + 'static,
         files: FileActions,
         lyrics: Arc<dyn LyricsProvider>,
@@ -337,7 +336,7 @@ impl Desktop {
         });
         let tray = controller.start_window(&ui, start_hidden)?;
         let worker = worker::start(player, rx, controller.sender.clone(), watch);
-        controller.bind_sources(&ui, formats, folder);
+        controller.bind_sources(&ui, files.audio_extensions, folder);
         ui.invoke_pump();
         let result = slint::run_event_loop_until_quit();
         controller.flush_equalizer();

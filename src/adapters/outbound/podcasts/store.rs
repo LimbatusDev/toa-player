@@ -336,7 +336,10 @@ mod tests {
         assert_eq!(podcasts[0].unplayed_count, 1);
 
         let episodes = store.list_episodes("https://localhost/feed.xml").unwrap();
-        assert_eq!(episodes[0].local_path.as_deref(), Some(Path::new("/tmp/ep1.mp3")));
+        assert_eq!(
+            episodes[0].local_path.as_deref(),
+            Some(Path::new("/tmp/ep1.mp3"))
+        );
         assert_eq!(episodes[0].position_secs, 120);
 
         store.mark_all_played("https://localhost/feed.xml").unwrap();

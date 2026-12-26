@@ -27,6 +27,7 @@ use toa_core::{
 
 fn file_actions() -> FileActions {
     FileActions {
+        audio_extensions: FORMATS,
         playlist_format: "M3U",
         playlist_extensions: &["m3u8", "m3u"],
         import: m3u::read,
@@ -110,7 +111,6 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut watcher = LibraryWatcher::new(move || send(SystemCommand::RefreshLibrary));
     desktop.run(
         player,
-        FORMATS,
         move |folders| watcher.set_folders(folders),
         file_actions(),
         Arc::new(lyrics),

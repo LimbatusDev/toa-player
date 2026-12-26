@@ -12,10 +12,8 @@ pub fn search(query: &str) -> Result<Vec<SearchResult>, PodcastError> {
     if term.is_empty() {
         return Ok(Vec::new());
     }
-    let http = crate::adapters::outbound::http_agent_with_timeout(
-        5,
-        std::time::Duration::from_secs(15),
-    );
+    let http =
+        crate::adapters::outbound::http_agent_with_timeout(5, std::time::Duration::from_secs(15));
     let mut response = http
         .get(ITUNES_SEARCH_API)
         .query_pairs([

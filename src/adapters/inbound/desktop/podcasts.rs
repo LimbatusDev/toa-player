@@ -10,9 +10,7 @@ use std::{
     time::Duration,
 };
 
-use slint::{
-    ComponentHandle, Image, Model, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel,
-};
+use slint::{ComponentHandle, Image, Model, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel};
 use toa_core::{
     domain::{Cover, PlaybackStatus, Track, TrackId},
     ports::inbound::Command,
@@ -313,13 +311,10 @@ impl Podcasts {
 
     fn update_episode_row(&self, feed_url: &str, guid: &str) {
         if let Some((row_idx, &ep_idx)) =
-            self.visible_episodes
-                .iter()
-                .enumerate()
-                .find(|&(_, &idx)| {
-                    let e = &self.episodes[idx];
-                    e.podcast_url == feed_url && e.guid == guid
-                })
+            self.visible_episodes.iter().enumerate().find(|&(_, &idx)| {
+                let e = &self.episodes[idx];
+                e.podcast_url == feed_url && e.guid == guid
+            })
             && row_idx < self.episode_model.row_count()
         {
             self.episode_model
@@ -328,11 +323,7 @@ impl Podcasts {
     }
 
     fn sync_search_results_ui(&self, state: &PodcastState<'_>) {
-        let subscribed: HashSet<&str> = self
-            .podcasts
-            .iter()
-            .map(|p| p.feed_url.as_str())
-            .collect();
+        let subscribed: HashSet<&str> = self.podcasts.iter().map(|p| p.feed_url.as_str()).collect();
         let rows: Vec<PodcastSearchResult> = self
             .search_results
             .iter()
@@ -605,8 +596,8 @@ impl Controller {
                     &ep.guid,
                     &cancel,
                     move |downloaded, total| {
-                        let progress = total
-                            .map_or(-1.0, |t| (downloaded as f32 / t as f32).clamp(0.0, 1.0));
+                        let progress =
+                            total.map_or(-1.0, |t| (downloaded as f32 / t as f32).clamp(0.0, 1.0));
                         progress_sender.send(Event::Podcast(PodcastEvent::DownloadProgress {
                             feed_url: feed_for_cb.clone(),
                             guid: guid_for_cb.clone(),
@@ -866,8 +857,7 @@ impl Controller {
         if !settings.get_podcasts_enabled() {
             return;
         }
-        let minutes =
-            preferences::podcast_refresh_from_index(settings.get_podcast_refresh_index());
+        let minutes = preferences::podcast_refresh_from_index(settings.get_podcast_refresh_index());
         if minutes == 0 {
             return;
         }
@@ -1003,13 +993,11 @@ impl Controller {
                         std::thread::spawn(move || {
                             for (index, url) in urls {
                                 if let Some(pixels) = fetch_preview_pixels(&url, 120) {
-                                    sender.send(Event::Podcast(
-                                        PodcastEvent::SearchCoverDecoded {
-                                            generation,
-                                            index,
-                                            pixels,
-                                        },
-                                    ));
+                                    sender.send(Event::Podcast(PodcastEvent::SearchCoverDecoded {
+                                        generation,
+                                        index,
+                                        pixels,
+                                    }));
                                 }
                             }
                         });
