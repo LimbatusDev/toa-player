@@ -250,22 +250,14 @@ impl PodcastStore {
         guid: &str,
         played: bool,
     ) -> Result<(), PodcastError> {
-        let position = if played { Some(0_i64) } else { None };
-        if let Some(pos) = position {
-            self.conn
-                .execute(
-                    "UPDATE podcast_episodes SET played = 1, position_secs = ?1 WHERE podcast_url = ?2 AND guid = ?3",
-                    params![pos, feed_url, guid],
-                )
-                .map_err(store_err)?;
-        } else {
-            self.conn
-                .execute(
-                    "UPDATE podcast_episodes SET played = 0 WHERE podcast_url = ?1 AND guid = ?2",
-                    params![feed_url, guid],
-                )
-                .map_err(store_err)?;
-        }
+        self.conn
+            .execute(
+                "UPDATE podcast_episodes SET played = ?1,
+                    position_secs = CASE WHEN ?1 THEN 0 ELSE position_secs END
+                 WHERE podcast_url = ?2 AND guid = ?3",
+                params![played, feed_url, guid],
+            )
+            .map_err(store_err)?;
         Ok(())
     }
 
