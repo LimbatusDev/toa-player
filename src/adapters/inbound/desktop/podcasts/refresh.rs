@@ -125,7 +125,6 @@ impl Controller {
             } else {
                 state.set_detail_episode_index(-1);
             }
-            self.spawn_episode_cover_loads();
         }
     }
 }

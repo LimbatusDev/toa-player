@@ -18,7 +18,9 @@ use toa_core::domain::Cover;
 
 use super::{
     AppWindow, Controller, EpisodeInfo, Event, PodcastInfo, PodcastSearchResult, PodcastState,
-    Settings, artwork::Artwork, show_error,
+    Settings,
+    artwork::{Artwork, cached_pixels},
+    show_error,
 };
 use crate::{
     adapters::{
@@ -37,17 +39,6 @@ pub(super) enum PodcastEvent {
     SearchFinished {
         generation: u64,
         result: Result<Vec<SearchResult>, PodcastError>,
-    },
-    SearchCoverDecoded {
-        generation: u64,
-        index: usize,
-        pixels: SharedPixelBuffer<Rgba8Pixel>,
-    },
-    EpisodeCoverDecoded {
-        generation: u64,
-        feed_url: String,
-        guid: String,
-        pixels: SharedPixelBuffer<Rgba8Pixel>,
     },
     DetailCoverDecoded {
         generation: u64,
@@ -88,16 +79,12 @@ pub(super) struct Podcasts {
     episode_query: String,
     visible_episodes: Vec<usize>,
     episode_model: Rc<VecModel<EpisodeInfo>>,
-    episode_cover_model: Rc<VecModel<Image>>,
-    episode_covers_cache: HashMap<(String, String), Image>,
-    episode_covers_generation: u64,
     downloading: HashMap<(String, String), ActiveDownload>,
     refreshing: Option<HashSet<String>>,
     subscribing: bool,
     search_generation: u64,
     detail_generation: u64,
     search_results: Vec<SearchResult>,
-    search_covers: Rc<VecModel<Image>>,
     active_episode: Option<EpisodeProgress>,
     play_id: Option<u64>,
 }
@@ -127,16 +114,12 @@ impl Podcasts {
             episode_query: String::new(),
             visible_episodes: Vec::new(),
             episode_model: Rc::new(VecModel::default()),
-            episode_cover_model: Rc::new(VecModel::default()),
-            episode_covers_cache: HashMap::new(),
-            episode_covers_generation: 0,
             downloading: HashMap::new(),
             refreshing: None,
             subscribing: false,
             search_generation: 0,
             detail_generation: 0,
             search_results: Vec::new(),
-            search_covers: Rc::new(VecModel::default()),
             active_episode: None,
             play_id: None,
         };
@@ -272,11 +255,12 @@ impl Podcasts {
         state.set_selected_index(self.selected_index.map_or(-1, |i| i as i32));
         state.set_refreshing(self.refreshing.is_some());
         state.set_subscribing(self.subscribing);
-        self.sync_episodes_ui(&state);
+        self.sync_episodes_ui(ui);
         self.sync_search_results_ui(&state);
     }
 
-    fn sync_episodes_ui(&mut self, state: &PodcastState<'_>) {
+    fn sync_episodes_ui(&mut self, ui: &AppWindow) {
+        let state = ui.global::<PodcastState>();
         let query = self.episode_query.trim().to_ascii_lowercase();
         self.visible_episodes = self
             .episodes
@@ -292,21 +276,22 @@ impl Podcasts {
             .collect();
 
         let mut rows = Vec::with_capacity(self.visible_episodes.len());
-        let mut covers = Vec::with_capacity(self.visible_episodes.len());
+        let show_art = self
+            .selected_podcast()
+            .map_or("", |show| show.artwork_url.as_str());
+        let mut urls = Vec::with_capacity(self.visible_episodes.len());
         for &idx in &self.visible_episodes {
             let ep = &self.episodes[idx];
             rows.push(self.build_episode_info(ep));
-            let cover = self
-                .episode_covers_cache
-                .get(&(ep.podcast_url.clone(), ep.guid.clone()))
-                .cloned()
-                .unwrap_or_default();
-            covers.push(cover);
+            urls.push(if ep.artwork_url == show_art {
+                String::new()
+            } else {
+                ep.artwork_url.clone()
+            });
         }
         self.episode_model.set_vec(rows);
-        self.episode_cover_model.set_vec(covers);
         state.set_episodes(self.episode_model.clone().into());
-        state.set_episode_covers(self.episode_cover_model.clone().into());
+        state.set_episode_covers(Artwork::Episodes.remote_model(ui, urls, Some(&self.covers_dir)));
     }
 
     fn update_episode_row(&self, feed_url: &str, guid: &str) {
@@ -337,7 +322,6 @@ impl Podcasts {
             })
             .collect();
         state.set_search_results(Rc::new(VecModel::from(rows)).into());
-        state.set_search_covers(self.search_covers.clone().into());
     }
 
     fn download_dir(ui: &AppWindow) -> PathBuf {
@@ -389,41 +373,33 @@ impl Podcasts {
 impl Controller {
     pub(super) fn bind_podcasts(self: &Rc<Self>, ui: &AppWindow, files: FileActions) {
         self.podcasts.borrow_mut().sync_ui(ui);
-        self.spawn_episode_cover_loads();
         self.bind_episode_playback(ui);
         let state = ui.global::<PodcastState>();
 
         let c = Rc::downgrade(self);
         state.on_select_podcast(move |index| {
             let Some(c) = c.upgrade() else { return };
-            let switched = {
-                let mut pod = c.podcasts.borrow_mut();
-                let idx = index as usize;
-                if idx < pod.podcasts.len() {
-                    pod.selected_index = Some(idx);
-                    pod.episode_query.clear();
-                    let feed = pod.podcasts[idx].feed_url.clone();
-                    pod.episodes = pod
-                        .store
-                        .as_ref()
-                        .and_then(|s| s.list_episodes(&feed).ok())
-                        .unwrap_or_default();
-                    pod.reconcile_missing_files();
-                    let ui = c.ui();
-                    let state = ui.global::<PodcastState>();
-                    state.set_selected_index(index);
-                    state.set_episode_query("".into());
-                    state.set_detail_episode_index(-1);
-                    state.set_status_message("".into());
-                    pod.sync_episodes_ui(&state);
-                    true
-                } else {
-                    false
-                }
-            };
-            if switched {
-                c.spawn_episode_cover_loads();
+            let mut pod = c.podcasts.borrow_mut();
+            let idx = index as usize;
+            if idx >= pod.podcasts.len() {
+                return;
             }
+            pod.selected_index = Some(idx);
+            pod.episode_query.clear();
+            let feed = &pod.podcasts[idx].feed_url;
+            pod.episodes = pod
+                .store
+                .as_ref()
+                .and_then(|s| s.list_episodes(feed).ok())
+                .unwrap_or_default();
+            pod.reconcile_missing_files();
+            let ui = c.ui();
+            let state = ui.global::<PodcastState>();
+            state.set_selected_index(index);
+            state.set_episode_query("".into());
+            state.set_detail_episode_index(-1);
+            state.set_status_message("".into());
+            pod.sync_episodes_ui(&ui);
         });
 
         let c = Rc::downgrade(self);
@@ -434,7 +410,7 @@ impl Controller {
             let ui = c.ui();
             let state = ui.global::<PodcastState>();
             state.set_detail_episode_index(-1);
-            pod.sync_episodes_ui(&state);
+            pod.sync_episodes_ui(&ui);
         });
 
         let c = Rc::downgrade(self);
@@ -443,9 +419,9 @@ impl Controller {
             let mut pod = c.podcasts.borrow_mut();
             pod.search_generation = pod.search_generation.wrapping_add(1);
             pod.search_results.clear();
-            pod.search_covers.set_vec(Vec::new());
             let ui = c.ui();
             let state = ui.global::<PodcastState>();
+            state.set_search_covers(Default::default());
             state.set_searching(false);
             state.set_modal_error("".into());
             pod.sync_search_results_ui(&state);
@@ -462,9 +438,9 @@ impl Controller {
                 let mut pod = c.podcasts.borrow_mut();
                 pod.search_generation = pod.search_generation.wrapping_add(1);
                 pod.search_results.clear();
-                pod.search_covers.set_vec(Vec::new());
                 let ui = c.ui();
                 let state = ui.global::<PodcastState>();
+                state.set_search_covers(Default::default());
                 state.set_searching(true);
                 state.set_modal_error("".into());
                 pod.sync_search_results_ui(&state);
@@ -566,8 +542,6 @@ impl Controller {
             state.set_episode_query("".into());
             state.set_detail_episode_index(-1);
             pod.sync_ui(&ui);
-            drop(pod);
-            c.spawn_episode_cover_loads();
         });
 
         let c = Rc::downgrade(self);
@@ -658,25 +632,19 @@ impl Controller {
                 let Some(ep_idx) = pod.episode_index_at(index) else {
                     return;
                 };
-                let (ep_artwork, ep_key, description) = {
-                    let ep = &pod.episodes[ep_idx];
-                    (
-                        ep.artwork_url.clone(),
-                        (ep.podcast_url.clone(), ep.guid.clone()),
-                        ep.description.clone(),
-                    )
-                };
                 pod.detail_generation = pod.detail_generation.wrapping_add(1);
-                let fallback = pod
-                    .episode_covers_cache
-                    .get(&ep_key)
-                    .cloned()
+                let ep = &pod.episodes[ep_idx];
+                let fallback = state
+                    .get_episode_covers()
+                    .row_data(index as usize)
+                    .filter(|image| image.size().width > 0)
                     .or_else(|| {
                         pod.selected_index
                             .and_then(|i| state.get_podcast_covers().row_data(i))
                     })
                     .unwrap_or_default();
-                let paragraphs: Vec<SharedString> = description
+                let paragraphs: Vec<SharedString> = ep
+                    .description
                     .lines()
                     .map(str::trim)
                     .filter(|line| !line.is_empty())
@@ -684,7 +652,7 @@ impl Controller {
                     .collect();
                 (
                     pod.detail_generation,
-                    ep_artwork,
+                    ep.artwork_url.clone(),
                     fallback,
                     paragraphs,
                     pod.covers_dir.clone(),
@@ -696,7 +664,7 @@ impl Controller {
             if !ep_artwork.is_empty() {
                 let sender = c.sender.clone();
                 std::thread::spawn(move || {
-                    if let Some(pixels) = load_cached_cover_pixels(&ep_artwork, &covers_dir, 280) {
+                    if let Some(pixels) = cached_pixels(&ep_artwork, &covers_dir, 280) {
                         sender.send(Event::Podcast(PodcastEvent::DetailCoverDecoded {
                             generation,
                             pixels,
@@ -792,53 +760,6 @@ impl Controller {
         });
     }
 
-    fn spawn_episode_cover_loads(&self) {
-        let (generation, covers_dir, jobs) = {
-            let mut pod = self.podcasts.borrow_mut();
-            pod.episode_covers_generation = pod.episode_covers_generation.wrapping_add(1);
-            let show_art = pod
-                .selected_podcast()
-                .map(|p| p.artwork_url.as_str())
-                .unwrap_or("");
-            let jobs: Vec<(String, String, String)> = pod
-                .episodes
-                .iter()
-                .take(60)
-                .filter(|ep| {
-                    !ep.artwork_url.is_empty()
-                        && ep.artwork_url != show_art
-                        && !pod
-                            .episode_covers_cache
-                            .contains_key(&(ep.podcast_url.clone(), ep.guid.clone()))
-                })
-                .map(|ep| {
-                    (
-                        ep.podcast_url.clone(),
-                        ep.guid.clone(),
-                        ep.artwork_url.clone(),
-                    )
-                })
-                .collect();
-            (pod.episode_covers_generation, pod.covers_dir.clone(), jobs)
-        };
-        if jobs.is_empty() {
-            return;
-        }
-        let sender = self.sender.clone();
-        std::thread::spawn(move || {
-            for (feed_url, guid, url) in jobs {
-                if let Some(pixels) = load_cached_cover_pixels(&url, &covers_dir, 120) {
-                    sender.send(Event::Podcast(PodcastEvent::EpisodeCoverDecoded {
-                        generation,
-                        feed_url,
-                        guid,
-                        pixels,
-                    }));
-                }
-            }
-        });
-    }
-
     pub(super) fn handle_podcast_event(&self, event: PodcastEvent) {
         let ui = self.ui();
         let state = ui.global::<PodcastState>();
@@ -851,70 +772,20 @@ impl Controller {
                 state.set_searching(false);
                 match result {
                     Ok(results) => {
-                        let count = results.len();
-                        let urls: Vec<(usize, String)> = results
+                        let urls = results
                             .iter()
-                            .enumerate()
-                            .map(|(i, item)| (i, item.artwork_url.clone()))
+                            .map(|item| item.artwork_url.clone())
                             .collect();
                         pod.search_results = results;
-                        pod.search_covers.set_vec(vec![Image::default(); count]);
+                        state.set_search_covers(
+                            Artwork::PodcastSearch.remote_model(&ui, urls, None),
+                        );
                         state.set_modal_error("".into());
                         pod.sync_search_results_ui(&state);
-                        drop(pod);
-                        let sender = self.sender.clone();
-                        std::thread::spawn(move || {
-                            for (index, url) in urls {
-                                if let Some(pixels) = fetch_preview_pixels(&url, 120) {
-                                    sender.send(Event::Podcast(PodcastEvent::SearchCoverDecoded {
-                                        generation,
-                                        index,
-                                        pixels,
-                                    }));
-                                }
-                            }
-                        });
                     }
                     Err(error) => {
                         state.set_modal_error(error.to_string().into());
                     }
-                }
-            }
-            PodcastEvent::SearchCoverDecoded {
-                generation,
-                index,
-                pixels,
-            } => {
-                let pod = self.podcasts.borrow();
-                if generation != pod.search_generation {
-                    return;
-                }
-                if index < pod.search_covers.row_count() {
-                    pod.search_covers
-                        .set_row_data(index, Image::from_rgba8(pixels));
-                }
-            }
-            PodcastEvent::EpisodeCoverDecoded {
-                generation,
-                feed_url,
-                guid,
-                pixels,
-            } => {
-                let mut pod = self.podcasts.borrow_mut();
-                if generation != pod.episode_covers_generation {
-                    return;
-                }
-                let img = Image::from_rgba8(pixels);
-                pod.episode_covers_cache
-                    .insert((feed_url.clone(), guid.clone()), img.clone());
-                if let Some((row_idx, _)) =
-                    pod.visible_episodes.iter().enumerate().find(|&(_, &idx)| {
-                        let e = &pod.episodes[idx];
-                        e.podcast_url == feed_url && e.guid == guid
-                    })
-                    && row_idx < pod.episode_cover_model.row_count()
-                {
-                    pod.episode_cover_model.set_row_data(row_idx, img);
                 }
             }
             PodcastEvent::DetailCoverDecoded { generation, pixels } => {
@@ -947,8 +818,6 @@ impl Controller {
                         pod.sync_ui(&ui);
                         state.set_modal_error("".into());
                         state.set_modal_close_token(state.get_modal_close_token() + 1);
-                        drop(pod);
-                        self.spawn_episode_cover_loads();
                     }
                     Err(error) => {
                         state.set_modal_error(error.to_string().into());
@@ -997,41 +866,4 @@ impl Controller {
             }
         }
     }
-}
-
-fn load_cached_cover_pixels(
-    url: &str,
-    covers_dir: &Path,
-    max_dim: u32,
-) -> Option<SharedPixelBuffer<Rgba8Pixel>> {
-    let path = download::download_cover(url, covers_dir)?;
-    let mut img = image::ImageReader::open(&path)
-        .ok()?
-        .with_guessed_format()
-        .ok()?
-        .decode()
-        .ok()?;
-    if img.width().max(img.height()) > max_dim {
-        img = img.thumbnail(max_dim, max_dim);
-    }
-    let rgba = img.into_rgba8();
-    Some(SharedPixelBuffer::clone_from_slice(
-        rgba.as_raw(),
-        rgba.width(),
-        rgba.height(),
-    ))
-}
-
-fn fetch_preview_pixels(url: &str, max_dim: u32) -> Option<SharedPixelBuffer<Rgba8Pixel>> {
-    let bytes = download::fetch_preview_bytes(url)?;
-    let mut img = image::load_from_memory(&bytes).ok()?;
-    if img.width().max(img.height()) > max_dim {
-        img = img.thumbnail(max_dim, max_dim);
-    }
-    let rgba = img.into_rgba8();
-    Some(SharedPixelBuffer::clone_from_slice(
-        rgba.as_raw(),
-        rgba.width(),
-        rgba.height(),
-    ))
 }
