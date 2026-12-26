@@ -1,17 +1,15 @@
+mod downloads;
 mod playback;
 mod refresh;
 mod search;
 
+use downloads::{ActiveDownload, Download};
 use refresh::Refresh;
 use std::{
-    collections::{HashMap, HashSet},
-    fs,
+    collections::HashSet,
     path::{Path, PathBuf},
     rc::Rc,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::Arc,
 };
 
 use slint::{ComponentHandle, Image, Model, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel};
@@ -54,20 +52,13 @@ pub(super) enum PodcastEvent {
         silent: bool,
     },
     DownloadProgress {
-        feed_url: String,
-        guid: String,
+        request: Arc<Download>,
         progress: f32,
     },
     EpisodeDownloaded {
-        feed_url: String,
-        guid: String,
+        request: Arc<Download>,
         result: Result<PathBuf, PodcastError>,
     },
-}
-
-struct ActiveDownload {
-    cancel: Arc<AtomicBool>,
-    progress: f32,
 }
 
 pub(super) struct Podcasts {
@@ -79,7 +70,7 @@ pub(super) struct Podcasts {
     episode_search: Vec<[String; 3]>,
     visible_episodes: Vec<usize>,
     episode_model: Rc<VecModel<EpisodeInfo>>,
-    downloading: HashMap<(String, String), ActiveDownload>,
+    downloading: Vec<ActiveDownload>,
     refreshing: Option<HashSet<String>>,
     subscribing: bool,
     search_generation: u64,
@@ -107,7 +98,7 @@ impl Podcasts {
             episode_search: Vec::new(),
             visible_episodes: Vec::new(),
             episode_model: Rc::new(VecModel::default()),
-            downloading: HashMap::new(),
+            downloading: Vec::new(),
             refreshing: None,
             subscribing: false,
             search_generation: 0,
@@ -174,9 +165,7 @@ impl Podcasts {
 
     fn build_episode_info(&self, ep: &Episode) -> EpisodeInfo {
         let downloaded = ep.local_path.is_some();
-        let active_dl = self
-            .downloading
-            .get(&(ep.podcast_url.clone(), ep.guid.clone()));
+        let active_dl = self.download_for(ep);
         let downloading = active_dl.is_some();
         let download_progress = active_dl.map_or(-1.0, |dl| dl.progress);
         let download_percent = if downloading && download_progress >= 0.0 {
@@ -344,15 +333,6 @@ impl Podcasts {
         self.sync_podcast_rows(&ui.global::<PodcastState>());
     }
 
-    fn download_dir(ui: &AppWindow) -> PathBuf {
-        let dir = ui.global::<Settings>().get_podcast_download_dir();
-        if dir.is_empty() {
-            preferences::PodcastSettings::default_download_dir()
-        } else {
-            PathBuf::from(dir.as_str())
-        }
-    }
-
     fn apply_feed_fetch(
         &mut self,
         feed_url: &str,
@@ -406,6 +386,7 @@ impl Controller {
         }
         self.bind_episode_playback(ui);
         self.bind_podcast_search(ui);
+        self.bind_downloads(ui, files);
 
         let c = Rc::downgrade(self);
         state.on_select_podcast(move |index| {
@@ -501,11 +482,7 @@ impl Controller {
             {
                 pod.active_episode = None;
             }
-            for ((feed, _), download) in &pod.downloading {
-                if feed == &feed_url {
-                    download.cancel.store(true, Ordering::Relaxed);
-                }
-            }
+            pod.cancel_feed_downloads(&feed_url);
             pod.podcasts.remove(index);
             pod.selected_index = None;
             pod.set_episodes(Vec::new());
@@ -521,84 +498,6 @@ impl Controller {
             state.set_episode_query("".into());
             state.set_detail_episode_index(-1);
             pod.sync_ui(&ui);
-        });
-
-        let c = Rc::downgrade(self);
-        state.on_download_episode(move |index| {
-            let Some(c) = c.upgrade() else { return };
-            let ui = c.ui();
-            let download_dir = Podcasts::download_dir(&ui);
-            let job = {
-                let mut pod = c.podcasts.borrow_mut();
-                let Some(podcast_title) = pod.selected_podcast().map(|p| p.title.clone()) else {
-                    return;
-                };
-                let Some(ep_idx) = pod.episode_index_at(index) else {
-                    return;
-                };
-                let ep = pod.episodes[ep_idx].clone();
-                let key = (ep.podcast_url.clone(), ep.guid.clone());
-                if pod.downloading.contains_key(&key) {
-                    return;
-                }
-                let cancel = Arc::new(AtomicBool::new(false));
-                pod.downloading.insert(
-                    key,
-                    ActiveDownload {
-                        cancel: cancel.clone(),
-                        progress: -1.0,
-                    },
-                );
-                let state = ui.global::<PodcastState>();
-                state.set_status_message("".into());
-                pod.update_episode_row(&ep.podcast_url, &ep.guid);
-                (ep, podcast_title, cancel)
-            };
-            let sender = c.sender.clone();
-            std::thread::spawn(move || {
-                let (ep, podcast_title, cancel) = job;
-                let progress_sender = sender.clone();
-                let feed_for_cb = ep.podcast_url.clone();
-                let guid_for_cb = ep.guid.clone();
-                let result = download::download_episode(
-                    &ep.audio_url,
-                    &download_dir,
-                    &podcast_title,
-                    &ep.title,
-                    &ep.guid,
-                    &cancel,
-                    move |downloaded, total| {
-                        let progress =
-                            total.map_or(-1.0, |t| (downloaded as f32 / t as f32).clamp(0.0, 1.0));
-                        progress_sender.send(Event::Podcast(PodcastEvent::DownloadProgress {
-                            feed_url: feed_for_cb.clone(),
-                            guid: guid_for_cb.clone(),
-                            progress,
-                        }));
-                    },
-                );
-                sender.send(Event::Podcast(PodcastEvent::EpisodeDownloaded {
-                    feed_url: ep.podcast_url,
-                    guid: ep.guid,
-                    result,
-                }));
-            });
-        });
-
-        let c = Rc::downgrade(self);
-        state.on_cancel_download(move |index| {
-            let Some(c) = c.upgrade() else { return };
-            let pod = c.podcasts.borrow();
-            let Some(ep_idx) = pod.episode_index_at(index) else {
-                return;
-            };
-            let ep = &pod.episodes[ep_idx];
-            if let Some(active) = pod
-                .downloading
-                .get(&(ep.podcast_url.clone(), ep.guid.clone()))
-            {
-                active.cancel.store(true, Ordering::Relaxed);
-            }
         });
 
         let c = Rc::downgrade(self);
@@ -654,31 +553,6 @@ impl Controller {
         });
 
         let c = Rc::downgrade(self);
-        state.on_delete_episode_file(move |index| {
-            let Some(c) = c.upgrade() else { return };
-            let mut pod = c.podcasts.borrow_mut();
-            let Some(ep_idx) = pod.episode_index_at(index) else {
-                return;
-            };
-            let ep = &pod.episodes[ep_idx];
-            if let Some(path) = ep.local_path.as_ref()
-                && let Err(error) = fs::remove_file(path)
-                && error.kind() != std::io::ErrorKind::NotFound
-            {
-                show_error(error.to_string());
-                return;
-            }
-            if let Ok(store) = pod.store.as_ref()
-                && let Err(error) = store.set_episode_local_path(&ep.podcast_url, &ep.guid, None)
-            {
-                show_error(error.to_string());
-            }
-            pod.episodes[ep_idx].local_path = None;
-            let ep = &pod.episodes[ep_idx];
-            pod.update_episode_row(&ep.podcast_url, &ep.guid);
-        });
-
-        let c = Rc::downgrade(self);
         state.on_toggle_episode_played(move |index| {
             let Some(c) = c.upgrade() else { return };
             let mut pod = c.podcasts.borrow_mut();
@@ -692,18 +566,6 @@ impl Controller {
         state.on_mark_all_played(move || {
             let Some(c) = c.upgrade() else { return };
             c.podcasts.borrow_mut().mark_all_played(&c.ui());
-        });
-
-        let c = Rc::downgrade(self);
-        state.on_open_download_folder(move || {
-            let Some(c) = c.upgrade() else { return };
-            let dir = Podcasts::download_dir(&c.ui());
-            let sender = c.sender.clone();
-            std::thread::spawn(move || {
-                if let Err(error) = fs::create_dir_all(&dir).and_then(|()| (files.reveal)(&dir)) {
-                    sender.send(Event::Error(super::DesktopError::File(error)));
-                }
-            });
         });
     }
 
@@ -752,48 +614,15 @@ impl Controller {
                 }
             }
             PodcastEvent::Refreshed { updates, silent } => self.finish_refresh(updates, silent),
-            PodcastEvent::DownloadProgress {
-                feed_url,
-                guid,
-                progress,
-            } => {
-                let mut pod = self.podcasts.borrow_mut();
-                if let Some(active) = pod.downloading.get_mut(&(feed_url.clone(), guid.clone())) {
-                    active.progress = progress;
-                    pod.update_episode_row(&feed_url, &guid);
-                }
+            PodcastEvent::DownloadProgress { request, progress } => {
+                self.podcasts
+                    .borrow_mut()
+                    .download_progress(&request, progress);
             }
-            PodcastEvent::EpisodeDownloaded {
-                feed_url,
-                guid,
-                result,
-            } => {
-                let mut pod = self.podcasts.borrow_mut();
-                pod.downloading.remove(&(feed_url.clone(), guid.clone()));
-                match result {
-                    Ok(path) => {
-                        if let Ok(store) = pod.store.as_ref()
-                            && let Err(error) =
-                                store.set_episode_local_path(&feed_url, &guid, Some(&path))
-                        {
-                            state.set_status_message(error.to_string().into());
-                        } else {
-                            state.set_status_message("".into());
-                        }
-                        if let Some(ep) = pod
-                            .episodes
-                            .iter_mut()
-                            .find(|e| e.podcast_url == feed_url && e.guid == guid)
-                        {
-                            ep.local_path = Some(path);
-                        }
-                    }
-                    Err(PodcastError::Cancelled) => {}
-                    Err(error) => {
-                        state.set_status_message(error.to_string().into());
-                    }
-                }
-                pod.update_episode_row(&feed_url, &guid);
+            PodcastEvent::EpisodeDownloaded { request, result } => {
+                self.podcasts
+                    .borrow_mut()
+                    .finish_download(&state, &request, result);
             }
         }
     }
