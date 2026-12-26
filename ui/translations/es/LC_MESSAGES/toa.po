@@ -10,6 +10,10 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+msgctxt "PodcastsView"
+msgid "Use HTTPS. A private feed link can grant access to your subscription. Keep it secret."
+msgstr "Usa HTTPS. Un enlace privado puede dar acceso a tu suscripción. No lo compartas."
+
 msgctxt "ShortcutSettings"
 msgid "Desktop controls (MPRIS)"
 msgstr "Controles del escritorio (MPRIS)"

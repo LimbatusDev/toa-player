@@ -23,7 +23,7 @@ pub fn search(query: &str) -> Result<Vec<SearchResult>, PodcastError> {
             ("term", term),
         ])
         .call()
-        .map_err(|e| PodcastError::Network(e.to_string()))?;
+        .map_err(super::request_error)?;
     let status = response.status().as_u16();
     if !(200..=299).contains(&status) {
         return Err(PodcastError::Network(format!("HTTP {status}")));
@@ -33,7 +33,7 @@ pub fn search(query: &str) -> Result<Vec<SearchResult>, PodcastError> {
         .with_config()
         .limit(BODY_LIMIT)
         .read_json::<Value>()
-        .map_err(|e| PodcastError::Network(e.to_string()))?;
+        .map_err(super::request_error)?;
     Ok(parse_results(&value))
 }
 
@@ -45,7 +45,7 @@ fn parse_results(value: &Value) -> Vec<SearchResult> {
         .iter()
         .filter_map(|item| {
             let feed_url = item["feedUrl"].as_str()?.trim();
-            if !(feed_url.starts_with("http://") || feed_url.starts_with("https://")) {
+            if !super::valid_url(feed_url) {
                 return None;
             }
             let title = item["collectionName"]

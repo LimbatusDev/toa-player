@@ -83,7 +83,7 @@ pub enum FeedFetch {
 
 #[derive(Clone, Debug)]
 pub enum PodcastError {
-    InvalidUrl(String),
+    InvalidUrl,
     Network(String),
     InvalidFeed(String),
     Storage(String),
@@ -94,7 +94,9 @@ pub enum PodcastError {
 impl fmt::Display for PodcastError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidUrl(msg) => write!(f, "Invalid podcast URL: {msg}"),
+            Self::InvalidUrl => {
+                f.write_str("Use an HTTPS podcast URL without a username or password.")
+            }
             Self::Network(msg) => write!(f, "Network error: {msg}"),
             Self::InvalidFeed(msg) => write!(f, "Invalid podcast feed: {msg}"),
             Self::Storage(msg) => write!(f, "Podcast storage error: {msg}"),
@@ -105,6 +107,21 @@ impl fmt::Display for PodcastError {
 }
 
 impl std::error::Error for PodcastError {}
+
+// Use the same parser as the HTTP client. A feed URL can itself be a secret.
+fn valid_url(url: &str) -> bool {
+    url.parse::<ureq::http::Uri>().is_ok_and(|uri| {
+        uri.scheme_str() == Some("https")
+            && uri
+                .authority()
+                .is_some_and(|a| !a.as_str().contains('@') && !a.host().is_empty())
+    })
+}
+
+fn request_error(_: impl std::fmt::Display) -> PodcastError {
+    // Transport errors can include the request URI or a redirect destination.
+    PodcastError::Network("Could not complete the HTTPS request".into())
+}
 
 pub fn unix_seconds() -> i64 {
     SystemTime::now()

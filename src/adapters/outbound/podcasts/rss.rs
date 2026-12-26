@@ -50,7 +50,7 @@ fn parse_episode(item: Node<'_, '_>) -> Option<ParsedEpisode> {
     let audio_url = enclosure
         .attribute("url")
         .map(str::trim)
-        .filter(|u| u.starts_with("http://") || u.starts_with("https://"))?
+        .filter(|u| super::valid_url(u))?
         .to_owned();
 
     let title = child_text(item, "title")

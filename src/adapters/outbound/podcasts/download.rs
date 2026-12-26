@@ -8,7 +8,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use super::{FeedFetch, PodcastError, rss, sanitize_filename};
+use super::{FeedFetch, PodcastError, request_error, rss, sanitize_filename, valid_url};
 
 const FEED_BODY_LIMIT: u64 = 32 * 1024 * 1024;
 const COVER_BODY_LIMIT: u64 = 10 * 1024 * 1024;
@@ -23,8 +23,8 @@ pub fn fetch_feed(
     last_modified: Option<&str>,
 ) -> Result<FeedFetch, PodcastError> {
     let url = feed_url.trim();
-    if !(url.starts_with("http://") || url.starts_with("https://")) {
-        return Err(PodcastError::InvalidUrl(url.to_owned()));
+    if !valid_url(url) {
+        return Err(PodcastError::InvalidUrl);
     }
     let http = crate::adapters::outbound::http_agent_stream(
         10,
@@ -42,9 +42,7 @@ pub fn fetch_feed(
     if let Some(lm) = last_modified.filter(|s| !s.is_empty()) {
         request = request.header("If-Modified-Since", lm);
     }
-    let mut response = request
-        .call()
-        .map_err(|e| PodcastError::Network(e.to_string()))?;
+    let mut response = request.call().map_err(request_error)?;
     let status = response.status().as_u16();
     if status == 304 {
         return Ok(FeedFetch::NotModified);
@@ -67,7 +65,7 @@ pub fn fetch_feed(
         .with_config()
         .limit(FEED_BODY_LIMIT)
         .read_to_string()
-        .map_err(|e| PodcastError::Network(e.to_string()))?;
+        .map_err(request_error)?;
     let feed = rss::parse(&body)?;
     Ok(FeedFetch::Updated {
         feed,
@@ -78,7 +76,7 @@ pub fn fetch_feed(
 
 pub fn download_cover(artwork_url: &str, cache_dir: &Path) -> Option<PathBuf> {
     let url = artwork_url.trim();
-    if !(url.starts_with("http://") || url.starts_with("https://")) {
+    if !valid_url(url) {
         return None;
     }
     fs::create_dir_all(cache_dir).ok()?;
@@ -107,7 +105,7 @@ pub fn download_cover(artwork_url: &str, cache_dir: &Path) -> Option<PathBuf> {
 
 pub fn fetch_preview_bytes(artwork_url: &str) -> Option<Vec<u8>> {
     let url = artwork_url.trim();
-    if !(url.starts_with("http://") || url.starts_with("https://")) {
+    if !valid_url(url) {
         return None;
     }
     fetch_bytes(url, COVER_BODY_LIMIT)
@@ -134,11 +132,11 @@ pub fn download_episode(
     episode_title: &str,
     guid: &str,
     cancel: &AtomicBool,
-    mut on_progress: impl FnMut(u64, Option<u64>),
+    on_progress: impl FnMut(u64, Option<u64>),
 ) -> Result<PathBuf, PodcastError> {
     let url = audio_url.trim();
-    if !(url.starts_with("http://") || url.starts_with("https://")) {
-        return Err(PodcastError::InvalidUrl(url.to_owned()));
+    if !valid_url(url) {
+        return Err(PodcastError::InvalidUrl);
     }
     if cancel.load(Ordering::Relaxed) {
         return Err(PodcastError::Cancelled);
@@ -157,10 +155,18 @@ pub fn download_episode(
         RESPONSE_TIMEOUT,
         EPISODE_TIMEOUT,
     );
-    let mut response = http
-        .get(url)
-        .call()
-        .map_err(|e| PodcastError::Network(e.to_string()))?;
+    let response = http.get(url).call().map_err(request_error)?;
+    save_episode(response, &show_dir, &stem, ext, cancel, on_progress)
+}
+
+fn save_episode(
+    mut response: ureq::http::Response<ureq::Body>,
+    show_dir: &Path,
+    stem: &str,
+    ext: &str,
+    cancel: &AtomicBool,
+    mut on_progress: impl FnMut(u64, Option<u64>),
+) -> Result<PathBuf, PodcastError> {
     let status = response.status().as_u16();
     if status != 200 {
         return Err(PodcastError::Network(format!("HTTP {status}")));
@@ -171,7 +177,7 @@ pub fn download_episode(
         .and_then(|v| v.to_str().ok())
         .and_then(|s| s.trim().parse::<u64>().ok())
         .filter(|&n| n > 0);
-    let mut file = tempfile::NamedTempFile::new_in(&show_dir).map_err(io_error)?;
+    let mut file = tempfile::NamedTempFile::new_in(show_dir).map_err(io_error)?;
     let mut reader = response.body_mut().as_reader();
     on_progress(0, total);
     let mut buf = [0u8; 32 * 1024];
@@ -186,7 +192,7 @@ pub fn download_episode(
             Ok(0) => break,
             Ok(n) => n,
             Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-            Err(e) => return Err(PodcastError::Network(e.to_string())),
+            Err(e) => return Err(request_error(e)),
         };
         file.write_all(&buf[..read]).map_err(io_error)?;
         downloaded += read as u64;
@@ -253,6 +259,25 @@ fn opus_downloads_keep_their_extension() {
 }
 
 #[test]
+fn insecure_and_credentialed_urls_are_rejected_without_echoing_secrets() {
+    for url in [
+        "http://example.org/rss?token=private",
+        "https://user:private@example.org/feed",
+        "private",
+    ] {
+        let error = fetch_feed(url, None, None).unwrap_err();
+        assert!(matches!(error, PodcastError::InvalidUrl));
+        assert!(!error.to_string().contains("private"));
+    }
+    assert!(valid_url("https://example.org/rss?token=private"));
+    assert!(
+        !request_error("redirect to private")
+            .to_string()
+            .contains("private")
+    );
+}
+
+#[test]
 fn duplicate_download_never_overwrites_an_existing_file() {
     use std::net::TcpListener;
     let dir = tempfile::tempdir().unwrap();
@@ -271,12 +296,11 @@ fn duplicate_download_never_overwrites_an_existing_file() {
         }
     });
     let download = || {
-        download_episode(
-            &url,
+        save_episode(
+            ureq::get(&url).call().unwrap(),
             dir.path(),
-            "Show",
             "Episode",
-            "1",
+            "mp3",
             &AtomicBool::new(false),
             |_, _| {},
         )
