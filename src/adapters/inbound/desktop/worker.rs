@@ -245,9 +245,12 @@ impl Job {
             Job::RemoveFolder(folder) => {
                 player.remove_folder(&folder).map_err(DesktopError::Storage)
             }
-            Job::RemoveTracks { tracks, exclude } => player
-                .remove_tracks(tracks, exclude)
-                .map_err(DesktopError::Storage),
+            Job::RemoveTracks { tracks, exclude } => {
+                // Removing the current track stops the playback timer.
+                let result = player.remove_tracks(tracks, exclude);
+                schedule.after_playback(player);
+                result.map_err(DesktopError::Storage)
+            }
             Job::Catalog(id, change) => {
                 let (_, mut options) = player
                     .catalog_settings()
@@ -295,4 +298,38 @@ impl Job {
             Job::Shutdown => return None,
         })
     }
+}
+
+#[test]
+fn removing_the_playing_track_schedules_a_save_without_another_tick() {
+    use crate::{Database, LocalFiles, Player, adapters::outbound::metadata::cached_tags};
+    use toa_core::domain::Track;
+
+    let mut player = Player::load(
+        crate::tests::Output::default(),
+        LocalFiles(cached_tags(Default::default())),
+        Database::open(std::path::Path::new(":memory:")).unwrap(),
+    )
+    .unwrap();
+    let track = Track::from_path("track.mp3".into());
+    let id = track.id.clone();
+    player
+        .execute(Command::PlayTracks {
+            tracks: vec![track.into()],
+            start: 0,
+        })
+        .unwrap();
+    let sender = Sender {
+        ui: Default::default(),
+        events: mpsc::channel().0,
+    };
+    let mut schedule = Schedule::default();
+    let result = Job::RemoveTracks {
+        tracks: vec![id],
+        exclude: true,
+    }
+    .apply(&mut player, &sender, &mut schedule, &mut Update::default());
+    assert!(matches!(result, Some(Ok(()))));
+    assert_eq!(player.status().state, PlaybackState::Stopped);
+    assert!(schedule.save_at.is_some());
 }
