@@ -373,7 +373,6 @@ export component PodcastsView inherits Rectangle {
         title: "",
         author: "",
         description: "",
-        feed-url: "",
         episode-count: 0,
         unplayed-count: 0,
     };
@@ -780,15 +779,12 @@ export component PodcastDialogs inherits Rectangle {
         title: "",
         author: "",
         description: "",
-        feed-url: "",
         episode-count: 0,
         unplayed-count: 0,
     };
     property <bool> detail-open: PodcastState.detail-episode-index >= 0 && PodcastState.detail-episode-index < PodcastState.episodes.length;
     property <EpisodeInfo> detail-episode: detail-open ? PodcastState.episodes[PodcastState.detail-episode-index] : {
         title: "",
-        summary: "",
-        description: "",
         meta: "",
         published: "",
         duration: "",

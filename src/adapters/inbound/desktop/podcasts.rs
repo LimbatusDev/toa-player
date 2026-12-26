@@ -208,13 +208,10 @@ impl Podcasts {
             (true, false) => duration.clone(),
             (true, true) => String::new(),
         };
-        let summary = ep.description.replace('\n', " ");
         EpisodeInfo {
-            title: ep.title.clone().into(),
-            summary: summary.into(),
-            description: ep.description.clone().into(),
+            title: ep.title.as_str().into(),
             meta: meta.into(),
-            published: ep.published_at.clone().into(),
+            published: ep.published_at.as_str().into(),
             duration: duration.into(),
             downloaded,
             downloading,
@@ -231,10 +228,9 @@ impl Podcasts {
             .podcasts
             .iter()
             .map(|p| PodcastInfo {
-                title: p.title.clone().into(),
-                author: p.author.clone().into(),
-                description: p.description.clone().into(),
-                feed_url: p.feed_url.clone().into(),
+                title: p.title.as_str().into(),
+                author: p.author.as_str().into(),
+                description: p.description.as_str().into(),
                 episode_count: p.episode_count as i32,
                 unplayed_count: p.unplayed_count as i32,
             })
