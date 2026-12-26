@@ -462,7 +462,7 @@ export component PodcastsView inherits Rectangle {
             padding-bottom: 12px;
             vertical-stretch: 0;
             Text {
-                text: Settings.offline ? @tr("Offline mode is on. You can play downloaded episodes.") : PodcastState.status-message;
+                text: PodcastState.status-message != "" ? PodcastState.status-message : @tr("Offline mode is on. You can play downloaded episodes.");
                 color: Theme.muted;
                 wrap: word-wrap;
             }

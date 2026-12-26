@@ -15,8 +15,12 @@ msgid "Offline mode"
 msgstr "Modo sin conexión"
 
 msgctxt "OfflineSwitch"
-msgid "Pause internet access and Discord. Music and downloaded episodes stay available. Offline plays are never shared."
-msgstr "Pausa el acceso a internet y Discord. Puedes escuchar música y episodios descargados. Las escuchas sin conexión no se comparten."
+msgid "Pause internet access and Discord. Offline plays won't be sent later."
+msgstr "Pausa el acceso a internet y Discord. Las escuchas sin conexión no se enviarán después."
+
+msgctxt "OfflineSwitch"
+msgid "Desktop apps can still see what's playing. Turn off MPRIS in Shortcuts to stop this."
+msgstr "Las aplicaciones del escritorio aún pueden ver lo que suena. Para evitarlo, desactiva MPRIS en Atajos."
 
 msgctxt "ServiceRow"
 msgid "Sharing paused in offline mode."

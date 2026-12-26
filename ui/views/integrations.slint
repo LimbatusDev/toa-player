@@ -55,6 +55,8 @@ component Credentials inherits VerticalLayout {
 component ServiceRow inherits VerticalLayout {
     in property <LinkInfo> info;
     property <bool> editing;
+    property <bool> offline: Settings.offline;
+    changed offline => { if root.offline { root.editing = false; } }
     property <LinkStatus> status: info.status;
     property <bool> linked: status == LinkStatus.connected || status == LinkStatus.waiting
         || status == LinkStatus.retrying || status == LinkStatus.revoked || status == LinkStatus.locked
