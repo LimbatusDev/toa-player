@@ -15,6 +15,7 @@ description = "Toa desktop music player"
 
 [dependencies]
 toa-core = { path = "crates/toa-core" }
+chrono = { version = "0.4", default-features = false, features = ["std"] }
 crossbeam-queue = "0.3"
 discord-rich-presence = "1.2"
 dirs = "6"

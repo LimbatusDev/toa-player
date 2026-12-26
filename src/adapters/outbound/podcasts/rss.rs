@@ -1,5 +1,6 @@
 //! RSS 2.0 + iTunes podcast feed parser using `roxmltree`.
 
+use chrono::{DateTime, NaiveDate};
 use roxmltree::{Document, Node};
 
 use super::{ParsedEpisode, ParsedFeed, PodcastError};
@@ -169,65 +170,22 @@ pub fn parse_duration(raw: &str) -> Option<u64> {
 /// into a short human-readable date (`YYYY-MM-DD`) and sortable Unix timestamp.
 pub fn parse_rfc2822_date(raw: &str) -> (String, i64) {
     let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return (String::new(), 0);
-    }
     let without_weekday = trimmed
         .split_once(',')
         .map_or(trimmed, |(_, rest)| rest.trim());
-    let mut parts = without_weekday.split_whitespace();
-    let Some(day) = parts.next().and_then(|s| s.parse::<u32>().ok()) else {
-        return (trimmed.to_owned(), 0);
-    };
-    let Some(month) = parts.next().and_then(parse_month) else {
-        return (trimmed.to_owned(), 0);
-    };
-    let Some(year) = parts.next().and_then(|s| s.parse::<i32>().ok()) else {
-        return (trimmed.to_owned(), 0);
-    };
-    let (hour, min, sec) = parts
-        .next()
-        .and_then(|time| {
-            let mut t = time.split(':');
-            let h = t.next()?.parse::<u32>().ok()?;
-            let m = t.next()?.parse::<u32>().ok()?;
-            let s = t.next().and_then(|v| v.parse::<u32>().ok()).unwrap_or(0);
-            Some((h, m, s))
-        })
-        .unwrap_or((0, 0, 0));
-
-    let days = days_from_civil(year, month, day);
-    let ts = days * 86_400 + i64::from(hour) * 3600 + i64::from(min) * 60 + i64::from(sec);
-    (format!("{year:04}-{month:02}-{day:02}"), ts)
-}
-
-fn parse_month(s: &str) -> Option<u32> {
-    match s.get(..3)?.to_ascii_lowercase().as_str() {
-        "jan" => Some(1),
-        "feb" => Some(2),
-        "mar" => Some(3),
-        "apr" => Some(4),
-        "may" => Some(5),
-        "jun" => Some(6),
-        "jul" => Some(7),
-        "aug" => Some(8),
-        "sep" => Some(9),
-        "oct" => Some(10),
-        "nov" => Some(11),
-        "dec" => Some(12),
-        _ => None,
+    // Some feeds omit the timezone or the entire time. Treat these as UTC.
+    let parsed = DateTime::parse_from_rfc2822(without_weekday)
+        .or_else(|_| DateTime::parse_from_rfc2822(&format!("{without_weekday} +0000")));
+    if let Ok(date) = parsed {
+        return (date.date_naive().to_string(), date.timestamp());
     }
-}
-
-/// Howard Hinnant's civil-to-days algorithm (days since 1970-01-01).
-fn days_from_civil(year: i32, month: u32, day: u32) -> i64 {
-    let y = i64::from(year) - i64::from(month <= 2);
-    let era = if y >= 0 { y } else { y - 399 } / 400;
-    let yoe = y - era * 400;
-    let m = i64::from(month);
-    let doy = (153 * (m + if m > 2 { -3 } else { 9 }) + 2) / 5 + i64::from(day) - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    era * 146_097 + doe - 719_468
+    if let Ok(day) = NaiveDate::parse_from_str(without_weekday, "%d %b %Y") {
+        return (
+            day.to_string(),
+            day.and_time(Default::default()).and_utc().timestamp(),
+        );
+    }
+    (trimmed.to_owned(), 0)
 }
 
 fn strip_html(input: &str) -> String {
@@ -416,5 +374,15 @@ mod tests {
         for raw in ["18446744073709551615:00", "1:02:1e30", "NaN", "-1", "inf"] {
             assert_eq!(parse_duration(raw), None, "{raw}");
         }
+    }
+
+    #[test]
+    fn publication_order_respects_offsets_and_keeps_the_local_date() {
+        let (date, timestamp) = parse_rfc2822_date("Tue, 23 Dec 2025 00:30:00 +0200");
+        assert_eq!(date, "2025-12-23");
+        assert_eq!(timestamp, parse_rfc2822_date("22 Dec 2025 22:30 GMT").1);
+        assert_eq!(timestamp, parse_rfc2822_date("22 Dec 2025 22:30").1);
+        assert_eq!(parse_rfc2822_date("31 Feb 2025 12:00:00 GMT").1, 0);
+        assert_eq!(parse_rfc2822_date("2 Jan 1970").1, 86400);
     }
 }
