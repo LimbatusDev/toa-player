@@ -2,6 +2,7 @@ mod audio;
 mod navigation;
 mod playback;
 mod playlists;
+mod podcasts;
 mod sources;
 
 use std::{cell::Cell, rc::Rc, sync::mpsc, time::Duration};

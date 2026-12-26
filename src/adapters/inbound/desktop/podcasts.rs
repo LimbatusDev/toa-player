@@ -1,3 +1,6 @@
+mod refresh;
+
+use refresh::Refresh;
 use std::{
     collections::{HashMap, HashSet},
     fs,
@@ -25,11 +28,13 @@ use crate::{
         FileActions,
         outbound::podcasts::{
             Episode, FeedFetch, Podcast, PodcastError, PodcastStore, SearchResult, download,
-            format_duration, itunes, unix_seconds,
+            format_duration, itunes,
         },
     },
     preferences,
 };
+
+type FeedUpdate = (String, Result<FeedFetch, PodcastError>, Option<PathBuf>);
 
 pub(super) enum PodcastEvent {
     SearchFinished {
@@ -56,14 +61,8 @@ pub(super) enum PodcastEvent {
         result: Result<FeedFetch, PodcastError>,
         cover_path: Option<PathBuf>,
     },
-    RefreshedOne {
-        feed_url: String,
-        result: Result<FeedFetch, PodcastError>,
-        cover_path: Option<PathBuf>,
-        silent: bool,
-    },
-    RefreshedAll {
-        updates: Vec<(String, Result<FeedFetch, PodcastError>, Option<PathBuf>)>,
+    Refreshed {
+        updates: Vec<FeedUpdate>,
         silent: bool,
     },
     DownloadProgress {
@@ -96,7 +95,7 @@ pub(super) struct Podcasts {
     episode_covers_cache: HashMap<(String, String), Image>,
     episode_covers_generation: u64,
     downloading: HashMap<(String, String), ActiveDownload>,
-    refreshing: bool,
+    refreshing: Option<HashSet<String>>,
     subscribing: bool,
     search_generation: u64,
     detail_generation: u64,
@@ -105,7 +104,6 @@ pub(super) struct Podcasts {
     active_episode: Option<(String, String, PathBuf)>,
     last_saved_position: u64,
     pending_seek: Option<(PathBuf, u64)>,
-    last_auto_refresh: i64,
 }
 
 impl Podcasts {
@@ -137,7 +135,7 @@ impl Podcasts {
             episode_covers_cache: HashMap::new(),
             episode_covers_generation: 0,
             downloading: HashMap::new(),
-            refreshing: false,
+            refreshing: None,
             subscribing: false,
             search_generation: 0,
             detail_generation: 0,
@@ -146,7 +144,6 @@ impl Podcasts {
             active_episode: None,
             last_saved_position: 0,
             pending_seek: None,
-            last_auto_refresh: 0,
         };
         state.reload_from_store(None);
         state
@@ -275,7 +272,7 @@ impl Podcasts {
             .collect();
         state.set_podcast_covers(Artwork::Podcasts.model(ui, covers));
         state.set_selected_index(self.selected_index.map_or(-1, |i| i as i32));
-        state.set_refreshing(self.refreshing);
+        state.set_refreshing(self.refreshing.is_some());
         state.set_subscribing(self.subscribing);
         self.sync_episodes_ui(&state);
         self.sync_search_results_ui(&state);
@@ -367,8 +364,11 @@ impl Podcasts {
         };
         match fetch {
             FeedFetch::NotModified => {
-                store.touch_checked(feed_url)?;
-                Ok(false)
+                let checked = store.touch_checked(feed_url, cover_path)?;
+                if let Some(show) = self.podcasts.iter_mut().find(|p| p.feed_url == feed_url) {
+                    show.last_checked_at = checked;
+                }
+                Ok(cover_path.is_some())
             }
             FeedFetch::Updated {
                 feed,
@@ -523,13 +523,13 @@ impl Controller {
         let c = Rc::downgrade(self);
         state.on_refresh_selected(move || {
             let Some(c) = c.upgrade() else { return };
-            c.refresh_selected_podcast(false);
+            c.refresh_podcasts(Refresh::Selected);
         });
 
         let c = Rc::downgrade(self);
         state.on_refresh_all(move || {
             let Some(c) = c.upgrade() else { return };
-            c.refresh_all_podcasts(false);
+            c.refresh_podcasts(Refresh::All);
         });
 
         let c = Rc::downgrade(self);
@@ -544,6 +544,14 @@ impl Controller {
             {
                 show_error(error.to_string());
                 return;
+            }
+            if let Some(refreshing) = &mut pod.refreshing {
+                refreshing.remove(&feed_url);
+            }
+            for ((feed, _), download) in &pod.downloading {
+                if feed == &feed_url {
+                    download.cancel.store(true, Ordering::Relaxed);
+                }
             }
             pod.episode_query.clear();
             pod.reload_from_store(None);
@@ -856,121 +864,6 @@ impl Controller {
         });
     }
 
-    pub(super) fn check_podcast_auto_refresh(&self) {
-        let ui = self.ui();
-        let settings = ui.global::<Settings>();
-        if !settings.get_podcasts_enabled() {
-            return;
-        }
-        let minutes = preferences::podcast_refresh_from_index(settings.get_podcast_refresh_index());
-        if minutes == 0 {
-            return;
-        }
-        let now = unix_seconds();
-        let interval_secs = i64::from(minutes) * 60;
-        let due = {
-            let pod = self.podcasts.borrow();
-            !pod.refreshing
-                && !pod.podcasts.is_empty()
-                && now.saturating_sub(pod.last_auto_refresh) >= interval_secs
-                && pod
-                    .podcasts
-                    .iter()
-                    .any(|p| now.saturating_sub(p.last_checked_at) >= interval_secs)
-        };
-        if due {
-            self.podcasts.borrow_mut().last_auto_refresh = now;
-            self.refresh_all_podcasts(true);
-        }
-    }
-
-    pub(super) fn refresh_selected_podcast(&self, silent: bool) {
-        let job = {
-            let mut pod = self.podcasts.borrow_mut();
-            if pod.refreshing {
-                return;
-            }
-            let Some(selected) = pod.selected_podcast().cloned() else {
-                return;
-            };
-            pod.refreshing = true;
-            let ui = self.ui();
-            let state = ui.global::<PodcastState>();
-            state.set_refreshing(true);
-            if !silent {
-                state.set_status_message("".into());
-            }
-            (selected, pod.covers_dir.clone())
-        };
-        let sender = self.sender.clone();
-        std::thread::spawn(move || {
-            let (podcast, covers_dir) = job;
-            let result = download::fetch_feed(
-                &podcast.feed_url,
-                podcast.etag.as_deref(),
-                podcast.last_modified.as_deref(),
-            );
-            let cover_path = match &result {
-                Ok(FeedFetch::Updated { feed, .. }) => {
-                    download::download_cover(&feed.artwork_url, &covers_dir)
-                }
-                _ if podcast.cover_path.is_none() => {
-                    download::download_cover(&podcast.artwork_url, &covers_dir)
-                }
-                _ => None,
-            };
-            sender.send(Event::Podcast(PodcastEvent::RefreshedOne {
-                feed_url: podcast.feed_url,
-                result,
-                cover_path,
-                silent,
-            }));
-        });
-    }
-
-    pub(super) fn refresh_all_podcasts(&self, silent: bool) {
-        let jobs = {
-            let mut pod = self.podcasts.borrow_mut();
-            if pod.refreshing || pod.podcasts.is_empty() {
-                return;
-            }
-            pod.refreshing = true;
-            let ui = self.ui();
-            let state = ui.global::<PodcastState>();
-            state.set_refreshing(true);
-            if !silent {
-                state.set_status_message("".into());
-            }
-            (pod.podcasts.clone(), pod.covers_dir.clone())
-        };
-        let sender = self.sender.clone();
-        std::thread::spawn(move || {
-            let (podcasts, covers_dir) = jobs;
-            let mut updates = Vec::with_capacity(podcasts.len());
-            for podcast in podcasts {
-                let result = download::fetch_feed(
-                    &podcast.feed_url,
-                    podcast.etag.as_deref(),
-                    podcast.last_modified.as_deref(),
-                );
-                let cover_path = match &result {
-                    Ok(FeedFetch::Updated { feed, .. }) => {
-                        download::download_cover(&feed.artwork_url, &covers_dir)
-                    }
-                    _ if podcast.cover_path.is_none() => {
-                        download::download_cover(&podcast.artwork_url, &covers_dir)
-                    }
-                    _ => None,
-                };
-                updates.push((podcast.feed_url, result, cover_path));
-            }
-            sender.send(Event::Podcast(PodcastEvent::RefreshedAll {
-                updates,
-                silent,
-            }));
-        });
-    }
-
     pub(super) fn handle_podcast_event(&self, event: PodcastEvent) {
         let ui = self.ui();
         let state = ui.global::<PodcastState>();
@@ -1074,6 +967,7 @@ impl Controller {
                         }
                         pod.episode_query.clear();
                         state.set_episode_query("".into());
+                        state.set_detail_episode_index(-1);
                         pod.reload_from_store(Some(&feed_url));
                         pod.sync_ui(&ui);
                         state.set_modal_error("".into());
@@ -1086,63 +980,7 @@ impl Controller {
                     }
                 }
             }
-            PodcastEvent::RefreshedOne {
-                feed_url,
-                result,
-                cover_path,
-                silent,
-            } => {
-                let mut pod = self.podcasts.borrow_mut();
-                pod.refreshing = false;
-                match result {
-                    Ok(fetch) => {
-                        if let Err(error) =
-                            pod.apply_feed_fetch(&feed_url, fetch, cover_path.as_deref())
-                            && !silent
-                        {
-                            state.set_status_message(error.to_string().into());
-                        }
-                    }
-                    Err(error) => {
-                        if !silent {
-                            state.set_status_message(error.to_string().into());
-                        }
-                    }
-                }
-                pod.reload_from_store(Some(&feed_url));
-                pod.sync_ui(&ui);
-                drop(pod);
-                self.spawn_episode_cover_loads();
-            }
-            PodcastEvent::RefreshedAll { updates, silent } => {
-                let mut pod = self.podcasts.borrow_mut();
-                pod.refreshing = false;
-                let mut errors = 0usize;
-                for (feed_url, result, cover_path) in updates {
-                    match result {
-                        Ok(fetch) => {
-                            if pod
-                                .apply_feed_fetch(&feed_url, fetch, cover_path.as_deref())
-                                .is_err()
-                            {
-                                errors += 1;
-                            }
-                        }
-                        Err(_) => {
-                            errors += 1;
-                        }
-                    }
-                }
-                if !silent && errors > 0 {
-                    state.set_status_message(
-                        format!("Could not refresh {errors} podcast feed(s).").into(),
-                    );
-                }
-                pod.reload_from_store(None);
-                pod.sync_ui(&ui);
-                drop(pod);
-                self.spawn_episode_cover_loads();
-            }
+            PodcastEvent::Refreshed { updates, silent } => self.finish_refresh(updates, silent),
             PodcastEvent::DownloadProgress {
                 feed_url,
                 guid,

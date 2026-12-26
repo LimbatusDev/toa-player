@@ -211,14 +211,16 @@ impl PodcastStore {
         tx.commit().map_err(store_err)
     }
 
-    pub fn touch_checked(&self, feed_url: &str) -> Result<(), PodcastError> {
+    pub fn touch_checked(&self, feed_url: &str, cover: Option<&Path>) -> Result<i64, PodcastError> {
+        let now = unix_seconds();
         self.conn
             .execute(
-                "UPDATE podcasts SET last_checked_at = ?1 WHERE feed_url = ?2",
-                params![unix_seconds(), feed_url],
+                "UPDATE podcasts SET last_checked_at = ?1, cover_path = COALESCE(?2, cover_path)
+                 WHERE feed_url = ?3",
+                params![now, cover.map(Path::to_string_lossy), feed_url],
             )
             .map_err(store_err)?;
-        Ok(())
+        Ok(now)
     }
 
     pub fn remove_podcast(&self, feed_url: &str) -> Result<(), PodcastError> {
