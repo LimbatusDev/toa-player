@@ -144,22 +144,25 @@ impl Podcasts {
                 .and_then(|url| self.podcasts.iter().position(|p| p.feed_url == url))
                 .or(Some(0))
         };
-        self.episodes = self
-            .selected_podcast()
-            .and_then(|p| store.list_episodes(&p.feed_url).ok())
-            .unwrap_or_default();
-        self.reconcile_missing_files();
+        self.load_episodes();
     }
 
-    fn reconcile_missing_files(&mut self) {
-        let Some(store) = self.store.as_ref() else {
-            return;
+    fn load_episodes(&mut self) {
+        self.episodes = match (&self.store, self.selected_podcast()) {
+            (Some(store), Some(show)) => {
+                store.list_episodes(&show.feed_url).unwrap_or_else(|error| {
+                    eprintln!("{error}");
+                    Vec::new()
+                })
+            }
+            _ => Vec::new(),
         };
+        // An unavailable volume can return. Only explicit deletion should
+        // clear the persisted path. Check availability once per list load.
         for ep in &mut self.episodes {
             if let Some(path) = ep.local_path.as_ref()
                 && !path.is_file()
             {
-                let _ = store.set_episode_local_path(&ep.podcast_url, &ep.guid, None);
                 ep.local_path = None;
             }
         }
@@ -176,7 +179,7 @@ impl Podcasts {
     }
 
     fn build_episode_info(&self, ep: &Episode) -> EpisodeInfo {
-        let downloaded = ep.local_path.as_ref().is_some_and(|p| p.is_file());
+        let downloaded = ep.local_path.is_some();
         let active_dl = self
             .downloading
             .get(&(ep.podcast_url.clone(), ep.guid.clone()));
@@ -387,13 +390,7 @@ impl Controller {
             }
             pod.selected_index = Some(idx);
             pod.episode_query.clear();
-            let feed = &pod.podcasts[idx].feed_url;
-            pod.episodes = pod
-                .store
-                .as_ref()
-                .and_then(|s| s.list_episodes(feed).ok())
-                .unwrap_or_default();
-            pod.reconcile_missing_files();
+            pod.load_episodes();
             let ui = c.ui();
             let state = ui.global::<PodcastState>();
             state.set_selected_index(index);
@@ -682,20 +679,21 @@ impl Controller {
             let Some(ep_idx) = pod.episode_index_at(index) else {
                 return;
             };
-            let ep = pod.episodes[ep_idx].clone();
+            let ep = &pod.episodes[ep_idx];
             if let Some(path) = ep.local_path.as_ref()
-                && path.is_file()
                 && let Err(error) = fs::remove_file(path)
+                && error.kind() != std::io::ErrorKind::NotFound
             {
                 show_error(error.to_string());
                 return;
             }
-            if let Some(store) = pod.store.as_ref() {
-                let _ = store.set_episode_local_path(&ep.podcast_url, &ep.guid, None);
+            if let Some(store) = pod.store.as_ref()
+                && let Err(error) = store.set_episode_local_path(&ep.podcast_url, &ep.guid, None)
+            {
+                show_error(error.to_string());
             }
-            if let Some(row) = pod.episodes.get_mut(ep_idx) {
-                row.local_path = None;
-            }
+            pod.episodes[ep_idx].local_path = None;
+            let ep = &pod.episodes[ep_idx];
             pod.update_episode_row(&ep.podcast_url, &ep.guid);
         });
 
@@ -848,8 +846,13 @@ impl Controller {
                 pod.downloading.remove(&(feed_url.clone(), guid.clone()));
                 match result {
                     Ok(path) => {
-                        if let Some(store) = pod.store.as_ref() {
-                            let _ = store.set_episode_local_path(&feed_url, &guid, Some(&path));
+                        if let Some(store) = pod.store.as_ref()
+                            && let Err(error) =
+                                store.set_episode_local_path(&feed_url, &guid, Some(&path))
+                        {
+                            state.set_status_message(error.to_string().into());
+                        } else {
+                            state.set_status_message("".into());
                         }
                         if let Some(ep) = pod
                             .episodes
@@ -858,7 +861,6 @@ impl Controller {
                         {
                             ep.local_path = Some(path);
                         }
-                        state.set_status_message("".into());
                     }
                     Err(PodcastError::Cancelled) => {}
                     Err(error) => {

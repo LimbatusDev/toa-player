@@ -55,6 +55,28 @@ fn episode_search_ignores_accents_and_case() {
 }
 
 #[test]
+fn a_temporarily_unavailable_download_reappears_when_the_drive_returns() {
+    let dir = tempfile::tempdir().unwrap();
+    let ui = test_window();
+    let (controller, _, _) = test_controller(&ui, &test_player(dir.path()));
+    let state = ui.global::<PodcastState>();
+    subscribe(&controller, "A");
+    let path = dir.path().join("one.mp3");
+    std::fs::write(&path, []).unwrap();
+    controller.handle_podcast_event(PodcastEvent::EpisodeDownloaded {
+        feed_url: "A".into(),
+        guid: "1".into(),
+        result: Ok(path.clone()),
+    });
+    std::fs::remove_file(&path).unwrap();
+    state.invoke_select_podcast(0);
+    assert!(!state.get_episodes().row_data(0).unwrap().downloaded);
+    std::fs::write(&path, []).unwrap();
+    state.invoke_select_podcast(0);
+    assert!(state.get_episodes().row_data(0).unwrap().downloaded);
+}
+
+#[test]
 fn stopping_an_episode_preserves_its_resume_position() {
     use toa_core::ports::inbound::Command;
     let dir = tempfile::tempdir().unwrap();
