@@ -150,26 +150,19 @@ fn extract_artwork(channel: Node<'_, '_>) -> Option<String> {
 }
 
 pub fn parse_duration(raw: &str) -> Option<u64> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
+    let mut parts = raw.trim().rsplit(':');
+    let seconds = parts.next()?.parse::<f64>().ok()?;
+    if !seconds.is_finite() || seconds < 0.0 {
         return None;
     }
-    let parts: Vec<&str> = trimmed.split(':').collect();
-    match parts.as_slice() {
-        [secs] => secs.parse::<f64>().ok().map(|v| v.max(0.0).round() as u64),
-        [mins, secs] => {
-            let m = mins.parse::<u64>().ok()?;
-            let s = secs.parse::<f64>().ok()?.max(0.0).round() as u64;
-            Some(m * 60 + s)
-        }
-        [hours, mins, secs] => {
-            let h = hours.parse::<u64>().ok()?;
-            let m = mins.parse::<u64>().ok()?;
-            let s = secs.parse::<f64>().ok()?.max(0.0).round() as u64;
-            Some(h * 3600 + m * 60 + s)
-        }
-        _ => None,
-    }
+    let minutes = parts.next().unwrap_or("0").parse::<u64>().ok()?;
+    let hours = parts.next().unwrap_or("0").parse::<u64>().ok()?;
+    let total = hours
+        .checked_mul(3600)?
+        .checked_add(minutes.checked_mul(60)?)?
+        .checked_add(seconds.round() as u64)?;
+    // SQLite stores episode durations as signed integers.
+    (parts.next().is_none() && total <= i64::MAX as u64).then_some(total)
 }
 
 /// Parses common RFC 2822 RSS `pubDate` values (e.g. `Mon, 22 Dec 2025 14:30:00 +0000`)
@@ -415,5 +408,13 @@ mod tests {
         assert_eq!(parse_duration("12:34"), Some(754));
         assert_eq!(parse_duration("1:02:03"), Some(3723));
         assert_eq!(parse_duration(""), None);
+        assert_eq!(parse_duration("12:34.6"), Some(755));
+    }
+
+    #[test]
+    fn rejects_unrepresentable_durations_without_panicking() {
+        for raw in ["18446744073709551615:00", "1:02:1e30", "NaN", "-1", "inf"] {
+            assert_eq!(parse_duration(raw), None, "{raw}");
+        }
     }
 }
