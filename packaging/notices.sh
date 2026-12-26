@@ -22,9 +22,7 @@ if ! cargo-about --version 2>/dev/null | grep -Fxq "cargo-about $version"; then
 fi
 
 "$tool" generate --locked --fail -o "$work/notices" packaging/notices.hbs
-sed 's/[[:space:]]*$//' "$work/notices" > "$work/clean"
-grep -q '^  opus-pure ' "$work/clean"
-grep -q '^  slint ' "$work/clean"
+python3 packaging/notices.py "$work/notices" > "$work/clean"
 if ! cmp -s "$work/clean" THIRD-PARTY-NOTICES; then
     cp "$work/clean" THIRD-PARTY-NOTICES
 fi

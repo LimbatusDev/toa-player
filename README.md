@@ -370,7 +370,10 @@ their respective licenses.
 [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES) covers the supported desktop targets.
 Linux packaging regenerates it before compiling and installs a copy alongside
 `LICENSE`. After changing dependencies, run `make notices` and commit the result.
-The generator uses `cargo-about` 0.9.3 (downloaded with SHA-256 verification on
-Linux, or install with `cargo install --locked cargo-about --version 0.9.3`).
+The generator uses Python 3.11+ and `cargo-about` 0.9.3. The Linux script
+can download the tool and verify its SHA-256 digest. To install it manually,
+run `cargo install --locked cargo-about --version 0.9.3`. The generator checks
+Cargo's runtime dependency tree for each desktop target and includes separate
+copyright and notice files.
 Review new licenses, native components and changes to the AppImage runtime
 separately. Distribute the corresponding source alongside release binaries.

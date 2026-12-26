@@ -73,7 +73,7 @@ jobs:
         run: |
           dnf install -y --setopt=install_weak_deps=False git-core gcc gcc-c++ make \
             cargo rust pkgconf-pkg-config alsa-lib-devel fontconfig-devel \
-            rpm-build desktop-file-utils diffutils
+            rpm-build desktop-file-utils diffutils python3
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
