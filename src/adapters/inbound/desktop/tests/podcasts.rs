@@ -44,6 +44,17 @@ fn late_refresh_does_not_restore_an_unsubscribed_show_or_change_selection() {
 }
 
 #[test]
+fn episode_search_ignores_accents_and_case() {
+    let dir = tempfile::tempdir().unwrap();
+    let ui = test_window();
+    let (controller, _, _) = test_controller(&ui, &test_player(dir.path()));
+    let state = ui.global::<PodcastState>();
+    subscribe(&controller, "A");
+    state.invoke_filter_episodes("EPISODE".into());
+    assert_eq!(state.get_episodes().row_count(), 1);
+}
+
+#[test]
 fn stopping_an_episode_preserves_its_resume_position() {
     use toa_core::ports::inbound::Command;
     let dir = tempfile::tempdir().unwrap();

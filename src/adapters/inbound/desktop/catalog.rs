@@ -13,12 +13,8 @@ use super::{
     Album, AppWindow, FolderInfo, GroupInfo, Music, Nav, Screen, Selection, SongRef, TrackInfo,
     format_time,
 };
-pub(super) use index::search::SearchIndex;
-use index::{
-    Artist, Index, Song,
-    folders::Folders,
-    search::{Field, normalize},
-};
+pub(super) use index::search::{SearchIndex, normalize};
+use index::{Artist, Index, Song, folders::Folders, search::Field};
 
 #[cfg(test)]
 use super::tests::test_window;

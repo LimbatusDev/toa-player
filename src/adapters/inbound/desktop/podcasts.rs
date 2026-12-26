@@ -20,6 +20,7 @@ use super::{
     AppWindow, Controller, EpisodeInfo, Event, PodcastInfo, PodcastSearchResult, PodcastState,
     Settings,
     artwork::{Artwork, cached_pixels},
+    catalog::normalize,
     show_error,
 };
 use crate::{
@@ -261,16 +262,16 @@ impl Podcasts {
 
     fn sync_episodes_ui(&mut self, ui: &AppWindow) {
         let state = ui.global::<PodcastState>();
-        let query = self.episode_query.trim().to_ascii_lowercase();
+        let query = normalize(self.episode_query.trim());
         self.visible_episodes = self
             .episodes
             .iter()
             .enumerate()
             .filter(|(_, ep)| {
                 query.is_empty()
-                    || ep.title.to_ascii_lowercase().contains(&query)
-                    || ep.description.to_ascii_lowercase().contains(&query)
-                    || ep.published_at.to_ascii_lowercase().contains(&query)
+                    || normalize(&ep.title).contains(&query)
+                    || normalize(&ep.published_at).contains(&query)
+                    || normalize(&ep.description).contains(&query)
             })
             .map(|(idx, _)| idx)
             .collect();
