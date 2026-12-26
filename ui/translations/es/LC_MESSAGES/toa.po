@@ -34,6 +34,10 @@ msgctxt "AboutDialog"
 msgid "Third-party notices"
 msgstr "Licencias de terceros"
 
+msgctxt "AboutDialog"
+msgid "Privacy"
+msgstr "Privacidad"
+
 msgctxt "PodcastsView"
 msgid "Use HTTPS. A private feed link can grant access to your subscription. Keep it secret."
 msgstr "Usa HTTPS. Un enlace privado puede dar acceso a tu suscripción. No lo compartas."

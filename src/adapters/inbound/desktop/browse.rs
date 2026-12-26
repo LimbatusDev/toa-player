@@ -88,6 +88,15 @@ impl Controller {
             };
             document_lines(text)
         });
+        let weak = ui.as_weak();
+        music.on_privacy_text(move || {
+            let text = if weak.unwrap().get_language_index() == 1 {
+                include_str!("../../../../PRIVACY.es.md")
+            } else {
+                include_str!("../../../../PRIVACY.md")
+            };
+            document_lines(text)
+        });
         music.on_github(|| {
             if let Err(e) = crate::network::open("https://github.com/LimbatusDev/toa-player") {
                 show_error(e.to_string());

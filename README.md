@@ -113,6 +113,15 @@ crossfade and volume. Below 140 Hz, it uses a longer sample window to
 distinguish nearby bass tones. Analysis stops when you pause, mute Toa,
 minimize the window or leave the spectrum view.
 
+### Privacy and offline listening
+
+Read the [privacy notice](PRIVACY.md) ([Español](PRIVACY.es.md)) or open
+**About Toa → Privacy**. **Settings → General → Offline mode** pauses internet
+access and Discord while keeping local playback available. On Linux, disable
+**Settings → Shortcuts → Desktop controls (MPRIS)** separately to stop sharing
+metadata with the desktop session. Podcast subscriptions need an unlocked
+system keyring (Secret Service on Linux) to store and retrieve encrypted links.
+
 ### Optional integrations
 
 Open **Settings → Integrations** and choose **Set up** for each service

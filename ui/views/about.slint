@@ -197,7 +197,7 @@ export component AboutDialog inherits FocusScope {
                 }
                 HorizontalLayout {
                     alignment: start;
-                    spacing: 20px;
+                    spacing: 16px;
                     LinkButton {
                         text: "GitHub";
                         enabled: !Settings.offline;
@@ -219,6 +219,14 @@ export component AboutDialog inherits FocusScope {
                         clicked => {
                             root.document-title = self.text;
                             root.document = Music.license-text(true);
+                        }
+                    }
+                    LinkButton {
+                        text: @tr("Privacy");
+                        text-color: Theme.accent;
+                        clicked => {
+                            root.document-title = self.text;
+                            root.document = Music.privacy-text();
                         }
                     }
                 }
