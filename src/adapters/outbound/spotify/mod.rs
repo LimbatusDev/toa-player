@@ -48,12 +48,7 @@ pub enum Reply {
 }
 
 fn agent() -> Agent {
-    Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(12)))
-        .max_redirects(0)
-        .http_status_as_error(false)
-        .build()
-        .into()
+    super::http_agent_with_timeout(0, Duration::from_secs(12))
 }
 
 /// Serialize refresh-token rotation, keychain changes and library reads.

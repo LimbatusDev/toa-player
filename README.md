@@ -9,7 +9,7 @@
 
 <p align="center">
   A simple desktop player for your local music files.<br>
-  <strong>MP3 · FLAC · WAV · M4A / AAC · Ogg Vorbis</strong>
+  <strong>MP3 · FLAC · WAV · M4A / AAC · Ogg Vorbis · Opus</strong>
 </p>
 
 ## Getting started
@@ -38,6 +38,10 @@ checks saved folders at startup and watches for new, changed and deleted
 music files. **Rescan** runs an immediate check. To play files
 directly, drop them or a folder onto the player, or use **Open file…** or
 **Open folder…** in the sidebar.
+
+Toa plays Ogg Opus recordings with either the `.opus` or `.ogg` extension.
+It reads the stream header to distinguish Opus from Vorbis. You can open,
+seek through and queue both formats without installing extra codecs.
 
 On Linux, choose **Open With → Toa** in Nautilus or Dolphin. Set Toa as the
 default player for a file type to play it with a double click. You can also run
@@ -197,7 +201,12 @@ paths for songs inside the destination folder and absolute paths elsewhere.
 Save a UTF-8 LRC file beside the track, for example **Río.lrc** beside
 **Río.flac**, then open **Now playing → Lyrics**. Toa highlights the current
 line and follows seeks. Click a line to jump to it. Multiple timestamps per
-line and a global offset in milliseconds are supported. Lyrics stay local.
+line and a global offset in milliseconds are supported.
+
+If local lyrics are missing, **Search lyrics online** sends the tagged title
+and artist, album and duration (when available) to LRCLIB. The lookup requires
+title and artist tags and runs only on request. Toa saves synchronized results
+next to local tracks when possible, preserving any existing `.lrc` or `.LRC`.
 
 ### Keyboard shortcuts
 
@@ -333,8 +342,8 @@ uses the host's glibc, ALSA, Fontconfig and display libraries. `appimagetool`
 downloads its runtime during packaging.
 
 Linux CI builds and installs the DEB on Ubuntu 24.04 and the RPM on Fedora 44.
-It verifies the package version, architecture, executable, shared libraries,
-desktop entry, MIME associations and icon.
+It verifies the package version, architecture, license, executable, shared
+libraries, desktop entry, MIME associations and icon.
 
 The macOS bundle is signed ad hoc for local use. Public distribution requires
 Developer ID signing and notarization.
@@ -358,3 +367,9 @@ six downloadable artifacts, without creating a GitHub Release:
 
 The workflow verifies pinned versions of `appimagetool` and its runtime
 before use. After downloading an AppImage, make it executable with `chmod +x`.
+
+## License
+
+Toa and `toa-core` are licensed under the [GNU General Public License,
+version 3 only](LICENSE) (`GPL-3.0-only`). Third-party dependencies retain
+their respective licenses.

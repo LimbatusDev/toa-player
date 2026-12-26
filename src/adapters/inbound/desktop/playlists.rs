@@ -7,17 +7,30 @@ use toa_core::{
     ports::inbound::{Command, PlaylistEdit, ScanRequest},
 };
 
-use super::{AppWindow, Catalog, Controller, Event, Job, Music, PlaylistAction, catalog::model};
+use super::{
+    AppWindow, Catalog, Controller, Event, Job, PlaylistAction, PlaylistState, catalog::model,
+};
 use crate::adapters::{FileActions, ImportedPlaylist};
 
 #[derive(Default)]
 pub(super) struct Playlists {
     lists: Vec<(String, Arc<Vec<TrackId>>)>,
     selected: String,
-    pub(super) confirmed_selection: Option<String>,
 }
 
 impl Playlists {
+    pub fn needs_rebuild(&self, library: &Library, catalog: &Catalog) -> bool {
+        // Both lists are in BTreeMap order. A committed edit replaces only
+        // the affected Arc, including when SQLite rebased a concurrent append.
+        library.playlists.iter().any(|(name, ids)| {
+            let unchanged = self
+                .lists
+                .binary_search_by(|(old, _)| old.cmp(name))
+                .is_ok_and(|i| Arc::ptr_eq(&self.lists[i].1, ids));
+            !unchanged && ids.iter().any(|id| catalog.playlist_song(id).is_none())
+        })
+    }
+
     fn selected(&self) -> Option<(String, Arc<Vec<TrackId>>)> {
         self.lists
             .iter()
@@ -25,15 +38,21 @@ impl Playlists {
             .cloned()
     }
 
-    pub fn refresh(&mut self, music: &Music, library: &Library, catalog: &Catalog) {
+    pub fn refresh(
+        &mut self,
+        view: &PlaylistState,
+        library: &Library,
+        catalog: &Catalog,
+        confirmed_selection: Option<String>,
+        rebuilt: bool,
+    ) -> bool {
+        let previous = self.selected();
         self.lists = library
             .playlists
             .iter()
             .map(|(name, songs)| (name.clone(), songs.clone()))
             .collect();
-        let target = self
-            .confirmed_selection
-            .take()
+        let target = confirmed_selection
             .filter(|name| library.playlists.contains_key(name))
             .unwrap_or_else(|| self.selected.clone());
         let index = self
@@ -41,37 +60,42 @@ impl Playlists {
             .iter()
             .position(|(name, _)| *name == target)
             .unwrap_or_default();
-        music.set_playlists(model(
+        view.set_playlists(model(
             self.lists
                 .iter()
                 .map(|(name, _)| SharedString::from(name))
                 .collect(),
         ));
-        music.set_playlist_counts(model(
+        view.set_playlist_counts(model(
             self.lists
                 .iter()
-                .map(|(_, paths)| {
-                    paths
-                        .iter()
-                        .filter(|path| catalog.playlist_song(path).is_some())
-                        .count() as i32
-                })
+                // The index supplies placeholders even for unavailable tracks.
+                .map(|(_, paths)| paths.len() as i32)
                 .collect(),
         ));
-        self.select(index, music, catalog);
+        if !rebuilt
+            && let Some((name, rows)) = previous
+            && let Some((next, current)) = self.lists.get(index)
+            && name == *next
+            && Arc::ptr_eq(&rows, current)
+        {
+            view.set_playlist_index(index as i32);
+            return false;
+        }
+        self.select(index, view, catalog);
+        true
     }
 
-    fn select(&mut self, index: usize, music: &Music, catalog: &Catalog) {
-        self.confirmed_selection = None;
+    fn select(&mut self, index: usize, view: &PlaylistState, catalog: &Catalog) {
         let Some((name, paths)) = self.lists.get(index) else {
             self.selected.clear();
-            music.set_playlist_index(-1);
-            music.set_playlist_songs(Default::default());
+            view.set_playlist_index(-1);
+            view.set_playlist_songs(Default::default());
             return;
         };
         self.selected = name.clone();
-        music.set_playlist_index(index as i32);
-        music.set_playlist_songs(model(
+        view.set_playlist_index(index as i32);
+        view.set_playlist_songs(model(
             paths
                 .iter()
                 .filter_map(|path| catalog.playlist_song(path))
@@ -82,9 +106,9 @@ impl Playlists {
 
 impl Controller {
     pub(super) fn bind_playlists(self: &Rc<Self>, ui: &AppWindow, files: FileActions) {
-        let music = ui.global::<Music>();
+        let view = ui.global::<PlaylistState>();
         let c = self.clone();
-        music.on_import_playlist(move || {
+        view.on_import_playlist(move || {
             if let Some(file) = playlist_dialog(files).pick_file() {
                 let sender = c.sender.clone();
                 std::thread::spawn(move || match (files.import)(&file) {
@@ -94,7 +118,7 @@ impl Controller {
             }
         });
         let c = self.clone();
-        music.on_export_playlist(move || {
+        view.on_export_playlist(move || {
             let Some((name, paths)) = c.playlists.borrow().selected() else {
                 return;
             };
@@ -120,41 +144,28 @@ impl Controller {
             }
         });
         let c = self.clone();
-        music.on_select_playlist(move |i| {
+        view.on_select_playlist(move |i| {
             c.ui().global::<super::Selection>().invoke_clear();
             c.playlists.borrow_mut().select(
                 i as usize,
-                &c.ui().global::<Music>(),
+                &c.ui().global::<PlaylistState>(),
                 &c.catalog.borrow(),
             );
         });
         let c = self.clone();
-        music.on_play_playlist(move |i| {
+        view.on_play_playlist(move |i| {
             c.ui().global::<super::Selection>().invoke_clear();
             let ui = c.ui();
-            let music = ui.global::<Music>();
+            let view = ui.global::<PlaylistState>();
             let catalog = c.catalog.borrow();
-            c.playlists
-                .borrow_mut()
-                .select(i as usize, &music, &catalog);
-            let tracks: Vec<_> = c
-                .playlists
-                .borrow()
-                .selected()
-                .map(|(_, paths)| {
-                    paths
-                        .iter()
-                        .filter_map(|id| catalog.playlist_song(id).and_then(|s| catalog.track(s)))
-                        .cloned()
-                        .collect()
-                })
-                .unwrap_or_default();
+            c.playlists.borrow_mut().select(i as usize, &view, &catalog);
+            let tracks = catalog.tracks(view.get_playlist_songs());
             if !tracks.is_empty() {
                 c.execute(Command::PlayTracks { tracks, start: 0 });
             }
         });
         let c = self.clone();
-        music.on_edit_playlist(move |action, title, index| {
+        view.on_edit_playlist(move |action, title, index| {
             let lists = c.playlists.borrow();
             let from = index as usize;
             let edit = match action {
@@ -162,12 +173,13 @@ impl Controller {
                 PlaylistAction::Rename => PlaylistEdit::Rename(title.to_string()),
                 PlaylistAction::DeleteList => PlaylistEdit::Delete,
                 PlaylistAction::AddCurrent => {
-                    let Some(id) = c.visible_track() else { return };
+                    let Some(id) = c.playback.visible_track() else {
+                        return;
+                    };
                     PlaylistEdit::Append(vec![id])
                 }
                 PlaylistAction::AddQueue => {
-                    let playback = c.playback.borrow();
-                    let Some(playback) = playback.as_ref() else {
+                    let Some(playback) = c.playback.visible() else {
                         return;
                     };
                     let queue = playback.tracks();
@@ -176,13 +188,9 @@ impl Controller {
                     }
                     PlaylistEdit::Append(queue.iter().map(|track| track.id.clone()).collect())
                 }
-                PlaylistAction::MoveUp => PlaylistEdit::Move {
+                PlaylistAction::MoveUp | PlaylistAction::MoveDown => PlaylistEdit::Move {
                     from,
-                    to: from.saturating_sub(1),
-                },
-                PlaylistAction::MoveDown => PlaylistEdit::Move {
-                    from,
-                    to: from.saturating_add(1),
+                    to: super::controls::adjacent_row(from, action == PlaylistAction::MoveUp),
                 },
                 PlaylistAction::Remove => PlaylistEdit::Remove(from),
             };
@@ -208,7 +216,7 @@ impl Controller {
             skipped,
         } = list;
         self.ui()
-            .global::<Music>()
+            .global::<PlaylistState>()
             .set_skipped_entries(skipped as i32);
         if !paths.is_empty() {
             self.scan(ScanRequest::Add(paths.clone()));

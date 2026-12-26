@@ -1,18 +1,14 @@
 use super::{Action, AppWindow, Controller, Music, worker::Job};
-use slint::{ComponentHandle, Model};
-use std::{
-    rc::Rc,
-    time::{Duration, SystemTime, UNIX_EPOCH},
-};
+use slint::ComponentHandle;
+use std::{rc::Rc, time::Duration};
 use toa_core::ports::inbound::Command;
 
-fn shuffle_start(len: usize) -> usize {
-    if len <= 1 {
-        return 0;
+pub(super) fn adjacent_row(from: usize, move_up: bool) -> usize {
+    if move_up {
+        from.saturating_sub(1)
+    } else {
+        from.saturating_add(1)
     }
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.subsec_nanos() as usize % len)
 }
 
 impl Controller {
@@ -37,23 +33,11 @@ impl Controller {
                 tracks: self.catalog.borrow().album(index),
                 start: 0,
             },
-            Action::ShuffleAlbum => {
-                let tracks = self.catalog.borrow().album(index);
-                if !tracks.is_empty() {
-                    let start = shuffle_start(tracks.len());
-                    self.execute(Command::SetShuffle(true));
-                    self.execute(Command::PlayTracks { tracks, start });
-                }
-                return;
-            }
+            Action::ShuffleAlbum => Command::ShuffleTracks(self.catalog.borrow().album(index)),
             Action::PlayUpcoming => Command::PlayUpcoming(i),
-            Action::MoveUp => Command::EditUpcoming {
+            Action::MoveUp | Action::MoveDown => Command::EditUpcoming {
                 from: i,
-                to: Some(i.saturating_sub(1)),
-            },
-            Action::MoveDown => Command::EditUpcoming {
-                from: i,
-                to: Some(i.saturating_add(1)),
+                to: Some(adjacent_row(i, action == Action::MoveUp)),
             },
             Action::Remove => Command::EditUpcoming { from: i, to: None },
             Action::Compact => return self.toggle_compact(),
@@ -62,7 +46,7 @@ impl Controller {
             command,
             Command::PlayUpcoming(_) | Command::EditUpcoming { .. }
         ) {
-            if let Some(playback) = self.playback.borrow().as_ref() {
+            if let Some(playback) = self.playback.visible() {
                 self.submit(Job::Upcoming(playback.status().revision, command));
             }
         } else {
@@ -77,12 +61,10 @@ impl Controller {
         let music = ui.global::<Music>();
         let c = self.clone();
         ui.on_tick(move || {
-            if !c.tick_pending.replace(true) {
+            if c.playback.request_tick() {
                 c.submit(Job::Tick);
             }
         });
-        let c = self.clone();
-        ui.on_toggle_playback(move || c.execute(Command::Toggle));
         let c = self.clone();
         music.on_toggle_playback(move || c.execute(Command::Toggle));
         let c = self.clone();
@@ -101,25 +83,26 @@ impl Controller {
             });
         });
         let c = self.clone();
-        music.on_seek_lyric(move |index| {
-            if let Some(time) = c.lyrics.borrow().timestamp(index)
-                && let Some(playback) = c.playback.borrow().as_ref()
-            {
-                c.execute(Command::SeekVisible {
-                    play_id: playback.status().play_id,
-                    position: time,
-                });
-            }
-        });
+        ui.global::<super::LyricsState>()
+            .on_seek_lyric(move |index| {
+                if let Some(time) = c.lyrics.borrow().timestamp(index)
+                    && let Some(playback) = c.playback.visible()
+                {
+                    c.execute(Command::SeekVisible {
+                        play_id: playback.status().play_id,
+                        position: time,
+                    });
+                }
+            });
         let c = self.clone();
-        music.on_fetch_lyrics(move || {
+        ui.global::<super::LyricsState>().on_fetch_lyrics(move || {
             c.lyrics
                 .borrow_mut()
-                .fetch_online(&c.ui().global::<Music>(), &c.sender);
+                .fetch_online(&c.ui().global::<super::LyricsState>(), &c.sender);
         });
         let c = self.clone();
         music.on_seek(move |fraction| {
-            if let Some(playback) = c.playback.borrow().as_ref()
+            if let Some(playback) = c.playback.visible()
                 && let Some(total) = playback.status().duration.filter(|d| !d.is_zero())
             {
                 let time = total.mul_f32(fraction.clamp(0., 1.));
@@ -139,12 +122,7 @@ impl Controller {
         });
         let c = self.clone();
         music.on_play_songs(move |songs, index| {
-            let catalog = c.catalog.borrow();
-            let tracks = songs
-                .iter()
-                .filter_map(|s| catalog.track(s))
-                .cloned()
-                .collect();
+            let tracks = c.catalog.borrow().tracks(songs);
             c.execute(Command::PlayTracks {
                 tracks,
                 start: index as usize,
@@ -152,25 +130,12 @@ impl Controller {
         });
         let c = self.clone();
         music.on_shuffle_songs(move |songs| {
-            let catalog = c.catalog.borrow();
-            let tracks: Vec<_> = songs
-                .iter()
-                .filter_map(|s| catalog.track(s))
-                .cloned()
-                .collect();
-            if !tracks.is_empty() {
-                let start = shuffle_start(tracks.len());
-                c.execute(Command::SetShuffle(true));
-                c.execute(Command::PlayTracks { tracks, start });
-            }
+            c.execute(Command::ShuffleTracks(c.catalog.borrow().tracks(songs)));
         });
         let c = self.clone();
         music.on_enqueue(move |song, next| {
-            if let Some(track) = c.catalog.borrow().track(song).cloned() {
-                c.execute(Command::Enqueue {
-                    track: Box::new(track),
-                    next,
-                });
+            if let Some(track) = c.catalog.borrow().shared_track(song) {
+                c.execute(Command::Enqueue { track, next });
             }
         });
     }

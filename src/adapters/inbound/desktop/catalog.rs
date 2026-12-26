@@ -1,9 +1,9 @@
 mod browse;
 mod index;
 
-use std::path::PathBuf;
+use std::{path::PathBuf, sync::Arc};
 
-use slint::{ComponentHandle, ModelExt, ModelRc, VecModel};
+use slint::{ComponentHandle, Model, ModelExt, ModelRc, VecModel};
 use toa_core::{
     application::Library,
     domain::{Track, TrackId},
@@ -13,26 +13,29 @@ use super::{
     Album, AppWindow, FolderInfo, GroupInfo, Music, Nav, Screen, Selection, SongRef, TrackInfo,
     format_time,
 };
-pub(super) use index::search::SearchIndex;
-pub(super) use index::search::normalize;
-use index::{Index, Song, folders::Folders};
+pub(super) use index::search::{SearchIndex, normalize};
+use index::{Artist, Index, Song, folders::Folders, search::Field};
 
 #[cfg(test)]
 use super::tests::test_window;
 #[cfg(test)]
-use slint::{Image, Model};
+use slint::Image;
 
 #[derive(Default)]
 pub(super) struct Catalog {
     index: Index,
+    indexing: Arc<()>,
     query: String,
     browser: Folders,
-    artist_groups: Vec<(String, Vec<usize>)>,
-    genre_groups: Vec<(String, Vec<usize>)>,
+    groups: Vec<(String, Vec<usize>)>,
+    selected_artist: String,
+    selected_genre: String,
+    // Detail searches only need the open artist's rows from this catalog revision.
+    artist: Artist,
 }
 
 pub(super) struct AlbumSelection {
-    first: Box<Track>,
+    first: Arc<Track>,
     in_library: bool,
 }
 
@@ -110,15 +113,34 @@ fn folder_model(folders: &[(PathBuf, usize)]) -> ModelRc<FolderInfo> {
 }
 
 impl Catalog {
+    pub fn index_library(&mut self, library: &Library, sender: &super::Sender) {
+        if self.index.has_tracks(library) {
+            return;
+        }
+        // Replacing the only strong reference cancels any obsolete worker.
+        self.indexing = Arc::new(());
+        if library.tracks.is_empty() {
+            return;
+        }
+        let current = Arc::downgrade(&self.indexing);
+        let tracks = library.tracks.clone();
+        let sender = sender.clone();
+        std::thread::spawn(move || {
+            if let Some(index) = SearchIndex::build_while(tracks, || current.strong_count() != 0) {
+                sender.send(super::Event::Indexed(index));
+            }
+        });
+    }
+
     pub fn is_current(&self, library: &Library) -> bool {
         self.index.is_current(library)
     }
 
-    pub fn missing_playlist_tracks(&self, library: &Library) -> bool {
-        self.index.missing_playlist_tracks(library)
+    pub fn has_extra_albums(&self) -> bool {
+        self.index.albums.len() > self.index.library_albums
     }
 
-    pub fn missing_queue_tracks(&self, queue: &[Track]) -> bool {
+    pub fn missing_queue_tracks(&self, queue: &[Arc<Track>]) -> bool {
         self.index.missing_queue_tracks(queue)
     }
 
@@ -133,12 +155,13 @@ impl Catalog {
             .map(|(p, _)| p.clone())
     }
 
-    pub fn rebuild(&mut self, ui: &AppWindow, library: &Library, queue: &[Track]) {
+    pub fn rebuild(&mut self, ui: &AppWindow, library: &Library, queue: &[Arc<Track>]) {
         ui.global::<Selection>().invoke_clear();
         let music = ui.global::<Music>();
         let nav = ui.global::<Nav>();
         let selected = self.album_selection(nav.get_album());
         self.index.rebuild(library, queue);
+        self.browser.invalidate();
 
         let mut covers = Vec::with_capacity(self.index.albums.len());
         let albums = self
@@ -164,7 +187,8 @@ impl Catalog {
         music.set_artwork(super::artwork::Artwork::Albums.model(ui, covers));
         music.set_library_albums(model((0..self.index.library_albums as i32).collect()));
         music.set_library_songs(song_model(self.index.songs()));
-        music.set_folders(folder_model(&self.index.folders));
+        ui.global::<super::Sources>()
+            .set_folders(folder_model(&self.index.folders));
         self.update_browse(ui);
         self.filter(&music);
         let album = selected
@@ -175,9 +199,11 @@ impl Catalog {
         }
         let album = album.unwrap_or(0);
         nav.set_album(album);
-        self.suggestions(&music, album);
-        if !music.get_artist_name().is_empty() {
-            self.artist(&music, music.get_artist_name().as_str());
+        self.artist = Artist::default();
+        match nav.get_screen() {
+            Screen::Album => self.suggestions(&music, album),
+            Screen::Artist => self.artist(&music, music.get_artist_name().as_str()),
+            _ => {}
         }
     }
 
@@ -187,8 +213,9 @@ impl Catalog {
 
     pub fn album_selection(&self, album: i32) -> Option<AlbumSelection> {
         let index = album as usize;
+        let group = self.index.albums.get(index)?;
         Some(AlbumSelection {
-            first: Box::new(self.index.albums.get(index)?.first().clone()),
+            first: group.tracks.shared(group.rows[0]),
             in_library: index < self.index.library_albums,
         })
     }
@@ -215,27 +242,35 @@ impl Catalog {
         self.index.track((&song).into())
     }
 
-    pub fn album(&self, index: i32) -> Vec<Track> {
+    pub fn shared_track(&self, song: SongRef) -> Option<Arc<Track>> {
+        let album = self.index.albums.get(song.album as usize)?;
+        Some(album.tracks.shared(*album.rows.get(song.track as usize)?))
+    }
+
+    pub fn tracks(&self, songs: ModelRc<SongRef>) -> Vec<Arc<Track>> {
+        songs.iter().filter_map(|s| self.shared_track(s)).collect()
+    }
+
+    pub fn album(&self, index: i32) -> Vec<Arc<Track>> {
         self.index
             .albums
             .get(index as usize)
-            .map(|album| album.iter().cloned().collect())
+            .map(|album| album.shared_tracks().collect())
             .unwrap_or_default()
     }
 
-    pub fn album_song_refs(&self, index: i32) -> Vec<SongRef> {
-        self.index
-            .albums
-            .get(index as usize)
-            .map(|album| {
-                (0..album.rows.len() as i32)
-                    .map(|track| SongRef {
-                        album: index,
-                        track,
-                    })
-                    .collect()
-            })
-            .unwrap_or_default()
+    pub fn album_song_refs(&self, index: i32, query: &str) -> Vec<SongRef> {
+        let album = index as usize;
+        let Some(group) = self.index.albums.get(album) else {
+            return Vec::new();
+        };
+        let query = normalize(query.trim());
+        let fields = [Field::Title, Field::Artist, Field::Genre, Field::Year];
+        (0..group.rows.len())
+            .map(|track| Song { album, track })
+            .filter(|&song| self.index.matches_detail(song, &query, &fields))
+            .map(SongRef::from)
+            .collect()
     }
 
     pub fn recent(&self, music: &Music, library: &Library) {
@@ -247,8 +282,12 @@ impl Catalog {
     }
 
     pub fn favorites(&mut self, music: &Music, library: &Library) {
-        self.index.update_preferences(library);
+        self.index.update_favorites(library);
         music.set_favorites(song_model(self.index.favorites()));
+    }
+
+    pub fn following(&mut self, music: &Music, library: &Library) {
+        self.index.update_following(library);
         music.set_followed_artists(model(
             self.index
                 .following
@@ -259,9 +298,15 @@ impl Catalog {
         music.set_following(self.index.follows(music.get_artist_name().as_str()));
     }
 
-    pub fn indexed(&mut self, music: &Music, index: SearchIndex) {
-        if self.index.indexed(index) && !self.query.is_empty() {
-            self.filter(music);
+    pub fn indexed(&mut self, ui: &AppWindow, index: SearchIndex) {
+        if !self.index.indexed(index) {
+            return;
+        }
+        if !self.query.is_empty() {
+            self.filter(&ui.global::<Music>());
+        }
+        if ui.global::<super::Browse>().get_pending() {
+            self.update_browse(ui);
         }
     }
 
@@ -283,95 +328,59 @@ impl Catalog {
     }
 
     pub fn suggestions(&self, music: &Music, album: i32) {
-        let Some(current) = self.index.albums.get(album as usize) else {
-            music.set_album_songs(ModelRc::default());
-            music.set_suggestions(ModelRc::default());
-            return;
-        };
-        music.set_album_songs(model(
-            (0..current.rows.len() as i32)
-                .map(|track| SongRef { album, track })
-                .collect(),
-        ));
+        self.filter_album(music, album);
         music.set_suggestions(album_model(self.index.suggestions(album as usize)));
     }
 
-    pub fn filter_album(&self, music: &Music, album: i32, query: &str) {
-        let Some(current) = self.index.albums.get(album as usize) else {
-            music.set_album_songs(ModelRc::default());
-            return;
-        };
-        let query = normalize(query.trim());
-        let songs: Vec<SongRef> = (0..current.rows.len())
-            .filter(|&row| {
-                if query.is_empty() {
-                    return true;
-                }
-                let track = &current.tracks[current.rows[row]];
-                normalize(&track.title).contains(&query)
-                    || normalize(&track.artist).contains(&query)
-                    || normalize(&track.genre).contains(&query)
-                    || track.year.is_some_and(|y| y.to_string().contains(&query))
-            })
-            .map(|track| SongRef {
-                album,
-                track: track as i32,
-            })
-            .collect();
-        music.set_album_songs(model(songs));
+    pub fn filter_album(&self, music: &Music, album: i32) {
+        music.set_album_songs(model(
+            self.album_song_refs(album, &music.get_detail_query()),
+        ));
     }
 
-    pub fn artist(&self, music: &Music, artist: &str) {
-        let (releases, songs) = self.index.artist(artist);
+    pub fn artist(&mut self, music: &Music, artist: &str) {
+        let rows = self.index.artist(artist);
         music.set_artist_name(artist.into());
         music.set_following(self.index.follows(artist));
-        music.set_artist_cover(releases.first().map_or(-1, |&i| i as i32));
-        music.set_artist_songs(song_model(songs));
-        music.set_artist_releases(album_model(releases));
+        music.set_artist_cover(rows.releases.first().map_or(-1, |&i| i as i32));
+        self.artist = rows;
+        self.filter_artist(music);
     }
 
-    pub fn filter_artist(&self, music: &Music, query: &str) {
-        let artist = music.get_artist_name();
-        let (releases, songs) = self.index.artist(artist.as_str());
-        let query = normalize(query.trim());
-        if query.is_empty() {
-            music.set_artist_songs(song_model(songs));
-            music.set_artist_releases(album_model(releases));
-            return;
-        }
-        let filtered_songs = songs.into_iter().filter(|&song| {
-            self.index.track(song).is_some_and(|track| {
-                normalize(&track.title).contains(&query)
-                    || normalize(track.album_title()).contains(&query)
-                    || normalize(&track.genre).contains(&query)
-                    || track.year.is_some_and(|y| y.to_string().contains(&query))
-            })
-        });
-        let filtered_releases = releases
-            .into_iter()
-            .filter(|&album_idx| {
-                self.index.albums.get(album_idx).is_some_and(|album| {
-                    let first = album.first();
-                    normalize(first.album_title()).contains(&query)
-                        || normalize(&first.genre).contains(&query)
-                        || first.year.is_some_and(|y| y.to_string().contains(&query))
-                })
+    pub fn filter_artist(&self, music: &Music) {
+        let query = normalize(music.get_detail_query().trim());
+        let fields = [Field::Title, Field::Album, Field::Genre, Field::Year];
+        let songs = self
+            .artist
+            .songs
+            .iter()
+            .copied()
+            .filter(|&song| self.index.matches_detail(song, &query, &fields));
+        let releases = self
+            .artist
+            .releases
+            .iter()
+            .copied()
+            .filter(|&album| {
+                self.index
+                    .matches_detail(Song { album, track: 0 }, &query, &fields[1..])
             })
             .collect();
-        music.set_artist_songs(song_model(filtered_songs));
-        music.set_artist_releases(album_model(filtered_releases));
+        music.set_artist_songs(song_model(songs));
+        music.set_artist_releases(album_model(releases));
     }
 }
 
 #[test]
 fn library_renders_only_visible_artwork_and_filters_normalized_fields() {
-    use std::{cell::RefCell, collections::HashSet, rc::Rc};
+    use std::{cell::RefCell, collections::HashSet, rc::Rc, time::Duration};
 
     let ui = test_window();
     let tracks = (0..1000)
         .map(|i| Track {
             album: format!("Disco {i}"),
             artist: "José".into(),
+            genre: "Jazz".into(),
             ..Track::from_path(format!("music/Río-{i}.wav").into())
         })
         .collect::<Vec<_>>();
@@ -384,9 +393,9 @@ fn library_renders_only_visible_artwork_and_filters_normalized_fields() {
     let music = ui.global::<Music>();
     catalog.search(&music, " RIO-999 ");
     assert!(music.get_search_pending());
-    catalog.indexed(&music, SearchIndex::build(library.tracks.clone()));
+    catalog.indexed(&ui, SearchIndex::build(library.tracks.clone()));
     // A slower result from a previous scan cannot replace the active index.
-    catalog.indexed(&music, SearchIndex::build(Default::default()));
+    catalog.indexed(&ui, SearchIndex::build(Default::default()));
     assert!(!music.get_search_pending());
     assert_eq!(music.get_results().row_count(), 1);
     assert_eq!(music.get_results().row_data(0).unwrap().album, 999);
@@ -412,11 +421,41 @@ fn library_renders_only_visible_artwork_and_filters_normalized_fields() {
         ui.window().take_snapshot().unwrap();
     }
     assert!((1..30).contains(&requested.borrow().len()));
+    for tab in [super::LibraryTab::Artists, super::LibraryTab::Genres] {
+        requested.borrow_mut().clear();
+        nav.set_library_tab(tab);
+        catalog.update_browse(&ui);
+        ui.window().take_snapshot().unwrap();
+        assert!((1..30).contains(&requested.borrow().len()));
+    }
+    // The shared viewport must keep virtualizing as it scrolls past headers.
+    requested.borrow_mut().clear();
+    ui.window()
+        .dispatch_event(slint::platform::WindowEvent::PointerScrolled {
+            position: slint::LogicalPosition::new(900., 480.),
+            delta_x: 0.,
+            delta_y: -3000.,
+        });
+    i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(500));
+    slint::platform::update_timers_and_animations();
+    ui.window().take_snapshot().unwrap();
+    assert!(requested.borrow().iter().any(|&index| index > 5));
+    assert!(requested.borrow().len() < 30);
     requested.borrow_mut().clear();
     catalog.artist(&music, "José");
     nav.invoke_open_artist("José".into());
     ui.window().take_snapshot().unwrap();
     assert!((1..30).contains(&requested.borrow().len()));
+    music.set_detail_query(" RIO-999 ".into());
+    catalog.filter_artist(&music);
+    assert_eq!(music.get_artist_songs().row_count(), 1);
+    assert_eq!(music.get_artist_releases().row_count(), 0);
+    music.set_detail_query("Disco 999".into());
+    catalog.filter_artist(&music);
+    assert_eq!(music.get_artist_releases().row_data(0), Some(999));
+    music.set_detail_query("".into());
+    catalog.filter_artist(&music);
+    assert_eq!(music.get_artist_songs().row_count(), 1000);
 }
 
 #[test]
@@ -435,7 +474,7 @@ fn album_selection_survives_removing_the_first_track_even_when_queued() {
     nav.set_album(1);
     let selection = catalog.album_selection(1).unwrap();
     library.tracks = vec![c, a].into();
-    catalog.rebuild(&ui, &library, &[b]);
+    catalog.rebuild(&ui, &library, &[b.into()]);
     assert_eq!(nav.get_album(), 0);
     assert_eq!(catalog.album_index(&selection), Some(0));
     assert_eq!(catalog.album(0)[0].title, "2");
@@ -504,7 +543,9 @@ fn now_playing_renders_with_a_populated_queue() {
         tracks: vec![library.tracks[0].clone()].into(),
         ..Library::default()
     };
-    let queue = library.tracks.iter().cloned().collect::<Vec<_>>();
+    let queue = (0..library.tracks.len())
+        .map(|i| library.tracks.shared(i))
+        .collect::<Vec<_>>();
     catalog.rebuild(&ui, &remaining, &queue);
     assert!(catalog.song(&library.tracks[1]).is_some());
     catalog.artist(&music, "");

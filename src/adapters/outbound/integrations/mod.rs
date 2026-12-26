@@ -88,21 +88,17 @@ impl Play {
         started: u64,
         observed: SystemTime,
     ) -> Option<Self> {
-        let track = status.track?;
-        if status.state == PlaybackState::Stopped
-            || !track.title_tagged
-            || track.title.trim().is_empty()
-            || track.artist.trim().is_empty()
-        {
+        let tags = status.track?.shareable_tags()?;
+        if status.state == PlaybackState::Stopped {
             return None;
         }
         Some(Self {
             id: status.play_id,
             started,
             song: Song {
-                artist: track.artist.trim().to_owned(),
-                title: track.title.trim().to_owned(),
-                album: track.album.trim().to_owned(),
+                artist: tags.artist.into(),
+                title: tags.title.into(),
+                album: tags.album.into(),
                 duration: status.duration.filter(|d| !d.is_zero()),
             },
             paused: status.state == PlaybackState::Paused,

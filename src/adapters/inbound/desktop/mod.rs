@@ -1,3 +1,4 @@
+mod appearance;
 mod artwork;
 mod audio_settings;
 mod browse;
@@ -11,6 +12,7 @@ mod linux;
 mod lyrics;
 mod navigation;
 mod playlists;
+mod podcasts;
 mod queue;
 mod rendering;
 mod scan;
@@ -28,17 +30,18 @@ mod tray;
 mod window;
 mod worker;
 
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+use std::cell::OnceCell;
 use std::{
-    cell::{Cell, OnceCell, RefCell},
+    cell::{Cell, RefCell},
     rc::Rc,
     sync::{Arc, mpsc},
     time::Duration,
 };
 
-use crate::adapters::{FileActions, ImportedPlaylist};
-use slint::{LogicalSize, VecModel, Weak, winit_030::WinitWindowAccessor};
+use crate::adapters::{FileActions, ImportedPlaylist, LookupError, LyricsLookup, LyricsText};
+use slint::Weak;
 use toa_core::{
-    application::PlaybackSnapshot,
     domain::{Equalizer, TrackId},
     ports::{
         inbound::{Command, PlayerControls, PlayerView, ScanRequest},
@@ -61,10 +64,7 @@ enum Event {
     PollDrops,
     Scan(Scan),
     Lyrics(TrackId, Lyrics),
-    OnlineLyrics(
-        TrackId,
-        Result<(Lyrics, bool), crate::adapters::outbound::lrclib::FetchError>,
-    ),
+    OnlineLyrics(u64, Result<LyricsText, LookupError>),
     Imported(ImportedPlaylist),
     System(SystemCommand),
     TrayPlayback(Command),
@@ -72,6 +72,7 @@ enum Event {
     OutputSelected(Option<String>),
     Updated(Snapshot, Update),
     Indexed(SearchIndex),
+    Podcast(podcasts::PodcastEvent),
     Error(DesktopError),
 }
 
@@ -97,15 +98,13 @@ struct Controller {
     #[cfg(target_os = "linux")]
     drops: linux::Drops,
     catalog: RefCell<Catalog>,
-    indexing: RefCell<Arc<()>>,
     playlists: RefCell<playlists::Playlists>,
+    podcasts: RefCell<podcasts::Podcasts>,
     lyrics: RefCell<lyrics::Lyrics>,
-    upcoming: Rc<VecModel<SongRef>>,
-    playback: RefCell<Option<PlaybackSnapshot>>,
-    elapsed: Cell<Option<(u64, Option<u64>)>>,
-    tick_pending: Cell<bool>,
+    playback: rendering::PlaybackView,
     equalizer_save: slint::Timer,
-    normal_size: Cell<LogicalSize>,
+    podcast_refresh: slint::Timer,
+    full_window: Cell<Option<window::FullWindow>>,
 }
 
 impl Controller {
@@ -116,9 +115,8 @@ impl Controller {
         jobs: mpsc::Sender<Job>,
         files: FileActions,
         lyrics: lyrics::Lyrics,
+        podcasts: podcasts::Podcasts,
     ) -> Rc<Self> {
-        let upcoming = Rc::new(VecModel::default());
-        ui.global::<Music>().set_up_next(upcoming.clone().into());
         let controller = Rc::new(Self {
             #[cfg(any(target_os = "macos", target_os = "windows"))]
             spotify: OnceCell::new(),
@@ -127,26 +125,33 @@ impl Controller {
             #[cfg(target_os = "linux")]
             drops: linux::Drops::default(),
             catalog: RefCell::new(Catalog::default()),
-            indexing: RefCell::default(),
             playlists: RefCell::default(),
+            podcasts: RefCell::new(podcasts),
             lyrics: RefCell::new(lyrics),
-            upcoming,
-            playback: RefCell::default(),
-            elapsed: Cell::new(None),
-            tick_pending: Cell::new(false),
+            playback: rendering::PlaybackView::new(&ui.global::<Music>()),
             equalizer_save: slint::Timer::default(),
-            normal_size: Cell::new(LogicalSize::new(1280., 820.)),
+            podcast_refresh: slint::Timer::default(),
+            full_window: Cell::default(),
         });
+        controller.bind_podcasts(ui, files);
         controller.render(
             Snapshot::capture(player, Arc::new(player.library().clone())),
-            Update {
-                preferences: true,
-                ..Update::default()
-            },
+            Update::default(),
         );
         controller.bind(ui);
         controller.bind_selection(ui, files);
         controller.bind_playlists(ui, files);
+        let c = Rc::downgrade(&controller);
+        controller.podcast_refresh.start(
+            slint::TimerMode::Repeated,
+            Duration::from_secs(60),
+            move || {
+                if let Some(c) = c.upgrade() {
+                    c.check_podcast_auto_refresh();
+                }
+            },
+        );
+        controller.check_podcast_auto_refresh();
         Self::show_catalogs(ui, player.catalog_settings());
         controller.bind_catalogs(ui);
         controller.bind_navigation(ui);
@@ -155,18 +160,6 @@ impl Controller {
 
     fn ui(&self) -> AppWindow {
         self.sender.ui.unwrap()
-    }
-
-    fn visible_track(&self) -> Option<TrackId> {
-        Some(self.playback.borrow().as_ref()?.status().track?.id.clone())
-    }
-
-    fn show(&self, ui: &AppWindow) -> Result<(), slint::PlatformError> {
-        ui.show()?;
-        ui.set_window_shown(true);
-        #[cfg(target_os = "linux")]
-        self.drops.attach(ui, self.sender.clone());
-        Ok(())
     }
 
     fn handle(&self, event: Event) {
@@ -182,20 +175,18 @@ impl Controller {
             Event::Lyrics(path, lines) => {
                 self.lyrics
                     .borrow_mut()
-                    .loaded(&self.ui().global::<Music>(), path, lines)
+                    .loaded(&self.ui().global::<LyricsState>(), path, lines)
             }
-            Event::OnlineLyrics(id, outcome) => {
+            Event::OnlineLyrics(generation, outcome) => {
                 self.lyrics
                     .borrow_mut()
-                    .online_loaded(&self.ui(), id, outcome)
+                    .online_loaded(&self.ui(), generation, outcome)
             }
             Event::Imported(list) => self.imported(list),
             Event::Scan(scan) => self.scanned(scan),
             Event::Updated(snapshot, update) => self.render(snapshot, update),
-            Event::Indexed(index) => self
-                .catalog
-                .borrow_mut()
-                .indexed(&self.ui().global::<Music>(), index),
+            Event::Indexed(index) => self.catalog.borrow_mut().indexed(&self.ui(), index),
+            Event::Podcast(event) => self.handle_podcast_event(event),
             Event::Error(error) => show_error(error.message(&self.ui())),
             Event::Outputs(devices) => settings::refresh_outputs(&self.ui(), devices),
             Event::OutputSelected(device) => settings::confirm_output(&self.ui(), device),
@@ -217,16 +208,7 @@ impl Controller {
             Event::System(SystemCommand::RefreshLibrary) => {
                 self.submit(Job::Request(ScanRequest::Refresh));
             }
-            Event::System(SystemCommand::Raise) => {
-                tray::set_dock_visible(true);
-                let ui = self.ui();
-                let _ = self.show(&ui);
-                ui.window().set_minimized(false);
-                ui.window()
-                    .with_winit_window(|window| window.focus_window());
-                let logical = ui.window().size().to_logical(ui.window().scale_factor());
-                tray::position_traffic_lights(logical.width, ui.global::<Music>().get_compact());
-            }
+            Event::System(SystemCommand::Raise) => self.raise(),
             Event::System(SystemCommand::Quit) => {
                 let _ = slint::quit_event_loop();
             }
@@ -301,7 +283,7 @@ impl Desktop {
         };
         let loaded = settings::setup(&ui, config.clone(), general, outputs, capabilities);
         if let Some(config) = config {
-            welcome(&ui, config);
+            appearance::setup(&ui, config);
         }
         Ok(Some(Self {
             #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -349,10 +331,11 @@ impl Desktop {
     pub fn run(
         self,
         player: impl PlayerControls + Send + 'static,
-        formats: &'static [&'static str],
         watch: impl FnMut(&[std::path::PathBuf]) + Send + 'static,
         files: FileActions,
         lyrics: Arc<dyn LyricsProvider>,
+        online: LyricsLookup,
+        data_dir: std::path::PathBuf,
     ) -> Result<(), slint::PlatformError> {
         let Self {
             ui,
@@ -369,7 +352,8 @@ impl Desktop {
             sender,
             jobs,
             files,
-            lyrics::Lyrics::new(lyrics),
+            lyrics::Lyrics::new(lyrics, Some(online)),
+            podcasts::Podcasts::new(&data_dir),
         );
         let c = controller.clone();
         ui.on_pump(move || {
@@ -377,69 +361,7 @@ impl Desktop {
                 c.handle(event);
             }
         });
-        let tray = Rc::new(OnceCell::<tray::Tray>::new());
-        let close_tray = Rc::downgrade(&tray);
-        let weak = ui.as_weak();
-        #[cfg(target_os = "linux")]
-        let drops = controller.drops.clone();
-        ui.window().on_close_requested(move || {
-            #[cfg(target_os = "linux")]
-            drops.detach();
-            let Some(ui) = weak.upgrade() else {
-                let _ = slint::quit_event_loop();
-                return slint::CloseRequestResponse::HideWindow;
-            };
-            ui.set_window_shown(false);
-            let settings = ui.global::<Settings>();
-            let available = close_tray
-                .upgrade()
-                .is_some_and(|tray| tray.get().is_some_and(tray::Tray::available));
-            if !settings.get_keep_playing_on_close() || !available {
-                let _ = slint::quit_event_loop();
-            } else if settings.get_hide_from_dock() {
-                tray::set_dock_visible(false);
-            }
-            slint::CloseRequestResponse::HideWindow
-        });
-        if !start_hidden {
-            controller.show(&ui)?;
-            tray::set_app_icon();
-        }
-        // AppKit requires an active main event loop before creating a status item.
-        // A hidden launch must still be reachable when there is no tray host.
-        let init_tray = tray.clone();
-        let tray_sender = controller.sender.clone();
-        slint::spawn_local(async move {
-            if let Some(icon) = tray::Tray::new(tray_sender.clone()).await {
-                let _ = init_tray.set(icon);
-            }
-            let Some(ui) = tray_sender.ui.upgrade() else {
-                return;
-            };
-            if start_hidden && !ui.window().is_visible() {
-                if !init_tray.get().is_some_and(tray::Tray::available) {
-                    tray_sender.send(Event::System(SystemCommand::Raise));
-                } else if ui.global::<Settings>().get_hide_from_dock() {
-                    tray::set_dock_visible(false);
-                }
-            }
-        })
-        .map_err(|e| e.to_string())?;
-        let reopen_sender = controller.sender.clone();
-        let weak_chrome = ui.as_weak();
-        slint::Timer::single_shot(Duration::from_millis(50), move || {
-            if !start_hidden {
-                tray::set_app_icon();
-                if let Some(ui) = weak_chrome.upgrade() {
-                    let logical = ui.window().size().to_logical(ui.window().scale_factor());
-                    tray::position_traffic_lights(
-                        logical.width,
-                        ui.global::<Music>().get_compact(),
-                    );
-                }
-            }
-            tray::install_dock_reopen_handler(reopen_sender.clone());
-        });
+        let tray = controller.start_window(&ui, start_hidden)?;
         let worker = worker::start(player, rx, controller.sender.clone(), watch);
         #[cfg(any(target_os = "macos", target_os = "windows"))]
         if let Some((id, device)) = self.spotify {
@@ -447,7 +369,7 @@ impl Desktop {
                 .spotify
                 .get_or_init(|| spotify::Connection::new(id, device, controller.sender.clone()));
         }
-        controller.bind_sources(&ui, formats, folder);
+        controller.bind_sources(&ui, files.audio_extensions, folder);
         ui.invoke_pump();
         let result = slint::run_event_loop_until_quit();
         #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -465,59 +387,6 @@ impl Desktop {
         ui.hide()?;
         result
     }
-}
-
-fn welcome(ui: &AppWindow, config: std::path::PathBuf) {
-    use crate::preferences::{
-        AppearanceSettings, load_appearance, load_theme, save_appearance, save_theme,
-    };
-    let theme = ui.global::<Theme>();
-    if let Some(saved) = load_theme(Some(&config)) {
-        theme.set_mode(saved.into());
-        ui.global::<Nav>().set_onboarding_step(-1);
-    }
-    let appearance = load_appearance(Some(&config));
-    theme.set_palette(appearance.palette.into());
-    theme.set_accent_color(appearance.accent.into());
-
-    let weak = ui.as_weak();
-    let welcome_config = config.clone();
-    ui.global::<Music>().on_welcome_finished(move || {
-        save_theme(
-            Some(&welcome_config),
-            weak.unwrap().global::<Theme>().get_mode().into(),
-        );
-    });
-    let weak = ui.as_weak();
-    let mode_config = config.clone();
-    theme.on_mode_changed(move |mode| {
-        if weak.unwrap().global::<Nav>().get_onboarding_step() < 0 {
-            save_theme(Some(&mode_config), mode.into());
-        }
-    });
-    let weak = ui.as_weak();
-    let palette_config = config.clone();
-    theme.on_palette_changed(move |palette| {
-        let accent = weak.unwrap().global::<Theme>().get_accent_color().into();
-        save_appearance(
-            Some(&palette_config),
-            AppearanceSettings {
-                palette: palette.into(),
-                accent,
-            },
-        );
-    });
-    let weak = ui.as_weak();
-    theme.on_accent_changed(move |accent| {
-        let palette = weak.unwrap().global::<Theme>().get_palette().into();
-        save_appearance(
-            Some(&config),
-            AppearanceSettings {
-                palette,
-                accent: accent.into(),
-            },
-        );
-    });
 }
 
 fn format_time(duration: Duration) -> String {

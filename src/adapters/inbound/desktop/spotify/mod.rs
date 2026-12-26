@@ -24,6 +24,7 @@ pub fn probe() -> Result<(), Box<dyn std::error::Error>> {
         time::{Duration, Instant},
     };
 
+    println!("Spotify client ID configured: {}", client_id().is_some());
     let ui = AppWindow::new()?;
     ui.show()?;
     let started = Instant::now();
@@ -74,7 +75,27 @@ pub(super) fn client_id() -> Option<String> {
     option_env!("TOA_SPOTIFY_CLIENT_ID")
         .map(str::to_owned)
         .or_else(|| std::env::var("TOA_SPOTIFY_CLIENT_ID").ok())
+        .or_else(|| std::env::var("SPOTIFY_CLIENT_ID").ok())
+        .or_else(development_client_id)
         .filter(|s| s.len() == 32 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
+fn development_client_id() -> Option<String> {
+    // Only debug builds consult the project file. Never import secrets into
+    // the environment or trust a .env in an arbitrary launch directory.
+    #[cfg(debug_assertions)]
+    {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(".env");
+        let contents = std::fs::read_to_string(path).ok()?;
+        for line in contents.lines() {
+            if let Some((name, value)) = line.split_once('=')
+                && name.trim() == "SPOTIFY_CLIENT_ID"
+            {
+                return Some(value.trim().trim_matches(['"', '\'']).to_owned());
+            }
+        }
+    }
+    None
 }
 
 pub(super) enum Event {
@@ -256,10 +277,14 @@ impl Connection {
         let TrackId::Remote { item, .. } = id else {
             return;
         };
-        controller
-            .ui()
-            .global::<Spotify>()
-            .set_current_link(format!("https://open.spotify.com/track/{item}").into());
+        let ui = controller.ui();
+        let spotify = ui.global::<Spotify>();
+        let link = format!("https://open.spotify.com/track/{item}");
+        if spotify.get_current_link() == link {
+            return;
+        }
+        spotify.set_current_link(link.into());
+        ui.global::<Music>().set_current_artwork(Default::default());
         let Some(url) = self.library.borrow().images.get(id).cloned() else {
             return;
         };
@@ -428,7 +453,9 @@ impl Connection {
             Event::Timeout(id) if self.device.timed_out(id) => {
                 self.failure(controller, SpotifyIssue::Device)
             }
-            Event::Artwork(_, id, pixels) if controller.visible_track().as_ref() == Some(&id) => {
+            Event::Artwork(_, id, pixels)
+                if controller.playback.visible_track().as_ref() == Some(&id) =>
+            {
                 let buffer = SharedPixelBuffer::clone_from_slice(
                     pixels.as_raw(),
                     pixels.width(),

@@ -1,5 +1,6 @@
 use std::{
     path::{Path, PathBuf},
+    sync::Arc,
     time::Duration,
 };
 
@@ -37,15 +38,22 @@ pub enum Command {
     ToggleShuffle,
     CycleRepeat,
     PlayTracks {
-        tracks: Vec<Track>,
+        tracks: Vec<Arc<Track>>,
         start: usize,
     },
+    /// Open a single track at a saved position as one playback operation.
+    PlayAt {
+        track: Arc<Track>,
+        position: Duration,
+    },
+    /// Shuffle the entire collection before selecting the first occurrence.
+    ShuffleTracks(Vec<Arc<Track>>),
     PlayUpcoming(usize),
     Enqueue {
-        track: Box<Track>,
+        track: Arc<Track>,
         next: bool,
     },
-    AppendQueue(Vec<Track>),
+    AppendQueue(Vec<Arc<Track>>),
     EditUpcoming {
         from: usize,
         to: Option<usize>,
@@ -56,8 +64,6 @@ pub enum PlaylistEdit {
     Create(String, Vec<TrackId>),
     Import(String, Vec<TrackId>),
     Rename(String),
-    AddCurrent,
-    AddQueue,
     Append(Vec<TrackId>),
     Move { from: usize, to: usize },
     Remove(usize),
@@ -83,7 +89,7 @@ pub trait PlayerView {
             .map(|(id, o)| (id, o.name))
             .collect()
     }
-    fn queue(&self) -> &[Track];
+    fn queue(&self) -> &[Arc<Track>];
     fn playback_snapshot(&self) -> PlaybackSnapshot;
 }
 
@@ -94,7 +100,6 @@ pub trait PlayerControls: PlayerView {
         name: &str,
         edit: PlaylistEdit,
     ) -> Result<Option<String>, PlaylistError>;
-    fn toggle_favorite(&mut self) -> Result<(), StorageError>;
     fn set_favorites(&mut self, tracks: Vec<TrackId>, liked: bool) -> Result<(), StorageError>;
     fn toggle_following(&mut self, artist: &str) -> Result<(), StorageError>;
     fn remove_folder(&mut self, folder: &Path) -> Result<(), StorageError>;

@@ -1,47 +1,11 @@
-import { ListView } from "std-widgets.slint";
-import { Music, PlaylistAction } from "../music.slint";
+import { Music, PlaylistState, PlaylistAction } from "../music.slint";
 import { Nav } from "../navigation.slint";
 import { Theme } from "../theme.slint";
-import { Heading, IconButton, PillButton, Pressable, ScrollBar, SectionTitle } from "../components/controls.slint";
+import { Heading, IconButton, PillButton, Pressable, ListView, SectionTitle } from "../components/controls.slint";
 import { IconName } from "../components/icons.slint";
-import { CoverRow, MoreButton } from "../components/songs.slint";
-
-component PlaylistMenuItem inherits Pressable {
-    in property <color> text-color: Theme.ink;
-    height: 38px;
-    border-radius: 7px;
-    background: self.hovered ? Theme.surface : transparent;
-    Text {
-        x: 12px;
-        width: parent.width - 24px;
-        height: parent.height;
-        text: root.label;
-        color: root.text-color;
-        vertical-alignment: center;
-        overflow: elide;
-    }
-}
-
-component DangerPill inherits Pressable {
-    in property <string> text;
-    label: text;
-    height: 46px;
-    width: row.preferred-width;
-    border-radius: self.height / 2;
-    background: Theme.light ? #C62828 : #D9383A;
-    opacity: self.pressed ? 0.85 : self.hovered ? 0.92 : 1;
-    row := HorizontalLayout {
-        padding-left: 22px;
-        padding-right: 22px;
-        Text {
-            text: root.text;
-            color: #FFFFFF;
-            font-size: 15px;
-            font-weight: 600;
-            vertical-alignment: center;
-        }
-    }
-}
+import { MoreButton } from "../components/detail-header.slint";
+import { CoverList } from "../components/songs.slint";
+import { DangerPill, DeleteConfirmation, MenuHeader, MenuItem, MenuOverlay, MenuPanel } from "../components/menus.slint";
 
 component PlaylistRow inherits Pressable {
     in property <string> name;
@@ -93,8 +57,8 @@ component PlaylistRow inherits Pressable {
 }
 
 export component PlaylistsView inherits Rectangle {
-    property <bool> has-list: Music.playlist-index >= 0 && Music.playlist-index < Music.playlists.length;
-    property <string> current-name: has-list ? Music.playlists[Music.playlist-index] : "";
+    property <bool> has-list: PlaylistState.playlist-index >= 0 && PlaylistState.playlist-index < PlaylistState.playlists.length;
+    property <string> current-name: has-list ? PlaylistState.playlists[PlaylistState.playlist-index] : "";
     property <length> sidebar-width: min(280px, max(240px, root.width * 0.25));
 
     property <bool> menu-open;
@@ -115,8 +79,8 @@ export component PlaylistsView inherits Rectangle {
     }
 
     function open-playlist-menu(index: int, abs-x: length, abs-y: length) {
-        if index != Music.playlist-index {
-            Music.select-playlist(index);
+        if index != PlaylistState.playlist-index {
+            PlaylistState.select-playlist(index);
         }
         root.menu-x = abs-x - root.absolute-position.x;
         root.menu-y = abs-y - root.absolute-position.y;
@@ -142,7 +106,7 @@ export component PlaylistsView inherits Rectangle {
                     text: @tr("Import M3U…");
                     clicked => {
                         root.close-overlays();
-                        Music.import-playlist();
+                        PlaylistState.import-playlist();
                     }
                 }
             }
@@ -160,19 +124,19 @@ export component PlaylistsView inherits Rectangle {
             }
         }
 
-        if Music.skipped-entries > 0: HorizontalLayout {
+        if PlaylistState.skipped-entries > 0: HorizontalLayout {
             padding-left: 40px;
             padding-right: 40px;
             padding-bottom: 12px;
             vertical-stretch: 0;
             Text {
-                text: @tr("Last import skipped {} unavailable or unsupported entries.", Music.skipped-entries);
+                text: @tr("Last import skipped {} unavailable or unsupported entries.", PlaylistState.skipped-entries);
                 color: Theme.muted;
                 wrap: word-wrap;
             }
         }
 
-        if Music.playlists.length == 0: VerticalLayout {
+        if PlaylistState.playlists.length == 0: VerticalLayout {
             vertical-stretch: 1;
             alignment: center;
             spacing: 16px;
@@ -195,7 +159,7 @@ export component PlaylistsView inherits Rectangle {
             }
         }
 
-        if Music.playlists.length > 0: HorizontalLayout {
+        if PlaylistState.playlists.length > 0: HorizontalLayout {
             vertical-stretch: 1;
             padding-left: 40px;
             padding-right: 40px;
@@ -207,25 +171,15 @@ export component PlaylistsView inherits Rectangle {
                 list := ListView {
                     width: parent.width;
                     height: parent.height;
-                    horizontal-scrollbar-policy: always-off;
-                    vertical-scrollbar-policy: always-off;
-                    for playlist[i] in Music.playlists: PlaylistRow {
+                    for playlist[i] in PlaylistState.playlists: PlaylistRow {
                         width: list.visible-width;
                         name: playlist;
-                        count: i < Music.playlist-counts.length ? Music.playlist-counts[i] : 0;
-                        selected: i == Music.playlist-index;
-                        clicked => { Music.select-playlist(i); }
-                        double-clicked => { Music.play-playlist(i); }
+                        count: i < PlaylistState.playlist-counts.length ? PlaylistState.playlist-counts[i] : 0;
+                        selected: i == PlaylistState.playlist-index;
+                        clicked => { PlaylistState.select-playlist(i); }
+                        double-clicked => { PlaylistState.play-playlist(i); }
                         open-menu(x, y) => { root.open-playlist-menu(i, x, y); }
                     }
-                }
-                ScrollBar {
-                    x: parent.width - self.width;
-                    y: 0;
-                    height: parent.height;
-                    viewport-height: list.content-height;
-                    visible-height: list.visible-height;
-                    viewport-y <=> list.content-y;
                 }
             }
 
@@ -252,14 +206,14 @@ export component PlaylistsView inherits Rectangle {
                             overflow: elide;
                         }
                         Text {
-                            text: @tr("ListenView" => "{n} song" | "{n} songs" % Music.playlist-songs.length);
+                            text: @tr("ListenView" => "{n} song" | "{n} songs" % PlaylistState.playlist-songs.length);
                             color: Theme.muted;
                         }
                     }
                     VerticalLayout {
                         alignment: center;
                         MoreButton {
-                            open-menu(x, y) => { root.open-playlist-menu(Music.playlist-index, x, y); }
+                            open-menu(x, y) => { root.open-playlist-menu(PlaylistState.playlist-index, x, y); }
                         }
                     }
                 }
@@ -269,118 +223,60 @@ export component PlaylistsView inherits Rectangle {
                     alignment: start;
                     PillButton {
                         text: @tr("Play");
-                        enabled: Music.playlist-songs.length > 0;
+                        enabled: PlaylistState.playlist-songs.length > 0;
                         primary: true;
                         with-play-icon: true;
-                        clicked => { Music.play-songs(Music.playlist-songs, 0); }
+                        clicked => { Music.play-songs(PlaylistState.playlist-songs, 0); }
                     }
                     PillButton {
                         text: @tr("Add song");
                         enabled: Music.has-track && !Music.streaming;
-                        clicked => { Music.edit-playlist(PlaylistAction.add-current, "", 0); }
+                        clicked => { PlaylistState.edit-playlist(PlaylistAction.add-current, "", 0); }
                     }
                     PillButton {
                         text: @tr("Add queue");
                         enabled: Music.has-queue && !Music.streaming;
-                        clicked => { Music.edit-playlist(PlaylistAction.add-queue, "", 0); }
+                        clicked => { PlaylistState.edit-playlist(PlaylistAction.add-queue, "", 0); }
                     }
                 }
-                if root.has-list && Music.playlist-songs.length == 0: Text {
+                if root.has-list && PlaylistState.playlist-songs.length == 0: Text {
                     vertical-stretch: 1;
                     text: @tr("Add the current song or the entire queue.");
                     color: Theme.muted;
                     vertical-alignment: top;
                     wrap: word-wrap;
                 }
-                if root.has-list && Music.playlist-songs.length > 0: Rectangle {
+                if root.has-list && PlaylistState.playlist-songs.length > 0: CoverList {
                     vertical-stretch: 1;
-                    rows := ListView {
-                        width: parent.width;
-                        height: parent.height;
-                        horizontal-scrollbar-policy: always-off;
-                        vertical-scrollbar-policy: always-off;
-                        for song[i] in Music.playlist-songs: CoverRow {
-                            width: rows.visible-width;
-                            songs: Music.playlist-songs;
-                            order: i;
-                            song: song;
-                            show-artist: true;
-                            art-size: 44px;
-                            play => { Music.play-songs(Music.playlist-songs, i); }
-                        }
-                    }
-                    ScrollBar {
-                        x: parent.width - self.width;
-                        y: 0;
-                        height: parent.height;
-                        viewport-height: rows.content-height;
-                        visible-height: rows.visible-height;
-                        viewport-y <=> rows.content-y;
-                    }
+                    songs: PlaylistState.playlist-songs;
+                    play(i) => { Music.play-songs(PlaylistState.playlist-songs, i); }
                 }
             }
         }
     }
 
     // Context menu for playlists (••• or right-click)
-    if root.menu-open: FocusScope {
-        init => { self.focus(); }
-        key-pressed(event) => {
-            if event.text == Key.Escape {
-                root.menu-open = false;
-                return accept;
-            }
-            return reject;
-        }
-        TouchArea {
-            clicked => { root.menu-open = false; }
-            pointer-event(event) => {
-                if event.kind == PointerEventKind.up && event.button == PointerEventButton.right {
-                    root.menu-open = false;
-                }
-            }
-            scroll-event(_) => { return accept; }
-        }
-        Rectangle {
+    if root.menu-open: MenuOverlay {
+        dismiss => { root.menu-open = false; }
+        MenuPanel {
             width: 240px;
-            height: (Music.playlist-songs.length > 0 ? 222px : 182px);
+            height: (PlaylistState.playlist-songs.length > 0 ? 222px : 182px);
             x: clamp(root.menu-x, 10px, parent.width - self.width - 10px);
             y: clamp(root.menu-y, 10px, parent.height - self.height - 10px);
-            border-radius: 14px;
-            border-width: 1px;
-            border-color: Theme.bed;
-            background: Theme.bg;
-            drop-shadow-color: #00000038;
-            drop-shadow-blur: 24px;
-            drop-shadow-offset-y: 8px;
-            TouchArea {}
             VerticalLayout {
                 padding: 10px;
                 spacing: 2px;
                 alignment: start;
-                Rectangle {
-                    height: 36px;
-                    Text {
-                        x: 12px;
-                        width: parent.width - 24px;
-                        height: parent.height;
-                        color: Theme.muted;
-                        vertical-alignment: center;
-                        font-size: 14px;
-                        font-weight: 600;
-                        overflow: elide;
-                        text: root.current-name;
-                    }
-                }
+                MenuHeader { title: root.current-name; }
                 Rectangle { height: 1px; background: Theme.line; }
-                if Music.playlist-songs.length > 0: PlaylistMenuItem {
+                if PlaylistState.playlist-songs.length > 0: MenuItem {
                     label: @tr("Play");
                     clicked => {
                         root.menu-open = false;
-                        Music.play-songs(Music.playlist-songs, 0);
+                        Music.play-songs(PlaylistState.playlist-songs, 0);
                     }
                 }
-                PlaylistMenuItem {
+                MenuItem {
                     label: @tr("Rename…");
                     clicked => {
                         root.menu-open = false;
@@ -388,15 +284,15 @@ export component PlaylistsView inherits Rectangle {
                         root.renaming = true;
                     }
                 }
-                PlaylistMenuItem {
+                MenuItem {
                     label: @tr("Export M3U…");
                     clicked => {
                         root.menu-open = false;
-                        Music.export-playlist();
+                        PlaylistState.export-playlist();
                     }
                 }
                 Rectangle { height: 1px; background: Theme.line; }
-                PlaylistMenuItem {
+                MenuItem {
                     label: @tr("Delete…");
                     text-color: Theme.light ? #C62828 : #FF6B6B;
                     clicked => {
@@ -409,33 +305,14 @@ export component PlaylistsView inherits Rectangle {
     }
 
     // Modals: New playlist, Rename playlist, Delete playlist confirmation
-    if root.modal-open: FocusScope {
-        init => { self.focus(); }
-        key-pressed(event) => {
-            if event.text == Key.Escape {
-                root.close-overlays();
-                return accept;
-            }
-            return reject;
-        }
-        Rectangle { background: #02041C99; }
-        TouchArea {
-            clicked => { root.close-overlays(); }
-            scroll-event(_) => { return accept; }
-        }
-        Rectangle {
+    if root.modal-open: MenuOverlay {
+        dim: true;
+        dismiss => { root.close-overlays(); }
+        MenuPanel {
             width: 440px;
             height: root.confirming-delete ? 220px : 210px;
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
-            border-radius: 14px;
-            border-width: 1px;
-            border-color: Theme.bed;
-            background: Theme.bg;
-            drop-shadow-color: #00000038;
-            drop-shadow-blur: 24px;
-            drop-shadow-offset-y: 8px;
-            TouchArea {}
 
             if root.creating || root.renaming: VerticalLayout {
                 padding: 24px;
@@ -481,9 +358,9 @@ export component PlaylistsView inherits Rectangle {
                         accepted => {
                             if root.draft-name != "" {
                                 if root.creating {
-                                    Music.edit-playlist(PlaylistAction.create, root.draft-name, 0);
+                                    PlaylistState.edit-playlist(PlaylistAction.create, root.draft-name, 0);
                                 } else {
-                                    Music.edit-playlist(PlaylistAction.rename, root.draft-name, 0);
+                                    PlaylistState.edit-playlist(PlaylistAction.rename, root.draft-name, 0);
                                 }
                                 root.close-overlays();
                             }
@@ -504,9 +381,9 @@ export component PlaylistsView inherits Rectangle {
                         text: root.creating ? @tr("Create") : @tr("Rename");
                         clicked => {
                             if root.creating {
-                                Music.edit-playlist(PlaylistAction.create, root.draft-name, 0);
+                                PlaylistState.edit-playlist(PlaylistAction.create, root.draft-name, 0);
                             } else {
-                                Music.edit-playlist(PlaylistAction.rename, root.draft-name, 0);
+                                PlaylistState.edit-playlist(PlaylistAction.rename, root.draft-name, 0);
                             }
                             root.close-overlays();
                         }
@@ -514,49 +391,17 @@ export component PlaylistsView inherits Rectangle {
                 }
             }
 
-            if root.confirming-delete: VerticalLayout {
-                padding: 24px;
-                spacing: 12px;
-                HorizontalLayout {
-                    SectionTitle {
-                        text: @tr("Delete playlist");
-                        horizontal-stretch: 1;
-                        vertical-alignment: center;
-                    }
-                    IconButton {
-                        label: @tr("SongMenu" => "Close");
-                        icon: IconName.close;
-                        clicked => { root.close-overlays(); }
-                    }
-                }
-                Text {
-                    text: root.current-name;
-                    color: Theme.ink;
-                    font-size: 15px;
-                    font-weight: 600;
-                    overflow: elide;
-                }
-                Text {
-                    text: @tr("This removes the playlist only; your songs stay in the library.");
-                    color: Theme.muted;
-                    font-size: 14px;
-                    wrap: word-wrap;
-                    vertical-stretch: 1;
-                }
-                HorizontalLayout {
-                    alignment: end;
-                    spacing: 10px;
-                    PillButton {
-                        ghost: true;
-                        text: @tr("SettingsView" => "Cancel");
-                        clicked => { root.close-overlays(); }
-                    }
-                    DangerPill {
-                        text: @tr("Delete");
-                        clicked => {
-                            Music.edit-playlist(PlaylistAction.delete-list, "", 0);
-                            root.close-overlays();
-                        }
+            if root.confirming-delete: DeleteConfirmation {
+                title: @tr("Delete playlist");
+                subject: root.current-name;
+                message: @tr("This removes the playlist only; your songs stay in the library.");
+                cancel => { root.close-overlays(); }
+                DangerPill {
+                    side-padding: 22px;
+                    text: @tr("Delete");
+                    clicked => {
+                        PlaylistState.edit-playlist(PlaylistAction.delete-list, "", 0);
+                        root.close-overlays();
                     }
                 }
             }

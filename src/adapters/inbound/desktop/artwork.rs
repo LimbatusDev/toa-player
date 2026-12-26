@@ -1,6 +1,7 @@
 use std::{
     cell::{OnceCell, RefCell},
     collections::VecDeque,
+    path::{Path, PathBuf},
     sync::{Arc, Weak, mpsc},
 };
 
@@ -10,17 +11,50 @@ use slint::{
 };
 use toa_core::domain::Cover;
 
-use super::{AppWindow, Music};
+use super::{AppWindow, Music, PodcastState};
+use crate::adapters::outbound::podcasts::download;
 
 #[derive(Clone, Copy)]
 pub(super) enum Artwork {
     Albums,
     Scan,
     Playing,
+    Podcasts,
+    Episodes,
+    PodcastSearch,
 }
 
 impl Artwork {
     pub fn model(self, ui: &AppWindow, covers: Vec<Option<Cover>>) -> ModelRc<Image> {
+        self.sources(
+            ui,
+            covers
+                .into_iter()
+                .map(|cover| cover.map(Source::Local))
+                .collect(),
+        )
+    }
+
+    pub fn remote_model(
+        self,
+        ui: &AppWindow,
+        urls: Vec<String>,
+        cache: Option<&Path>,
+    ) -> ModelRc<Image> {
+        let cache = cache.map(|dir| Arc::new(dir.to_owned()));
+        let covers = urls
+            .into_iter()
+            .map(|url| {
+                (!url.is_empty()).then(|| Source::Remote {
+                    url,
+                    cache: cache.clone(),
+                })
+            })
+            .collect();
+        self.sources(ui, covers)
+    }
+
+    fn sources(self, ui: &AppWindow, covers: Vec<Option<Source>>) -> ModelRc<Image> {
         ModelRc::new(Covers {
             ui: ui.as_weak(),
             target: self,
@@ -29,6 +63,31 @@ impl Artwork {
             notify: ModelNotify::default(),
             worker: OnceCell::new(),
         })
+    }
+}
+
+#[derive(Clone)]
+enum Source {
+    Local(Cover),
+    Remote {
+        url: String,
+        cache: Option<Arc<PathBuf>>,
+    },
+}
+
+impl Source {
+    fn pixels(&self, target: Artwork) -> Option<SharedPixelBuffer<Rgba8Pixel>> {
+        match self {
+            Self::Local(cover) => decode(cover, !matches!(target, Artwork::Playing)),
+            Self::Remote {
+                url,
+                cache: Some(dir),
+            } => cached_pixels(url, dir, 120),
+            Self::Remote { url, cache: None } => {
+                let bytes = download::fetch_preview_bytes(url)?;
+                Some(pixels(image::load_from_memory(&bytes).ok()?, 120))
+            }
+        }
     }
 }
 
@@ -41,10 +100,10 @@ struct Entry {
 struct Covers {
     ui: slint::Weak<AppWindow>,
     target: Artwork,
-    covers: Vec<Option<Cover>>,
+    covers: Vec<Option<Source>>,
     cache: RefCell<VecDeque<Entry>>,
     notify: ModelNotify,
-    worker: OnceCell<mpsc::Sender<(Weak<()>, Cover)>>,
+    worker: OnceCell<mpsc::Sender<(Weak<()>, Source)>>,
 }
 
 impl Model for Covers {
@@ -90,14 +149,14 @@ impl Model for Covers {
     }
 }
 
-fn start(ui: slint::Weak<AppWindow>, target: Artwork) -> mpsc::Sender<(Weak<()>, Cover)> {
-    let (tx, rx) = mpsc::channel::<(Weak<()>, Cover)>();
+fn start(ui: slint::Weak<AppWindow>, target: Artwork) -> mpsc::Sender<(Weak<()>, Source)> {
+    let (tx, rx) = mpsc::channel::<(Weak<()>, Source)>();
     std::thread::spawn(move || {
         for (request, cover) in rx {
             if request.strong_count() == 0 {
                 continue;
             }
-            let Some(pixels) = decode(&cover, !matches!(target, Artwork::Playing)) else {
+            let Some(pixels) = cover.pixels(target) else {
                 continue;
             };
             let _ = ui.upgrade_in_event_loop(move |ui| {
@@ -107,8 +166,11 @@ fn start(ui: slint::Weak<AppWindow>, target: Artwork) -> mpsc::Sender<(Weak<()>,
                 let music = ui.global::<Music>();
                 let model = match target {
                     Artwork::Albums => music.get_artwork(),
-                    Artwork::Scan => music.get_scan_covers(),
+                    Artwork::Scan => ui.global::<super::Sources>().get_scan_covers(),
                     Artwork::Playing => music.get_current_artwork(),
+                    Artwork::Podcasts => ui.global::<PodcastState>().get_podcast_covers(),
+                    Artwork::Episodes => ui.global::<PodcastState>().get_episode_covers(),
+                    Artwork::PodcastSearch => ui.global::<PodcastState>().get_search_covers(),
                 };
                 let Some(model) = model.as_any().downcast_ref::<Covers>() else {
                     return;
@@ -126,23 +188,40 @@ fn start(ui: slint::Weak<AppWindow>, target: Artwork) -> mpsc::Sender<(Weak<()>,
     tx
 }
 
+fn open_image(path: &Path) -> Option<image::DynamicImage> {
+    image::ImageReader::open(path)
+        .ok()?
+        .with_guessed_format()
+        .ok()?
+        .decode()
+        .ok()
+}
+
+pub(super) fn cached_pixels(
+    url: &str,
+    dir: &Path,
+    limit: u32,
+) -> Option<SharedPixelBuffer<Rgba8Pixel>> {
+    let path = download::download_cover(url, dir)?;
+    Some(pixels(open_image(&path)?, limit))
+}
+
 fn decode(cover: &Cover, thumbnail: bool) -> Option<SharedPixelBuffer<Rgba8Pixel>> {
-    let mut image = cover
+    let image = cover
         .thumbnail
         .as_ref()
         .filter(|_| thumbnail)
-        .and_then(|p| image::open(p).ok())
-        .or_else(|| image::open(&cover.path).ok())?;
-    let limit = if thumbnail { 220 } else { 800 };
+        .and_then(|p| open_image(p))
+        .or_else(|| open_image(&cover.path))?;
+    Some(pixels(image, if thumbnail { 220 } else { 800 }))
+}
+
+fn pixels(mut image: image::DynamicImage, limit: u32) -> SharedPixelBuffer<Rgba8Pixel> {
     if image.width().max(image.height()) > limit {
         image = image.thumbnail(limit, limit);
     }
     let data = image.into_rgba8();
-    Some(SharedPixelBuffer::clone_from_slice(
-        data.as_raw(),
-        data.width(),
-        data.height(),
-    ))
+    SharedPixelBuffer::clone_from_slice(data.as_raw(), data.width(), data.height())
 }
 
 #[test]

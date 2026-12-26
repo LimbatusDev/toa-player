@@ -8,6 +8,7 @@ mod tests;
 use std::{
     collections::{BTreeSet, BinaryHeap, HashMap, HashSet, hash_map::Entry},
     path::PathBuf,
+    sync::Arc,
 };
 
 use toa_core::{
@@ -23,11 +24,17 @@ pub struct Song {
     pub track: usize,
 }
 
+#[derive(Default)]
+pub struct Artist {
+    pub releases: Vec<usize>,
+    pub songs: Vec<Song>,
+}
+
 pub struct AlbumGroup {
     pub tracks: LibraryTracks,
     pub rows: Vec<usize>,
-    artist: String,
-    genre: String,
+    pub(super) artist: String,
+    pub(super) genre: String,
     year: Option<u32>,
 }
 
@@ -44,6 +51,10 @@ impl AlbumGroup {
 
     pub fn iter(&self) -> impl Iterator<Item = &Track> {
         self.rows.iter().map(|&row| &self.tracks[row])
+    }
+
+    pub fn shared_tracks(&self) -> impl Iterator<Item = Arc<Track>> {
+        self.rows.iter().map(|&row| self.tracks.shared(row))
     }
 
     pub fn first(&self) -> &Track {
@@ -76,14 +87,15 @@ pub struct Index {
     pub albums: Vec<AlbumGroup>,
     pub library_albums: usize,
     pub folders: Vec<(PathBuf, usize)>,
+    folder_roots: std::cell::OnceCell<Vec<(PathBuf, usize)>>,
     liked: BTreeSet<Song>,
     pub following: Vec<String>,
 }
 
 impl Index {
-    pub fn rebuild(&mut self, library: &Library, queue: &[Track]) {
+    pub fn rebuild(&mut self, library: &Library, queue: &[Arc<Track>]) {
         // New queue or playlist entries do not invalidate library search results.
-        let fields = if self.tracks.same_snapshot(&library.tracks) {
+        let fields = if self.has_tracks(library) {
             std::mem::take(&mut self.fields)
         } else {
             Vec::new()
@@ -92,7 +104,7 @@ impl Index {
         self.fields = fields;
     }
 
-    fn new(library: &Library, queue: &[Track]) -> Self {
+    fn new(library: &Library, queue: &[Arc<Track>]) -> Self {
         let mut index = Self {
             tracks: library.tracks.clone(),
             by_id: HashMap::with_capacity(library.tracks.len()),
@@ -118,10 +130,10 @@ impl Index {
                 .flat_map(|ids| ids.iter())
                 .filter(|id| !index.by_id.contains_key(id) && seen.insert(id))
                 .cloned()
-                .map(Track::from_id),
+                .map(|id| Arc::new(Track::from_id(id))),
         );
         if !extra.is_empty() {
-            index.group(&extra.into());
+            index.group(&extra.into_iter().collect());
         }
         index
     }
@@ -150,8 +162,12 @@ impl Index {
         }
     }
 
-    pub fn is_current(&self, library: &Library) -> bool {
+    pub fn has_tracks(&self, library: &Library) -> bool {
         self.tracks.same_snapshot(&library.tracks)
+    }
+
+    pub fn is_current(&self, library: &Library) -> bool {
+        self.has_tracks(library)
             && self
                 .folders
                 .iter()
@@ -159,22 +175,14 @@ impl Index {
                 .eq(&library.folders)
     }
 
-    pub fn missing_playlist_tracks(&self, library: &Library) -> bool {
-        library
-            .playlists
-            .values()
-            .flat_map(|ids| ids.iter())
-            .any(|id| !self.by_id.contains_key(id))
-    }
-
-    pub fn missing_queue_tracks(&self, queue: &[Track]) -> bool {
+    pub fn missing_queue_tracks(&self, queue: &[Arc<Track>]) -> bool {
         let mut seen = HashSet::new();
         queue.iter().any(|track| match self.song(&track.id) {
             None => true,
             Some(song) => {
                 song.album >= self.library_albums
                     && seen.insert(&track.id)
-                    && self.track(song) != Some(track)
+                    && self.track(song) != Some(track.as_ref())
             }
         })
     }
@@ -208,12 +216,15 @@ impl Index {
         self.liked.contains(&song)
     }
 
-    pub fn update_preferences(&mut self, library: &Library) {
+    pub fn update_favorites(&mut self, library: &Library) {
         self.liked = library
             .favorites
             .keys()
             .filter_map(|id| self.song(id))
             .collect();
+    }
+
+    pub fn update_following(&mut self, library: &Library) {
         self.following = library.following.iter().cloned().collect();
         self.following.sort_by_cached_key(|name| normalize(name));
     }
@@ -252,20 +263,19 @@ impl Index {
             .collect()
     }
 
-    pub fn artist(&self, artist: &str) -> (Vec<usize>, Vec<Song>) {
-        let mut releases = Vec::new();
-        let mut songs = Vec::new();
+    pub fn artist(&self, artist: &str) -> Artist {
+        let mut result = Artist::default();
         for (album, group) in self.albums[..self.library_albums].iter().enumerate() {
-            let before = songs.len();
+            let before = result.songs.len();
             for (track, item) in group.iter().enumerate() {
                 if item.artist == artist || item.album_key().0 == artist {
-                    songs.push(Song { album, track });
+                    result.songs.push(Song { album, track });
                 }
             }
-            if before < songs.len() {
-                releases.push(album);
+            if before < result.songs.len() {
+                result.releases.push(album);
             }
         }
-        (releases, songs)
+        result
     }
 }

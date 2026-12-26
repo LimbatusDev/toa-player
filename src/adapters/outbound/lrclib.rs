@@ -2,76 +2,71 @@
 
 use std::time::Duration;
 
+use super::filesystem::lrc;
+use crate::adapters::{LookupError as FetchError, LyricsText};
 use serde_json::Value;
-use toa_core::domain::Track;
+use toa_core::domain::{TaggedSong, Track};
 use ureq::Agent;
 
 const API: &str = "https://lrclib.net/api";
 const BODY_LIMIT: u64 = 512 * 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum OnlineLyrics {
+enum OnlineLyrics {
     Synced(String),
     Plain(String),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum FetchError {
-    NotFound,
-    Network,
-}
-
-fn agent() -> Agent {
-    let config = Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(8)))
-        .max_redirects(2)
-        .http_status_as_error(false)
-        .user_agent(concat!(
-            "Toa/",
-            env!("CARGO_PKG_VERSION"),
-            " (https://github.com/LimbatusDev/toa-player)"
-        ))
-        .build();
-    Agent::new_with_config(config)
-}
-
-pub fn fetch(track: &Track) -> Result<OnlineLyrics, FetchError> {
-    let title = track.title.trim();
-    if title.is_empty() {
-        return Err(FetchError::NotFound);
+pub fn lookup(track: &Track) -> Result<LyricsText, FetchError> {
+    let tags = track.shareable_tags().ok_or(FetchError::MissingTags)?;
+    match fetch(tags)? {
+        OnlineLyrics::Synced(raw) => {
+            let lines = lrc::parse(&raw).map_err(|_| FetchError::NotFound)?;
+            if lines.is_empty() {
+                return Err(FetchError::NotFound);
+            }
+            if let Some(path) = track.local_path()
+                && let Err(error) = lrc::save_missing(path, &raw)
+            {
+                eprintln!("Could not cache lyrics: {error}");
+            }
+            Ok(LyricsText::Synced(lines))
+        }
+        OnlineLyrics::Plain(raw) => Ok(LyricsText::Plain(raw.lines().map(str::to_owned).collect())),
     }
-    let artist = track.artist.trim();
-    let album = track.album.trim();
+}
+
+fn fetch(track: TaggedSong<'_>) -> Result<OnlineLyrics, FetchError> {
     let duration = track.duration.map(|d| d.as_secs().to_string());
-    let http = agent();
-
-    if !artist.is_empty() {
-        let mut params = vec![("track_name", title), ("artist_name", artist)];
-        if !album.is_empty() {
-            params.push(("album_name", album));
-        }
-        if let Some(secs) = duration.as_deref() {
-            params.push(("duration", secs));
-        }
-        if let Some(value) = request_json(&http, &format!("{API}/get"), &params)?
-            && let Some(lyrics) = extract_lyrics(&value)
-        {
-            return Ok(lyrics);
-        }
+    let http = super::http_agent(2);
+    let search = [("track_name", track.title), ("artist_name", track.artist)];
+    let mut params = search.to_vec();
+    if !track.album.is_empty() {
+        params.push(("album_name", track.album));
     }
-
-    let mut params = Vec::new();
-    if !artist.is_empty() {
-        params.push(("track_name", title));
-        params.push(("artist_name", artist));
-    } else {
-        params.push(("q", title));
+    if let Some(secs) = duration.as_deref() {
+        params.push(("duration", secs));
     }
-    let Some(Value::Array(results)) = request_json(&http, &format!("{API}/search"), &params)?
+    if let Some(value) = request_json(&http, &format!("{API}/get"), &params)?
+        && let Some(lyrics) = extract_lyrics(&value)
+    {
+        return Ok(lyrics);
+    }
+    let Some(Value::Array(results)) = request_json(&http, &format!("{API}/search"), &search)?
     else {
         return Err(FetchError::NotFound);
     };
     pick_best(&results, track.duration).ok_or(FetchError::NotFound)
+}
+
+#[test]
+fn online_lookup_rejects_file_names_and_missing_artists_before_network_access() {
+    let mut track = Track::from_path("private/demo.wav".into());
+    track.artist = "Ana".into();
+    assert!(matches!(lookup(&track), Err(FetchError::MissingTags)));
+    track.title_tagged = true;
+    track.artist = " ".into();
+    assert!(matches!(lookup(&track), Err(FetchError::MissingTags)));
 }
 
 fn request_json(

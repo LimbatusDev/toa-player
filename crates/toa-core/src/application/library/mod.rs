@@ -1,5 +1,7 @@
 mod playlists;
 mod preferences;
+#[cfg(test)]
+mod tests;
 
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
@@ -16,7 +18,13 @@ pub struct LibraryTracks(Arc<Vec<Arc<Track>>>);
 
 impl From<Vec<Track>> for LibraryTracks {
     fn from(tracks: Vec<Track>) -> Self {
-        Self(Arc::new(tracks.into_iter().map(Arc::new).collect()))
+        tracks.into_iter().map(Arc::new).collect()
+    }
+}
+
+impl FromIterator<Arc<Track>> for LibraryTracks {
+    fn from_iter<T: IntoIterator<Item = Arc<Track>>>(tracks: T) -> Self {
+        Self(Arc::new(tracks.into_iter().collect()))
     }
 }
 
@@ -29,6 +37,10 @@ impl std::ops::Index<usize> for LibraryTracks {
 }
 
 impl LibraryTracks {
+    pub fn shared(&self, row: usize) -> Arc<Track> {
+        self.0[row].clone()
+    }
+
     pub fn len(&self) -> usize {
         self.0.len()
     }
@@ -55,11 +67,11 @@ pub struct Library {
     pub folders: Vec<PathBuf>,
     pub tracks: LibraryTracks,
     pub recent: Vec<TrackId>,
-    pub playlists: BTreeMap<String, Arc<Vec<TrackId>>>,
+    pub playlists: Arc<BTreeMap<String, Arc<Vec<TrackId>>>>,
     /// Unix seconds when marked as a favorite. Older favorites have no known date.
-    pub favorites: HashMap<TrackId, Option<i64>>,
-    pub following: HashSet<String>,
-    pub excluded: HashSet<TrackId>,
+    pub favorites: Arc<HashMap<TrackId, Option<i64>>>,
+    pub following: Arc<HashSet<String>>,
+    pub excluded: Arc<HashSet<TrackId>>,
 }
 
 impl Library {
@@ -77,48 +89,45 @@ impl Library {
         if removed.is_empty() {
             return;
         }
-        self.apply(Vec::new(), removed.clone());
-        self.favorites.retain(|id, _| !removed.contains(id));
+        self.discard(removed);
+        if removed.iter().any(|id| self.favorites.contains_key(id)) {
+            Arc::make_mut(&mut self.favorites).retain(|id, _| !removed.contains(id));
+        }
         self.recent.retain(|id| !removed.contains(id));
-        for list in self.playlists.values_mut() {
+        for list in Arc::make_mut(&mut self.playlists).values_mut() {
             if list.iter().any(|id| removed.contains(id)) {
                 Arc::make_mut(list).retain(|id| !removed.contains(id));
             }
         }
         if exclude {
-            self.excluded.extend(removed.iter().cloned());
+            Arc::make_mut(&mut self.excluded).extend(removed.iter().cloned());
         }
     }
 
-    pub fn merge(&mut self, mut tracks: Vec<Track>, rescanned: &[PathBuf]) {
-        let mut seen = HashSet::new();
-        tracks.retain(|track| seen.insert(track.id.clone()));
-        let removed = self
-            .tracks
-            .iter()
-            .filter(|track| {
-                track
-                    .local_path()
-                    .is_some_and(|path| rescanned.iter().any(|root| path.starts_with(root)))
-            })
-            .map(|track| track.id.clone())
-            .collect();
-        self.apply(tracks, removed);
+    fn discard(&mut self, removed: &HashSet<TrackId>) {
+        if !removed.is_empty() {
+            Arc::make_mut(&mut self.tracks.0).retain(|track| !removed.contains(&track.id));
+        }
     }
 
-    pub(super) fn apply(&mut self, tracks: Vec<Track>, mut removed: HashSet<TrackId>) {
-        if tracks.is_empty() && removed.is_empty() {
+    pub(super) fn apply(&mut self, tracks: Vec<Arc<Track>>, removed: HashSet<TrackId>) {
+        if tracks.is_empty() {
+            self.discard(&removed);
             return;
         }
         let existing = Arc::make_mut(&mut self.tracks.0);
-        removed.extend(tracks.iter().map(|t| t.id.clone()));
-        existing.retain(|track| !removed.contains(&track.id));
+        // Initial imports need no index. On rescans, borrow IDs instead of
+        // duplicating every changed path while both snapshots are alive.
+        if !existing.is_empty() {
+            let replaced: HashSet<_> = removed.iter().chain(tracks.iter().map(|t| &t.id)).collect();
+            existing.retain(|track| !replaced.contains(&track.id));
+        }
         if tracks.len() == 1 {
             let track = tracks.into_iter().next().unwrap();
             let at = existing.partition_point(|old| track_order(old, &track).is_lt());
-            existing.insert(at, Arc::new(track));
-        } else if !tracks.is_empty() {
-            existing.extend(tracks.into_iter().map(Arc::new));
+            existing.insert(at, track);
+        } else {
+            existing.extend(tracks);
             self.sort();
         }
     }
@@ -127,9 +136,10 @@ impl Library {
         if renamed.is_empty() {
             return;
         }
+        let favorites = Arc::make_mut(&mut self.favorites);
         for (old, new) in renamed {
-            if let Some(date) = self.favorites.remove(old) {
-                self.favorites.insert(new.clone(), date);
+            if let Some(date) = favorites.remove(old) {
+                favorites.insert(new.clone(), date);
             }
         }
         let replace = |id: &mut TrackId| {
@@ -137,7 +147,7 @@ impl Library {
                 id.clone_from(new);
             }
         };
-        for list in self.playlists.values_mut() {
+        for list in Arc::make_mut(&mut self.playlists).values_mut() {
             if list.iter().any(|id| renamed.contains_key(id)) {
                 Arc::make_mut(list).iter_mut().for_each(replace);
             }
@@ -161,10 +171,5 @@ impl Library {
         self.recent.insert(0, id.clone());
         self.recent.truncate(100);
         true
-    }
-
-    pub fn search(&self, query: &str) -> impl Iterator<Item = &Track> {
-        let query = query.trim().to_lowercase();
-        self.tracks.iter().filter(move |t| t.matches(&query))
     }
 }

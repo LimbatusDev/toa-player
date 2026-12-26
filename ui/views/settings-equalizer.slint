@@ -1,0 +1,60 @@
+import { Settings } from "../settings.slint";
+import { PillButton } from "../components/controls.slint";
+import { EqualizerGraph } from "../components/equalizer-graph.slint";
+import { Divider, SettingRow, ToggleSwitch } from "../components/settings-controls.slint";
+
+export component EqualizerSettings inherits VerticalLayout {
+    alignment: start;
+
+    SettingRow {
+        title: @tr("SettingsView" => "Equalizer");
+        subtitle: @tr("SettingsView" => "Local files only");
+
+        ToggleSwitch {
+            label: @tr("SettingsView" => "Equalizer");
+            checked <=> Settings.eq-enabled;
+            toggled(_) => { Settings.eq-changed(); }
+        }
+    }
+
+    HorizontalLayout {
+        padding-top: 20px;
+        padding-bottom: 20px;
+        spacing: 8px;
+        alignment: start;
+
+        for preset[i] in [
+            @tr("SettingsView" => "Flat"),
+            @tr("SettingsView" => "Bass"),
+            @tr("SettingsView" => "Vocals"),
+            @tr("SettingsView" => "Acoustic"),
+            @tr("SettingsView" => "Electronic"),
+            @tr("SettingsView" => "Late night"),
+        ]: PillButton {
+            text: preset;
+            height: 36px;
+            primary: Settings.eq-preset == i;
+            clicked => { Settings.eq-preset-selected(i); }
+        }
+    }
+
+    EqualizerGraph {
+        bands: Settings.eq-bands;
+        active: Settings.eq-enabled;
+        band-changed(band, db) => { Settings.eq-band-changed(band, db); }
+    }
+
+    Rectangle { height: 20px; }
+    Divider { }
+
+    SettingRow {
+        title: @tr("SettingsView" => "Prevent distortion");
+        subtitle: @tr("SettingsView" => "Lowers overall volume slightly when boosting bands");
+
+        ToggleSwitch {
+            label: @tr("SettingsView" => "Prevent distortion");
+            checked <=> Settings.eq-prevent-clipping;
+            toggled(_) => { Settings.eq-changed(); }
+        }
+    }
+}

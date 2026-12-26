@@ -1,8 +1,8 @@
-use std::{collections::HashMap, time::Duration};
+use std::{cell::LazyCell, collections::HashMap, time::Duration};
 
 use rusqlite::{Connection, OptionalExtension, Result, Transaction, params};
 use toa_core::{
-    application::{Checkpoint, LibraryTracks, Session},
+    application::{Checkpoint, LibraryTracks, QueueCheckpoint, Session},
     domain::{Repeat, Track},
 };
 
@@ -31,7 +31,14 @@ pub(super) fn read(db: &Connection, tracks: &LibraryTracks) -> Result<Session> {
         )
         .optional()?
         .unwrap_or_default();
-    let index: HashMap<_, _> = tracks.iter().map(|track| (&track.id, track)).collect();
+    // A library can have thousands of tracks and no saved queue.
+    let index = LazyCell::new(|| {
+        tracks
+            .iter()
+            .enumerate()
+            .map(|(i, track)| (&track.id, i))
+            .collect::<HashMap<_, _>>()
+    });
     let mut queue = db.prepare("SELECT path, original FROM queue ORDER BY rowid")?;
     let mut entries = queue.query([])?;
     while let Some(row) = entries.next()? {
@@ -42,14 +49,34 @@ pub(super) fn read(db: &Connection, tracks: &LibraryTracks) -> Result<Session> {
         session.tracks.push(
             index
                 .get(&id)
-                .map(|t| (*t).clone())
-                .unwrap_or_else(|| Track::from_id(id)),
+                .map(|&i| tracks.shared(i))
+                .unwrap_or_else(|| Track::from_id(id).into()),
         );
     }
     Ok(session)
 }
 
-pub(super) fn write(tx: &Transaction<'_>, session: Checkpoint<'_>) -> Result<()> {
+fn prefix_matches(tx: &Transaction<'_>, queue: &QueueCheckpoint<'_>) -> Result<bool> {
+    let mut select = tx.prepare("SELECT path, original FROM queue ORDER BY rowid")?;
+    let mut rows = select.query([])?;
+    for (i, track) in queue.tracks.iter().take(queue.saved_prefix).enumerate() {
+        let Some(row) = rows.next()? else {
+            return Ok(false);
+        };
+        if row.get::<_, Key>(0)?.0 != track.id
+            || row.get::<_, Option<i64>>(1)? != queue.original_order.get(i).map(|&rank| rank as i64)
+        {
+            return Ok(false);
+        }
+    }
+    Ok(rows.next()?.is_none())
+}
+
+pub(super) fn write(
+    tx: &Transaction<'_>,
+    session: Checkpoint<'_>,
+    queue_version: i64,
+) -> Result<i64> {
     tx.execute(
         "INSERT INTO session(rowid,current,position,volume,shuffle,repeat_mode)
          VALUES (1,?,?,?,?,?) ON CONFLICT(rowid) DO UPDATE SET
@@ -76,13 +103,21 @@ pub(super) fn write(tx: &Transaction<'_>, session: Checkpoint<'_>) -> Result<()>
             insert.execute([Key(id)])?;
         }
     }
-    if let Some((tracks, order)) = session.queue {
+    let Some(queue) = session.queue else {
+        return Ok(queue_version);
+    };
+    // The session write already holds the writer lock. Only another connection
+    // can change data_version; unrelated edits needn't force a queue rewrite.
+    let version = tx.pragma_query_value(None, "data_version", |row| row.get::<_, i64>(0))?;
+    let mut start = queue.saved_prefix;
+    if start == 0 || (version != queue_version && !prefix_matches(tx, &queue)?) {
         tx.execute("DELETE FROM queue", [])?;
-        let mut insert = tx.prepare("INSERT INTO queue(path, original) VALUES (?,?)")?;
-        for (i, track) in tracks.iter().enumerate() {
-            let rank = order.get(i).map(|rank| *rank as i64);
-            insert.execute(params![Key(&track.id), rank])?;
-        }
+        start = 0;
     }
-    Ok(())
+    let mut insert = tx.prepare("INSERT INTO queue(path, original) VALUES (?,?)")?;
+    for (i, track) in queue.tracks.iter().enumerate().skip(start) {
+        let rank = queue.original_order.get(i).map(|rank| *rank as i64);
+        insert.execute(params![Key(&track.id), rank])?;
+    }
+    Ok(version)
 }

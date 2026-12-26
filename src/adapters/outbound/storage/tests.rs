@@ -1,16 +1,95 @@
 use std::time::Duration;
 
+use toa_core::application::QueueCheckpoint;
 use toa_core::domain::{Cover, FileStamp, Repeat, SourceId};
 
 use super::*;
+
+#[test]
+fn reopening_v6_compacts_existing_gaps_before_appending() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("music.sqlite3");
+    let db = Database::open(&file).unwrap();
+    db.connection
+        .execute_batch(
+            "DROP INDEX playlist_entries_path;
+         INSERT INTO playlists VALUES ('Mix');
+         INSERT INTO playlist_entries VALUES ('Mix', 1, x'61'), ('Mix', 3, x'61');
+         PRAGMA user_version=6;",
+        )
+        .unwrap();
+    drop(db);
+    let mut db = Database::open(&file).unwrap();
+    let previous = db.load().unwrap().0.playlists;
+    let tracks = ["a", "a", "b"].map(TrackId::from);
+    db.write_playlist(Some(("Mix", &previous["Mix"])), Some(("Mix", &tracks)))
+        .unwrap();
+    assert_eq!(db.load().unwrap().0.playlists["Mix"].as_slice(), tracks);
+}
+
+#[test]
+fn removing_library_tracks_preserves_remaining_playlist_occurrences_after_append() {
+    use crate::{LocalFiles, RodioOutput, adapters::outbound::metadata::cached_tags};
+    use toa_core::{
+        application::Player,
+        ports::inbound::{PlayerControls, PlayerView, PlaylistEdit},
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("music.sqlite3");
+    let mut db = Database::open(&file).unwrap();
+    let tracks = ["a", "b", "c", "d"].map(|s| Arc::new(Track::from_path(s.into())));
+    db.update_library(&[], &tracks, &Default::default(), &Default::default())
+        .unwrap();
+    let mut player = Player::load(
+        RodioOutput::default(),
+        LocalFiles(cached_tags(dir.path().into())),
+        db,
+    )
+    .unwrap();
+    for (name, entries) in [
+        ("Mix", vec!["a", "b", "c"]),
+        ("Repeats", vec!["b", "c", "b", "c"]),
+    ] {
+        player
+            .edit_playlist(
+                "",
+                PlaylistEdit::Create(
+                    name.into(),
+                    entries.into_iter().map(TrackId::from).collect(),
+                ),
+            )
+            .unwrap();
+    }
+    player.remove_tracks(vec!["b".into()], true).unwrap();
+    for name in ["Mix", "Repeats"] {
+        player
+            .edit_playlist(name, PlaylistEdit::Append(vec!["d".into()]))
+            .unwrap();
+    }
+    let expected = player.library().playlists.clone();
+    assert_eq!(
+        expected["Mix"].as_slice(),
+        ["a", "c", "d"].map(TrackId::from)
+    );
+    assert_eq!(
+        expected["Repeats"].as_slice(),
+        ["c", "c", "d"].map(TrackId::from)
+    );
+    drop(player);
+    assert_eq!(
+        Database::open(&file).unwrap().load().unwrap().0.playlists,
+        expected
+    );
+}
 
 #[test]
 fn equivalent_local_keys_merge_without_collapsing_queue_or_playlist_occurrences() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("music.sqlite3");
     let db = Database::open(&file).unwrap();
-    db.0.execute_batch(
-        "ALTER TABLE tracks DROP COLUMN metadata_revision;
+    db.connection
+        .execute_batch(
+            "ALTER TABLE tracks DROP COLUMN metadata_revision;
          PRAGMA user_version=2;
          INSERT INTO tracks(path,title,artist,album,album_artist,genre,modified_ns,added_at)
            VALUES (CAST('Music/song.wav' AS BLOB),'Old','','','','',1,100),
@@ -21,8 +100,8 @@ fn equivalent_local_keys_merge_without_collapsing_queue_or_playlist_occurrences(
          INSERT INTO playlist_entries SELECT 'Mix', rowid-1, path FROM tracks;
          INSERT INTO favorites VALUES (CAST('Music//song.wav' AS BLOB),123);
          INSERT INTO folders VALUES ('Music/'), (CAST('Music' AS BLOB));",
-    )
-    .unwrap();
+        )
+        .unwrap();
     drop(db);
     let mut db = Database::open(&file).unwrap();
     let (lib, session) = db.load().unwrap();
@@ -33,7 +112,8 @@ fn equivalent_local_keys_merge_without_collapsing_queue_or_playlist_occurrences(
     assert_eq!(lib.folders, [PathBuf::from("Music")]);
     assert_eq!(lib.recent, std::slice::from_ref(&id));
     assert_eq!(*lib.playlists["Mix"], vec![id.clone(); 2]);
-    assert_eq!(session.tracks, vec![lib.tracks[0].clone(); 2]);
+    assert_eq!(session.tracks, vec![lib.tracks.shared(0); 2]);
+    assert!(std::ptr::eq(session.tracks[0].as_ref(), &lib.tracks[0]));
     assert_eq!(lib.favorites[&id], Some(123));
     db.set_favorites(&[id], None).unwrap();
     db.set_favorites(&["Music//song.wav".into()], Some(456))
@@ -70,7 +150,13 @@ fn upgrading_a_library_keeps_covers_and_the_selected_queue_entry() {
     assert_eq!(session.current, Some(0));
     assert_eq!(session.position, Duration::from_millis(3250));
     assert_eq!(session.repeat, Repeat::Queue);
-    assert!(session.tracks.iter().eq(library.tracks.iter()));
+    assert!(
+        session
+            .tracks
+            .iter()
+            .map(AsRef::as_ref)
+            .eq(library.tracks.iter())
+    );
     let id = &library.tracks[0].id;
     assert_eq!(id, &TrackId::Local("song.mp3".into()));
     assert!(!library.tracks[0].title_tagged);
@@ -84,6 +170,7 @@ fn upgrading_a_library_keeps_covers_and_the_selected_queue_entry() {
     assert_eq!(cover.path, Path::new("big.png"));
     assert_eq!(cover.thumbnail, None);
     cover.thumbnail = Some("other/small.png".into());
+    let changed = Arc::new(changed);
     database
         .update_library(
             &[],
@@ -162,7 +249,11 @@ fn reopen_preserves_metadata_and_the_order_of_duplicate_queue_entries() {
         ..Library::default()
     };
     let session = Session {
-        tracks: vec![track.clone(), Track::from_path("other.wav".into()), track],
+        tracks: vec![
+            track.clone().into(),
+            Track::from_path("other.wav".into()).into(),
+            track.into(),
+        ],
         current: Some(2),
         position: Duration::from_millis(34_123),
         volume: 0.35,
@@ -172,7 +263,7 @@ fn reopen_preserves_metadata_and_the_order_of_duplicate_queue_entries() {
     };
     db.update_library(
         &library.folders,
-        std::slice::from_ref(&library.tracks[0]),
+        &[library.tracks.shared(0)],
         &HashSet::new(),
         &HashMap::new(),
     )
@@ -187,15 +278,19 @@ fn reopen_preserves_metadata_and_the_order_of_duplicate_queue_entries() {
         recent: None,
     };
     db.save_session(Checkpoint {
-        queue: Some((&session.tracks, &session.original_order)),
+        queue: Some(QueueCheckpoint {
+            saved_prefix: 0,
+            tracks: &session.tracks,
+            original_order: &session.original_order,
+        }),
         recent: Some(&library.recent),
         ..checkpoint(Duration::ZERO)
     })
     .unwrap();
-    let before = db.0.total_changes();
+    let before = db.connection.total_changes();
     db.save_session(checkpoint(session.position)).unwrap();
     db.save_session(checkpoint(session.position)).unwrap();
-    assert_eq!(db.0.total_changes() - before, 1);
+    assert_eq!(db.connection.total_changes() - before, 1);
     drop(db);
     let (saved, restored) = Database::open(&file).unwrap().load().unwrap();
     assert_eq!(saved.tracks, library.tracks);
@@ -266,7 +361,7 @@ fn legacy_non_utf8_paths_survive_migration_and_reopen() {
             std::slice::from_ref(&id)
         );
         assert!(library.playlists["Empty"].is_empty());
-        assert_eq!(session.tracks, [track.clone(), track.clone()]);
+        assert_eq!(session.tracks, [track.clone().into(), track.clone().into()]);
         assert_eq!(session.original_order, [1, 0]);
     }
 }
@@ -328,10 +423,11 @@ fn source_scoped_keys_survive_restarts_and_selective_removal_across_all_lists() 
             added_at: Some(100),
             ..Track::from_id(id.clone())
         })
+        .map(Arc::new)
         .collect();
     let mut queue = tracks.clone();
-    queue.push(tracks[1].clone());
-    queue.push(Track::from_id(remote("音楽", "unindexed/\"\0")));
+    queue.push(queue[1].clone());
+    queue.push(Track::from_id(remote("音楽", "unindexed/\"\0")).into());
     let playlist: Vec<_> = queue.iter().map(|t| t.id.clone()).collect();
     let mut db = Database::open(&file).unwrap();
     db.update_library(&[], &tracks, &HashSet::new(), &HashMap::new())
@@ -344,7 +440,11 @@ fn source_scoped_keys_survive_restarts_and_selective_removal_across_all_lists() 
         volume: 0.5,
         shuffle: true,
         repeat: Repeat::Queue,
-        queue: Some((&queue, &[4, 1, 0, 2, 3, 5])),
+        queue: Some(QueueCheckpoint {
+            saved_prefix: 0,
+            tracks: &queue,
+            original_order: &[4, 1, 0, 2, 3, 5],
+        }),
         recent: Some(&ids),
     })
     .unwrap();
@@ -373,7 +473,7 @@ fn source_scoped_keys_survive_restarts_and_selective_removal_across_all_lists() 
     assert_eq!(*library.playlists["Mix"], playlist);
     assert_eq!(library.recent, ids);
     for i in [1, 4] {
-        queue[i] = Track::from_id(ids[1].clone());
+        queue[i] = Track::from_id(ids[1].clone()).into();
     }
     assert_eq!(session.tracks, queue);
 }

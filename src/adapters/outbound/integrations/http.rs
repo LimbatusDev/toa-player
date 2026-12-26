@@ -1,22 +1,10 @@
-use std::time::Duration;
-
 use serde_json::Value;
 use ureq::{Agent, Body, http::Response};
 
 use super::provider::{Error, Result};
 
 pub(super) fn agent() -> Agent {
-    let config = Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(8)))
-        .max_redirects(0)
-        .http_status_as_error(false)
-        .user_agent(concat!(
-            "Toa/",
-            env!("CARGO_PKG_VERSION"),
-            " (https://github.com/LimbatusDev/toa-player)"
-        ))
-        .build();
-    Agent::new_with_config(config)
+    super::super::http_agent(0)
 }
 
 pub(super) fn field(value: &Value, key: &str) -> Result<String> {

@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use super::Library;
 use crate::{
     domain::{StorageError, TrackId},
@@ -12,11 +14,12 @@ impl Library {
         marked_at: Option<i64>,
     ) -> Result<(), StorageError> {
         store.set_favorites(&tracks, marked_at)?;
+        let favorites = Arc::make_mut(&mut self.favorites);
         for id in tracks {
             if marked_at.is_some() {
-                self.favorites.entry(id).or_insert(marked_at);
+                favorites.entry(id).or_insert(marked_at);
             } else {
-                self.favorites.remove(&id);
+                favorites.remove(&id);
             }
         }
         Ok(())
@@ -33,9 +36,9 @@ impl Library {
         let following = !self.following.contains(artist);
         store.set_following(artist, following)?;
         if following {
-            self.following.insert(artist.to_owned());
+            Arc::make_mut(&mut self.following).insert(artist.to_owned());
         } else {
-            self.following.remove(artist);
+            Arc::make_mut(&mut self.following).remove(artist);
         }
         Ok(())
     }

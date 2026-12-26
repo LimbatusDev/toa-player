@@ -1,0 +1,193 @@
+use super::super::{
+    PodcastState,
+    podcasts::{PodcastEvent, Podcasts},
+};
+use super::*;
+use crate::adapters::outbound::podcasts::{FeedFetch, rss};
+
+fn feed(title: &str) -> FeedFetch {
+    let xml = format!(
+        r#"<rss xmlns:itunes="urn:itunes:podcast"><channel><title>{title}</title><item>
+        <guid>1</guid><title>Épisode {title}</title><itunes:duration>120</itunes:duration>
+        <enclosure url="https://example.org/one.mp3"/>
+        </item></channel></rss>"#
+    );
+    FeedFetch::Updated {
+        feed: rss::parse(&xml).unwrap(),
+        etag: None,
+        last_modified: None,
+    }
+}
+
+fn subscribe(controller: &Controller, name: &str) {
+    controller.handle_podcast_event(PodcastEvent::Subscribed {
+        feed_url: name.into(),
+        result: Ok(feed(name)),
+        cover_path: None,
+    });
+}
+
+#[test]
+fn late_refresh_does_not_restore_an_unsubscribed_show_or_change_selection() {
+    let dir = tempfile::tempdir().unwrap();
+    let ui = test_window();
+    let (controller, _, _) = test_controller(&ui, &test_player(dir.path()));
+    let state = ui.global::<PodcastState>();
+    subscribe(&controller, "A");
+    subscribe(&controller, "B");
+    state.invoke_refresh_selected();
+    state.invoke_unsubscribe_selected();
+    controller.handle_podcast_event(PodcastEvent::Refreshed {
+        updates: vec![("B".into(), Ok(feed("B")), None)],
+        silent: false,
+    });
+    assert_eq!(state.get_podcasts().row_count(), 1);
+    assert_eq!(state.get_selected_index(), 0);
+    assert_eq!(state.get_podcasts().row_data(0).unwrap().title, "A");
+}
+
+#[test]
+fn a_failed_episode_read_keeps_the_previous_selection_visible() {
+    let dir = tempfile::tempdir().unwrap();
+    let ui = test_window();
+    let (controller, _, _) = test_controller(&ui, &test_player(dir.path()));
+    let path = dir.path().join("podcasts.sqlite3");
+    controller
+        .podcasts
+        .replace(Podcasts::open(&path, dir.path().join("covers")));
+    let state = ui.global::<PodcastState>();
+    subscribe(&controller, "B");
+    subscribe(&controller, "A");
+    rusqlite::Connection::open(&path)
+        .unwrap()
+        .execute(
+            "UPDATE podcast_episodes SET title = X'FF' WHERE podcast_url = 'B'",
+            [],
+        )
+        .unwrap();
+    state.invoke_select_podcast(1);
+    assert_eq!(state.get_selected_index(), 0);
+    assert_eq!(state.get_episodes().row_count(), 1);
+    assert!(!state.get_status_message().is_empty());
+}
+
+#[test]
+fn episode_search_ignores_accents_and_case() {
+    let dir = tempfile::tempdir().unwrap();
+    let ui = test_window();
+    let (controller, _, _) = test_controller(&ui, &test_player(dir.path()));
+    let state = ui.global::<PodcastState>();
+    subscribe(&controller, "A");
+    state.invoke_filter_episodes("EPISODE A".into());
+    assert_eq!(state.get_episodes().row_count(), 1);
+    subscribe(&controller, "B");
+    state.invoke_filter_episodes("EPISODE A".into());
+    assert_eq!(state.get_episodes().row_count(), 0);
+    state.invoke_filter_episodes("EPISODE B".into());
+    assert_eq!(state.get_episodes().row_count(), 1);
+}
+
+#[test]
+fn a_late_download_cannot_attach_to_a_new_subscription() {
+    let dir = tempfile::tempdir().unwrap();
+    let ui = test_window();
+    let (controller, _, _) = test_controller(&ui, &test_player(dir.path()));
+    let state = ui.global::<PodcastState>();
+    subscribe(&controller, "A");
+    let path = dir.path().join("old.mp3");
+    std::fs::write(&path, []).unwrap();
+    let request = controller.podcasts.borrow_mut().begin_download(0).unwrap();
+    state.invoke_unsubscribe_selected();
+    subscribe(&controller, "A");
+    let new_request = controller.podcasts.borrow_mut().begin_download(0).unwrap();
+    controller.handle_podcast_event(PodcastEvent::DownloadProgress {
+        request: new_request,
+        progress: 0.5,
+    });
+    controller.handle_podcast_event(PodcastEvent::EpisodeDownloaded {
+        request,
+        result: Ok(path),
+    });
+    state.invoke_select_podcast(0);
+    assert!(!state.get_episodes().row_data(0).unwrap().downloaded);
+    assert_eq!(
+        state.get_episodes().row_data(0).unwrap().download_progress,
+        0.5
+    );
+}
+
+fn downloaded_episode(controller: &Controller, path: &std::path::Path) {
+    std::fs::write(path, []).unwrap();
+    let request = controller.podcasts.borrow_mut().begin_download(0).unwrap();
+    controller.handle_podcast_event(PodcastEvent::EpisodeDownloaded {
+        request,
+        result: Ok(path.to_owned()),
+    });
+}
+
+#[test]
+fn a_temporarily_unavailable_download_reappears_when_the_drive_returns() {
+    let dir = tempfile::tempdir().unwrap();
+    let ui = test_window();
+    let (controller, _, _) = test_controller(&ui, &test_player(dir.path()));
+    let state = ui.global::<PodcastState>();
+    subscribe(&controller, "A");
+    let path = dir.path().join("one.mp3");
+    downloaded_episode(&controller, &path);
+    std::fs::remove_file(&path).unwrap();
+    state.invoke_select_podcast(0);
+    assert!(!state.get_episodes().row_data(0).unwrap().downloaded);
+    std::fs::write(&path, []).unwrap();
+    state.invoke_select_podcast(0);
+    assert!(state.get_episodes().row_data(0).unwrap().downloaded);
+}
+
+#[test]
+fn stopping_an_episode_preserves_its_resume_position() {
+    use toa_core::ports::inbound::Command;
+    let dir = tempfile::tempdir().unwrap();
+    let ui = test_window();
+    let mut player = Player::load(
+        crate::tests::Output::default(),
+        LocalFiles(cached_tags(dir.path().join("covers"))),
+        Database::open(&dir.path().join("music.sqlite3")).unwrap(),
+    )
+    .unwrap();
+    let (controller, work, _) = test_controller(&ui, &player);
+    let state = ui.global::<PodcastState>();
+    subscribe(&controller, "A");
+    downloaded_episode(&controller, &dir.path().join("one.mp3"));
+    let play = || {
+        state.invoke_play_episode(0);
+        let Job::Execute(command) = work.try_recv().unwrap() else {
+            panic!("missing play command")
+        };
+        command
+    };
+    let render = |player: &Player<_, _>| {
+        controller
+            .podcasts
+            .borrow_mut()
+            .playback(&ui, &player.status());
+    };
+    player.execute(play()).unwrap();
+    player
+        .execute(Command::Seek(Duration::from_secs(30)))
+        .unwrap();
+    render(&player);
+    player.execute(Command::Stop).unwrap();
+    render(&player);
+    state.invoke_select_podcast(0);
+    assert_eq!(state.get_episodes().row_data(0).unwrap().progress, 0.25);
+    assert!(!state.get_episodes().row_data(0).unwrap().playing);
+    player.execute(play()).unwrap();
+    assert_eq!(player.status().position, Duration::from_secs(30));
+    assert_eq!(player.status().listened, Duration::ZERO);
+    player
+        .execute(Command::Seek(Duration::from_secs(115)))
+        .unwrap();
+    render(&player);
+    render(&player);
+    assert!(state.get_episodes().row_data(0).unwrap().played);
+    assert_eq!(state.get_podcasts().row_data(0).unwrap().unplayed_count, 0);
+}

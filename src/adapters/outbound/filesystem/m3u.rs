@@ -205,7 +205,7 @@ mod tests {
     fn export_round_trips_hash_names_duplicates_and_empty_playlists() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("Mix.m3u8");
-        let paths: Vec<_> = ["#1.ogg", "Z.flac", "#1.ogg"]
+        let paths: Vec<_> = ["#1.ogg", "Z.flac", "voice.opus", "#1.ogg"]
             .iter()
             .map(|s| {
                 let p = dir.path().join(s);

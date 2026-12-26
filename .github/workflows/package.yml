@@ -35,7 +35,7 @@ jobs:
             Windows)
               cargo build --release --locked -p toa --bin toa
               mkdir -p dist
-              cp target/release/toa.exe dist/
+              cp target/release/toa.exe LICENSE dist/
               ;;
           esac
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -47,3 +47,4 @@ jobs:
             dist/*.deb
             dist/*.rpm
             dist/*.exe
+            dist/LICENSE

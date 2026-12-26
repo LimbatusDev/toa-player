@@ -1,7 +1,7 @@
 import { Theme } from "theme.slint";
 export { Theme, ThemeMode, ThemePalette, AccentColor } from "theme.slint";
-import { Action, Browse, Music, Selection, SourceAction } from "music.slint";
-export { Music, Browse, Selection, Action, PlaylistAction, SourceAction, SongRef, Album, TrackInfo, FolderInfo, GroupInfo, CatalogInfo, RepeatMode } from "music.slint";
+import { Action, Browse, Music, PodcastState, Sources, Selection, SourceAction } from "music.slint";
+export { Music, LyricsState, PlaylistState, PodcastState, Sources, Browse, Selection, Action, PlaylistAction, SourceAction, SongRef, Album, TrackInfo, FolderInfo, GroupInfo, GroupRow, CatalogInfo, RepeatMode, PodcastInfo, EpisodeInfo, PodcastSearchResult } from "music.slint";
 export { Nav, Screen, SettingsTab, LibraryTab, PlayerPane } from "navigation.slint";
 import { Nav, PlayerPane, Screen, SettingsTab, LibraryTab } from "navigation.slint";
 export { Settings, LinkInfo, LinkStatus } from "settings.slint";
@@ -14,6 +14,7 @@ import { SpotifyView } from "views/spotify.slint";
 export { Spotify, SpotifyRow, SpotifySection, SpotifyIssue } from "spotify.slint";
 import { LibraryView } from "views/library.slint";
 import { PlaylistsView } from "views/playlists.slint";
+import { PodcastsView, PodcastDialogs } from "views/podcasts.slint";
 import { FavoritesView } from "views/favorites.slint";
 import { AlbumView } from "views/album.slint";
 import { ArtistView } from "views/artist.slint";
@@ -59,15 +60,13 @@ export component AppWindow inherits Window {
     property <bool> player-open: Nav.player-open;
     property <bool> artists: Nav.favorite-artists;
     changed visit => { Selection.clear(); }
-    changed library-tab => { Selection.clear(); }
+    changed library-tab => { Selection.clear(); Browse.activate(); }
     changed player-open => { Selection.clear(); }
     changed artists => { Selection.clear(); }
 
     // Set from Cargo.toml by the desktop adapter.
     in property <string> version;
     in property <string> track;
-    in property <bool> playing;
-    changed playing => { Music.playing = root.playing; }
     in property <bool> window-shown;
     in property <bool> near-end;
     property <float> restore-volume: 0.75;
@@ -88,10 +87,10 @@ export component AppWindow inherits Window {
     out property <string> source-rate-limited: @tr("Too many requests. Try again later.");
     out property <string> invalid-catalog: @tr("The source returned an invalid catalog.");
     out property <string> lyrics-not-found: @tr("No lyrics found online for this song.");
+    out property <string> lyrics-missing-tags: @tr("Add title and artist tags to search for lyrics online.");
     out property <string> lyrics-network-error: @tr("Could not reach the lyrics service. Check your connection and try again.");
     out property <string> system-audio-output: @tr("SettingsView" => "System default");
     callback open-file();
-    callback toggle-playback();
     callback stop();
     callback volume-changed(float);
     callback language-changed(int);
@@ -132,7 +131,7 @@ export component AppWindow inherits Window {
 
     Timer {
         interval: root.near-end ? 40ms : 250ms;
-        running: root.playing || (Music.streaming && root.can-stop);
+        running: Music.playing || (Music.streaming && root.can-stop);
         triggered => { root.tick(); }
     }
 
@@ -149,7 +148,7 @@ export component AppWindow inherits Window {
         triggered => { Settings.refresh-outputs(); }
     }
 
-    property <bool> spectrum-active: Settings.supports-spectrum && !Music.streaming && root.playing && root.volume > 0
+    property <bool> spectrum-active: Settings.supports-spectrum && !Music.streaming && Music.playing && root.volume > 0
         && root.window-shown && !root.minimized && !Music.compact
         && Nav.player-open && Nav.pane == PlayerPane.spectrum
         && !Nav.about-open && Nav.onboarding-step < 0;
@@ -162,7 +161,7 @@ export component AppWindow inherits Window {
 
     forward-focus: keys;
     keys := FocusScope {
-        enabled: Nav.onboarding-step < 0 && !Nav.about-open && !Selection.menu-open;
+        enabled: Nav.onboarding-step < 0 && !Nav.about-open && !Selection.menu-open && !PodcastState.add-modal-open && !PodcastState.unsubscribe-modal-open && PodcastState.detail-episode-index < 0;
         visible: Nav.onboarding-step < 0;
         changed enabled => {
             if self.enabled { self.focus(); }
@@ -212,7 +211,7 @@ export component AppWindow inherits Window {
                     return accept;
                 }
                 if event.text == "o" || event.text == "O" {
-                    if event.modifiers.shift { Music.source(SourceAction.open-folder); }
+                    if event.modifiers.shift { Sources.source(SourceAction.open-folder); }
                     else { root.open-file(); }
                     return accept;
                 }
@@ -223,7 +222,7 @@ export component AppWindow inherits Window {
                 return reject;
             }
             if Nav.editing && !Nav.player-open && !Music.compact { return reject; }
-            if event.text == Key.Space { root.toggle-playback(); }
+            if event.text == Key.Space { Music.toggle-playback(); }
             else if event.text == Key.LeftArrow { Music.skip(-5); }
             else if event.text == Key.RightArrow { Music.skip(5); }
             else if event.text == Key.UpArrow { root.volume-changed(min(1, root.volume + 0.05)); }
@@ -257,6 +256,7 @@ export component AppWindow inherits Window {
                     if Nav.screen == Screen.spotify: SpotifyView { }
                     if Nav.screen == Screen.library: LibraryView { }
                     if Nav.screen == Screen.playlists: PlaylistsView { }
+                    if Nav.screen == Screen.podcasts: PodcastsView { }
                     if Nav.screen == Screen.favorites: FavoritesView { }
                     if Nav.screen == Screen.album: AlbumView { }
                     if Nav.screen == Screen.artist: ArtistView { }
@@ -283,10 +283,8 @@ export component AppWindow inherits Window {
         player := PlayerBar {
             y: parent.height - self.height;
             track: root.track;
-            playing: root.playing;
             elapsed: root.elapsed;
             volume <=> root.volume;
-            toggle-playback => { root.toggle-playback(); }
             volume-changed(value) => { root.volume-changed(value); }
             toggle-mute => { root.toggle-mute(); }
         }
@@ -300,6 +298,7 @@ export component AppWindow inherits Window {
         version: root.version;
     }
     if Selection.menu-open: SongMenu { }
+    if PodcastState.add-modal-open || PodcastState.unsubscribe-modal-open || PodcastState.detail-episode-index >= 0: PodcastDialogs { }
 
     // Integrated macOS titlebar drag area (leaves space for the traffic-light buttons).
     if Settings.is-macos: TouchArea {

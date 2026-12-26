@@ -1,4 +1,4 @@
-use super::{AppWindow, Music};
+use super::{AppWindow, Sources};
 use rfd::{MessageDialog, MessageLevel};
 use slint::{ComponentHandle, Model};
 use toa_core::{
@@ -36,7 +36,7 @@ impl DesktopError {
                     ProviderError::RateLimited => ui.get_source_rate_limited(),
                     ProviderError::InvalidResponse => ui.get_invalid_catalog(),
                 };
-                ui.global::<Music>()
+                ui.global::<Sources>()
                     .get_catalogs()
                     .iter()
                     .find(|catalog| catalog.source == id.0.as_str())

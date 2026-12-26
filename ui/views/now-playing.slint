@@ -1,13 +1,12 @@
 import { Theme } from "../theme.slint";
 import { Settings } from "../settings.slint";
-import { Spotify } from "../spotify.slint";
-import { ListView } from "std-widgets.slint";
 import { Nav, PlayerPane, Screen } from "../navigation.slint";
-import { Album, Music, Action, SongRef } from "../music.slint";
+import { Spotify } from "../spotify.slint";
+import { Album, Music, LyricsState, Action, SongRef } from "../music.slint";
 import { Cover } from "../components/art.slint";
-import { Pressable, IconButton, LinkButton, PillButton, ScrollBar, SectionTitle, TabButton } from "../components/controls.slint";
+import { Pressable, IconButton, LinkButton, ListView, PillButton, SectionTitle, TabButton } from "../components/controls.slint";
 import { IconName } from "../components/icons.slint";
-import { CoverRow } from "../components/songs.slint";
+import { CoverList } from "../components/songs.slint";
 import { Reveal } from "../components/motion.slint";
 
 // Lyrics that scroll under soft top and bottom fades; the current line is in the accent.
@@ -20,7 +19,7 @@ component Lyrics inherits Rectangle {
         running: !root.ready;
         triggered => { root.ready = true; }
     }
-    property <int> current-line: ready ? Music.current-lyric : -1;
+    property <int> current-line: ready ? LyricsState.current-lyric : -1;
     changed current-line => {
         if current-line < 0 { root.current-offset = 0px; }
     }
@@ -41,10 +40,10 @@ component Lyrics inherits Rectangle {
             width: root.width;
             padding-top: 48px;
             padding-bottom: root.height * 0.75;
-            for line[i] in Music.lyrics: Pressable {
+            for line[i] in LyricsState.lyrics: Pressable {
                 label: line;
-                enabled: Music.lyrics-synced;
-                property <bool> current: Music.lyrics-synced && i == root.current-line;
+                enabled: LyricsState.lyrics-synced;
+                property <bool> current: LyricsState.lyrics-synced && i == root.current-line;
                 changed current => {
                     if self.current { root.current-offset = self.y; }
                 }
@@ -52,7 +51,7 @@ component Lyrics inherits Rectangle {
                     if self.current { root.current-offset = self.y; }
                 }
                 clicked => {
-                    if Music.lyrics-synced { Music.seek-lyric(i); }
+                    if LyricsState.lyrics-synced { LyricsState.seek-lyric(i); }
                 }
                 VerticalLayout {
                     padding-top: 8px;
@@ -63,8 +62,8 @@ component Lyrics inherits Rectangle {
                         font-weight: 700;
                         letter-spacing: -0.8px;
                         wrap: word-wrap;
-                        color: !Music.lyrics-synced ? Theme.ink
-                            : i == Music.current-lyric ? Theme.accent : Theme.muted;
+                        color: !LyricsState.lyrics-synced ? Theme.ink
+                            : i == LyricsState.current-lyric ? Theme.accent : Theme.muted;
                     }
                 }
             }
@@ -203,45 +202,25 @@ export component NowPlayingView inherits Rectangle {
                     text: @tr("The queue is empty.");
                     color: Theme.muted;
                 }
-                Rectangle {
+                if !Music.streaming: CoverList {
                     height: min(256px, max(128px, root.height - 408px), 64px * Music.up-next.length);
-                    queue := ListView {
-                        width: parent.width;
-                        height: parent.height;
-                        horizontal-scrollbar-policy: always-off;
-                        vertical-scrollbar-policy: always-off;
-                        for song[i] in Music.up-next: Rectangle {
-                            width: queue.visible-width;
-                            height: 64px;
-                            if !Music.streaming: CoverRow {
-                                songs: Music.up-next;
-                                order: i;
-                                song: song;
-                                show-artist: true;
-                                art-size: 44px;
-                                play => { Music.action(Action.play-upcoming, i); }
-                            }
-                            if Music.streaming: Pressable {
-                                property <string> title: Music.albums[song.album].tracks[song.track].title;
-                                label: self.title;
-                                background: self.hovered ? Theme.surface : transparent;
-                                clicked => { Music.action(Action.play-upcoming, i); }
-                                Text {
-                                    text: parent.title;
-                                    overflow: elide;
-                                    color: Theme.ink;
-                                    vertical-alignment: center;
-                                }
-                            }
+                    songs: Music.up-next;
+                    play(i) => { Music.action(Action.play-upcoming, i); }
+                }
+                if Music.streaming: stream-queue := ListView {
+                    height: min(256px, max(128px, root.height - 408px), 64px * Music.up-next.length);
+                    for song[i] in Music.up-next: Pressable {
+                        width: stream-queue.visible-width;
+                        height: 64px;
+                        label: Music.albums[song.album].tracks[song.track].title;
+                        background: self.hovered ? Theme.surface : transparent;
+                        clicked => { Music.action(Action.play-upcoming, i); }
+                        Text {
+                            text: parent.label;
+                            overflow: elide;
+                            color: Theme.ink;
+                            vertical-alignment: center;
                         }
-                    }
-                    ScrollBar {
-                        x: parent.width - self.width;
-                        y: 0;
-                        height: parent.height;
-                        viewport-height: queue.content-height;
-                        visible-height: queue.visible-height;
-                        viewport-y <=> queue.content-y;
                     }
                 }
             }
@@ -294,24 +273,24 @@ export component NowPlayingView inherits Rectangle {
             VerticalLayout {
                 horizontal-stretch: 1;
                 padding-top: 52px;
-                if Music.lyrics.length == 0: VerticalLayout {
+                if LyricsState.lyrics.length == 0: VerticalLayout {
                     alignment: start;
                     spacing: 18px;
                     SectionTitle {
                         wrap: word-wrap;
-                        text: Music.lyrics-status != "" ? Music.lyrics-status
+                        text: LyricsState.lyrics-status != "" ? LyricsState.lyrics-status
                             : @tr("Place a matching .lrc file next to the song to see lyrics.");
                     }
                     if Music.has-track: HorizontalLayout {
                         alignment: start;
                         PillButton {
-                            text: Music.lyrics-loading ? @tr("SearchView" => "Searching…") : @tr("Search lyrics online");
-                            enabled: !Music.lyrics-loading;
-                            clicked => { Music.fetch-lyrics(); }
+                            text: LyricsState.lyrics-loading ? @tr("SearchView" => "Searching…") : @tr("Search lyrics online");
+                            enabled: !LyricsState.lyrics-loading;
+                            clicked => { LyricsState.fetch-lyrics(); }
                         }
                     }
                 }
-                if Music.lyrics.length > 0: Lyrics {
+                if LyricsState.lyrics.length > 0: Lyrics {
                     vertical-stretch: 1;
                 }
             }

@@ -1,0 +1,114 @@
+import { Theme } from "../theme.slint";
+import { Nav, Screen } from "../navigation.slint";
+import { Spotify } from "../spotify.slint";
+import { Sources, SourceAction } from "../music.slint";
+import { Dropdown, PillButton } from "../components/controls.slint";
+import { Divider, SettingRow } from "../components/settings-controls.slint";
+
+export component SourceSettings inherits VerticalLayout {
+    alignment: start;
+
+    Text {
+        text: @tr("SettingsView" => "This computer");
+        color: Theme.ink;
+        font-size: 18px;
+        font-weight: 700;
+    }
+
+    Rectangle { height: 6px; }
+
+    for folder[i] in Sources.folders: SettingRow {
+        title: folder.name;
+        subtitle: @tr("SettingsView" => "{n} song" | "{n} songs" % folder.songs);
+
+        PillButton {
+            text: @tr("SettingsView" => "Remove");
+            height: 38px;
+            clicked => { Sources.remove-folder(i); }
+        }
+    }
+
+    if Sources.folders.length == 0: VerticalLayout {
+        padding-top: 16px;
+        padding-bottom: 16px;
+        Text {
+            text: @tr("SettingsView" => "No folders added yet.");
+            color: Theme.muted;
+            font-size: 14px;
+        }
+        Rectangle { height: 16px; }
+        Divider { }
+    }
+
+    HorizontalLayout {
+        padding-top: 20px;
+        spacing: 12px;
+        alignment: start;
+        PillButton {
+            text: @tr("SettingsView" => "Add folder");
+            primary: true;
+            clicked => { Sources.source(SourceAction.add); }
+        }
+        PillButton {
+            text: Sources.scanning
+                ? (Sources.scan-songs > 0 ? @tr("SettingsView" => "Scanning… {n} song" | "Scanning… {n} songs" % Sources.scan-songs) : @tr("SettingsView" => "Scanning…"))
+                : @tr("SettingsView" => "Rescan");
+            enabled: Sources.can-rescan && !Sources.scanning;
+            clicked => { Sources.source(SourceAction.rescan); }
+        }
+        if Sources.scanning: PillButton {
+            text: @tr("SettingsView" => "Cancel");
+            clicked => { Sources.cancel-scan(); }
+        }
+    }
+
+    if Spotify.configured: SettingRow {
+        title: "Spotify Premium";
+        subtitle: Spotify.status;
+        PillButton {
+            text: Spotify.connected ? @tr("SettingsView" => "Open library") : @tr("SettingsView" => "Connect Spotify");
+            enabled: !Spotify.connecting;
+            clicked => {
+                Nav.go(Screen.spotify);
+                if !Spotify.connected { Spotify.connect(); }
+            }
+        }
+    }
+
+    if Sources.catalogs.length > 0: VerticalLayout {
+        padding-top: 24px;
+        Text {
+            text: @tr("SettingsView" => "Music catalogs");
+            color: Theme.ink;
+            font-size: 18px;
+            font-weight: 700;
+        }
+        for catalog in Sources.catalogs: SettingRow {
+            title: catalog.name;
+            subtitle: catalog.active ? @tr("SettingsView" => "Sync timeout") : @tr("SettingsView" => "Disabled");
+            HorizontalLayout {
+                spacing: 8px;
+                if catalog.active: Dropdown {
+                    label: @tr("SettingsView" => "Sync timeout");
+                    property <int> preset: catalog.timeout == 30 ? 0 : catalog.timeout == 120 ? 1 : catalog.timeout == 600 ? 2 : 3;
+                    model: preset == 3 ? ["30 s", "120 s", "600 s", catalog.timeout + " s"] : ["30 s", "120 s", "600 s"];
+                    current-index: preset;
+                    selected(i) => { if i != 3 { Sources.catalog-timeout(catalog.source, i == 0 ? 30 : i == 2 ? 600 : 120); } }
+                }
+                if catalog.active: PillButton {
+                    text: @tr("SettingsView" => "Sync");
+                    enabled: !Sources.scanning;
+                    clicked => { Sources.sync-catalog(catalog.source); }
+                }
+                if !catalog.active: PillButton {
+                    text: @tr("SettingsView" => "Remove");
+                    clicked => { Sources.remove-catalog(catalog.source); }
+                }
+                PillButton {
+                    text: catalog.active ? @tr("SettingsView" => "Disable") : @tr("SettingsView" => "Enable");
+                    clicked => { Sources.enable-catalog(catalog.source, !catalog.active); }
+                }
+            }
+        }
+    }
+}

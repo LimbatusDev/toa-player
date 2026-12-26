@@ -1,0 +1,70 @@
+import { Theme } from "../theme.slint";
+import { Pressable } from "controls.slint";
+import { Motion } from "motion.slint";
+
+export component ToggleSwitch inherits Pressable {
+    in-out property <bool> checked;
+    callback toggled(bool);
+
+    width: 46px;
+    height: 26px;
+    border-radius: 13px;
+    background: checked ? Theme.accent : transparent;
+    border-width: checked ? 0px : 1.5px;
+    border-color: Theme.muted;
+    animate background, border-color { duration: Motion.hover; easing: ease-out; }
+    accessible-role: switch;
+    accessible-checked: checked;
+    clicked => {
+        checked = !checked;
+        toggled(checked);
+    }
+
+    Rectangle {
+        x: root.checked ? parent.width - self.width - 4px : 4px;
+        y: (parent.height - self.height) / 2;
+        width: 18px;
+        height: 18px;
+        border-radius: 9px;
+        background: root.checked ? Theme.bg : Theme.muted;
+        animate x, background { duration: Motion.hover; easing: ease-out; }
+    }
+}
+
+export component Divider inherits Rectangle {
+    height: 1px;
+    background: Theme.line;
+}
+
+export component SettingRow inherits VerticalLayout {
+    in property <string> title;
+    in property <string> subtitle;
+
+    HorizontalLayout {
+        padding-top: 20px;
+        padding-bottom: 20px;
+        spacing: 24px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 4px;
+            Text {
+                text: root.title;
+                color: Theme.ink;
+                font-size: 15px;
+                font-weight: 600;
+            }
+            if root.subtitle != "": Text {
+                text: root.subtitle;
+                color: Theme.muted;
+                font-size: 14px;
+                wrap: word-wrap;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            @children
+        }
+    }
+    Divider { }
+}

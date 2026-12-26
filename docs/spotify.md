@@ -10,16 +10,23 @@ packages unconfigured until Spotify has approved the product and distribution.
    `http://127.0.0.1:8000/callback` to its redirect URIs. Toa binds a free
    loopback port at runtime, as allowed for [PKCE](https://developer.spotify.com/personal/documentation/web-api/concepts/redirect_uri).
 2. Grant the test account access to the app. Use a Premium account.
-3. Set `TOA_SPOTIFY_CLIENT_ID` to the **public client ID** when building or
-   running Toa. The build-time ID takes precedence. Never embed a client
-   secret. The listener only needs to sign in on a configured build.
+3. For local development, put `SPOTIFY_CLIENT_ID=your-public-client-id` in
+   `.env` at the repository root and run `cargo run --locked`. Debug builds
+   read only that setting at startup. PKCE requires no client secret.
+   Keep `.env` out of Git.
+
+For a configured build, set `TOA_SPOTIFY_CLIENT_ID` at build time. This takes
+precedence over the runtime variables `TOA_SPOTIFY_CLIENT_ID` and
+`SPOTIFY_CLIENT_ID`, which in turn override the development file.
+Release builds ignore `.env`.
 
 ```sh
 cargo run --locked -- --spotify-probe
 TOA_SPOTIFY_CLIENT_ID="your-public-client-id" cargo run --locked
 ```
 
-The first command launches a hidden system web view and loads Spotify's
+The first command reports whether a client ID is configured, launches a
+hidden system web view and loads Spotify's
 official SDK. It exits at the first OAuth token request without opening the
 profile or supplying credentials. A pass verifies SDK startup only. Windows
 requires WebView2, macOS uses WKWebView. The default WebKitGTK packages on

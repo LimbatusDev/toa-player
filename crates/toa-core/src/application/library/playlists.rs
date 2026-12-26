@@ -1,6 +1,8 @@
+use std::sync::Arc;
+
 use super::Library;
 use crate::{
-    domain::{PlaylistError, Track},
+    domain::PlaylistError,
     ports::{inbound::PlaylistEdit, outbound::PlaylistStore},
 };
 
@@ -11,8 +13,6 @@ impl Library {
         store: &mut impl PlaylistStore,
         name: &str,
         edit: PlaylistEdit,
-        current: Option<&Track>,
-        queue: &[Track],
     ) -> Result<Option<String>, PlaylistError> {
         let lists = &mut self.playlists;
         let select = matches!(
@@ -36,15 +36,13 @@ impl Library {
                 let entries = lists.get(name).ok_or(PlaylistError::NotFound)?;
                 if matches!(edit, PlaylistEdit::Delete) {
                     store.write_playlist(Some((name, entries)), None)?;
-                    lists.remove(name);
+                    Arc::make_mut(lists).remove(name);
                     return Ok(None);
                 }
                 let mut entries = entries.as_ref().clone();
                 let mut title = name.to_owned();
                 match edit {
                     PlaylistEdit::Rename(new) => title = new,
-                    PlaylistEdit::AddCurrent => entries.extend(current.map(|t| t.id.clone())),
-                    PlaylistEdit::AddQueue => entries.extend(queue.iter().map(|t| t.id.clone())),
                     PlaylistEdit::Append(songs) => entries.extend(songs),
                     PlaylistEdit::Move { from, to }
                         if from < entries.len() && to < entries.len() =>
@@ -71,6 +69,7 @@ impl Library {
         let entries = store
             .write_playlist(previous, Some((target, &entries)))?
             .unwrap_or(entries);
+        let lists = Arc::make_mut(lists);
         if let Some(old) = old {
             lists.remove(old);
         }

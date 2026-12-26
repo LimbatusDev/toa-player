@@ -13,7 +13,7 @@ use toa_core::{
 };
 use walkdir::WalkDir;
 
-pub const FORMATS: &[&str] = &["mp3", "flac", "wav", "m4a", "aac", "ogg"];
+pub const FORMATS: &[&str] = &["mp3", "flac", "wav", "m4a", "aac", "ogg", "opus"];
 
 fn supported(path: &Path) -> bool {
     path.extension()
@@ -29,16 +29,24 @@ pub fn reveal(file: &Path) -> std::io::Result<()> {
     use std::process::Command;
 
     let file = std::path::absolute(file)?;
+    let directory = file.is_dir();
     #[cfg(target_os = "macos")]
-    let status = Command::new("open").arg("-R").arg(&file).status()?;
+    let status = Command::new("open")
+        .args((!directory).then_some("-R"))
+        .arg(&file)
+        .status()?;
     #[cfg(target_os = "windows")]
     let status = Command::new("explorer.exe")
-        .arg("/select,")
+        .args((!directory).then_some("/select,"))
         .arg(&file)
         .status()?;
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     let status = Command::new("xdg-open")
-        .arg(file.parent().unwrap_or(&file))
+        .arg(if directory {
+            &file
+        } else {
+            file.parent().unwrap_or(&file)
+        })
         .status()?;
     if status.success() {
         Ok(())
@@ -54,8 +62,11 @@ pub fn trash(file: &Path) -> std::io::Result<()> {
     use std::process::Command;
 
     let file = std::path::absolute(file)?;
-    if file.symlink_metadata().is_err() {
-        return Ok(());
+    match file.symlink_metadata() {
+        Ok(meta) if meta.is_file() || meta.is_symlink() => {}
+        Ok(_) => return Err(std::io::Error::other("Expected an audio file")),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error),
     }
     #[cfg(target_os = "macos")]
     let status = match Command::new("/usr/bin/trash").arg(&file).status() {
@@ -76,15 +87,15 @@ pub fn trash(file: &Path) -> std::io::Result<()> {
     };
     #[cfg(target_os = "windows")]
     let status = Command::new("powershell")
+        .env("TOA_TRASH_PATH", &file)
         .args([
             "-NoProfile",
             "-NonInteractive",
             "-Command",
-            "Add-Type -AssemblyName Microsoft.VisualBasic; \
+            "$ErrorActionPreference = 'Stop'; Add-Type -AssemblyName Microsoft.VisualBasic; \
              [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile(\
-             $args[0], 'OnlyErrorDialogs', 'SendToRecycleBin')",
+             $env:TOA_TRASH_PATH, 'OnlyErrorDialogs', 'SendToRecycleBin')",
         ])
-        .arg(&file)
         .status()?;
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     let status = Command::new("gio")
@@ -99,6 +110,16 @@ pub fn trash(file: &Path) -> std::io::Result<()> {
             file.display()
         )))
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn trash_does_not_report_a_failed_path_lookup_as_a_deleted_track() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("album");
+    std::fs::write(&file, []).unwrap();
+    let error = trash(&file.join("song.mp3")).unwrap_err();
+    assert_eq!(error.kind(), std::io::ErrorKind::NotADirectory);
 }
 
 pub struct LocalFiles<M>(pub M);

@@ -1,0 +1,76 @@
+import { Theme } from "../theme.slint";
+import { Nav } from "../navigation.slint";
+import { IconButton } from "controls.slint";
+import { Icon, IconName } from "icons.slint";
+
+export component SearchField inherits Rectangle {
+    in-out property <string> query;
+    in property <string> placeholder: @tr("SongFilters" => "Search…");
+    in property <string> label: placeholder;
+    in property <bool> enabled: true;
+    in property <bool> auto-focus;
+    in property <bool> show-icon: true;
+    in property <bool> prominent;
+    in property <length> text-size: 15px;
+    callback edited();
+
+    property <int> focus-request: Nav.search-focus;
+    function focus-input() {
+        if root.enabled {
+            input.focus();
+            Nav.search-focus = 0;
+        }
+    }
+    init => {
+        if root.auto-focus || Nav.search-focus > 0 { root.focus-input(); }
+    }
+    changed focus-request => {
+        if self.focus-request > 0 { root.focus-input(); }
+    }
+
+    height: 40px;
+    background: prominent ? Theme.surface : transparent;
+    border-radius: prominent ? self.height / 2 : 10px;
+    border-width: input.has-focus ? 2px : prominent ? 0px : 1px;
+    border-color: input.has-focus ? Theme.accent : Theme.line;
+    if show-icon: Icon {
+        x: root.prominent ? 15px : 11px;
+        y: (parent.height - self.height) / 2;
+        name: IconName.search;
+        size: root.prominent ? 20px : 15px;
+        color: root.prominent && input.has-focus ? Theme.accent : Theme.muted;
+    }
+    if query == "": Text {
+        x: input.x;
+        width: input.width;
+        height: parent.height;
+        text: root.placeholder;
+        vertical-alignment: center;
+        overflow: elide;
+        font-size: root.text-size;
+        color: Theme.muted;
+    }
+    input := TextInput {
+        x: root.prominent ? 46px : root.show-icon ? 34px : 14px;
+        width: parent.width - self.x - (root.query == "" ? 14px : root.height);
+        height: parent.height;
+        text <=> root.query;
+        color: Theme.ink;
+        font-size: root.text-size;
+        vertical-alignment: center;
+        accessible-label: root.label;
+        single-line: true;
+        enabled: root.enabled;
+        changed has-focus => { Nav.editing = self.has-focus; }
+        edited => { root.edited(); }
+    }
+    if query != "": IconButton {
+        x: parent.width - self.width - 2px;
+        y: 2px;
+        size: root.height - 4px;
+        icon-size: root.height < 40px ? 15px : 17px;
+        icon: IconName.close;
+        label: @tr("SongFilters" => "Clear search");
+        clicked => { root.query = ""; root.edited(); root.focus-input(); }
+    }
+}

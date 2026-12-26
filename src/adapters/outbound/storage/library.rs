@@ -1,6 +1,7 @@
 use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 use rusqlite::{Connection, Result, Transaction, params};
@@ -17,7 +18,7 @@ use super::{
 pub(super) fn read(db: &Connection) -> Result<Library> {
     let mut library = Library {
         tracks: tracks(db)?.into(),
-        playlists: playlists::read(db)?,
+        playlists: playlists::read(db)?.into(),
         folders: db
             .prepare("SELECT path FROM folders ORDER BY rowid")?
             .query_map([], |row| Ok(row.get::<_, StoredPath>(0)?.0))?
@@ -29,15 +30,18 @@ pub(super) fn read(db: &Connection) -> Result<Library> {
         favorites: db
             .prepare("SELECT path, favorited_at FROM favorites")?
             .query_map([], |row| Ok((row.get::<_, Key>(0)?.0, row.get(1)?)))?
-            .collect::<Result<_>>()?,
+            .collect::<Result<HashMap<_, _>>>()?
+            .into(),
         following: db
             .prepare("SELECT artist FROM following")?
             .query_map([], |row| row.get(0))?
-            .collect::<Result<_>>()?,
+            .collect::<Result<HashSet<_>>>()?
+            .into(),
         excluded: db
             .prepare("SELECT path FROM excluded")?
             .query_map([], |row| Ok(row.get::<_, Key>(0)?.0))?
-            .collect::<Result<_>>()?,
+            .collect::<Result<HashSet<_>>>()?
+            .into(),
     };
     library.sort();
     Ok(library)
@@ -46,7 +50,7 @@ pub(super) fn read(db: &Connection) -> Result<Library> {
 pub(super) fn update(
     tx: &Transaction<'_>,
     folders: &[PathBuf],
-    changed: &[Track],
+    changed: &[Arc<Track>],
     removed: &HashSet<TrackId>,
     renamed: &HashMap<TrackId, TrackId>,
 ) -> Result<()> {
@@ -150,18 +154,22 @@ pub(super) fn delete_tracks(
     remove_tracks(tx, removed)?;
     let mut delete_fav = tx.prepare("DELETE FROM favorites WHERE path = ?")?;
     let mut delete_recent = tx.prepare("DELETE FROM recent WHERE path = ?")?;
-    let mut delete_playlist = tx.prepare("DELETE FROM playlist_entries WHERE path = ?")?;
+    let mut delete_playlist =
+        tx.prepare("DELETE FROM playlist_entries WHERE path = ? RETURNING playlist")?;
+    let mut affected = HashSet::new();
     let mut insert_excluded = tx.prepare("INSERT OR IGNORE INTO excluded(path) VALUES (?)")?;
     for id in removed {
         let key = Key(id);
         delete_fav.execute([&key])?;
         delete_recent.execute([&key])?;
-        delete_playlist.execute([&key])?;
+        for name in delete_playlist.query_map([&key], |row| row.get::<_, String>(0))? {
+            affected.insert(name?);
+        }
         if exclude {
             insert_excluded.execute([&key])?;
         }
     }
-    Ok(())
+    playlists::compact(tx, affected)
 }
 
 pub(super) fn set_favorites(

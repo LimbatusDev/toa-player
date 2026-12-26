@@ -1,0 +1,178 @@
+import { Nav } from "../navigation.slint";
+import { Action, Album, Browse, GroupInfo, Music, Selection } from "../music.slint";
+import { Theme } from "../theme.slint";
+import { Cover } from "../components/art.slint";
+import { IconButton, LinkButton, Pressable, ListView } from "../components/controls.slint";
+import { IconName } from "../components/icons.slint";
+import { MoreButton } from "../components/detail-header.slint";
+import { TrackRow } from "../components/songs.slint";
+
+component AlbumHeader inherits VerticalLayout {
+    in property <int> album-index;
+    property <Album> album: Music.albums[album-index];
+    property <string> meta: album.artist
+        + (album.artist != "" && album.year != "" ? " · " : "") + album.year
+        + ((album.artist != "" || album.year != "") && album.genre != "" ? " · " : "") + album.genre;
+
+    HorizontalLayout {
+        spacing: 18px;
+        cover-box := Pressable {
+            width: 112px;
+            height: 112px;
+            label: root.album.title;
+            property <bool> box-hovered: self.hovered || album-play.hovered;
+            clicked => { Nav.open-album(root.album-index); }
+            Cover {
+                width: parent.width;
+                height: parent.height;
+                border-radius: 6px;
+                art: Music.artwork[root.album-index];
+            }
+            album-play := IconButton {
+                x: parent.width - self.width - 8px;
+                y: parent.height - self.height - 8px;
+                size: 36px;
+                icon-size: 15px;
+                fill: self.hovered ? #070B40CC : #070B4088;
+                icon-color: #FFFFFF;
+                icon: IconName.play;
+                label: @tr("AlbumView" => "Play");
+                visible: cover-box.box-hovered;
+                clicked => { Music.action(Action.play-album, root.album-index); }
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 4px;
+            HorizontalLayout {
+                alignment: start;
+                LinkButton {
+                    text: root.album.title;
+                    font-size: 22px;
+                    limit: 520px;
+                    clicked => { Nav.open-album(root.album-index); }
+                }
+            }
+            if root.meta != "": Text {
+                text: root.meta;
+                color: Theme.muted;
+                overflow: elide;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            MoreButton {
+                open-menu(x, y) => {
+                    Selection.select-album(root.album-index);
+                    Selection.open-menu(x, y);
+                }
+            }
+        }
+    }
+}
+
+export component GroupPane inherits Rectangle {
+    in property <[GroupInfo]> groups;
+    in property <int> selected-index;
+    in property <bool> show-art: true;
+    in property <length> sidebar-width: 240px;
+    in property <string> empty-text;
+    callback selected(int);
+    callback play-group(int);
+
+    if groups.length == 0: Text {
+        text: Browse.query != "" ? @tr("LibraryView" => "No results found") : root.empty-text;
+        color: Theme.muted;
+        vertical-alignment: center;
+        horizontal-alignment: center;
+    }
+
+    if groups.length > 0: HorizontalLayout {
+        padding-left: 40px;
+        padding-right: 40px;
+        padding-bottom: 24px;
+        spacing: 24px;
+
+        Rectangle {
+            width: root.sidebar-width;
+            list := ListView {
+                width: parent.width;
+                height: parent.height;
+                for group[i] in root.groups: Pressable {
+                    width: list.visible-width;
+                    height: 56px;
+                    border-radius: 8px;
+                    label: group.name;
+                    background: i == root.selected-index ? Theme.bed : self.hovered ? Theme.surface : transparent;
+                    clicked => { root.selected(i); }
+                    double-clicked => { root.play-group(i); }
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        spacing: 12px;
+                        if root.show-art: VerticalLayout {
+                            alignment: center;
+                            Cover {
+                                width: 38px;
+                                height: 38px;
+                                border-radius: 19px;
+                                art: Music.artwork[group.cover-album];
+                            }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            Text {
+                                text: group.name;
+                                font-size: 15px;
+                                font-weight: i == root.selected-index ? 700 : 500;
+                                color: i == root.selected-index ? Theme.accent : Theme.ink;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: @tr("ArtistView" => "{n} album" | "{n} albums" % group.albums);
+                                font-size: 12px;
+                                color: Theme.muted;
+                                overflow: elide;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            width: 1px;
+            background: Theme.line;
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+            for _ in [root.selected-index]: Rectangle {
+                rows := ListView {
+                    width: parent.width;
+                    height: parent.height;
+                    for row[i] in Browse.group-rows: Rectangle {
+                        width: rows.visible-width - 14px;
+                        height: row.number == 0 ? (i == 0 ? 128px : 156px)
+                            : i == Browse.group-rows.length - 1 ? 82px : 58px;
+                        if row.number == 0: AlbumHeader {
+                            y: i == 0 ? 4px : 32px;
+                            height: 112px;
+                            width: parent.width;
+                            album-index: row.album;
+                        }
+                        if row.number > 0: TrackRow {
+                            width: parent.width;
+                            song: { album: row.album, track: row.number - 1 };
+                            order: row.number - 1;
+                            animate-in: false;
+                            standalone-album: true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

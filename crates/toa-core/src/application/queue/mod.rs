@@ -5,14 +5,14 @@ use crate::domain::Track;
 
 #[derive(Default)]
 pub(super) struct Queue {
-    pub tracks: Arc<Vec<Track>>,
+    pub tracks: Arc<Vec<Arc<Track>>>,
     pub current: Option<usize>,
     // Original positions travel with the shuffled entries, including duplicates.
     pub order: Vec<usize>,
 }
 
 impl Queue {
-    pub fn new(tracks: Vec<Track>, current: Option<usize>) -> Self {
+    pub fn new(tracks: Vec<Arc<Track>>, current: Option<usize>) -> Self {
         let current = current.filter(|i| *i < tracks.len());
         Self {
             order: (0..tracks.len()).collect(),
@@ -48,7 +48,13 @@ impl Queue {
         }
     }
 
-    pub fn add(&mut self, track: Track, next: bool) {
+    pub fn append(&mut self, tracks: Vec<Arc<Track>>) {
+        let start = self.tracks.len();
+        self.order.extend(start..start + tracks.len());
+        Arc::make_mut(&mut self.tracks).extend(tracks);
+    }
+
+    pub fn add(&mut self, track: Arc<Track>, next: bool) {
         let at = if next {
             self.start()
         } else {

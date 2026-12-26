@@ -1,0 +1,84 @@
+import { Theme } from "../theme.slint";
+import { SearchField } from "search-field.slint";
+import { Music } from "../music.slint";
+import { Pressable, IconButton } from "controls.slint";
+import { Icon, IconName } from "icons.slint";
+import { Motion } from "motion.slint";
+
+export component MoreButton inherits IconButton {
+    callback open-menu(length, length);
+    label: @tr("More options");
+    icon: IconName.more;
+    hover-fill: Theme.line;
+    size: 32px;
+    icon-size: 18px;
+    clicked => {
+        root.open-menu(self.absolute-position.x + self.width, self.absolute-position.y + self.height);
+    }
+}
+
+export component DetailHeader inherits HorizontalLayout {
+    in property <string> placeholder: @tr("SongFilters" => "Search…");
+    in property <bool> search-enabled: true;
+    in property <bool> show-more: true;
+    callback back();
+    callback open-menu(length, length);
+
+    vertical-stretch: 0;
+    padding-left: 40px;
+    padding-right: 40px;
+    padding-top: 24px;
+    padding-bottom: 12px;
+    spacing: 12px;
+
+    Pressable {
+        height: 36px;
+        width: back-row.preferred-width;
+        border-radius: 18px;
+        background: self.hovered ? Theme.surface : transparent;
+        animate background { duration: Motion.hover; easing: ease-out; }
+        label: @tr("AlbumView" => "Back");
+        clicked => { root.back(); }
+
+        back-row := HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 14px;
+            spacing: 6px;
+            VerticalLayout {
+                alignment: center;
+                Icon {
+                    name: IconName.back;
+                    size: 18px;
+                    color: Theme.ink;
+                }
+            }
+            Text {
+                text: @tr("AlbumView" => "Back");
+                font-size: 15px;
+                font-weight: 500;
+                color: Theme.ink;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    Rectangle { horizontal-stretch: 1; }
+
+    SearchField {
+        width: min(260px, max(160px, root.width * 0.28));
+        height: 36px;
+        text-size: 14px;
+        query <=> Music.detail-query;
+        placeholder: root.placeholder;
+        enabled: root.search-enabled;
+        edited => { Music.filter-detail(); }
+    }
+
+    if root.show-more: VerticalLayout {
+        alignment: center;
+        MoreButton {
+            size: 36px;
+            open-menu(x, y) => { root.open-menu(x, y); }
+        }
+    }
+}

@@ -1,0 +1,120 @@
+import { Theme, ThemeMode, ThemePalette, AccentColor } from "../theme.slint";
+import { AccentSwatch, PaletteCard, ThemeCard } from "../components/theme-cards.slint";
+import { Divider } from "../components/settings-controls.slint";
+
+export component AppearanceSettings inherits VerticalLayout {
+    alignment: start;
+
+    Text {
+        text: @tr("SettingsView" => "Theme");
+        color: Theme.ink;
+        font-size: 18px;
+        font-weight: 700;
+    }
+
+    Rectangle { height: 16px; }
+
+    HorizontalLayout {
+        spacing: 16px;
+        alignment: stretch;
+        accessible-role: list;
+        accessible-label: @tr("SettingsView" => "Theme");
+        for choice in [
+            { mode: ThemeMode.ink, name: @tr("SettingsView" => "Dark"), note: Theme.palette == ThemePalette.graphite ? @tr("SettingsView" => "Neutral carbon") : @tr("OnboardingView" => "Night blue") },
+            { mode: ThemeMode.warm, name: @tr("OnboardingView" => "Light"), note: Theme.palette == ThemePalette.graphite ? @tr("SettingsView" => "Clean paper") : @tr("OnboardingView" => "Warm white") },
+            { mode: ThemeMode.system, name: @tr("OnboardingView" => "Automatic"), note: @tr("OnboardingView" => "Like your system") },
+        ]: ThemeCard {
+            horizontal-stretch: 1;
+            mode: choice.mode;
+            name: choice.name;
+            note: choice.note;
+        }
+    }
+
+    Rectangle { height: 28px; }
+    Divider { }
+    Rectangle { height: 22px; }
+
+    Text {
+        text: @tr("SettingsView" => "Palette");
+        color: Theme.ink;
+        font-size: 16px;
+        font-weight: 700;
+    }
+
+    Rectangle { height: 14px; }
+
+    HorizontalLayout {
+        spacing: 14px;
+        alignment: stretch;
+        accessible-role: list;
+        accessible-label: @tr("SettingsView" => "Palette");
+        PaletteCard {
+            horizontal-stretch: 1;
+            palette: ThemePalette.toa;
+            name: "Toa";
+            note: @tr("SettingsView" => "Night blue and warm white");
+            dark-swatch: #070B40;
+            light-swatch: #FFF9EC;
+        }
+        PaletteCard {
+            horizontal-stretch: 1;
+            palette: ThemePalette.graphite;
+            name: @tr("SettingsView" => "Graphite");
+            note: @tr("SettingsView" => "Neutral dark and paper");
+            dark-swatch: #121317;
+            light-swatch: #F7F7F9;
+        }
+    }
+
+    Rectangle { height: 26px; }
+    Divider { }
+    Rectangle { height: 22px; }
+
+    Text {
+        text: @tr("SettingsView" => "Accent color");
+        color: Theme.ink;
+        font-size: 16px;
+        font-weight: 700;
+    }
+    Rectangle { height: 4px; }
+    Text {
+        text: @tr("SettingsView" => "Highlights active songs, controls and the wave");
+        color: Theme.muted;
+        font-size: 14px;
+    }
+
+    Rectangle { height: 14px; }
+
+    HorizontalLayout {
+        spacing: 10px;
+        alignment: start;
+        accessible-role: list;
+        accessible-label: @tr("SettingsView" => "Accent color");
+        AccentSwatch {
+            accent: AccentColor.river;
+            name: @tr("SettingsView" => "River");
+            swatch: Theme.light ? #0B5EB4 : #0CB6FF;
+        }
+        AccentSwatch {
+            accent: AccentColor.coral;
+            name: @tr("SettingsView" => "Coral");
+            swatch: Theme.light ? #C9462C : #FF785A;
+        }
+        AccentSwatch {
+            accent: AccentColor.emerald;
+            name: @tr("SettingsView" => "Emerald");
+            swatch: Theme.light ? #0E7C5B : #2DD4A0;
+        }
+        AccentSwatch {
+            accent: AccentColor.amber;
+            name: @tr("SettingsView" => "Amber");
+            swatch: Theme.light ? #B36B00 : #F5B841;
+        }
+        AccentSwatch {
+            accent: AccentColor.lavender;
+            name: @tr("SettingsView" => "Lavender");
+            swatch: Theme.light ? #6A44C8 : #A98BFF;
+        }
+    }
+}

@@ -206,7 +206,7 @@ impl<A: AudioOutput, S: MusicStore> PlayerView for Player<A, S> {
         self.scans.sources.settings()
     }
 
-    fn queue(&self) -> &[Track] {
+    fn queue(&self) -> &[Arc<Track>] {
         self.playback.tracks()
     }
 
@@ -223,6 +223,8 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
                 | Command::Next
                 | Command::Previous
                 | Command::PlayTracks { .. }
+                | Command::PlayAt { .. }
+                | Command::ShuffleTracks(_)
                 | Command::PlayUpcoming(_)
         ) {
             self.capture_progress();
@@ -266,14 +268,22 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
                 Repeat::Queue => Repeat::Track,
                 Repeat::Track => Repeat::Off,
             }),
-            Command::PlayTracks { tracks, start } => playback.play_tracks(tracks, start)?,
+            Command::PlayTracks { tracks, start } => {
+                playback.play_collection(tracks, Some(start), Duration::ZERO)?
+            }
+            Command::PlayAt { track, position } => {
+                playback.play_collection(vec![track], Some(0), position)?
+            }
+            Command::ShuffleTracks(tracks) => {
+                playback.play_collection(tracks, None, Duration::ZERO)?
+            }
             Command::PlayUpcoming(index) => playback.play_upcoming(index)?,
             Command::Enqueue { track, next } => {
-                playback.check_queue(std::slice::from_ref(&track))?;
-                playback.enqueue(*track, next);
+                playback.check_queue(std::slice::from_ref(&track), playback.streaming())?;
+                playback.enqueue(track, next);
             }
             Command::AppendQueue(tracks) => {
-                playback.check_queue(&tracks)?;
+                playback.check_queue(&tracks, playback.streaming())?;
                 playback.append_queue(tracks);
             }
             Command::EditUpcoming { from, to } => playback.edit_upcoming(from, to),
@@ -290,29 +300,20 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
         name: &str,
         edit: PlaylistEdit,
     ) -> Result<Option<String>, PlaylistError> {
-        if self.playback.streaming()
-            && matches!(edit, PlaylistEdit::AddQueue | PlaylistEdit::AddCurrent)
+        if let PlaylistEdit::Create(_, ids)
+        | PlaylistEdit::Import(_, ids)
+        | PlaylistEdit::Append(ids) = &edit
+            && ids.iter().any(|id| self.playback.stream_item(id))
         {
             return Ok(None);
         }
-        self.library.edit_playlist(
-            &mut self.store,
-            name,
-            edit,
-            self.playback.status().track,
-            self.playback.tracks(),
-        )
-    }
-
-    fn toggle_favorite(&mut self) -> Result<(), StorageError> {
-        let Some(track) = self.playback.status().track else {
-            return Ok(());
-        };
-        let liked = !self.library.favorites.contains_key(&track.id);
-        self.set_favorites(vec![track.id.clone()], liked)
+        self.library.edit_playlist(&mut self.store, name, edit)
     }
 
     fn set_favorites(&mut self, tracks: Vec<TrackId>, liked: bool) -> Result<(), StorageError> {
+        if tracks.iter().any(|id| self.playback.stream_item(id)) {
+            return Ok(());
+        }
         self.library
             .set_favorites(&mut self.store, tracks, liked.then(unix_seconds))
     }
@@ -341,6 +342,9 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
             return Ok(());
         }
         self.store.remove_tracks(&removed, exclude)?;
+        if !exclude {
+            self.scans.trashed(&removed);
+        }
         self.library.remove_tracks(&removed, exclude);
         if self
             .playback

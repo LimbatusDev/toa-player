@@ -9,6 +9,8 @@ export struct Album { title: string, artist: string, genre: string, year: string
 export struct SongRef { album: int, track: int }
 export struct FolderInfo { name: string, path: string, songs: int }
 export struct GroupInfo { name: string, cover-album: int, albums: int, songs: int }
+// Number zero is the release header, followed by one-based track numbers.
+export struct GroupRow { album: int, number: int }
 export struct CatalogInfo { source: string, name: string, active: bool, timeout: int }
 export enum Action { previous, next, shuffle, repeat, play-album, shuffle-album, play-upcoming, move-up, move-down, remove, compact }
 export enum PlaylistAction { create, rename, delete-list, add-current, add-queue, move-up, move-down, remove }
@@ -22,18 +24,15 @@ export global Browse {
     in-out property <bool> descending;
     in-out property <int> filter-field;
     in-out property <string> query;
+    in property <bool> pending;
     callback update();
+    callback activate();
     in property <[int]> albums;
-    in property <[GroupInfo]> artists;
-    in-out property <int> artist-index;
-    in property <[int]> artist-albums;
-    callback select-artist(int);
-    callback play-artist(int);
-    in property <[GroupInfo]> genres;
-    in-out property <int> genre-index;
-    in property <[int]> genre-albums;
-    callback select-genre(int);
-    callback play-genre(int);
+    in property <[GroupInfo]> groups;
+    in property <int> group-index;
+    in property <[GroupRow]> group-rows;
+    callback select-group(int);
+    callback play-group(int);
     in property <[SongRef]> songs;
     in property <string> directory;
     in property <[FolderInfo]> folders;
@@ -42,7 +41,8 @@ export global Browse {
 }
 
 export global Selection {
-    in-out property <int> anchor: -1;
+    in-out property <int> range-anchor: -1;
+    in-out property <int> menu-row: -1;
     in-out property <[bool]> rows;
     in-out property <[SongRef]> songs;
     in property <bool> all-liked;
@@ -60,19 +60,24 @@ export global Selection {
     callback reveal();
     callback remove-from-library(bool);
 
+    public function open-menu(x: length, y: length) {
+        if songs.length > 0 {
+            menu-x = x;
+            menu-y = y;
+            menu-open = true;
+        }
+    }
+
     public function clear() {
         menu-open = false;
-        anchor = -1;
+        range-anchor = -1;
+        menu-row = -1;
         rows = [];
         songs = [];
     }
 }
 
-export global Music {
-    in property <bool> streaming;
-    in property <[float]> spectrum;
-    in property <[Album]> albums;
-    in property <[image]> artwork;
+export global LyricsState {
     in property <[string]> lyrics;
     in property <int> current-lyric: -1;
     in property <bool> lyrics-synced: true;
@@ -80,6 +85,81 @@ export global Music {
     in property <string> lyrics-status;
     callback seek-lyric(int);
     callback fetch-lyrics();
+}
+
+export struct PodcastInfo {
+    title: string,
+    author: string,
+    description: string,
+    episode-count: int,
+    unplayed-count: int,
+}
+
+export struct EpisodeInfo {
+    title: string,
+    meta: string,
+    published: string,
+    duration: string,
+    downloaded: bool,
+    downloading: bool,
+    download-progress: float,
+    download-percent: string,
+    played: bool,
+    playing: bool,
+    progress: float,
+}
+
+export struct PodcastSearchResult {
+    title: string,
+    author: string,
+    genre: string,
+    feed-url: string,
+    artwork-url: string,
+    subscribed: bool,
+}
+
+export global PodcastState {
+    in property <[PodcastInfo]> podcasts;
+    in property <[image]> podcast-covers;
+    in property <int> selected-index: -1;
+    in property <[EpisodeInfo]> episodes;
+    in property <[image]> episode-covers;
+    in-out property <string> episode-query;
+    in property <bool> refreshing;
+    in property <bool> subscribing;
+    in property <string> subscribing-feed;
+    in property <bool> searching;
+    in property <[PodcastSearchResult]> search-results;
+    in property <[image]> search-covers;
+    in property <string> status-message;
+    in property <string> modal-error;
+    in property <int> modal-close-token;
+    in-out property <bool> add-modal-open;
+    in-out property <bool> unsubscribe-modal-open;
+    in-out property <int> detail-episode-index: -1;
+    in property <image> detail-cover;
+    in property <[string]> detail-paragraphs;
+
+    callback select-podcast(int);
+    callback filter-episodes(string);
+    callback refresh-all();
+    callback refresh-selected();
+    callback search-itunes(string);
+    callback clear-search();
+    callback subscribe-feed(string, string);
+    callback unsubscribe-selected();
+    callback download-episode(int);
+    callback cancel-download(int);
+    callback play-episode(int);
+    callback enqueue-episode(int, bool);
+    callback delete-episode-file(int);
+    callback toggle-episode-played(int);
+    callback mark-all-played();
+    callback open-download-folder();
+    callback open-episode-details(int);
+}
+
+export global PlaylistState {
     in property <[string]> playlists;
     in property <[int]> playlist-counts;
     in property <int> playlist-index;
@@ -90,6 +170,33 @@ export global Music {
     callback select-playlist(int);
     callback play-playlist(int);
     callback edit-playlist(PlaylistAction, string, int);
+}
+
+export global Sources {
+    in property <string> folder;
+    in property <[FolderInfo]> folders;
+    in property <bool> scanning;
+    in property <float> scan-progress;
+    in property <int> scan-songs;
+    in property <int> scan-albums;
+    in property <[image]> scan-covers;
+    in property <[CatalogInfo]> catalogs;
+    in property <bool> has-active-catalog;
+    out property <bool> can-rescan: folders.length > 0 || has-active-catalog;
+    callback sync-catalog(string);
+    callback cancel-scan();
+    callback enable-catalog(string, bool);
+    callback catalog-timeout(string, int);
+    callback remove-catalog(string);
+    callback source(SourceAction);
+    callback remove-folder(int);
+}
+
+export global Music {
+    in property <bool> streaming;
+    in property <[float]> spectrum;
+    in property <[Album]> albums;
+    in property <[image]> artwork;
     in property <[SongRef]> favorites;
     in property <[string]> followed-artists;
     in property <bool> liked;
@@ -110,7 +217,7 @@ export global Music {
     in property <[SongRef]> artist-songs;
     in property <string> artist-name;
     in property <SongRef> now-playing;
-    in-out property <bool> playing;
+    in property <bool> playing;
     in property <bool> has-track;
     in property <bool> has-queue;
     callback toggle-playback();
@@ -122,31 +229,14 @@ export global Music {
     in property <bool> shuffle;
     in property <RepeatMode> repeat-mode;
     in-out property <bool> compact;
-    in property <string> folder;
-    in property <[FolderInfo]> folders;
-    in property <bool> scanning;
-    in property <float> scan-progress;
-    in property <int> scan-songs;
-    in property <int> scan-albums;
-    in property <[image]> scan-covers;
-    in property <[CatalogInfo]> catalogs;
-    in property <bool> has-active-catalog;
-    out property <bool> can-rescan: folders.length > 0 || has-active-catalog;
-    callback sync-catalog(string);
-    callback cancel-scan();
-    callback enable-catalog(string, bool);
-    callback catalog-timeout(string, int);
-    callback remove-catalog(string);
-    callback source(SourceAction);
-    callback remove-folder(int);
     callback action(Action, int);
     callback seek(float);
     callback skip(int);
     callback search(string);
     callback show-artist(string);
     callback show-album(int);
-    callback filter-album(int, string);
-    callback filter-artist(string);
+    in-out property <string> detail-query;
+    callback filter-detail();
     callback play-songs([SongRef], int);
     callback shuffle-songs([SongRef]);
     callback play-from(SongRef);

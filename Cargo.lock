@@ -4181,6 +4181,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d"
 
 [[package]]
+name = "opus-pure"
+version = "0.2.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2da4787754eb8715b77c17af519b5de1e1c37d8fdb009c5aac8ae4c14da8fa79"
+
+[[package]]
 name = "orbclient"
 version = "0.3.55"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6155,6 +6161,7 @@ name = "toa"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "chrono",
  "crossbeam-queue",
  "dirs 6.0.0",
  "discord-rich-presence",
@@ -6170,9 +6177,11 @@ dependencies = [
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
+ "opus-pure",
  "rfd",
  "ring",
  "rodio",
+ "roxmltree",
  "rusqlite",
  "rustfft",
  "serde",
@@ -6180,6 +6189,7 @@ dependencies = [
  "slint",
  "slint-build",
  "souvlaki",
+ "symphonia",
  "tempfile",
  "toa-core",
  "tray-icon",

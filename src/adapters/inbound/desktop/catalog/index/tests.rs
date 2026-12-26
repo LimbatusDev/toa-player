@@ -73,7 +73,7 @@ fn matching_tags_and_item_names_stay_separate_across_sources() {
         tracks: tracks.to_vec().into(),
         folders: vec!["Music".into()],
         recent: vec![ids[2].clone(), ids[1].clone(), ids[3].clone()],
-        favorites: [(ids[1].clone(), None)].into(),
+        favorites: std::sync::Arc::new([(ids[1].clone(), None)].into()),
         ..Library::default()
     };
     let mut index = Index::new(&library, &[]);
@@ -82,10 +82,10 @@ fn matching_tags_and_item_names_stay_separate_across_sources() {
     assert_ne!(one.album, two.album);
     assert_eq!(other.album, two.album);
     assert_eq!(index.recent(&library), [two.album, one.album]);
-    index.update_preferences(&library);
+    index.update_favorites(&library);
     assert_eq!(index.favorites().collect::<Vec<_>>(), [one]);
     assert!(!index.liked(local));
-    assert_eq!(index.artist("Ana").1, [local, one, two, other]);
+    assert_eq!(index.artist("Ana").songs, [local, one, two, other]);
 
     let mut folders = Folders::default();
     folders.refresh(&index);
@@ -101,7 +101,7 @@ fn queued_tracks_replace_playlist_placeholders_without_entering_library_views() 
         album: "Azul".into(),
         ..remote("one", "1")
     };
-    let queue = [queued.clone(), queued.clone()];
+    let queue = [queued.clone().into(), queued.clone().into()];
     let mut library = Library {
         tracks: vec![Track {
             album: "Azul".into(),
@@ -112,22 +112,21 @@ fn queued_tracks_replace_playlist_placeholders_without_entering_library_views() 
     };
     let initial = Index::new(&library, &[]);
     assert!(initial.missing_queue_tracks(&queue));
-    library
-        .playlists
+    std::sync::Arc::make_mut(&mut library.playlists)
         .insert("Mix".into(), vec![queued.id.clone()].into());
-    assert!(initial.missing_playlist_tracks(&library));
+    assert!(initial.song(&queued.id).is_none());
     let mut index = Index::new(&library, &[]);
     assert!(index.missing_queue_tracks(&queue));
     assert!(index.indexed(SearchIndex::build(library.tracks.clone())));
     index.rebuild(&library, &queue);
     assert_eq!(index.search("azul").count(), 1);
     assert!(!index.missing_queue_tracks(&queue));
-    assert!(!index.missing_playlist_tracks(&library));
     let song = index.song(&queued.id).unwrap();
     assert_eq!(index.track(song), Some(&queued));
     assert_eq!(index.albums[song.album].iter().count(), 1);
     assert_eq!(index.songs().count(), 1);
-    assert_eq!(index.artist("").1.len(), 1);
+    assert_eq!(index.artist("").songs.len(), 1);
+    assert!(index.matches_detail(song, "rio", &[Field::Title]));
     assert_eq!(index.suggestions(song.album), [0]);
 }
 
@@ -181,7 +180,7 @@ fn suggestions_rank_library_albums_by_genre_album_artist_and_year() {
         .into(),
         ..Library::default()
     };
-    let queue = [release("Fuera", "José", "Electrónica", 2020)];
+    let queue = [release("Fuera", "José", "Electrónica", 2020).into()];
     let index = Index::new(&library, &queue);
     assert_eq!(index.suggestions(0), [5, 4, 3, 2]);
 }

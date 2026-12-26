@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use serde_json::Value;
 use toa_core::domain::{Track, TrackId};
@@ -25,7 +25,7 @@ pub struct Row {
     pub detail: String,
     pub link: String,
     pub image: String,
-    pub track: Option<Track>,
+    pub track: Option<Arc<Track>>,
     pub open: Option<Collection>,
 }
 
@@ -177,7 +177,7 @@ fn row(collection: &Collection, item: &Value) -> Option<Row> {
         detail,
         link,
         image,
-        track: Some(track),
+        track: Some(Arc::new(track)),
         open: None,
     })
 }

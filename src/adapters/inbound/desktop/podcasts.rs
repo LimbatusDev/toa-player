@@ -1,0 +1,629 @@
+mod downloads;
+mod playback;
+mod refresh;
+mod search;
+
+use downloads::{ActiveDownload, Download};
+use refresh::Refresh;
+use std::{
+    collections::HashSet,
+    path::{Path, PathBuf},
+    rc::Rc,
+    sync::Arc,
+};
+
+use slint::{ComponentHandle, Image, Model, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel};
+use toa_core::domain::Cover;
+
+use super::{
+    AppWindow, Controller, EpisodeInfo, Event, PodcastInfo, PodcastState, Settings,
+    artwork::{Artwork, cached_pixels},
+    show_error,
+};
+use crate::{
+    adapters::{
+        FileActions,
+        outbound::podcasts::{
+            Episode, FeedFetch, Podcast, PodcastError, PodcastStore, SearchResult, download,
+            format_duration, store::EpisodeProgress,
+        },
+    },
+    preferences,
+};
+
+type FeedUpdate = (String, Result<FeedFetch, PodcastError>, Option<PathBuf>);
+
+pub(super) enum PodcastEvent {
+    SearchFinished {
+        generation: u64,
+        result: Result<Vec<SearchResult>, PodcastError>,
+    },
+    DetailCoverDecoded {
+        generation: u64,
+        pixels: SharedPixelBuffer<Rgba8Pixel>,
+    },
+    Subscribed {
+        feed_url: String,
+        result: Result<FeedFetch, PodcastError>,
+        cover_path: Option<PathBuf>,
+    },
+    Refreshed {
+        updates: Vec<FeedUpdate>,
+        silent: bool,
+    },
+    DownloadProgress {
+        request: Arc<Download>,
+        progress: f32,
+    },
+    EpisodeDownloaded {
+        request: Arc<Download>,
+        result: Result<PathBuf, PodcastError>,
+    },
+}
+
+pub(super) struct Podcasts {
+    store: Result<PodcastStore, PodcastError>,
+    covers_dir: PathBuf,
+    podcasts: Vec<Podcast>,
+    selected_index: Option<usize>,
+    episodes: Vec<Episode>,
+    episode_search: Vec<[String; 3]>,
+    visible_episodes: Vec<usize>,
+    episode_model: Rc<VecModel<EpisodeInfo>>,
+    downloading: Vec<ActiveDownload>,
+    refreshing: Option<HashSet<String>>,
+    subscribing: bool,
+    search_generation: u64,
+    detail_generation: u64,
+    search_results: Vec<SearchResult>,
+    active_episode: Option<EpisodeProgress>,
+    play_id: Option<u64>,
+}
+
+impl Podcasts {
+    pub(super) fn new(data_dir: &Path) -> Self {
+        Self::open(
+            &data_dir.join("podcasts.sqlite3"),
+            data_dir.join("podcast-covers"),
+        )
+    }
+
+    pub(super) fn open(db_path: &Path, covers_dir: PathBuf) -> Self {
+        Self {
+            store: PodcastStore::open(db_path),
+            covers_dir,
+            podcasts: Vec::new(),
+            selected_index: None,
+            episodes: Vec::new(),
+            episode_search: Vec::new(),
+            visible_episodes: Vec::new(),
+            episode_model: Rc::new(VecModel::default()),
+            downloading: Vec::new(),
+            refreshing: None,
+            subscribing: false,
+            search_generation: 0,
+            detail_generation: 0,
+            search_results: Vec::new(),
+            active_episode: None,
+            play_id: None,
+        }
+    }
+
+    fn reload_from_store(&mut self, select_feed: Option<&str>) -> Result<(), PodcastError> {
+        let store = self.store.as_ref().map_err(Clone::clone)?;
+        let podcasts = store.list_podcasts()?;
+        let selected = select_feed
+            .or_else(|| self.selected_podcast().map(|p| p.feed_url.as_str()))
+            .and_then(|url| podcasts.iter().position(|p| p.feed_url == url))
+            .or_else(|| (!podcasts.is_empty()).then_some(0));
+        // Publish the complete selection only after both reads succeed.
+        let episodes = match selected {
+            Some(i) => self.load_episodes(&podcasts[i])?,
+            None => Vec::new(),
+        };
+        self.podcasts = podcasts;
+        self.selected_index = selected;
+        self.set_episodes(episodes);
+        Ok(())
+    }
+
+    fn load_episodes(&self, show: &Podcast) -> Result<Vec<Episode>, PodcastError> {
+        let store = self.store.as_ref().map_err(Clone::clone)?;
+        let mut episodes = store.list_episodes(&show.feed_url)?;
+        // An unavailable volume can return. Only explicit deletion should
+        // clear the persisted path. Check availability once per list load.
+        for ep in &mut episodes {
+            if let Some(path) = ep.local_path.as_ref()
+                && !path.is_file()
+            {
+                ep.local_path = None;
+            }
+        }
+        Ok(episodes)
+    }
+
+    fn selected_podcast(&self) -> Option<&Podcast> {
+        self.selected_index.and_then(|i| self.podcasts.get(i))
+    }
+
+    fn set_episodes(&mut self, episodes: Vec<Episode>) {
+        self.episodes = episodes;
+        self.episode_search.clear();
+    }
+
+    fn select_podcast(&mut self, index: usize) -> Result<(), PodcastError> {
+        self.set_episodes(self.load_episodes(&self.podcasts[index])?);
+        self.selected_index = Some(index);
+        Ok(())
+    }
+
+    fn episode_index_at(&self, row: i32) -> Option<usize> {
+        usize::try_from(row)
+            .ok()
+            .and_then(|r| self.visible_episodes.get(r).copied())
+    }
+
+    fn build_episode_info(&self, ep: &Episode) -> EpisodeInfo {
+        let downloaded = ep.local_path.is_some();
+        let active_dl = self.download_for(ep);
+        let downloading = active_dl.is_some();
+        let download_progress = active_dl.map_or(-1.0, |dl| dl.progress);
+        let download_percent = if downloading && download_progress >= 0.0 {
+            format!(
+                "{}%",
+                (download_progress * 100.0).round().clamp(0.0, 100.0) as u32
+            )
+        } else {
+            String::new()
+        };
+        let playing = self
+            .active_episode
+            .as_ref()
+            .is_some_and(|active| active.feed_url == ep.podcast_url && active.guid == ep.guid);
+        let progress = match ep.duration_secs {
+            Some(d) if d > 0 => (ep.position_secs as f32 / d as f32).clamp(0.0, 1.0),
+            _ => 0.0,
+        };
+        let duration = ep.duration_secs.map(format_duration).unwrap_or_default();
+        let meta = match (ep.published_at.is_empty(), duration.is_empty()) {
+            (false, false) => format!("{} · {}", ep.published_at, duration),
+            (false, true) => ep.published_at.clone(),
+            (true, false) => duration.clone(),
+            (true, true) => String::new(),
+        };
+        EpisodeInfo {
+            title: ep.title.as_str().into(),
+            meta: meta.into(),
+            published: ep.published_at.as_str().into(),
+            duration: duration.into(),
+            downloaded,
+            downloading,
+            download_progress,
+            download_percent: download_percent.into(),
+            played: ep.played,
+            playing,
+            progress,
+        }
+    }
+
+    fn sync_podcast_rows(&self, state: &PodcastState<'_>) {
+        let podcast_rows: Vec<PodcastInfo> = self
+            .podcasts
+            .iter()
+            .map(|p| PodcastInfo {
+                title: p.title.as_str().into(),
+                author: p.author.as_str().into(),
+                description: p.description.as_str().into(),
+                episode_count: p.episode_count as i32,
+                unplayed_count: p.unplayed_count as i32,
+            })
+            .collect();
+        state.set_podcasts(Rc::new(VecModel::from(podcast_rows)).into());
+    }
+
+    fn sync_ui(&mut self, ui: &AppWindow) {
+        let state = ui.global::<PodcastState>();
+        self.sync_podcast_rows(&state);
+        let covers: Vec<Option<Cover>> = self
+            .podcasts
+            .iter()
+            .map(|p| {
+                p.cover_path.as_ref().map(|path| Cover {
+                    path: path.clone(),
+                    thumbnail: None,
+                })
+            })
+            .collect();
+        state.set_podcast_covers(Artwork::Podcasts.model(ui, covers));
+        state.set_selected_index(self.selected_index.map_or(-1, |i| i as i32));
+        state.set_refreshing(self.refreshing.is_some());
+        state.set_subscribing(self.subscribing);
+        self.sync_episodes_ui(ui);
+        self.sync_search_results_ui(&state);
+    }
+
+    fn sync_episodes_ui(&mut self, ui: &AppWindow) {
+        let state = ui.global::<PodcastState>();
+        self.filter_episodes(&state.get_episode_query());
+        self.sync_episode_rows();
+        let show_art = self
+            .selected_podcast()
+            .map_or("", |show| show.artwork_url.as_str());
+        let mut urls = Vec::with_capacity(self.visible_episodes.len());
+        for &idx in &self.visible_episodes {
+            let ep = &self.episodes[idx];
+            urls.push(if ep.artwork_url == show_art {
+                String::new()
+            } else {
+                ep.artwork_url.clone()
+            });
+        }
+        state.set_episodes(self.episode_model.clone().into());
+        state.set_episode_covers(Artwork::Episodes.remote_model(ui, urls, Some(&self.covers_dir)));
+    }
+
+    fn sync_episode_rows(&self) {
+        let rows: Vec<_> = self
+            .visible_episodes
+            .iter()
+            .map(|&i| self.build_episode_info(&self.episodes[i]))
+            .collect();
+        self.episode_model.set_vec(rows);
+    }
+
+    fn update_episode_row(&self, feed_url: &str, guid: &str) {
+        if let Some((row_idx, &ep_idx)) =
+            self.visible_episodes.iter().enumerate().find(|&(_, &idx)| {
+                let e = &self.episodes[idx];
+                e.podcast_url == feed_url && e.guid == guid
+            })
+            && row_idx < self.episode_model.row_count()
+        {
+            self.episode_model
+                .set_row_data(row_idx, self.build_episode_info(&self.episodes[ep_idx]));
+        }
+    }
+
+    fn toggle_played(&mut self, ui: &AppWindow, i: usize) {
+        let (Ok(store), Some(index)) = (&self.store, self.selected_index) else {
+            return;
+        };
+        let show = &mut self.podcasts[index];
+        let ep = &mut self.episodes[i];
+        if let Err(error) = store.set_episode_played(&show.feed_url, &ep.guid, !ep.played) {
+            show_error(error.to_string());
+            return;
+        }
+        ep.played = !ep.played;
+        if ep.played {
+            ep.position_secs = 0;
+        }
+        adjust_unplayed_count(show, ep.played);
+        if let Some(active) = &mut self.active_episode
+            && active.feed_url == show.feed_url
+            && active.guid == ep.guid
+        {
+            active.played = ep.played;
+        }
+        let ep = &self.episodes[i];
+        self.update_episode_row(&ep.podcast_url, &ep.guid);
+        self.sync_podcast_rows(&ui.global::<PodcastState>());
+    }
+
+    fn mark_all_played(&mut self, ui: &AppWindow) {
+        let (Ok(store), Some(index)) = (&self.store, self.selected_index) else {
+            return;
+        };
+        let show = &mut self.podcasts[index];
+        if let Err(error) = store.mark_all_played(&show.feed_url) {
+            show_error(error.to_string());
+            return;
+        }
+        show.unplayed_count = 0;
+        for ep in &mut self.episodes {
+            ep.position_secs = 0;
+            ep.played = true;
+        }
+        if let Some(active) = &mut self.active_episode
+            && active.feed_url == show.feed_url
+        {
+            active.played = true;
+        }
+        self.sync_episode_rows();
+        self.sync_podcast_rows(&ui.global::<PodcastState>());
+    }
+
+    fn apply_feed_fetch(
+        &mut self,
+        feed_url: &str,
+        fetch: FeedFetch,
+        cover_path: Option<&Path>,
+    ) -> Result<bool, PodcastError> {
+        let store = self.store.as_mut().map_err(|error| error.clone())?;
+        match fetch {
+            FeedFetch::NotModified => {
+                let checked = store.touch_checked(feed_url, cover_path)?;
+                if let Some(show) = self.podcasts.iter_mut().find(|p| p.feed_url == feed_url) {
+                    show.last_checked_at = checked;
+                }
+                Ok(cover_path.is_some())
+            }
+            FeedFetch::Updated {
+                feed,
+                etag,
+                last_modified,
+            } => {
+                store.upsert_feed(
+                    feed_url,
+                    &feed,
+                    cover_path,
+                    etag.as_deref(),
+                    last_modified.as_deref(),
+                )?;
+                Ok(true)
+            }
+        }
+    }
+}
+
+fn adjust_unplayed_count(show: &mut Podcast, played: bool) {
+    if played {
+        show.unplayed_count = show.unplayed_count.saturating_sub(1);
+    } else {
+        show.unplayed_count += 1;
+    }
+}
+
+impl Controller {
+    pub(super) fn bind_podcasts(self: &Rc<Self>, ui: &AppWindow, files: FileActions) {
+        let state = ui.global::<PodcastState>();
+        {
+            let mut pod = self.podcasts.borrow_mut();
+            if let Err(error) = pod.reload_from_store(None) {
+                state.set_status_message(error.to_string().into());
+            }
+            pod.sync_ui(ui);
+        }
+        self.bind_episode_playback(ui);
+        self.bind_podcast_search(ui);
+        self.bind_downloads(ui, files);
+
+        let c = Rc::downgrade(self);
+        state.on_select_podcast(move |index| {
+            let Some(c) = c.upgrade() else { return };
+            let mut pod = c.podcasts.borrow_mut();
+            let idx = index as usize;
+            if idx >= pod.podcasts.len() {
+                return;
+            }
+            let ui = c.ui();
+            let state = ui.global::<PodcastState>();
+            if let Err(error) = pod.select_podcast(idx) {
+                state.set_status_message(error.to_string().into());
+                return;
+            }
+            state.set_selected_index(index);
+            state.set_episode_query("".into());
+            state.set_detail_episode_index(-1);
+            state.set_status_message("".into());
+            pod.sync_episodes_ui(&ui);
+        });
+
+        let c = Rc::downgrade(self);
+        state.on_subscribe_feed(move |url, fallback_art| {
+            let Some(c) = c.upgrade() else { return };
+            let feed_url = url.trim().to_owned();
+            let fallback_artwork = fallback_art.trim().to_owned();
+            if feed_url.is_empty() {
+                return;
+            }
+            let covers_dir = {
+                let mut pod = c.podcasts.borrow_mut();
+                if pod.subscribing {
+                    return;
+                }
+                pod.subscribing = true;
+                let ui = c.ui();
+                let state = ui.global::<PodcastState>();
+                state.set_subscribing(true);
+                state.set_subscribing_feed(feed_url.clone().into());
+                state.set_modal_error("".into());
+                pod.covers_dir.clone()
+            };
+            let sender = c.sender.clone();
+            std::thread::spawn(move || {
+                let result = download::fetch_feed(&feed_url, None, None);
+                let cover_path = match &result {
+                    Ok(FeedFetch::Updated { feed, .. }) => {
+                        download::download_cover(&feed.artwork_url, &covers_dir)
+                            .or_else(|| download::download_cover(&fallback_artwork, &covers_dir))
+                    }
+                    _ => None,
+                };
+                sender.send(Event::Podcast(PodcastEvent::Subscribed {
+                    feed_url,
+                    result,
+                    cover_path,
+                }));
+            });
+        });
+
+        let c = Rc::downgrade(self);
+        state.on_refresh_selected(move || {
+            let Some(c) = c.upgrade() else { return };
+            c.refresh_podcasts(Refresh::Selected);
+        });
+
+        let c = Rc::downgrade(self);
+        state.on_refresh_all(move || {
+            let Some(c) = c.upgrade() else { return };
+            c.refresh_podcasts(Refresh::All);
+        });
+
+        let c = Rc::downgrade(self);
+        state.on_unsubscribe_selected(move || {
+            let Some(c) = c.upgrade() else { return };
+            let mut pod = c.podcasts.borrow_mut();
+            let (Some(index), Ok(store)) = (pod.selected_index, &pod.store) else {
+                return;
+            };
+            let feed_url = pod.podcasts[index].feed_url.clone();
+            if let Err(error) = store.remove_podcast(&feed_url) {
+                show_error(error.to_string());
+                return;
+            }
+            if let Some(refreshing) = &mut pod.refreshing {
+                refreshing.remove(&feed_url);
+            }
+            if pod
+                .active_episode
+                .as_ref()
+                .is_some_and(|ep| ep.feed_url == feed_url)
+            {
+                pod.active_episode = None;
+            }
+            pod.cancel_feed_downloads(&feed_url);
+            pod.podcasts.remove(index);
+            pod.selected_index = None;
+            pod.set_episodes(Vec::new());
+            let ui = c.ui();
+            let state = ui.global::<PodcastState>();
+            if !pod.podcasts.is_empty()
+                && let Err(error) = pod.select_podcast(0)
+            {
+                state.set_status_message(error.to_string().into());
+            } else {
+                state.set_status_message("".into());
+            }
+            state.set_episode_query("".into());
+            state.set_detail_episode_index(-1);
+            pod.sync_ui(&ui);
+        });
+
+        let c = Rc::downgrade(self);
+        state.on_open_episode_details(move |index| {
+            let Some(c) = c.upgrade() else { return };
+            let ui = c.ui();
+            let state = ui.global::<PodcastState>();
+            let (generation, ep_artwork, fallback_cover, paragraphs, covers_dir) = {
+                let mut pod = c.podcasts.borrow_mut();
+                let Some(ep_idx) = pod.episode_index_at(index) else {
+                    return;
+                };
+                pod.detail_generation = pod.detail_generation.wrapping_add(1);
+                let ep = &pod.episodes[ep_idx];
+                let fallback = state
+                    .get_episode_covers()
+                    .row_data(index as usize)
+                    .filter(|image| image.size().width > 0)
+                    .or_else(|| {
+                        pod.selected_index
+                            .and_then(|i| state.get_podcast_covers().row_data(i))
+                    })
+                    .unwrap_or_default();
+                let paragraphs: Vec<SharedString> = ep
+                    .description
+                    .lines()
+                    .map(str::trim)
+                    .filter(|line| !line.is_empty())
+                    .map(SharedString::from)
+                    .collect();
+                (
+                    pod.detail_generation,
+                    ep.artwork_url.clone(),
+                    fallback,
+                    paragraphs,
+                    pod.covers_dir.clone(),
+                )
+            };
+            state.set_detail_cover(fallback_cover);
+            state.set_detail_paragraphs(Rc::new(VecModel::from(paragraphs)).into());
+            state.set_detail_episode_index(index);
+            if !ep_artwork.is_empty() {
+                let sender = c.sender.clone();
+                std::thread::spawn(move || {
+                    if let Some(pixels) = cached_pixels(&ep_artwork, &covers_dir, 280) {
+                        sender.send(Event::Podcast(PodcastEvent::DetailCoverDecoded {
+                            generation,
+                            pixels,
+                        }));
+                    }
+                });
+            }
+        });
+
+        let c = Rc::downgrade(self);
+        state.on_toggle_episode_played(move |index| {
+            let Some(c) = c.upgrade() else { return };
+            let mut pod = c.podcasts.borrow_mut();
+            let Some(ep_idx) = pod.episode_index_at(index) else {
+                return;
+            };
+            pod.toggle_played(&c.ui(), ep_idx);
+        });
+
+        let c = Rc::downgrade(self);
+        state.on_mark_all_played(move || {
+            let Some(c) = c.upgrade() else { return };
+            c.podcasts.borrow_mut().mark_all_played(&c.ui());
+        });
+    }
+
+    pub(super) fn handle_podcast_event(&self, event: PodcastEvent) {
+        let ui = self.ui();
+        let state = ui.global::<PodcastState>();
+        match event {
+            PodcastEvent::SearchFinished { generation, result } => {
+                self.podcasts
+                    .borrow_mut()
+                    .finish_search(&ui, generation, result);
+            }
+            PodcastEvent::DetailCoverDecoded { generation, pixels } => {
+                let pod = self.podcasts.borrow();
+                if generation == pod.detail_generation && state.get_detail_episode_index() >= 0 {
+                    state.set_detail_cover(Image::from_rgba8(pixels));
+                }
+            }
+            PodcastEvent::Subscribed {
+                feed_url,
+                result,
+                cover_path,
+            } => {
+                let mut pod = self.podcasts.borrow_mut();
+                pod.subscribing = false;
+                state.set_subscribing(false);
+                state.set_subscribing_feed("".into());
+                match result {
+                    Ok(fetch) => {
+                        if let Err(error) = pod
+                            .apply_feed_fetch(&feed_url, fetch, cover_path.as_deref())
+                            .and_then(|_| pod.reload_from_store(Some(&feed_url)))
+                        {
+                            state.set_modal_error(error.to_string().into());
+                            return;
+                        }
+                        state.set_episode_query("".into());
+                        state.set_detail_episode_index(-1);
+                        pod.sync_ui(&ui);
+                        state.set_modal_error("".into());
+                        state.set_modal_close_token(state.get_modal_close_token() + 1);
+                    }
+                    Err(error) => {
+                        state.set_modal_error(error.to_string().into());
+                    }
+                }
+            }
+            PodcastEvent::Refreshed { updates, silent } => self.finish_refresh(updates, silent),
+            PodcastEvent::DownloadProgress { request, progress } => {
+                self.podcasts
+                    .borrow_mut()
+                    .download_progress(&request, progress);
+            }
+            PodcastEvent::EpisodeDownloaded { request, result } => {
+                self.podcasts
+                    .borrow_mut()
+                    .finish_download(&state, &request, result);
+            }
+        }
+    }
+}

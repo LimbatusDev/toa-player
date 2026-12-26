@@ -5,10 +5,10 @@ use std::{
         Arc,
         atomic::{AtomicBool, Ordering},
     },
-    time::Duration,
+    time::{Duration, SystemTime},
 };
 
-use lofty::{config::ParseOptions, file::TaggedFileExt, prelude::ItemKey, probe::Probe};
+use lofty::{config::ParseOptions, file::TaggedFileExt, prelude::ItemKey};
 use rodio::Source;
 
 fn factor(gain: &str, peak: Option<&str>) -> Option<f32> {
@@ -31,12 +31,42 @@ fn factor(gain: &str, peak: Option<&str>) -> Option<f32> {
     Some(peak.map_or(scale, |p| scale.min(1.0 / p)))
 }
 
+/// Retain the result (including absent tags) while seeking in the same file.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Gain {
+    stamp: Option<(SystemTime, u64)>,
+    pub scale: Option<f32>,
+}
+
+impl Gain {
+    pub fn load(path: &Path, previous: Option<Self>) -> Self {
+        let stamp = path
+            .metadata()
+            .ok()
+            .and_then(|m| Some((m.modified().ok()?, m.len())));
+        if let Some(old) = previous
+            && stamp.is_some()
+            && stamp == old.stamp
+        {
+            return old;
+        }
+        Self {
+            stamp,
+            scale: read(path),
+        }
+    }
+}
+
 // Read metadata on the player worker. Never open files on the audio callback.
-pub(super) fn read(path: &Path) -> Option<f32> {
+fn read(path: &Path) -> Option<f32> {
     let options = ParseOptions::new()
         .read_properties(false)
         .read_cover_art(false);
-    let file = Probe::open(path).ok()?.options(options).read().ok()?;
+    let file = super::super::metadata::probe(path)
+        .ok()?
+        .options(options)
+        .read()
+        .ok()?;
     for (gain, peak) in [
         (ItemKey::ReplayGainTrackGain, ItemKey::ReplayGainTrackPeak),
         (ItemKey::ReplayGainAlbumGain, ItemKey::ReplayGainAlbumPeak),
@@ -108,9 +138,10 @@ mod tests {
             std::fs::write(&path, bytes).unwrap();
         };
         write("REPLAYGAIN_TRACK_GAIN=+6.0 dB");
-        assert_eq!(read(&path), Some(1.25));
+        let cached = Gain::load(&path, None);
+        assert_eq!(cached.scale, Some(1.25));
         write("REPLAYGAIN_TRACK_GAIN=NaN");
-        assert!((read(&path).unwrap() - 0.70795).abs() < 0.001);
+        assert!((Gain::load(&path, Some(cached)).scale.unwrap() - 0.70795).abs() < 0.001);
     }
 
     #[test]

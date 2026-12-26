@@ -6,7 +6,23 @@ use toa_core::{
     ports::inbound::{Command, PlaylistEdit},
 };
 
-use super::{AppWindow, Controller, Event, Job, Selection, SongRef, catalog::model};
+use super::{AppWindow, Catalog, Controller, Event, Job, Selection, SongRef, catalog::model};
+
+pub(super) fn refresh_liked(selection: &Selection, catalog: &Catalog) {
+    let songs = selection.get_songs();
+    selection.set_all_liked(songs.row_count() > 0 && songs.iter().all(|song| catalog.liked(&song)));
+}
+
+fn show_selection(selection: &Selection, catalog: &Catalog, songs: Vec<SongRef>) {
+    let has_local = songs.iter().any(|song| {
+        catalog
+            .track(song.clone())
+            .is_some_and(|track| track.local_path().is_some())
+    });
+    selection.set_has_local_files(has_local);
+    selection.set_songs(model(songs));
+    refresh_liked(selection, catalog);
+}
 
 impl Controller {
     pub(super) fn bind_selection(
@@ -21,11 +37,12 @@ impl Controller {
         });
         let c = self.clone();
         selection.on_select_song(move |song| {
-            c.select_single_song(song);
+            c.select_song_list(vec![song]);
         });
         let c = self.clone();
         selection.on_select_album(move |album| {
-            c.select_album_songs(album);
+            let songs = c.catalog.borrow().album_song_refs(album, "");
+            c.select_song_list(songs);
         });
         let c = self.clone();
         selection.on_select_songs(move |songs| {
@@ -47,15 +64,10 @@ impl Controller {
         });
         let c = self.clone();
         selection.on_enqueue(move || {
-            let catalog = c.catalog.borrow();
             let tracks = c
-                .ui()
-                .global::<Selection>()
-                .get_songs()
-                .iter()
-                .filter_map(|song| catalog.track(song))
-                .cloned()
-                .collect();
+                .catalog
+                .borrow()
+                .tracks(c.ui().global::<Selection>().get_songs());
             c.execute(Command::AppendQueue(tracks));
         });
         let c = self.clone();
@@ -113,40 +125,13 @@ impl Controller {
         });
     }
 
-    fn select_single_song(&self, song: SongRef) {
-        let ui = self.ui();
-        let selection = ui.global::<Selection>();
-        let catalog = self.catalog.borrow();
-        let liked = catalog.liked(&song);
-        let has_local = catalog
-            .track(song.clone())
-            .is_some_and(|track| track.local_path().is_some());
-        selection.set_anchor(-1);
-        selection.set_rows(ModelRc::default());
-        selection.set_all_liked(liked);
-        selection.set_has_local_files(has_local);
-        selection.set_songs(model(vec![song]));
-    }
-
-    fn select_album_songs(&self, album: i32) {
-        let songs = self.catalog.borrow().album_song_refs(album);
-        self.select_song_list(songs);
-    }
-
     fn select_song_list(&self, songs: Vec<SongRef>) {
         let ui = self.ui();
         let selection = ui.global::<Selection>();
-        let catalog = self.catalog.borrow();
-        let has_local = songs.iter().any(|song| {
-            catalog
-                .track(song.clone())
-                .is_some_and(|track| track.local_path().is_some())
-        });
-        selection.set_anchor(-1);
+        selection.set_range_anchor(-1);
+        selection.set_menu_row(-1);
         selection.set_rows(ModelRc::default());
-        selection.set_all_liked(!songs.is_empty() && songs.iter().all(|song| catalog.liked(song)));
-        selection.set_has_local_files(has_local);
-        selection.set_songs(model(songs));
+        show_selection(&selection, &self.catalog.borrow(), songs);
     }
 
     fn selected_ids(&self) -> Vec<TrackId> {
@@ -180,12 +165,14 @@ impl Controller {
         } else {
             vec![false; songs.row_count()]
         };
-        let anchor = selection.get_anchor() as usize;
+        let anchor = selection.get_range_anchor() as usize;
+        // A toggled-off row can still anchor a Shift range, never a menu edit.
+        selection.set_menu_row(if context { row } else { -1 });
         if context {
             if !rows[index] {
                 rows.fill(false);
                 rows[index] = true;
-                selection.set_anchor(row);
+                selection.set_range_anchor(row);
             }
         } else if range && anchor < rows.len() {
             if !toggle {
@@ -197,7 +184,7 @@ impl Controller {
                 rows.fill(false);
             }
             rows[index] = !rows[index];
-            selection.set_anchor(row);
+            selection.set_range_anchor(row);
         }
         let selected: Vec<_> = rows
             .iter()
@@ -205,15 +192,7 @@ impl Controller {
             .filter(|(_, selected)| **selected)
             .filter_map(|(i, _)| songs.row_data(i))
             .collect();
-        let catalog = self.catalog.borrow();
-        let has_local = selected.iter().any(|song| {
-            catalog
-                .track(song.clone())
-                .is_some_and(|track| track.local_path().is_some())
-        });
-        selection.set_all_liked(selected.iter().all(|song| catalog.liked(song)));
-        selection.set_has_local_files(has_local);
         selection.set_rows(model(rows));
-        selection.set_songs(model(selected));
+        show_selection(&selection, &self.catalog.borrow(), selected);
     }
 }
