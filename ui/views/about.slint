@@ -1,7 +1,7 @@
 import { Theme } from "../theme.slint";
 import { Music } from "../music.slint";
 import { Nav } from "../navigation.slint";
-import { LinkButton, PillButton } from "../components/controls.slint";
+import { LinkButton, PillButton, ListView } from "../components/controls.slint";
 import { Motion } from "../components/motion.slint";
 import { BrandMark, Wordmark } from "../components/brand.slint";
 
@@ -47,6 +47,9 @@ export component AboutDialog inherits FocusScope {
 
     property <bool> shown;
     property <bool> closing;
+    property <[string]> document;
+    property <string> document-title;
+    property <bool> reading: document.length > 0;
     // 0 while closed, 1 while open. Opening settles slowly; closing is quick.
     property <float> progress: shown && !closing ? 1 : 0;
 
@@ -70,7 +73,8 @@ export component AboutDialog inherits FocusScope {
 
     key-pressed(event) => {
         if event.text == Key.Escape {
-            root.dismiss();
+            if root.reading { root.document = []; }
+            else { root.dismiss(); }
             return accept;
         }
         return reject;
@@ -107,6 +111,7 @@ export component AboutDialog inherits FocusScope {
         accessible-label: @tr("About Toa");
 
         content := HorizontalLayout {
+            visible: !root.reading;
             // The brand panel with the mark.
             Rectangle {
                 horizontal-stretch: 1;
@@ -187,12 +192,29 @@ export component AboutDialog inherits FocusScope {
                         }
                     }
                 }
-                InfoRow {
-                    label: @tr("Open source");
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 20px;
                     LinkButton {
-                        text: @tr("View on GitHub");
+                        text: "GitHub";
                         text-color: Theme.accent;
                         clicked => { Music.github(); }
+                    }
+                    LinkButton {
+                        text: "GPL-3.0";
+                        text-color: Theme.accent;
+                        clicked => {
+                            root.document-title = "Toa · GPL-3.0-only";
+                            root.document = Music.license-text(false);
+                        }
+                    }
+                    LinkButton {
+                        text: @tr("Third-party notices");
+                        text-color: Theme.accent;
+                        clicked => {
+                            root.document-title = self.text;
+                            root.document = Music.license-text(true);
+                        }
                     }
                 }
                 Rectangle { height: 28px; }
@@ -208,6 +230,39 @@ export component AboutDialog inherits FocusScope {
                         text: @tr("Show the welcome again");
                         clicked => { Nav.replay-onboarding(); }
                     }
+                }
+            }
+        }
+        if root.reading: VerticalLayout {
+            padding: 28px;
+            spacing: 20px;
+            HorizontalLayout {
+                Text {
+                    text: root.document-title;
+                    font-size: 21px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                    color: Theme.ink;
+                    horizontal-stretch: 1;
+                }
+                PillButton {
+                    text: @tr("OnboardingView" => "Back");
+                    clicked => { root.document = []; }
+                }
+                PillButton {
+                    text: @tr("Close");
+                    clicked => { root.dismiss(); }
+                }
+            }
+            // Virtualize the long notice file instead of laying out every line.
+            lines := ListView {
+                vertical-stretch: 1;
+                for line in root.document: Text {
+                    width: lines.width - 18px;
+                    text: line;
+                    font-size: 15px;
+                    color: Theme.ink;
+                    wrap: word-wrap;
                 }
             }
         }

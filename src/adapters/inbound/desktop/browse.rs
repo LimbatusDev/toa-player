@@ -80,6 +80,14 @@ impl Controller {
                 c.ui().global::<Music>().get_artist_name().to_string(),
             ));
         });
+        music.on_license_text(|third_party| {
+            let text = if third_party {
+                include_str!("../../../../THIRD-PARTY-NOTICES")
+            } else {
+                include_str!("../../../../LICENSE")
+            };
+            document_lines(text)
+        });
         music.on_github(|| {
             if let Err(e) = webbrowser::open("https://github.com/LimbatusDev/toa-player") {
                 show_error(e.to_string());
@@ -121,4 +129,11 @@ impl Controller {
             }
         });
     }
+}
+
+fn document_lines(text: &str) -> slint::ModelRc<slint::SharedString> {
+    let lines = text
+        .lines()
+        .map(|line| if line.is_empty() { " " } else { line }.into());
+    slint::ModelRc::new(slint::VecModel::from_iter(lines))
 }
