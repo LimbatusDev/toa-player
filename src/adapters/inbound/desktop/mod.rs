@@ -284,6 +284,10 @@ impl Desktop {
         self.loaded.playback.resume_on_start
     }
 
+    pub fn offline(&self) -> bool {
+        self.ui.global::<Settings>().get_offline()
+    }
+
     pub fn normalize_volume(&self) -> bool {
         self.loaded.playback.normalize_volume
     }

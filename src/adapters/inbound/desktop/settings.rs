@@ -154,6 +154,7 @@ pub(super) fn setup(
     settings.set_is_macos(cfg!(target_os = "macos"));
     settings.set_supports_mpris(cfg!(target_os = "linux"));
     settings.set_mpris(general.mpris);
+    settings.set_offline(general.offline);
     settings.set_media_keys(media_keys);
     settings.set_podcasts_enabled(podcasts.enabled);
     settings.set_podcast_download_dir(
@@ -242,7 +243,7 @@ pub(super) fn setup(
     settings.on_general_changed(move || {
         let ui = weak.unwrap();
         let state = ui.global::<Settings>();
-        preferences::save_general(
+        if let Err(error) = preferences::save_general(
             config_dir.as_deref(),
             &GeneralSettings {
                 keep_playing_on_close: state.get_keep_playing_on_close(),
@@ -250,13 +251,18 @@ pub(super) fn setup(
                 mini_player_on_top: state.get_mini_player_on_top(),
                 use_xwayland: state.get_use_xwayland(),
                 mpris: state.get_mpris(),
+                offline: state.get_offline(),
                 // Preserve legacy options that have no implementation yet.
                 ..general
             },
-        );
+        ) {
+            show_error(format!("Could not save settings. Changes apply only until you quit: {error}"));
+        }
     });
     settings.on_check_updates(|| {
-        if let Err(error) = webbrowser::open("https://github.com/LimbatusDev/toa-player/releases") {
+        if let Err(error) =
+            crate::network::open("https://github.com/LimbatusDev/toa-player/releases")
+        {
             show_error(error.to_string());
         }
     });

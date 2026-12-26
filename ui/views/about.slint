@@ -1,5 +1,6 @@
 import { Theme } from "../theme.slint";
 import { Music } from "../music.slint";
+import { Settings } from "../settings.slint";
 import { Nav } from "../navigation.slint";
 import { LinkButton, PillButton, ListView } from "../components/controls.slint";
 import { Motion } from "../components/motion.slint";
@@ -177,6 +178,7 @@ export component AboutDialog inherits FocusScope {
                         spacing: 6px;
                         LinkButton {
                             text: "Manuel Ernesto";
+                            enabled: !Settings.offline;
                             text-color: Theme.accent;
                             clicked => { Music.open-url("https://manuelernestog.github.io/"); }
                         }
@@ -187,6 +189,7 @@ export component AboutDialog inherits FocusScope {
                         }
                         LinkButton {
                             text: "Reinier Hernández";
+                            enabled: !Settings.offline;
                             text-color: Theme.accent;
                             clicked => { Music.open-url("https://reinierhernandez.com/"); }
                         }
@@ -197,6 +200,8 @@ export component AboutDialog inherits FocusScope {
                     spacing: 20px;
                     LinkButton {
                         text: "GitHub";
+                        enabled: !Settings.offline;
+                        opacity: self.enabled ? 1 : 0.5;
                         text-color: Theme.accent;
                         clicked => { Music.github(); }
                     }

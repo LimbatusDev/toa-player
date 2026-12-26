@@ -89,14 +89,14 @@ impl Controller {
             document_lines(text)
         });
         music.on_github(|| {
-            if let Err(e) = webbrowser::open("https://github.com/LimbatusDev/toa-player") {
+            if let Err(e) = crate::network::open("https://github.com/LimbatusDev/toa-player") {
                 show_error(e.to_string());
             }
         });
         music.on_open_url(|url| {
             let url = url.as_str();
             if (url.starts_with("https://") || url.starts_with("http://"))
-                && let Err(e) = webbrowser::open(url)
+                && let Err(e) = crate::network::open(url)
             {
                 show_error(e.to_string());
             }

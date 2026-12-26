@@ -96,6 +96,9 @@ impl Controller {
             });
         let c = self.clone();
         ui.global::<super::LyricsState>().on_fetch_lyrics(move || {
+            if c.ui().global::<super::Settings>().get_offline() {
+                return;
+            }
             c.lyrics
                 .borrow_mut()
                 .fetch_online(&c.ui().global::<super::LyricsState>(), &c.sender);

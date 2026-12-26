@@ -1,5 +1,6 @@
 import { Music, PodcastState, PodcastInfo, EpisodeInfo, PodcastSearchResult } from "../music.slint";
 import { Nav, Screen } from "../navigation.slint";
+import { Settings } from "../settings.slint";
 import { Theme } from "../theme.slint";
 import { Heading, IconButton, PillButton, Pressable, ListView, SectionTitle, TabButton } from "../components/controls.slint";
 import { Cover } from "../components/art.slint";
@@ -130,7 +131,7 @@ component EpisodeCoverAction inherits Rectangle {
     callback cancel-download();
 
     property <bool> playing-here: playing && Music.playing;
-    property <bool> show-overlay: row-hovered || touch.has-hover || downloading || playing-here;
+    property <bool> show-overlay: ((!Settings.offline || downloaded) && (row-hovered || touch.has-hover)) || downloading || playing-here;
 
     width: 44px;
     height: 44px;
@@ -437,7 +438,7 @@ export component PodcastsView inherits Rectangle {
                 alignment: center;
                 PillButton {
                     text: PodcastState.refreshing ? @tr("Refreshing…") : @tr("Refresh");
-                    enabled: !PodcastState.refreshing;
+                    enabled: !Settings.offline && !PodcastState.refreshing;
                     clicked => {
                         root.close-overlays();
                         PodcastState.refresh-all();
@@ -449,18 +450,19 @@ export component PodcastsView inherits Rectangle {
                 PillButton {
                     primary: true;
                     text: @tr("Add podcast");
+                    enabled: !Settings.offline;
                     clicked => { root.open-add-modal(); }
                 }
             }
         }
 
-        if PodcastState.status-message != "": HorizontalLayout {
+        if Settings.offline || PodcastState.status-message != "": HorizontalLayout {
             padding-left: 40px;
             padding-right: 40px;
             padding-bottom: 12px;
             vertical-stretch: 0;
             Text {
-                text: PodcastState.status-message;
+                text: Settings.offline ? @tr("Offline mode is on. You can play downloaded episodes.") : PodcastState.status-message;
                 color: Theme.muted;
                 wrap: word-wrap;
             }
@@ -481,6 +483,7 @@ export component PodcastsView inherits Rectangle {
                 PillButton {
                     primary: true;
                     text: @tr("Add podcast");
+                    enabled: !Settings.offline;
                     clicked => { root.open-add-modal(); }
                 }
             }
@@ -576,7 +579,7 @@ export component PodcastsView inherits Rectangle {
                         horizontal-stretch: 0;
                         height: 36px;
                         text: PodcastState.refreshing ? @tr("Refreshing…") : @tr("Refresh feed");
-                        enabled: !PodcastState.refreshing;
+                        enabled: !Settings.offline && !PodcastState.refreshing;
                         clicked => { PodcastState.refresh-selected(); }
                     }
                     PillButton {
@@ -629,7 +632,7 @@ export component PodcastsView inherits Rectangle {
                             primary-action => {
                                 if episode.downloaded {
                                     PodcastState.play-episode(i);
-                                } else if !episode.downloading {
+                                } else if !episode.downloading && !Settings.offline {
                                     PodcastState.download-episode(i);
                                 }
                             }
@@ -656,7 +659,7 @@ export component PodcastsView inherits Rectangle {
                 alignment: start;
                 MenuHeader { title: root.current-podcast.title; }
                 Rectangle { height: 1px; background: Theme.line; }
-                MenuItem {
+                if !Settings.offline: MenuItem {
                     label: @tr("Refresh feed");
                     clicked => {
                         root.podcast-menu-open = false;
@@ -733,7 +736,7 @@ export component PodcastsView inherits Rectangle {
                         PodcastState.enqueue-episode(root.episode-menu-index, false);
                     }
                 }
-                if !ep.downloaded && !ep.downloading: MenuItem {
+                if !Settings.offline && !ep.downloaded && !ep.downloading: MenuItem {
                     label: @tr("Download");
                     clicked => {
                         root.episode-menu-open = false;
@@ -1146,6 +1149,7 @@ export component PodcastDialogs inherits Rectangle {
                         cancel => { PodcastState.cancel-download(PodcastState.detail-episode-index); }
                     }
                     if !root.detail-episode.downloading: PillButton {
+                        enabled: !Settings.offline || root.detail-episode.downloaded;
                         primary: root.detail-episode.downloaded;
                         with-play-icon: root.detail-episode.downloaded;
                         text: root.detail-episode.downloaded

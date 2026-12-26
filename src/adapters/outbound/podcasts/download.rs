@@ -135,10 +135,11 @@ pub fn download_episode(
     on_progress: impl FnMut(u64, Option<u64>),
 ) -> Result<PathBuf, PodcastError> {
     let url = audio_url.trim();
+    let generation = crate::network::generation();
     if !valid_url(url) {
         return Err(PodcastError::InvalidUrl);
     }
-    if cancel.load(Ordering::Relaxed) {
+    if crate::network::offline() || cancel.load(Ordering::Relaxed) {
         return Err(PodcastError::Cancelled);
     }
     let show_dir = download_dir.join(sanitize_filename(podcast_title, "Podcast"));
@@ -156,7 +157,14 @@ pub fn download_episode(
         EPISODE_TIMEOUT,
     );
     let response = http.get(url).call().map_err(request_error)?;
-    save_episode(response, &show_dir, &stem, ext, cancel, on_progress)
+    save_episode(
+        response,
+        &show_dir,
+        &stem,
+        ext,
+        || cancel.load(Ordering::Relaxed) || crate::network::generation() != generation,
+        on_progress,
+    )
 }
 
 fn save_episode(
@@ -164,7 +172,7 @@ fn save_episode(
     show_dir: &Path,
     stem: &str,
     ext: &str,
-    cancel: &AtomicBool,
+    cancelled: impl Fn() -> bool,
     mut on_progress: impl FnMut(u64, Option<u64>),
 ) -> Result<PathBuf, PodcastError> {
     let status = response.status().as_u16();
@@ -185,7 +193,7 @@ fn save_episode(
     let mut last_report = Instant::now();
 
     loop {
-        if cancel.load(Ordering::Relaxed) {
+        if cancelled() {
             return Err(PodcastError::Cancelled);
         }
         let read = match reader.read(&mut buf) {
@@ -213,7 +221,7 @@ fn save_episode(
     let mut target = show_dir.join(format!("{stem}.{ext}"));
     let mut copy = 1;
     loop {
-        if cancel.load(Ordering::Relaxed) {
+        if cancelled() {
             return Err(PodcastError::Cancelled);
         }
         match file.persist_noclobber(&target) {
@@ -301,7 +309,7 @@ fn duplicate_download_never_overwrites_an_existing_file() {
             dir.path(),
             "Episode",
             "mp3",
-            &AtomicBool::new(false),
+            || false,
             |_, _| {},
         )
     };

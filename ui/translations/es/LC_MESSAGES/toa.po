@@ -10,6 +10,26 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+msgctxt "OfflineSwitch"
+msgid "Offline mode"
+msgstr "Modo sin conexión"
+
+msgctxt "OfflineSwitch"
+msgid "Pause internet access and Discord. Music and downloaded episodes stay available. Offline plays are never shared."
+msgstr "Pausa el acceso a internet y Discord. Puedes escuchar música y episodios descargados. Las escuchas sin conexión no se comparten."
+
+msgctxt "ServiceRow"
+msgid "Sharing paused in offline mode."
+msgstr "Envío de actividad en pausa por el modo sin conexión."
+
+msgctxt "Integrations"
+msgid "Offline mode is on. Turn it off to connect or resume sharing."
+msgstr "El modo sin conexión está activo. Desactívalo para conectar o reanudar el envío de actividad."
+
+msgctxt "PodcastsView"
+msgid "Offline mode is on. You can play downloaded episodes."
+msgstr "El modo sin conexión está activo. Puedes reproducir episodios descargados."
+
 msgctxt "AboutDialog"
 msgid "Third-party notices"
 msgstr "Licencias de terceros"

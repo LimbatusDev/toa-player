@@ -21,6 +21,9 @@ impl Controller {
     }
 
     pub(super) fn refresh_podcasts(&self, scope: Refresh) {
+        if self.ui().global::<Settings>().get_offline() {
+            return;
+        }
         let mut pod = self.podcasts.borrow_mut();
         if pod.refreshing.is_some() {
             return;
@@ -54,9 +57,13 @@ impl Controller {
             state.set_status_message("".into());
         }
         let sender = self.sender.clone();
+        let generation = crate::network::generation();
         std::thread::spawn(move || {
             let mut updates = Vec::with_capacity(shows.len());
             for show in shows {
+                if generation != crate::network::generation() || crate::network::offline() {
+                    break;
+                }
                 let result = download::fetch_feed(
                     &show.feed_url,
                     show.etag.as_deref(),

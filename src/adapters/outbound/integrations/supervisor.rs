@@ -123,8 +123,10 @@ impl Supervisor {
                     }
                     Ok(Message::Shutdown) | Err(_) => return,
                     Ok(message) => {
-                        if let Message::Playback(play) = &message {
-                            current.clone_from(play);
+                        match &message {
+                            Message::NetworkChanged => current = None,
+                            Message::Playback(play) => current.clone_from(play),
+                            _ => {}
                         }
                         let _ = tx.send(message);
                     }

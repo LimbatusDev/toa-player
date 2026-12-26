@@ -12,6 +12,14 @@ pub(super) fn http_agent(redirects: u32) -> ureq::Agent {
 
 fn http_config(redirects: u32) -> ureq::config::ConfigBuilder<ureq::typestate::AgentScope> {
     ureq::Agent::config_builder()
+        .middleware(
+            |req: ureq::http::Request<ureq::SendBody>, next: ureq::middleware::MiddlewareNext| {
+                if crate::network::offline() {
+                    return Err(ureq::Error::ConnectionFailed);
+                }
+                next.handle(req)
+            },
+        )
         // Applies to each redirect as well as the initial request.
         .https_only(true)
         .max_redirects(redirects)

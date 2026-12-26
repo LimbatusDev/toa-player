@@ -157,6 +157,9 @@ impl Controller {
         let c = Rc::downgrade(self);
         state.on_download_episode(move |index| {
             let Some(c) = c.upgrade() else { return };
+            if c.ui().global::<Settings>().get_offline() {
+                return;
+            }
             let Some(request) = c.podcasts.borrow_mut().begin_download(index) else {
                 return;
             };

@@ -74,7 +74,7 @@ impl Provider for LastFm {
             "https://www.last.fm/api/auth/?api_key={}&token={token}",
             app.key
         );
-        webbrowser::open(&url).map_err(|_| Error::Retry)?;
+        crate::network::open(&url).map_err(|_| Error::Retry)?;
         self.authorization = Some((app, token));
         Ok(None)
     }

@@ -28,6 +28,36 @@ fn subscribe(controller: &Controller, name: &str) {
 }
 
 #[test]
+fn offline_mode_blocks_network_actions_but_keeps_local_episode_playback() {
+    let dir = tempfile::tempdir().unwrap();
+    let ui = test_window();
+    let (controller, jobs, _) = test_controller(&ui, &test_player(dir.path()));
+    let state = ui.global::<PodcastState>();
+    ui.global::<super::super::Settings>().set_offline(true);
+    subscribe(&controller, "A");
+    state.invoke_search_itunes("test".into());
+    state.invoke_subscribe_feed("https://example.org".into(), "".into());
+    state.invoke_refresh_all();
+    state.invoke_download_episode(0);
+    assert!(!state.get_searching() && !state.get_subscribing() && !state.get_refreshing());
+    assert!(!state.get_episodes().row_data(0).unwrap().downloading);
+    let request = controller.podcasts.borrow_mut().begin_download(0).unwrap();
+    let path = dir.path().join("download.mp3");
+    std::fs::write(&path, []).unwrap();
+    controller.handle_podcast_event(PodcastEvent::EpisodeDownloaded {
+        request,
+        result: Ok(path),
+    });
+    state.invoke_play_episode(0);
+    assert!(matches!(
+        jobs.try_recv(),
+        Ok(Job::Execute(
+            toa_core::ports::inbound::Command::PlayAt { .. }
+        ))
+    ));
+}
+
+#[test]
 fn late_refresh_does_not_restore_an_unsubscribed_show_or_change_selection() {
     let dir = tempfile::tempdir().unwrap();
     let ui = test_window();

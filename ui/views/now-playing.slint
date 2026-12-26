@@ -261,8 +261,9 @@ export component NowPlayingView inherits Rectangle {
                     if Music.has-track: HorizontalLayout {
                         alignment: start;
                         PillButton {
-                            text: LyricsState.lyrics-loading ? @tr("SearchView" => "Searching…") : @tr("Search lyrics online");
-                            enabled: !LyricsState.lyrics-loading;
+                            text: Settings.offline ? @tr("OfflineSwitch" => "Offline mode")
+                                : LyricsState.lyrics-loading ? @tr("SearchView" => "Searching…") : @tr("Search lyrics online");
+                            enabled: !Settings.offline && !LyricsState.lyrics-loading;
                             clicked => { LyricsState.fetch-lyrics(); }
                         }
                     }

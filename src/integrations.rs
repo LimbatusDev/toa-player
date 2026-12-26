@@ -41,4 +41,5 @@ pub enum Action {
 pub trait Controls: Clone + 'static {
     fn services(&self) -> impl Iterator<Item = &'static Descriptor>;
     fn send(&self, id: &str, action: Action);
+    fn network_changed(&self);
 }

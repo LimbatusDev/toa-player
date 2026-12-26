@@ -65,6 +65,11 @@ impl Desktop {
 }
 
 fn bind(settings: &Settings, controls: impl Controls) {
+    let network = controls.clone();
+    settings.on_offline_changed(move |offline| {
+        crate::network::set_offline(offline);
+        network.network_changed();
+    });
     let rows = VecModel::from_iter(controls.services().map(LinkInfo::from));
     settings.set_integrations(ModelRc::new(rows));
     let connect = controls.clone();
@@ -83,7 +88,7 @@ fn bind(settings: &Settings, controls: impl Controls) {
     settings.on_disconnect(move |id| disconnect.send(id.as_str(), Action::Disconnect));
     settings.on_service_page(move |id| {
         if let Some(service) = controls.services().find(|s| s.id == id.as_str())
-            && let Err(error) = webbrowser::open(service.setup_url)
+            && let Err(error) = crate::network::open(service.setup_url)
         {
             show_error(error.to_string());
         }
@@ -120,6 +125,8 @@ fn custom_services_route_actions_and_updates_by_id_and_keep_live_translations() 
         fn send(&self, id: &str, action: Action) {
             self.0.send((id.to_owned(), action)).unwrap();
         }
+
+        fn network_changed(&self) {}
     }
 
     let ui = super::tests::test_window();

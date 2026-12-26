@@ -1,5 +1,6 @@
 mod adapters;
 mod integrations;
+mod network;
 mod preferences;
 #[cfg(test)]
 mod tests;
@@ -74,6 +75,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let Some(desktop) = desktop::Desktop::new(output_devices, capabilities)? else {
         return Ok(());
     };
+    network::set_offline(desktop.offline());
     let data = dirs::data_local_dir()
         .ok_or("No local data directory")?
         .join("toa");

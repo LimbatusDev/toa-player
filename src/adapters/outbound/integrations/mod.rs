@@ -59,6 +59,7 @@ const REGISTRY: &[Registration] = &[
 enum Message {
     Action(Action),
     Playback(Option<Arc<Play>>),
+    NetworkChanged,
     Shutdown,
 }
 
@@ -123,8 +124,17 @@ impl Controls for Workers {
     }
 
     fn send(&self, id: &str, action: Action) {
+        if crate::network::offline() && !matches!(action, Action::Disconnect) {
+            return;
+        }
         if let Some(worker) = self.0.iter().find(|worker| worker.descriptor.id == id) {
             let _ = worker.tx.send(Message::Action(action));
+        }
+    }
+
+    fn network_changed(&self) {
+        for worker in self.0.iter() {
+            let _ = worker.tx.send(Message::NetworkChanged);
         }
     }
 }
@@ -133,10 +143,24 @@ pub struct Publisher {
     controls: Workers,
     play_id: u64,
     started: u64,
+    private_play: Option<u64>,
+    generation: u64,
 }
 
 impl NowPlaying for Publisher {
     fn publish(&mut self, status: &PlaybackStatus<'_>) {
+        let generation = crate::network::generation();
+        if crate::network::offline()
+            || (generation != self.generation && status.play_id == self.play_id)
+        {
+            self.private_play = Some(status.play_id);
+        }
+        self.generation = generation;
+        // Never scrobble listening time accumulated in offline mode, even if
+        // the user reconnects part-way through that same track.
+        if self.private_play == Some(status.play_id) {
+            return;
+        }
         let now = SystemTime::now();
         if self.play_id != status.play_id {
             self.play_id = status.play_id;
@@ -192,6 +216,8 @@ impl Integrations {
             controls: self.controls.clone(),
             play_id: 0,
             started: 0,
+            private_play: None,
+            generation: crate::network::generation(),
         }
     }
 }
@@ -237,6 +263,71 @@ fn each_registered_id_routes_to_its_own_worker_regardless_of_order() {
             Ok(Message::Action(Action::Confirm))
         ));
     }
+}
+
+#[test]
+fn offline_mode_blocks_existing_clients_and_does_not_replay_private_listens() {
+    use crate::network;
+    use toa_core::domain::{Repeat, Track};
+
+    // The network switch is process-wide. Isolate it from other parallel tests.
+    if std::env::var_os("TOA_TEST_OFFLINE").is_none() {
+        let result = std::process::Command::new(std::env::current_exe().unwrap())
+            .env("TOA_TEST_OFFLINE", "1")
+            .arg("offline_mode_blocks_existing_clients")
+            .output()
+            .unwrap();
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stdout)
+        );
+        return;
+    }
+    let http = super::http_agent(0);
+    let (tx, rx) = mpsc::channel();
+    let mut publisher = Publisher {
+        controls: Workers(Arc::new([Worker {
+            descriptor: &REGISTRY[0].descriptor,
+            tx,
+        }])),
+        play_id: 0,
+        started: 0,
+        private_play: None,
+        generation: network::generation(),
+    };
+    let track = Track {
+        title_tagged: true,
+        title: "Title".into(),
+        artist: "Artist".into(),
+        ..Default::default()
+    };
+    let mut status = PlaybackStatus {
+        track: Some(&track),
+        play_id: 1,
+        listened: Duration::from_secs(180),
+        state: PlaybackState::Playing,
+        position: Duration::ZERO,
+        duration: None,
+        volume: 1.,
+        shuffle: false,
+        repeat: Repeat::Off,
+        upcoming: &[],
+        revision: 1,
+    };
+    network::set_offline(true);
+    assert!(matches!(
+        http.get("http://127.0.0.1:1").call(),
+        Err(ureq::Error::ConnectionFailed)
+    ));
+    publisher.publish(&status);
+    publisher.controls.send("lastfm", Action::Confirm);
+    network::set_offline(false);
+    publisher.publish(&status);
+    assert!(rx.try_recv().is_err());
+    status.play_id += 1;
+    publisher.publish(&status);
+    assert!(matches!(rx.try_recv(), Ok(Message::Playback(Some(_)))));
 }
 
 #[test]

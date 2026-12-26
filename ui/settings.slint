@@ -81,6 +81,8 @@ export global Settings {
     callback choose-podcast-folder();
 
     // General
+    in-out property <bool> offline;
+    callback offline-changed(bool);
     in-out property <bool> keep-playing-on-close: true;
     in-out property <bool> hide-from-dock: false;
     in-out property <bool> mini-player-on-top: true;

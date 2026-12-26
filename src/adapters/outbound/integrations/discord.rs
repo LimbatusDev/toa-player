@@ -84,6 +84,9 @@ fn publish(
     play: Option<&Play>,
     inbox: &Inbox,
 ) -> bool {
+    if crate::network::offline() {
+        return false;
+    }
     if client.is_none() {
         let mut connection = DiscordIpcClient::new(id);
         if connection.connect().is_err() {
@@ -91,7 +94,7 @@ fn publish(
         }
         *client = Some(connection);
     }
-    if !inbox.is_active() {
+    if !inbox.is_active() || crate::network::offline() {
         return false;
     }
     let Some(connection) = client else {
@@ -133,6 +136,22 @@ fn run_loop(
     report(state.clone());
     loop {
         match next_message(deadline) {
+            Some(Message::NetworkChanged) => {
+                close(&mut client);
+                current = None;
+                if !crate::network::offline()
+                    && matches!(
+                        state,
+                        State::Connected(_) | State::Waiting(_) | State::Connecting
+                    )
+                {
+                    deadline = store.account.as_ref().map(|_| Instant::now());
+                } else {
+                    deadline = None;
+                }
+            }
+            None if crate::network::offline() => deadline = None,
+            Some(Message::Playback(_)) if crate::network::offline() => current = None,
             Some(Message::Shutdown) => {
                 close(&mut client);
                 break;

@@ -2,7 +2,7 @@ import { Nav, SettingsTab } from "../navigation.slint";
 import { Settings } from "../settings.slint";
 import { Dropdown, Heading, PillButton, ScrollPane, TabButton } from "../components/controls.slint";
 import { Integrations } from "integrations.slint";
-import { SettingRow, ToggleSwitch } from "../components/settings-controls.slint";
+import { SettingRow, ToggleSwitch, OfflineSwitch } from "../components/settings-controls.slint";
 import { SourceSettings } from "settings-sources.slint";
 import { PlaybackSettings } from "settings-playback.slint";
 import { EqualizerSettings } from "settings-equalizer.slint";
@@ -97,6 +97,7 @@ export component SettingsView inherits ScrollPane {
             if Nav.settings-tab == SettingsTab.shortcuts: ShortcutSettings {}
             if Nav.settings-tab == SettingsTab.general: VerticalLayout {
                 alignment: start;
+                OfflineSwitch {}
 
                 SettingRow {
                     title: @tr("AppWindow" => "Language");
@@ -167,6 +168,7 @@ export component SettingsView inherits ScrollPane {
 
                     PillButton {
                         text: @tr("View releases");
+                        enabled: !Settings.offline;
                         height: 38px;
                         clicked => { Settings.check-updates(); }
                     }

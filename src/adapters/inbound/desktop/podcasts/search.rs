@@ -31,7 +31,7 @@ impl Controller {
         state.on_search_itunes(move |query| {
             let Some(c) = c.upgrade() else { return };
             let term = query.trim().to_owned();
-            if term.is_empty() {
+            if term.is_empty() || c.ui().global::<super::Settings>().get_offline() {
                 return;
             }
             let generation = c.podcasts.borrow_mut().reset_search(&c.ui(), true);

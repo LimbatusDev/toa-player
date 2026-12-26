@@ -414,7 +414,7 @@ impl Controller {
             let Some(c) = c.upgrade() else { return };
             let feed_url = url.trim().to_owned();
             let fallback_artwork = fallback_art.trim().to_owned();
-            if feed_url.is_empty() {
+            if feed_url.is_empty() || c.ui().global::<Settings>().get_offline() {
                 return;
             }
             let covers_dir = {

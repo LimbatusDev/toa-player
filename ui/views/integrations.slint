@@ -61,7 +61,9 @@ component ServiceRow inherits VerticalLayout {
         || status == LinkStatus.sharing-paused || status == LinkStatus.disconnect-failed;
     property <bool> confirming: status == LinkStatus.authorize;
     property <bool> busy: status == LinkStatus.connecting;
-    property <string> message: status == LinkStatus.connected
+    property <string> message: Settings.offline && (status == LinkStatus.connected || status == LinkStatus.retrying || status == LinkStatus.waiting)
+        ? @tr("Sharing paused in offline mode.")
+        : status == LinkStatus.connected
         ? (info.username == "" ? @tr("Connected") : @tr("Connected as {}", info.username))
         : status == LinkStatus.retrying ? @tr("Offline. Saved listens will be retried.")
         : status == LinkStatus.waiting ? Settings.integration-text(info.waiting-message)
@@ -98,7 +100,8 @@ component ServiceRow inherits VerticalLayout {
                 text: root.busy ? @tr("Connecting…") : root.linked ? @tr("Disconnect")
                     : root.editing || root.confirming ? @tr("Cancel") : @tr("Set up");
                 height: 38px;
-                enabled: !root.busy && root.status != LinkStatus.storage-error;
+                enabled: !root.busy && root.status != LinkStatus.storage-error
+                    && (!Settings.offline || root.linked || root.confirming);
                 clicked => {
                     if root.linked || root.confirming {
                         Settings.disconnect(root.info.service);
@@ -109,11 +112,11 @@ component ServiceRow inherits VerticalLayout {
             }
         }
     }
-    if root.editing: Credentials {
+    if root.editing && !Settings.offline: Credentials {
         info: root.info;
         finished => { root.editing = false; }
     }
-    if root.confirming: HorizontalLayout {
+    if root.confirming && !Settings.offline: HorizontalLayout {
         alignment: start;
         PillButton {
             primary: true;
@@ -128,6 +131,9 @@ component ServiceRow inherits VerticalLayout {
 export component Integrations inherits VerticalLayout {
     alignment: start;
     spacing: 18px;
+    if Settings.offline: Hint {
+        text: @tr("Offline mode is on. Turn it off to connect or resume sharing.");
+    }
     for service in Settings.integrations: ServiceRow {
         info: service;
     }

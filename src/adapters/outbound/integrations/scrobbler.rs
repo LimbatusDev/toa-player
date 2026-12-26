@@ -139,6 +139,9 @@ impl<P: Provider> Scrobbler<P> {
     }
 
     fn deadline(&self) -> Option<Instant> {
+        if crate::network::offline() {
+            return None;
+        }
         self.session.as_ref()?;
         let changed = self.playing().map(|p| p.id) != self.announced;
         (changed || self.pending).then(|| self.retry.unwrap_or_else(Instant::now))
@@ -215,19 +218,32 @@ fn run_loop<P: Provider>(mut client: Scrobbler<P>, inbox: Inbox, report: &dyn Fn
     report(state.clone());
     loop {
         let next = match inbox.receive(client.deadline()) {
+            Some(Message::NetworkChanged) => {
+                client.current = None;
+                client.announced = None;
+                client.retry = None;
+                continue;
+            }
             Some(Message::Shutdown) => {
-                if client.announced.is_some()
+                if !crate::network::offline()
+                    && client.announced.is_some()
                     && let Some(session) = &client.session
                 {
                     client.provider.clear(session);
                 }
                 break;
             }
+            Some(Message::Action(Action::Connect { .. } | Action::Confirm))
+                if crate::network::offline() =>
+            {
+                continue;
+            }
             Some(Message::Action(action)) => {
                 report(State::Connecting);
                 state = State::Connecting;
                 client.action(action).map(Some)
             }
+            Some(Message::Playback(_)) | None if crate::network::offline() => continue,
             Some(Message::Playback(play)) => client.playback(play).map(|_| None),
             None => client.flush(),
         };

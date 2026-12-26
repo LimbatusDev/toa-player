@@ -136,6 +136,7 @@ pub struct GeneralSettings {
     pub mini_player_on_top: bool,
     pub use_xwayland: bool,
     pub mpris: bool,
+    pub offline: bool,
     pub notify_track_change: bool,
     pub auto_update: bool,
 }
@@ -149,6 +150,7 @@ impl Default for GeneralSettings {
             mini_player_on_top: true,
             use_xwayland: false,
             mpris: true,
+            offline: false,
             notify_track_change: false,
             auto_update: true,
         }
@@ -157,7 +159,19 @@ impl Default for GeneralSettings {
 
 pub fn load_general(dir: Option<&Path>) -> GeneralSettings {
     let mut general = GeneralSettings::default();
-    for (key, value) in entries(&read(dir, "general").unwrap_or_default()) {
+    let Some(dir) = dir else { return general };
+    let content = match fs::read_to_string(dir.join("general")) {
+        Ok(content) => content,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return general,
+        Err(error) => {
+            // A temporary read failure must not silently re-enable sharing.
+            eprintln!("Cannot read general settings: {error}");
+            general.offline = true;
+            general.mpris = false;
+            return general;
+        }
+    };
+    for (key, value) in entries(&content) {
         match key {
             "open_on_startup" => general.open_on_startup = value == "true",
             "keep_playing_on_close" => general.keep_playing_on_close = value != "false",
@@ -165,6 +179,7 @@ pub fn load_general(dir: Option<&Path>) -> GeneralSettings {
             "mini_player_on_top" => general.mini_player_on_top = value != "false",
             "use_xwayland" => general.use_xwayland = value == "true",
             "mpris" => general.mpris = value != "false",
+            "offline" => general.offline = value == "true",
             "notify_track_change" => general.notify_track_change = value == "true",
             "auto_update" => general.auto_update = value != "false",
             _ => {}
@@ -173,19 +188,21 @@ pub fn load_general(dir: Option<&Path>) -> GeneralSettings {
     general
 }
 
-pub fn save_general(dir: Option<&Path>, general: &GeneralSettings) {
+pub fn save_general(dir: Option<&Path>, general: &GeneralSettings) -> std::io::Result<()> {
     let content = format!(
-        "open_on_startup={}\nkeep_playing_on_close={}\nhide_from_dock={}\nmini_player_on_top={}\nuse_xwayland={}\nmpris={}\nnotify_track_change={}\nauto_update={}\n",
+        "open_on_startup={}\nkeep_playing_on_close={}\nhide_from_dock={}\nmini_player_on_top={}\nuse_xwayland={}\nmpris={}\noffline={}\nnotify_track_change={}\nauto_update={}\n",
         general.open_on_startup,
         general.keep_playing_on_close,
         general.hide_from_dock,
         general.mini_player_on_top,
         general.use_xwayland,
         general.mpris,
+        general.offline,
         general.notify_track_change,
         general.auto_update,
     );
-    write(dir, "general", &content);
+    let dir = dir.ok_or_else(|| std::io::Error::other("No configuration directory"))?;
+    save(dir, "general", content.as_bytes())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -453,11 +470,13 @@ mod tests {
         let mut general = load_general(dir);
         assert!(general.mpris);
         general.mpris = false;
+        assert!(!general.offline);
+        general.offline = true;
         general.keep_playing_on_close = false;
         general.hide_from_dock = true;
         general.mini_player_on_top = false;
         general.use_xwayland = true;
-        save_general(dir, &general);
+        save_general(dir, &general).unwrap();
         save_media_keys(dir, false);
         assert_eq!(load_general(dir), general);
         assert!(general.open_on_startup && general.notify_track_change && !general.auto_update);

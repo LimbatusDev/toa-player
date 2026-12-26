@@ -1,4 +1,5 @@
 import { Theme } from "../theme.slint";
+import { Settings } from "../settings.slint";
 import { Pressable } from "controls.slint";
 import { Motion } from "motion.slint";
 
@@ -67,4 +68,17 @@ export component SettingRow inherits VerticalLayout {
         }
     }
     Divider { }
+}
+
+export component OfflineSwitch inherits SettingRow {
+    title: @tr("Offline mode");
+    subtitle: @tr("Pause internet access and Discord. Music and downloaded episodes stay available. Offline plays are never shared.");
+    ToggleSwitch {
+        label: @tr("Offline mode");
+        checked <=> Settings.offline;
+        toggled(enabled) => {
+            Settings.offline-changed(enabled);
+            Settings.general-changed();
+        }
+    }
 }
