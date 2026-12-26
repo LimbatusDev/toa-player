@@ -72,7 +72,7 @@ struct ActiveDownload {
 }
 
 pub(super) struct Podcasts {
-    store: Option<PodcastStore>,
+    store: Result<PodcastStore, PodcastError>,
     covers_dir: PathBuf,
     podcasts: Vec<Podcast>,
     selected_index: Option<usize>,
@@ -99,15 +99,8 @@ impl Podcasts {
     }
 
     pub(super) fn open(db_path: &Path, covers_dir: PathBuf) -> Self {
-        let store = match PodcastStore::open(db_path) {
-            Ok(store) => Some(store),
-            Err(error) => {
-                eprintln!("Could not open podcast store: {error}");
-                None
-            }
-        };
-        let mut state = Self {
-            store,
+        Self {
+            store: PodcastStore::open(db_path),
             covers_dir,
             podcasts: Vec::new(),
             selected_index: None,
@@ -123,53 +116,51 @@ impl Podcasts {
             search_results: Vec::new(),
             active_episode: None,
             play_id: None,
-        };
-        state.reload_from_store(None);
-        state
+        }
     }
 
-    fn reload_from_store(&mut self, select_feed: Option<&str>) {
-        let Some(store) = self.store.as_ref() else {
-            return;
+    fn reload_from_store(&mut self, select_feed: Option<&str>) -> Result<(), PodcastError> {
+        let store = self.store.as_ref().map_err(Clone::clone)?;
+        let podcasts = store.list_podcasts()?;
+        let selected = select_feed
+            .or_else(|| self.selected_podcast().map(|p| p.feed_url.as_str()))
+            .and_then(|url| podcasts.iter().position(|p| p.feed_url == url))
+            .or_else(|| (!podcasts.is_empty()).then_some(0));
+        // Publish the complete selection only after both reads succeed.
+        let episodes = match selected {
+            Some(i) => self.load_episodes(&podcasts[i])?,
+            None => Vec::new(),
         };
-        let previous_feed = select_feed
-            .map(str::to_owned)
-            .or_else(|| self.selected_podcast().map(|p| p.feed_url.clone()));
-        self.podcasts = store.list_podcasts().unwrap_or_default();
-        self.selected_index = if self.podcasts.is_empty() {
-            None
-        } else {
-            previous_feed
-                .as_deref()
-                .and_then(|url| self.podcasts.iter().position(|p| p.feed_url == url))
-                .or(Some(0))
-        };
-        self.load_episodes();
+        self.podcasts = podcasts;
+        self.selected_index = selected;
+        self.episodes = episodes;
+        Ok(())
     }
 
-    fn load_episodes(&mut self) {
-        self.episodes = match (&self.store, self.selected_podcast()) {
-            (Some(store), Some(show)) => {
-                store.list_episodes(&show.feed_url).unwrap_or_else(|error| {
-                    eprintln!("{error}");
-                    Vec::new()
-                })
-            }
-            _ => Vec::new(),
-        };
+    fn load_episodes(&self, show: &Podcast) -> Result<Vec<Episode>, PodcastError> {
+        let store = self.store.as_ref().map_err(Clone::clone)?;
+        let mut episodes = store.list_episodes(&show.feed_url)?;
         // An unavailable volume can return. Only explicit deletion should
         // clear the persisted path. Check availability once per list load.
-        for ep in &mut self.episodes {
+        for ep in &mut episodes {
             if let Some(path) = ep.local_path.as_ref()
                 && !path.is_file()
             {
                 ep.local_path = None;
             }
         }
+        Ok(episodes)
     }
 
     fn selected_podcast(&self) -> Option<&Podcast> {
         self.selected_index.and_then(|i| self.podcasts.get(i))
+    }
+
+    fn select_podcast(&mut self, index: usize) -> Result<(), PodcastError> {
+        self.episodes = self.load_episodes(&self.podcasts[index])?;
+        self.selected_index = Some(index);
+        self.episode_query.clear();
+        Ok(())
     }
 
     fn episode_index_at(&self, row: i32) -> Option<usize> {
@@ -315,7 +306,7 @@ impl Podcasts {
     }
 
     fn toggle_played(&mut self, ui: &AppWindow, i: usize) {
-        let (Some(store), Some(index)) = (&self.store, self.selected_index) else {
+        let (Ok(store), Some(index)) = (&self.store, self.selected_index) else {
             return;
         };
         let show = &mut self.podcasts[index];
@@ -341,7 +332,7 @@ impl Podcasts {
     }
 
     fn mark_all_played(&mut self, ui: &AppWindow) {
-        let (Some(store), Some(index)) = (&self.store, self.selected_index) else {
+        let (Ok(store), Some(index)) = (&self.store, self.selected_index) else {
             return;
         };
         let show = &mut self.podcasts[index];
@@ -395,11 +386,7 @@ impl Podcasts {
         fetch: FeedFetch,
         cover_path: Option<&Path>,
     ) -> Result<bool, PodcastError> {
-        let Some(store) = self.store.as_mut() else {
-            return Err(PodcastError::Storage(
-                "Podcast database is unavailable".into(),
-            ));
-        };
+        let store = self.store.as_mut().map_err(|error| error.clone())?;
         match fetch {
             FeedFetch::NotModified => {
                 let checked = store.touch_checked(feed_url, cover_path)?;
@@ -436,9 +423,15 @@ fn adjust_unplayed_count(show: &mut Podcast, played: bool) {
 
 impl Controller {
     pub(super) fn bind_podcasts(self: &Rc<Self>, ui: &AppWindow, files: FileActions) {
-        self.podcasts.borrow_mut().sync_ui(ui);
-        self.bind_episode_playback(ui);
         let state = ui.global::<PodcastState>();
+        {
+            let mut pod = self.podcasts.borrow_mut();
+            if let Err(error) = pod.reload_from_store(None) {
+                state.set_status_message(error.to_string().into());
+            }
+            pod.sync_ui(ui);
+        }
+        self.bind_episode_playback(ui);
 
         let c = Rc::downgrade(self);
         state.on_select_podcast(move |index| {
@@ -448,11 +441,12 @@ impl Controller {
             if idx >= pod.podcasts.len() {
                 return;
             }
-            pod.selected_index = Some(idx);
-            pod.episode_query.clear();
-            pod.load_episodes();
             let ui = c.ui();
             let state = ui.global::<PodcastState>();
+            if let Err(error) = pod.select_podcast(idx) {
+                state.set_status_message(error.to_string().into());
+                return;
+            }
             state.set_selected_index(index);
             state.set_episode_query("".into());
             state.set_detail_episode_index(-1);
@@ -569,12 +563,11 @@ impl Controller {
         state.on_unsubscribe_selected(move || {
             let Some(c) = c.upgrade() else { return };
             let mut pod = c.podcasts.borrow_mut();
-            let Some(feed_url) = pod.selected_podcast().map(|p| p.feed_url.clone()) else {
+            let (Some(index), Ok(store)) = (pod.selected_index, &pod.store) else {
                 return;
             };
-            if let Some(store) = pod.store.as_ref()
-                && let Err(error) = store.remove_podcast(&feed_url)
-            {
+            let feed_url = pod.podcasts[index].feed_url.clone();
+            if let Err(error) = store.remove_podcast(&feed_url) {
                 show_error(error.to_string());
                 return;
             }
@@ -593,10 +586,19 @@ impl Controller {
                     download.cancel.store(true, Ordering::Relaxed);
                 }
             }
+            pod.podcasts.remove(index);
+            pod.selected_index = None;
+            pod.episodes.clear();
             pod.episode_query.clear();
-            pod.reload_from_store(None);
             let ui = c.ui();
             let state = ui.global::<PodcastState>();
+            if !pod.podcasts.is_empty()
+                && let Err(error) = pod.select_podcast(0)
+            {
+                state.set_status_message(error.to_string().into());
+            } else {
+                state.set_status_message("".into());
+            }
             state.set_episode_query("".into());
             state.set_detail_episode_index(-1);
             pod.sync_ui(&ui);
@@ -747,7 +749,7 @@ impl Controller {
                 show_error(error.to_string());
                 return;
             }
-            if let Some(store) = pod.store.as_ref()
+            if let Ok(store) = pod.store.as_ref()
                 && let Err(error) = store.set_episode_local_path(&ep.podcast_url, &ep.guid, None)
             {
                 show_error(error.to_string());
@@ -831,8 +833,9 @@ impl Controller {
                 state.set_subscribing_feed("".into());
                 match result {
                     Ok(fetch) => {
-                        if let Err(error) =
-                            pod.apply_feed_fetch(&feed_url, fetch, cover_path.as_deref())
+                        if let Err(error) = pod
+                            .apply_feed_fetch(&feed_url, fetch, cover_path.as_deref())
+                            .and_then(|_| pod.reload_from_store(Some(&feed_url)))
                         {
                             state.set_modal_error(error.to_string().into());
                             return;
@@ -840,7 +843,6 @@ impl Controller {
                         pod.episode_query.clear();
                         state.set_episode_query("".into());
                         state.set_detail_episode_index(-1);
-                        pod.reload_from_store(Some(&feed_url));
                         pod.sync_ui(&ui);
                         state.set_modal_error("".into());
                         state.set_modal_close_token(state.get_modal_close_token() + 1);
@@ -871,7 +873,7 @@ impl Controller {
                 pod.downloading.remove(&(feed_url.clone(), guid.clone()));
                 match result {
                     Ok(path) => {
-                        if let Some(store) = pod.store.as_ref()
+                        if let Ok(store) = pod.store.as_ref()
                             && let Err(error) =
                                 store.set_episode_local_path(&feed_url, &guid, Some(&path))
                         {

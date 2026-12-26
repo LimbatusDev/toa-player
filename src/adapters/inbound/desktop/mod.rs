@@ -121,6 +121,7 @@ impl Controller {
             podcast_refresh: slint::Timer::default(),
             full_window: Cell::default(),
         });
+        controller.bind_podcasts(ui, files);
         controller.render(
             Snapshot::capture(player, Arc::new(player.library().clone())),
             Update::default(),
@@ -128,7 +129,6 @@ impl Controller {
         controller.bind(ui);
         controller.bind_selection(ui, files);
         controller.bind_playlists(ui, files);
-        controller.bind_podcasts(ui, files);
         let c = Rc::downgrade(&controller);
         controller.podcast_refresh.start(
             slint::TimerMode::Repeated,

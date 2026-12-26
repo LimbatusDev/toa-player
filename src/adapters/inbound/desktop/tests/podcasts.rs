@@ -1,4 +1,7 @@
-use super::super::{PodcastState, podcasts::PodcastEvent};
+use super::super::{
+    PodcastState,
+    podcasts::{PodcastEvent, Podcasts},
+};
 use super::*;
 use crate::adapters::outbound::podcasts::{FeedFetch, rss};
 
@@ -41,6 +44,31 @@ fn late_refresh_does_not_restore_an_unsubscribed_show_or_change_selection() {
     assert_eq!(state.get_podcasts().row_count(), 1);
     assert_eq!(state.get_selected_index(), 0);
     assert_eq!(state.get_podcasts().row_data(0).unwrap().title, "A");
+}
+
+#[test]
+fn a_failed_episode_read_keeps_the_previous_selection_visible() {
+    let dir = tempfile::tempdir().unwrap();
+    let ui = test_window();
+    let (controller, _, _) = test_controller(&ui, &test_player(dir.path()));
+    let path = dir.path().join("podcasts.sqlite3");
+    controller
+        .podcasts
+        .replace(Podcasts::open(&path, dir.path().join("covers")));
+    let state = ui.global::<PodcastState>();
+    subscribe(&controller, "B");
+    subscribe(&controller, "A");
+    rusqlite::Connection::open(&path)
+        .unwrap()
+        .execute(
+            "UPDATE podcast_episodes SET title = X'FF' WHERE podcast_url = 'B'",
+            [],
+        )
+        .unwrap();
+    state.invoke_select_podcast(1);
+    assert_eq!(state.get_selected_index(), 0);
+    assert_eq!(state.get_episodes().row_count(), 1);
+    assert!(!state.get_status_message().is_empty());
 }
 
 #[test]

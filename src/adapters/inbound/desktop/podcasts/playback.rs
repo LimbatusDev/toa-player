@@ -80,7 +80,7 @@ impl Podcasts {
             if playing
                 && !self.podcasts.is_empty()
                 && let Some(path) = status.track.and_then(Track::local_path)
-                && let Some(store) = &self.store
+                && let Ok(store) = &self.store
             {
                 match store.progress_for_path(path) {
                     Ok(episode) => self.active_episode = episode,
@@ -104,7 +104,7 @@ impl Podcasts {
             position.abs_diff(active.position_secs) >= 5
                 || (status.state == PlaybackState::Paused && position != active.position_secs)
         };
-        if save && let Some(store) = &self.store {
+        if save && let Ok(store) = &self.store {
             if let Err(error) =
                 store.set_episode_position(&active.feed_url, &active.guid, position, finished)
             {

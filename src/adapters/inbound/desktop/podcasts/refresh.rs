@@ -112,7 +112,10 @@ impl Controller {
             let detail = pod
                 .episode_index_at(state.get_detail_episode_index())
                 .map(|i| pod.episodes[i].guid.clone());
-            pod.reload_from_store(None);
+            if let Err(error) = pod.reload_from_store(None) {
+                state.set_status_message(error.to_string().into());
+                return;
+            }
             pod.sync_ui(&ui);
             let row = detail.and_then(|guid| {
                 pod.visible_episodes
