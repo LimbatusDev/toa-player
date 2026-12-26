@@ -1,5 +1,6 @@
 mod playback;
 mod refresh;
+mod search;
 
 use refresh::Refresh;
 use std::{
@@ -17,10 +18,8 @@ use slint::{ComponentHandle, Image, Model, Rgba8Pixel, SharedPixelBuffer, Shared
 use toa_core::domain::Cover;
 
 use super::{
-    AppWindow, Controller, EpisodeInfo, Event, PodcastInfo, PodcastSearchResult, PodcastState,
-    Settings,
+    AppWindow, Controller, EpisodeInfo, Event, PodcastInfo, PodcastState, Settings,
     artwork::{Artwork, cached_pixels},
-    catalog::normalize,
     show_error,
 };
 use crate::{
@@ -28,7 +27,7 @@ use crate::{
         FileActions,
         outbound::podcasts::{
             Episode, FeedFetch, Podcast, PodcastError, PodcastStore, SearchResult, download,
-            format_duration, itunes, store::EpisodeProgress,
+            format_duration, store::EpisodeProgress,
         },
     },
     preferences,
@@ -77,7 +76,7 @@ pub(super) struct Podcasts {
     podcasts: Vec<Podcast>,
     selected_index: Option<usize>,
     episodes: Vec<Episode>,
-    episode_query: String,
+    episode_search: Vec<[String; 3]>,
     visible_episodes: Vec<usize>,
     episode_model: Rc<VecModel<EpisodeInfo>>,
     downloading: HashMap<(String, String), ActiveDownload>,
@@ -105,7 +104,7 @@ impl Podcasts {
             podcasts: Vec::new(),
             selected_index: None,
             episodes: Vec::new(),
-            episode_query: String::new(),
+            episode_search: Vec::new(),
             visible_episodes: Vec::new(),
             episode_model: Rc::new(VecModel::default()),
             downloading: HashMap::new(),
@@ -133,7 +132,7 @@ impl Podcasts {
         };
         self.podcasts = podcasts;
         self.selected_index = selected;
-        self.episodes = episodes;
+        self.set_episodes(episodes);
         Ok(())
     }
 
@@ -156,10 +155,14 @@ impl Podcasts {
         self.selected_index.and_then(|i| self.podcasts.get(i))
     }
 
+    fn set_episodes(&mut self, episodes: Vec<Episode>) {
+        self.episodes = episodes;
+        self.episode_search.clear();
+    }
+
     fn select_podcast(&mut self, index: usize) -> Result<(), PodcastError> {
-        self.episodes = self.load_episodes(&self.podcasts[index])?;
+        self.set_episodes(self.load_episodes(&self.podcasts[index])?);
         self.selected_index = Some(index);
-        self.episode_query.clear();
         Ok(())
     }
 
@@ -252,20 +255,7 @@ impl Podcasts {
 
     fn sync_episodes_ui(&mut self, ui: &AppWindow) {
         let state = ui.global::<PodcastState>();
-        let query = normalize(self.episode_query.trim());
-        self.visible_episodes = self
-            .episodes
-            .iter()
-            .enumerate()
-            .filter(|(_, ep)| {
-                query.is_empty()
-                    || normalize(&ep.title).contains(&query)
-                    || normalize(&ep.published_at).contains(&query)
-                    || normalize(&ep.description).contains(&query)
-            })
-            .map(|(idx, _)| idx)
-            .collect();
-
+        self.filter_episodes(&state.get_episode_query());
         self.sync_episode_rows();
         let show_art = self
             .selected_podcast()
@@ -354,23 +344,6 @@ impl Podcasts {
         self.sync_podcast_rows(&ui.global::<PodcastState>());
     }
 
-    fn sync_search_results_ui(&self, state: &PodcastState<'_>) {
-        let subscribed: HashSet<&str> = self.podcasts.iter().map(|p| p.feed_url.as_str()).collect();
-        let rows: Vec<PodcastSearchResult> = self
-            .search_results
-            .iter()
-            .map(|item| PodcastSearchResult {
-                title: item.title.clone().into(),
-                author: item.author.clone().into(),
-                genre: item.genre.clone().into(),
-                feed_url: item.feed_url.clone().into(),
-                artwork_url: item.artwork_url.clone().into(),
-                subscribed: subscribed.contains(item.feed_url.as_str()),
-            })
-            .collect();
-        state.set_search_results(Rc::new(VecModel::from(rows)).into());
-    }
-
     fn download_dir(ui: &AppWindow) -> PathBuf {
         let dir = ui.global::<Settings>().get_podcast_download_dir();
         if dir.is_empty() {
@@ -432,6 +405,7 @@ impl Controller {
             pod.sync_ui(ui);
         }
         self.bind_episode_playback(ui);
+        self.bind_podcast_search(ui);
 
         let c = Rc::downgrade(self);
         state.on_select_podcast(move |index| {
@@ -452,60 +426,6 @@ impl Controller {
             state.set_detail_episode_index(-1);
             state.set_status_message("".into());
             pod.sync_episodes_ui(&ui);
-        });
-
-        let c = Rc::downgrade(self);
-        state.on_filter_episodes(move |query| {
-            let Some(c) = c.upgrade() else { return };
-            let mut pod = c.podcasts.borrow_mut();
-            pod.episode_query = query.to_string();
-            let ui = c.ui();
-            let state = ui.global::<PodcastState>();
-            state.set_detail_episode_index(-1);
-            pod.sync_episodes_ui(&ui);
-        });
-
-        let c = Rc::downgrade(self);
-        state.on_clear_search(move || {
-            let Some(c) = c.upgrade() else { return };
-            let mut pod = c.podcasts.borrow_mut();
-            pod.search_generation = pod.search_generation.wrapping_add(1);
-            pod.search_results.clear();
-            let ui = c.ui();
-            let state = ui.global::<PodcastState>();
-            state.set_search_covers(Default::default());
-            state.set_searching(false);
-            state.set_modal_error("".into());
-            pod.sync_search_results_ui(&state);
-        });
-
-        let c = Rc::downgrade(self);
-        state.on_search_itunes(move |query| {
-            let Some(c) = c.upgrade() else { return };
-            let trimmed = query.trim().to_owned();
-            if trimmed.is_empty() {
-                return;
-            }
-            let generation = {
-                let mut pod = c.podcasts.borrow_mut();
-                pod.search_generation = pod.search_generation.wrapping_add(1);
-                pod.search_results.clear();
-                let ui = c.ui();
-                let state = ui.global::<PodcastState>();
-                state.set_search_covers(Default::default());
-                state.set_searching(true);
-                state.set_modal_error("".into());
-                pod.sync_search_results_ui(&state);
-                pod.search_generation
-            };
-            let sender = c.sender.clone();
-            std::thread::spawn(move || {
-                let result = itunes::search(&trimmed);
-                sender.send(Event::Podcast(PodcastEvent::SearchFinished {
-                    generation,
-                    result,
-                }));
-            });
         });
 
         let c = Rc::downgrade(self);
@@ -588,8 +508,7 @@ impl Controller {
             }
             pod.podcasts.remove(index);
             pod.selected_index = None;
-            pod.episodes.clear();
-            pod.episode_query.clear();
+            pod.set_episodes(Vec::new());
             let ui = c.ui();
             let state = ui.global::<PodcastState>();
             if !pod.podcasts.is_empty()
@@ -793,28 +712,9 @@ impl Controller {
         let state = ui.global::<PodcastState>();
         match event {
             PodcastEvent::SearchFinished { generation, result } => {
-                let mut pod = self.podcasts.borrow_mut();
-                if generation != pod.search_generation {
-                    return;
-                }
-                state.set_searching(false);
-                match result {
-                    Ok(results) => {
-                        let urls = results
-                            .iter()
-                            .map(|item| item.artwork_url.clone())
-                            .collect();
-                        pod.search_results = results;
-                        state.set_search_covers(
-                            Artwork::PodcastSearch.remote_model(&ui, urls, None),
-                        );
-                        state.set_modal_error("".into());
-                        pod.sync_search_results_ui(&state);
-                    }
-                    Err(error) => {
-                        state.set_modal_error(error.to_string().into());
-                    }
-                }
+                self.podcasts
+                    .borrow_mut()
+                    .finish_search(&ui, generation, result);
             }
             PodcastEvent::DetailCoverDecoded { generation, pixels } => {
                 let pod = self.podcasts.borrow();
@@ -840,7 +740,6 @@ impl Controller {
                             state.set_modal_error(error.to_string().into());
                             return;
                         }
-                        pod.episode_query.clear();
                         state.set_episode_query("".into());
                         state.set_detail_episode_index(-1);
                         pod.sync_ui(&ui);

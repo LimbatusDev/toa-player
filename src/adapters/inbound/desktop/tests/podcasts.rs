@@ -8,7 +8,7 @@ use crate::adapters::outbound::podcasts::{FeedFetch, rss};
 fn feed(title: &str) -> FeedFetch {
     let xml = format!(
         r#"<rss xmlns:itunes="urn:itunes:podcast"><channel><title>{title}</title><item>
-        <guid>1</guid><title>Épisode</title><itunes:duration>120</itunes:duration>
+        <guid>1</guid><title>Épisode {title}</title><itunes:duration>120</itunes:duration>
         <enclosure url="https://example.org/one.mp3"/>
         </item></channel></rss>"#
     );
@@ -78,7 +78,12 @@ fn episode_search_ignores_accents_and_case() {
     let (controller, _, _) = test_controller(&ui, &test_player(dir.path()));
     let state = ui.global::<PodcastState>();
     subscribe(&controller, "A");
-    state.invoke_filter_episodes("EPISODE".into());
+    state.invoke_filter_episodes("EPISODE A".into());
+    assert_eq!(state.get_episodes().row_count(), 1);
+    subscribe(&controller, "B");
+    state.invoke_filter_episodes("EPISODE A".into());
+    assert_eq!(state.get_episodes().row_count(), 0);
+    state.invoke_filter_episodes("EPISODE B".into());
     assert_eq!(state.get_episodes().row_count(), 1);
 }
 
