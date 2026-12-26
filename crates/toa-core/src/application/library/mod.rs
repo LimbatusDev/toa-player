@@ -89,8 +89,10 @@ impl Library {
         if removed.is_empty() {
             return;
         }
-        self.apply(Vec::new(), removed.clone());
-        Arc::make_mut(&mut self.favorites).retain(|id, _| !removed.contains(id));
+        self.discard(removed);
+        if removed.iter().any(|id| self.favorites.contains_key(id)) {
+            Arc::make_mut(&mut self.favorites).retain(|id, _| !removed.contains(id));
+        }
         self.recent.retain(|id| !removed.contains(id));
         for list in Arc::make_mut(&mut self.playlists).values_mut() {
             if list.iter().any(|id| removed.contains(id)) {
@@ -102,18 +104,29 @@ impl Library {
         }
     }
 
-    pub(super) fn apply(&mut self, tracks: Vec<Arc<Track>>, mut removed: HashSet<TrackId>) {
-        if tracks.is_empty() && removed.is_empty() {
+    fn discard(&mut self, removed: &HashSet<TrackId>) {
+        if !removed.is_empty() {
+            Arc::make_mut(&mut self.tracks.0).retain(|track| !removed.contains(&track.id));
+        }
+    }
+
+    pub(super) fn apply(&mut self, tracks: Vec<Arc<Track>>, removed: HashSet<TrackId>) {
+        if tracks.is_empty() {
+            self.discard(&removed);
             return;
         }
         let existing = Arc::make_mut(&mut self.tracks.0);
-        removed.extend(tracks.iter().map(|t| t.id.clone()));
-        existing.retain(|track| !removed.contains(&track.id));
+        // Initial imports need no index. On rescans, borrow IDs instead of
+        // duplicating every changed path while both snapshots are alive.
+        if !existing.is_empty() {
+            let replaced: HashSet<_> = removed.iter().chain(tracks.iter().map(|t| &t.id)).collect();
+            existing.retain(|track| !replaced.contains(&track.id));
+        }
         if tracks.len() == 1 {
             let track = tracks.into_iter().next().unwrap();
             let at = existing.partition_point(|old| track_order(old, &track).is_lt());
             existing.insert(at, track);
-        } else if !tracks.is_empty() {
+        } else {
             existing.extend(tracks);
             self.sort();
         }
