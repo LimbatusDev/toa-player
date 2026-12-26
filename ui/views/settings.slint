@@ -8,6 +8,7 @@ import { PlaybackSettings } from "settings-playback.slint";
 import { EqualizerSettings } from "settings-equalizer.slint";
 import { AppearanceSettings } from "settings-appearance.slint";
 import { ShortcutSettings } from "settings-shortcuts.slint";
+import { PodcastSettings } from "settings-podcasts.slint";
 
 export component SettingsView inherits ScrollPane {
     in property <string> version;
@@ -42,6 +43,12 @@ export component SettingsView inherits ScrollPane {
                 font-size: 16px;
                 selected: Nav.settings-tab == SettingsTab.sources;
                 clicked => { Nav.settings-tab = SettingsTab.sources; }
+            }
+            TabButton {
+                text: @tr("Podcasts");
+                font-size: 16px;
+                selected: Nav.settings-tab == SettingsTab.podcasts;
+                clicked => { Nav.settings-tab = SettingsTab.podcasts; }
             }
             TabButton {
                 text: @tr("Playback");
@@ -82,6 +89,7 @@ export component SettingsView inherits ScrollPane {
             alignment: start;
 
             if Nav.settings-tab == SettingsTab.sources: SourceSettings {}
+            if Nav.settings-tab == SettingsTab.podcasts: PodcastSettings {}
             if Nav.settings-tab == SettingsTab.integrations: Integrations { }
             if Nav.settings-tab == SettingsTab.playback: PlaybackSettings {}
             if Settings.supports-equalizer && Nav.settings-tab == SettingsTab.equalizer: EqualizerSettings {}

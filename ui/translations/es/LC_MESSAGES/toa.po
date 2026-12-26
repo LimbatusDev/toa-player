@@ -1367,3 +1367,231 @@ msgstr "Eliminar lista"
 msgctxt "PlaylistsView"
 msgid "This removes the playlist only; your songs stay in the library."
 msgstr "Esto solo elimina la lista; tus canciones siguen en la biblioteca."
+
+msgctxt "Sidebar"
+msgid "Podcasts"
+msgstr "Podcasts"
+
+msgctxt "SettingsView"
+msgid "Podcasts"
+msgstr "Podcasts"
+
+msgctxt "PodcastSettings"
+msgid "Enable podcasts"
+msgstr "Activar podcasts"
+
+msgctxt "PodcastSettings"
+msgid "Show Podcasts in the sidebar and check subscribed feeds"
+msgstr "Muestra Podcasts en la barra lateral y revisa los feeds suscritos"
+
+msgctxt "PodcastSettings"
+msgid "Download folder"
+msgstr "Carpeta de descargas"
+
+msgctxt "PodcastSettings"
+msgid "Choose…"
+msgstr "Elegir…"
+
+msgctxt "PodcastSettings"
+msgid "Check for new episodes"
+msgstr "Buscar nuevos episodios"
+
+msgctxt "PodcastSettings"
+msgid "How often to refresh subscribed feeds automatically"
+msgstr "Cada cuánto actualizar los feeds suscritos automáticamente"
+
+msgctxt "PodcastSettings"
+msgid "Manual"
+msgstr "Manual"
+
+msgctxt "PodcastSettings"
+msgid "Every 30 minutes"
+msgstr "Cada 30 minutos"
+
+msgctxt "PodcastSettings"
+msgid "Every hour"
+msgstr "Cada hora"
+
+msgctxt "PodcastSettings"
+msgid "Every 6 hours"
+msgstr "Cada 6 horas"
+
+msgctxt "PodcastSettings"
+msgid "Every 24 hours"
+msgstr "Cada 24 horas"
+
+msgctxt "PodcastRow"
+msgid "{n} episode"
+msgid_plural "{n} episodes"
+msgstr[0] "{n} episodio"
+msgstr[1] "{n} episodios"
+
+msgctxt "EpisodeRow"
+msgid "Downloaded"
+msgstr "Descargado"
+
+msgctxt "EpisodeRow"
+msgid "Played"
+msgstr "Escuchado"
+
+msgctxt "EpisodeRow"
+msgid "Downloading…"
+msgstr "Descargando…"
+
+msgctxt "EpisodeRow"
+msgid "Play"
+msgstr "Reproducir"
+
+msgctxt "EpisodeRow"
+msgid "Download"
+msgstr "Descargar"
+
+msgctxt "SearchResultRow"
+msgid "Subscribed"
+msgstr "Suscrito"
+
+msgctxt "SearchResultRow"
+msgid "Subscribe"
+msgstr "Suscribirse"
+
+msgctxt "PodcastsView"
+msgid "Refreshing…"
+msgstr "Actualizando…"
+
+msgctxt "PodcastsView"
+msgid "Refresh"
+msgstr "Actualizar"
+
+msgctxt "PodcastsView"
+msgid "Add podcast"
+msgstr "Añadir podcast"
+
+msgctxt "PodcastsView"
+msgid "Subscribe to podcasts by searching iTunes or pasting an RSS feed URL."
+msgstr "Suscríbete a podcasts buscando en iTunes o pegando la URL de un feed RSS."
+
+msgctxt "PodcastsView"
+msgid "{n} episode"
+msgid_plural "{n} episodes"
+msgstr[0] "{n} episodio"
+msgstr[1] "{n} episodios"
+
+msgctxt "PodcastsView"
+msgid "Refresh feed"
+msgstr "Actualizar feed"
+
+msgctxt "PodcastsView"
+msgid "Mark all played"
+msgstr "Marcar todos como escuchados"
+
+msgctxt "PodcastsView"
+msgid "No episodes found in this feed."
+msgstr "No se encontraron episodios en este feed."
+
+msgctxt "PodcastsView"
+msgid "Open download folder"
+msgstr "Abrir carpeta de descargas"
+
+msgctxt "PodcastsView"
+msgid "Unsubscribe…"
+msgstr "Cancelar suscripción…"
+
+msgctxt "PodcastsView"
+msgid "Play"
+msgstr "Reproducir"
+
+msgctxt "PodcastsView"
+msgid "Download"
+msgstr "Descargar"
+
+msgctxt "PodcastsView"
+msgid "Mark as unplayed"
+msgstr "Marcar como no escuchado"
+
+msgctxt "PodcastsView"
+msgid "Mark as played"
+msgstr "Marcar como escuchado"
+
+msgctxt "PodcastsView"
+msgid "Delete download"
+msgstr "Eliminar descarga"
+
+msgctxt "PodcastsView"
+msgid "Search iTunes"
+msgstr "Buscar en iTunes"
+
+msgctxt "PodcastsView"
+msgid "Feed URL"
+msgstr "URL del feed"
+
+msgctxt "PodcastsView"
+msgid "Search podcasts in iTunes Store…"
+msgstr "Buscar podcasts en iTunes Store…"
+
+msgctxt "PodcastsView"
+msgid "Searching…"
+msgstr "Buscando…"
+
+msgctxt "PodcastsView"
+msgid "Search"
+msgstr "Buscar"
+
+msgctxt "PodcastsView"
+msgid "Search by podcast name, host, or topic."
+msgstr "Busca por nombre del podcast, presentador o tema."
+
+msgctxt "PodcastsView"
+msgid "RSS feed URL (https://…)"
+msgstr "URL del feed RSS (https://…)"
+
+msgctxt "PodcastsView"
+msgid "Subscribing…"
+msgstr "Suscribiendo…"
+
+msgctxt "PodcastsView"
+msgid "Subscribe"
+msgstr "Suscribirse"
+
+msgctxt "PodcastsView"
+msgid "Unsubscribe from podcast"
+msgstr "Cancelar suscripción al podcast"
+
+msgctxt "PodcastsView"
+msgid "This removes the subscription and episode list. Downloaded files stay on disk."
+msgstr "Esto elimina la suscripción y la lista de episodios. Los archivos descargados permanecen en el disco."
+
+msgctxt "PodcastsView"
+msgid "Unsubscribe"
+msgstr "Cancelar suscripción"
+
+msgctxt "EpisodeRow"
+msgid "Cancel"
+msgstr "Cancelar"
+
+msgctxt "PodcastsView"
+msgid "Details…"
+msgstr "Detalles…"
+
+msgctxt "PodcastsView"
+msgid "Cancel download"
+msgstr "Cancelar descarga"
+
+msgctxt "PodcastsView"
+msgid "No description available for this episode."
+msgstr "No hay descripción disponible para este episodio."
+
+msgctxt "PodcastsView"
+msgid "Search episodes…"
+msgstr "Buscar episodios…"
+
+msgctxt "PodcastsView"
+msgid "No episodes match your search."
+msgstr "Ningún episodio coincide con tu búsqueda."
+
+msgctxt "PodcastsView"
+msgid "Subscribing and fetching episodes…"
+msgstr "Suscribiendo y descargando la lista de episodios…"
+
+msgctxt "PodcastsView"
+msgid "Searching iTunes Store…"
+msgstr "Buscando en iTunes Store…"

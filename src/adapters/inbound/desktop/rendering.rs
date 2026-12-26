@@ -83,6 +83,7 @@ impl Controller {
             }
         }
         let track = status.track;
+        self.on_podcast_playback(&status);
         self.lyrics.borrow_mut().update(
             &ui.global::<super::LyricsState>(),
             &self.sender,

@@ -87,6 +87,81 @@ export global LyricsState {
     callback fetch-lyrics();
 }
 
+export struct PodcastInfo {
+    title: string,
+    author: string,
+    description: string,
+    feed-url: string,
+    episode-count: int,
+    unplayed-count: int,
+}
+
+export struct EpisodeInfo {
+    title: string,
+    summary: string,
+    description: string,
+    meta: string,
+    published: string,
+    duration: string,
+    downloaded: bool,
+    downloading: bool,
+    download-progress: float,
+    download-percent: string,
+    played: bool,
+    playing: bool,
+    progress: float,
+}
+
+export struct PodcastSearchResult {
+    title: string,
+    author: string,
+    genre: string,
+    feed-url: string,
+    artwork-url: string,
+    subscribed: bool,
+}
+
+export global PodcastState {
+    in property <[PodcastInfo]> podcasts;
+    in property <[image]> podcast-covers;
+    in property <int> selected-index: -1;
+    in property <[EpisodeInfo]> episodes;
+    in property <[image]> episode-covers;
+    in-out property <string> episode-query;
+    in property <bool> refreshing;
+    in property <bool> subscribing;
+    in property <string> subscribing-feed;
+    in property <bool> searching;
+    in property <[PodcastSearchResult]> search-results;
+    in property <[image]> search-covers;
+    in property <string> status-message;
+    in property <string> modal-error;
+    in property <int> modal-close-token;
+    in-out property <bool> add-modal-open;
+    in-out property <bool> unsubscribe-modal-open;
+    in-out property <int> detail-episode-index: -1;
+    in property <image> detail-cover;
+    in property <[string]> detail-paragraphs;
+
+    callback select-podcast(int);
+    callback filter-episodes(string);
+    callback refresh-all();
+    callback refresh-selected();
+    callback search-itunes(string);
+    callback clear-search();
+    callback subscribe-feed(string, string);
+    callback unsubscribe-selected();
+    callback download-episode(int);
+    callback cancel-download(int);
+    callback play-episode(int);
+    callback enqueue-episode(int, bool);
+    callback delete-episode-file(int);
+    callback toggle-episode-played(int);
+    callback mark-all-played();
+    callback open-download-folder();
+    callback open-episode-details(int);
+}
+
 export global PlaylistState {
     in property <[string]> playlists;
     in property <[int]> playlist-counts;

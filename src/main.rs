@@ -115,6 +115,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         file_actions(),
         Arc::new(lyrics),
         lrclib::lookup,
+        data,
     )?;
     Ok(())
 }

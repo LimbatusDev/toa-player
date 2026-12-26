@@ -70,6 +70,13 @@ export global Settings {
     in-out property <bool> media-keys: true;
     callback shortcuts-changed();
 
+    // Podcasts
+    in-out property <bool> podcasts-enabled: false;
+    in property <string> podcast-download-dir;
+    in-out property <int> podcast-refresh-index: 2;
+    callback podcasts-settings-changed();
+    callback choose-podcast-folder();
+
     // General
     in-out property <bool> keep-playing-on-close: true;
     in-out property <bool> hide-from-dock: false;

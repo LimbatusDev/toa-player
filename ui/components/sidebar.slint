@@ -39,6 +39,11 @@ export component Sidebar inherits Rectangle {
                 selected: Nav.section == Screen.library;
                 clicked => { Nav.go(Screen.library); }
             }
+            if Settings.podcasts-enabled: TabButton {
+                text: @tr("Podcasts");
+                selected: Nav.section == Screen.podcasts;
+                clicked => { Nav.go(Screen.podcasts); }
+            }
             TabButton {
                 text: @tr("Favorites");
                 selected: Nav.section == Screen.favorites;

@@ -17,6 +17,7 @@ pub(super) enum Artwork {
     Albums,
     Scan,
     Playing,
+    Podcasts,
 }
 
 impl Artwork {
@@ -109,6 +110,7 @@ fn start(ui: slint::Weak<AppWindow>, target: Artwork) -> mpsc::Sender<(Weak<()>,
                     Artwork::Albums => music.get_artwork(),
                     Artwork::Scan => ui.global::<super::Sources>().get_scan_covers(),
                     Artwork::Playing => music.get_current_artwork(),
+                    Artwork::Podcasts => ui.global::<super::PodcastState>().get_podcast_covers(),
                 };
                 let Some(model) = model.as_any().downcast_ref::<Covers>() else {
                     return;
@@ -126,13 +128,22 @@ fn start(ui: slint::Weak<AppWindow>, target: Artwork) -> mpsc::Sender<(Weak<()>,
     tx
 }
 
+fn open_image(path: &std::path::Path) -> Option<image::DynamicImage> {
+    image::ImageReader::open(path)
+        .ok()?
+        .with_guessed_format()
+        .ok()?
+        .decode()
+        .ok()
+}
+
 fn decode(cover: &Cover, thumbnail: bool) -> Option<SharedPixelBuffer<Rgba8Pixel>> {
     let mut image = cover
         .thumbnail
         .as_ref()
         .filter(|_| thumbnail)
-        .and_then(|p| image::open(p).ok())
-        .or_else(|| image::open(&cover.path).ok())?;
+        .and_then(|p| open_image(p))
+        .or_else(|| open_image(&cover.path))?;
     let limit = if thumbnail { 220 } else { 800 };
     if image.width().max(image.height()) > limit {
         image = image.thumbnail(limit, limit);

@@ -12,6 +12,7 @@ mod linux;
 mod lyrics;
 mod navigation;
 mod playlists;
+mod podcasts;
 mod queue;
 mod rendering;
 mod scan;
@@ -63,6 +64,7 @@ enum Event {
     OutputSelected(Option<String>),
     Updated(Snapshot, Update),
     Indexed(SearchIndex),
+    Podcast(podcasts::PodcastEvent),
     Error(DesktopError),
 }
 
@@ -87,9 +89,11 @@ struct Controller {
     drops: linux::Drops,
     catalog: RefCell<Catalog>,
     playlists: RefCell<playlists::Playlists>,
+    podcasts: RefCell<podcasts::Podcasts>,
     lyrics: RefCell<lyrics::Lyrics>,
     playback: rendering::PlaybackView,
     equalizer_save: slint::Timer,
+    podcast_refresh: slint::Timer,
     normal_size: Cell<LogicalSize>,
 }
 
@@ -101,6 +105,7 @@ impl Controller {
         jobs: mpsc::Sender<Job>,
         files: FileActions,
         lyrics: lyrics::Lyrics,
+        data_dir: &std::path::Path,
     ) -> Rc<Self> {
         let controller = Rc::new(Self {
             jobs,
@@ -109,9 +114,11 @@ impl Controller {
             drops: linux::Drops::default(),
             catalog: RefCell::new(Catalog::default()),
             playlists: RefCell::default(),
+            podcasts: RefCell::new(podcasts::Podcasts::new(data_dir)),
             lyrics: RefCell::new(lyrics),
             playback: rendering::PlaybackView::new(&ui.global::<Music>()),
             equalizer_save: slint::Timer::default(),
+            podcast_refresh: slint::Timer::default(),
             normal_size: Cell::new(LogicalSize::new(1280., 820.)),
         });
         controller.render(
@@ -121,6 +128,18 @@ impl Controller {
         controller.bind(ui);
         controller.bind_selection(ui, files);
         controller.bind_playlists(ui, files);
+        controller.bind_podcasts(ui, files);
+        let c = Rc::downgrade(&controller);
+        controller.podcast_refresh.start(
+            slint::TimerMode::Repeated,
+            Duration::from_secs(60),
+            move || {
+                if let Some(c) = c.upgrade() {
+                    c.check_podcast_auto_refresh();
+                }
+            },
+        );
+        controller.check_podcast_auto_refresh();
         Self::show_catalogs(ui, player.catalog_settings());
         controller.bind_catalogs(ui);
         controller.bind_navigation(ui);
@@ -149,6 +168,7 @@ impl Controller {
             Event::Scan(scan) => self.scanned(scan),
             Event::Updated(snapshot, update) => self.render(snapshot, update),
             Event::Indexed(index) => self.catalog.borrow_mut().indexed(&self.ui(), index),
+            Event::Podcast(event) => self.handle_podcast_event(event),
             Event::Error(error) => show_error(error.message(&self.ui())),
             Event::Outputs(devices) => settings::refresh_outputs(&self.ui(), devices),
             Event::OutputSelected(device) => settings::confirm_output(&self.ui(), device),
@@ -289,6 +309,7 @@ impl Desktop {
         files: FileActions,
         lyrics: Arc<dyn LyricsProvider>,
         online: LyricsLookup,
+        data_dir: std::path::PathBuf,
     ) -> Result<(), slint::PlatformError> {
         let Self {
             ui,
@@ -306,6 +327,7 @@ impl Desktop {
             jobs,
             files,
             lyrics::Lyrics::new(lyrics, Some(online)),
+            &data_dir,
         );
         let c = controller.clone();
         ui.on_pump(move || {

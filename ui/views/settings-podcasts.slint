@@ -1,0 +1,50 @@
+import { Settings } from "../settings.slint";
+import { Dropdown, PillButton } from "../components/controls.slint";
+import { SettingRow, ToggleSwitch } from "../components/settings-controls.slint";
+
+export component PodcastSettings inherits VerticalLayout {
+    alignment: start;
+
+    SettingRow {
+        title: @tr("Enable podcasts");
+        subtitle: @tr("Show Podcasts in the sidebar and check subscribed feeds");
+
+        ToggleSwitch {
+            label: @tr("Enable podcasts");
+            checked <=> Settings.podcasts-enabled;
+            toggled(_) => { Settings.podcasts-settings-changed(); }
+        }
+    }
+
+    if Settings.podcasts-enabled: SettingRow {
+        title: @tr("Download folder");
+        subtitle: Settings.podcast-download-dir;
+
+        PillButton {
+            text: @tr("Choose…");
+            height: 38px;
+            clicked => { Settings.choose-podcast-folder(); }
+        }
+    }
+
+    if Settings.podcasts-enabled: SettingRow {
+        title: @tr("Check for new episodes");
+        subtitle: @tr("How often to refresh subscribed feeds automatically");
+
+        Dropdown {
+            label: @tr("Check for new episodes");
+            model: [
+                @tr("Manual"),
+                @tr("Every 30 minutes"),
+                @tr("Every hour"),
+                @tr("Every 6 hours"),
+                @tr("Every 24 hours"),
+            ];
+            current-index: Settings.podcast-refresh-index;
+            selected(index) => {
+                Settings.podcast-refresh-index = index;
+                Settings.podcasts-settings-changed();
+            }
+        }
+    }
+}

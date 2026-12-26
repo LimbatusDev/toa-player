@@ -1,0 +1,348 @@
+//! Dedicated SQLite store for podcast subscriptions and episodes.
+
+use std::path::{Path, PathBuf};
+
+use rusqlite::{Connection, params};
+
+use super::{Episode, ParsedFeed, Podcast, PodcastError, unix_seconds};
+
+const SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS podcasts (
+    feed_url TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    author TEXT NOT NULL DEFAULT '',
+    description TEXT NOT NULL DEFAULT '',
+    artwork_url TEXT NOT NULL DEFAULT '',
+    cover_path TEXT,
+    etag TEXT,
+    last_modified TEXT,
+    last_checked_at INTEGER NOT NULL DEFAULT 0,
+    added_at INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS podcast_episodes (
+    podcast_url TEXT NOT NULL,
+    guid TEXT NOT NULL,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    artwork_url TEXT NOT NULL DEFAULT '',
+    audio_url TEXT NOT NULL,
+    published_at TEXT NOT NULL DEFAULT '',
+    published_ts INTEGER NOT NULL DEFAULT 0,
+    duration_secs INTEGER,
+    local_path TEXT,
+    played INTEGER NOT NULL DEFAULT 0,
+    position_secs INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (podcast_url, guid),
+    FOREIGN KEY (podcast_url) REFERENCES podcasts(feed_url) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS podcast_episodes_order
+    ON podcast_episodes(podcast_url, published_ts DESC);
+";
+
+pub struct PodcastStore {
+    conn: Connection,
+}
+
+impl PodcastStore {
+    pub fn open(path: &Path) -> Result<Self, PodcastError> {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| PodcastError::Io(e.to_string()))?;
+        }
+        let conn = Connection::open(path).map_err(store_err)?;
+        conn.pragma_update(None, "foreign_keys", "ON")
+            .map_err(store_err)?;
+        conn.execute_batch(SCHEMA).map_err(store_err)?;
+        let _ = conn.execute(
+            "ALTER TABLE podcast_episodes ADD COLUMN artwork_url TEXT NOT NULL DEFAULT ''",
+            [],
+        );
+        Ok(Self { conn })
+    }
+
+    pub fn list_podcasts(&self) -> Result<Vec<Podcast>, PodcastError> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT p.feed_url, p.title, p.author, p.description, p.artwork_url,
+                        p.cover_path, p.etag, p.last_modified, p.last_checked_at,
+                        COUNT(e.guid) AS ep_count,
+                        COALESCE(SUM(CASE WHEN e.played = 0 THEN 1 ELSE 0 END), 0) AS unplayed_count
+                 FROM podcasts p
+                 LEFT JOIN podcast_episodes e ON e.podcast_url = p.feed_url
+                 GROUP BY p.feed_url
+                 ORDER BY LOWER(p.title), p.added_at",
+            )
+            .map_err(store_err)?;
+        let rows = stmt
+            .query_map([], |row| {
+                let cover_path: Option<String> = row.get(5)?;
+                Ok(Podcast {
+                    feed_url: row.get(0)?,
+                    title: row.get(1)?,
+                    author: row.get(2)?,
+                    description: row.get(3)?,
+                    artwork_url: row.get(4)?,
+                    cover_path: cover_path.filter(|s| !s.is_empty()).map(PathBuf::from),
+                    etag: row.get(6)?,
+                    last_modified: row.get(7)?,
+                    last_checked_at: row.get(8)?,
+                    episode_count: row.get::<_, i64>(9)?.max(0) as usize,
+                    unplayed_count: row.get::<_, i64>(10)?.max(0) as usize,
+                })
+            })
+            .map_err(store_err)?;
+        rows.collect::<rusqlite::Result<_>>().map_err(store_err)
+    }
+
+    pub fn list_episodes(&self, feed_url: &str) -> Result<Vec<Episode>, PodcastError> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT podcast_url, guid, title, description, artwork_url, audio_url, published_at,
+                        duration_secs, local_path, played, position_secs
+                 FROM podcast_episodes
+                 WHERE podcast_url = ?1
+                 ORDER BY published_ts DESC, rowid ASC",
+            )
+            .map_err(store_err)?;
+        let rows = stmt
+            .query_map([feed_url], |row| {
+                let duration: Option<i64> = row.get(7)?;
+                let local_path: Option<String> = row.get(8)?;
+                Ok(Episode {
+                    podcast_url: row.get(0)?,
+                    guid: row.get(1)?,
+                    title: row.get(2)?,
+                    description: row.get(3)?,
+                    artwork_url: row.get(4)?,
+                    audio_url: row.get(5)?,
+                    published_at: row.get(6)?,
+                    duration_secs: duration.map(|d| d.max(0) as u64),
+                    local_path: local_path.filter(|s| !s.is_empty()).map(PathBuf::from),
+                    played: row.get::<_, i64>(9)? != 0,
+                    position_secs: row.get::<_, i64>(10)?.max(0) as u64,
+                })
+            })
+            .map_err(store_err)?;
+        rows.collect::<rusqlite::Result<_>>().map_err(store_err)
+    }
+
+    pub fn upsert_feed(
+        &mut self,
+        feed_url: &str,
+        feed: &ParsedFeed,
+        cover_path: Option<&Path>,
+        etag: Option<&str>,
+        last_modified: Option<&str>,
+    ) -> Result<(), PodcastError> {
+        let now = unix_seconds();
+        let cover_str = cover_path.map(|p| p.to_string_lossy().into_owned());
+        let tx = self.conn.transaction().map_err(store_err)?;
+        tx.execute(
+            "INSERT INTO podcasts (
+                feed_url, title, author, description, artwork_url, cover_path,
+                etag, last_modified, last_checked_at, added_at
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9)
+             ON CONFLICT(feed_url) DO UPDATE SET
+                title = excluded.title,
+                author = excluded.author,
+                description = excluded.description,
+                artwork_url = CASE WHEN excluded.artwork_url != '' THEN excluded.artwork_url ELSE podcasts.artwork_url END,
+                cover_path = COALESCE(excluded.cover_path, podcasts.cover_path),
+                etag = excluded.etag,
+                last_modified = excluded.last_modified,
+                last_checked_at = excluded.last_checked_at",
+            params![
+                feed_url,
+                feed.title,
+                feed.author,
+                feed.description,
+                feed.artwork_url,
+                cover_str,
+                etag,
+                last_modified,
+                now,
+            ],
+        )
+        .map_err(store_err)?;
+
+        for ep in &feed.episodes {
+            tx.execute(
+                "INSERT INTO podcast_episodes (
+                    podcast_url, guid, title, description, artwork_url, audio_url,
+                    published_at, published_ts, duration_secs
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+                 ON CONFLICT(podcast_url, guid) DO UPDATE SET
+                    title = excluded.title,
+                    description = excluded.description,
+                    artwork_url = CASE WHEN excluded.artwork_url != '' THEN excluded.artwork_url ELSE podcast_episodes.artwork_url END,
+                    audio_url = excluded.audio_url,
+                    published_at = excluded.published_at,
+                    published_ts = excluded.published_ts,
+                    duration_secs = COALESCE(excluded.duration_secs, podcast_episodes.duration_secs)",
+                params![
+                    feed_url,
+                    ep.guid,
+                    ep.title,
+                    ep.description,
+                    ep.artwork_url,
+                    ep.audio_url,
+                    ep.published_at,
+                    ep.published_ts,
+                    ep.duration_secs.map(|d| d as i64),
+                ],
+            )
+            .map_err(store_err)?;
+        }
+        tx.commit().map_err(store_err)
+    }
+
+    pub fn touch_checked(&self, feed_url: &str) -> Result<(), PodcastError> {
+        self.conn
+            .execute(
+                "UPDATE podcasts SET last_checked_at = ?1 WHERE feed_url = ?2",
+                params![unix_seconds(), feed_url],
+            )
+            .map_err(store_err)?;
+        Ok(())
+    }
+
+    pub fn remove_podcast(&self, feed_url: &str) -> Result<(), PodcastError> {
+        self.conn
+            .execute("DELETE FROM podcasts WHERE feed_url = ?1", [feed_url])
+            .map_err(store_err)?;
+        Ok(())
+    }
+
+    pub fn set_episode_local_path(
+        &self,
+        feed_url: &str,
+        guid: &str,
+        path: Option<&Path>,
+    ) -> Result<(), PodcastError> {
+        let path_str = path.map(|p| p.to_string_lossy().into_owned());
+        self.conn
+            .execute(
+                "UPDATE podcast_episodes SET local_path = ?1 WHERE podcast_url = ?2 AND guid = ?3",
+                params![path_str, feed_url, guid],
+            )
+            .map_err(store_err)?;
+        Ok(())
+    }
+
+    pub fn set_episode_played(
+        &self,
+        feed_url: &str,
+        guid: &str,
+        played: bool,
+    ) -> Result<(), PodcastError> {
+        let position = if played { Some(0_i64) } else { None };
+        if let Some(pos) = position {
+            self.conn
+                .execute(
+                    "UPDATE podcast_episodes SET played = 1, position_secs = ?1 WHERE podcast_url = ?2 AND guid = ?3",
+                    params![pos, feed_url, guid],
+                )
+                .map_err(store_err)?;
+        } else {
+            self.conn
+                .execute(
+                    "UPDATE podcast_episodes SET played = 0 WHERE podcast_url = ?1 AND guid = ?2",
+                    params![feed_url, guid],
+                )
+                .map_err(store_err)?;
+        }
+        Ok(())
+    }
+
+    pub fn set_episode_position(
+        &self,
+        feed_url: &str,
+        guid: &str,
+        position_secs: u64,
+        played: bool,
+    ) -> Result<(), PodcastError> {
+        self.conn
+            .execute(
+                "UPDATE podcast_episodes SET position_secs = ?1, played = ?2 WHERE podcast_url = ?3 AND guid = ?4",
+                params![position_secs as i64, i64::from(played), feed_url, guid],
+            )
+            .map_err(store_err)?;
+        Ok(())
+    }
+
+    pub fn mark_all_played(&self, feed_url: &str) -> Result<(), PodcastError> {
+        self.conn
+            .execute(
+                "UPDATE podcast_episodes SET played = 1, position_secs = 0 WHERE podcast_url = ?1",
+                [feed_url],
+            )
+            .map_err(store_err)?;
+        Ok(())
+    }
+}
+
+fn store_err(error: rusqlite::Error) -> PodcastError {
+    PodcastError::Storage(error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::adapters::outbound::podcasts::ParsedEpisode;
+
+    #[test]
+    fn stores_updates_and_deletes_podcasts_preserving_episode_state() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = PodcastStore::open(&dir.path().join("podcasts.sqlite3")).unwrap();
+        let feed = ParsedFeed {
+            title: "Tech Talk".into(),
+            author: "Host".into(),
+            description: "Weekly show".into(),
+            artwork_url: "https://localhost/art.jpg".into(),
+            episodes: vec![ParsedEpisode {
+                guid: "ep-1".into(),
+                title: "First".into(),
+                description: "Intro".into(),
+                artwork_url: String::new(),
+                audio_url: "https://localhost/ep1.mp3".into(),
+                published_at: "2025-12-20".into(),
+                published_ts: 1_766_188_800,
+                duration_secs: Some(600),
+            }],
+        };
+
+        store
+            .upsert_feed("https://localhost/feed.xml", &feed, None, Some("e1"), None)
+            .unwrap();
+        store
+            .set_episode_local_path(
+                "https://localhost/feed.xml",
+                "ep-1",
+                Some(Path::new("/tmp/ep1.mp3")),
+            )
+            .unwrap();
+        store
+            .set_episode_position("https://localhost/feed.xml", "ep-1", 120, false)
+            .unwrap();
+
+        // Refreshing the feed preserves downloaded file path and resume position.
+        store
+            .upsert_feed("https://localhost/feed.xml", &feed, None, Some("e2"), None)
+            .unwrap();
+        let podcasts = store.list_podcasts().unwrap();
+        assert_eq!(podcasts.len(), 1);
+        assert_eq!(podcasts[0].episode_count, 1);
+        assert_eq!(podcasts[0].unplayed_count, 1);
+
+        let episodes = store.list_episodes("https://localhost/feed.xml").unwrap();
+        assert_eq!(episodes[0].local_path.as_deref(), Some(Path::new("/tmp/ep1.mp3")));
+        assert_eq!(episodes[0].position_secs, 120);
+
+        store.mark_all_played("https://localhost/feed.xml").unwrap();
+        assert_eq!(store.list_podcasts().unwrap()[0].unplayed_count, 0);
+
+        store.remove_podcast("https://localhost/feed.xml").unwrap();
+        assert!(store.list_podcasts().unwrap().is_empty());
+    }
+}

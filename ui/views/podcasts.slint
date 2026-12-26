@@ -1,0 +1,1184 @@
+import { Music, PodcastState, PodcastInfo, EpisodeInfo, PodcastSearchResult } from "../music.slint";
+import { Nav, Screen } from "../navigation.slint";
+import { Theme } from "../theme.slint";
+import { Heading, IconButton, PillButton, Pressable, ListView, SectionTitle, TabButton } from "../components/controls.slint";
+import { Cover } from "../components/art.slint";
+import { Icon, IconName } from "../components/icons.slint";
+import { MoreButton } from "../components/detail-header.slint";
+import { DangerPill, DeleteConfirmation, MenuHeader, MenuItem, MenuOverlay, MenuPanel } from "../components/menus.slint";
+import { Motion } from "../components/motion.slint";
+import { SearchField } from "../components/search-field.slint";
+
+component PodcastRow inherits Pressable {
+    in property <PodcastInfo> podcast;
+    in property <image> art;
+    in property <bool> selected;
+    callback open-menu(length, length);
+
+    height: 64px;
+    border-radius: 8px;
+    label: podcast.title;
+    background: selected ? Theme.bed : (self.hovered || more-btn.hovered) ? Theme.surface : transparent;
+    pointer-clicked(toggle, range, menu, x, y) => {
+        if menu {
+            root.open-menu(x, y);
+            return true;
+        }
+        return false;
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 6px;
+        spacing: 10px;
+        VerticalLayout {
+            alignment: center;
+            Cover {
+                width: 44px;
+                height: 44px;
+                border-radius: 6px;
+                art: root.art;
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Text {
+                text: root.podcast.title;
+                font-size: 14px;
+                font-weight: root.selected ? 700 : 500;
+                color: root.selected ? Theme.accent : Theme.ink;
+                overflow: elide;
+            }
+            Text {
+                text: root.podcast.author != ""
+                    ? root.podcast.author
+                    : @tr("{n} episode" | "{n} episodes" % root.podcast.episode-count);
+                font-size: 12px;
+                color: Theme.muted;
+                overflow: elide;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            more-btn := MoreButton {
+                visible: root.hovered || root.selected || self.hovered;
+                open-menu(x, y) => { root.open-menu(x, y); }
+            }
+        }
+    }
+}
+
+component DownloadProgressButton inherits Rectangle {
+    in property <float> progress: -1;
+    in property <string> percent;
+    out property <bool> hovered: area.has-hover;
+    callback cancel();
+
+    height: 34px;
+    min-width: 112px;
+    border-radius: 17px;
+    clip: true;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: area.has-hover ? Theme.accent : Theme.line;
+
+    if root.progress >= 0: Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width * clamp(root.progress, 0.0, 1.0);
+        height: parent.height;
+        background: Theme.accent;
+        opacity: area.has-hover ? 0.16 : 0.24;
+    }
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        alignment: center;
+        Text {
+            text: area.has-hover
+                ? @tr("EpisodeRow" => "Cancel")
+                : (root.percent != "" ? root.percent : @tr("EpisodeRow" => "Downloading…"));
+            font-size: 13px;
+            font-weight: 600;
+            color: area.has-hover ? Theme.accent : Theme.ink;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+
+    area := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.cancel(); }
+    }
+}
+
+// Song-list-style cover with hover overlay for play/pause, download, or cancel-download.
+component EpisodeCoverAction inherits Rectangle {
+    in property <image> art;
+    in property <image> fallback-art;
+    in property <bool> downloaded;
+    in property <bool> downloading;
+    in property <float> download-progress: -1;
+    in property <string> download-percent;
+    in property <bool> playing;
+    in property <bool> row-hovered;
+    out property <bool> hovered: touch.has-hover;
+    callback primary-action();
+    callback cancel-download();
+
+    property <bool> playing-here: playing && Music.playing;
+    property <bool> show-overlay: row-hovered || touch.has-hover || downloading || playing-here;
+
+    width: 44px;
+    height: 44px;
+    border-radius: 4px;
+    clip: true;
+
+    Cover {
+        width: parent.width;
+        height: parent.height;
+        border-radius: 4px;
+        art: root.art.width > 0 ? root.art : root.fallback-art;
+    }
+
+    if root.show-overlay: Rectangle {
+        width: parent.width;
+        height: parent.height;
+        border-radius: 4px;
+        background: #070B4099;
+    }
+
+    if root.downloading && root.download-progress >= 0: Rectangle {
+        x: 0;
+        y: parent.height - 4px;
+        width: parent.width * clamp(root.download-progress, 0.0, 1.0);
+        height: 4px;
+        background: Theme.accent;
+    }
+
+    if root.downloading && !touch.has-hover: Text {
+        width: parent.width;
+        height: parent.height;
+        text: root.download-percent != "" ? root.download-percent : "…";
+        font-size: 11px;
+        font-weight: 700;
+        color: #FFF9EC;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    if root.downloading && touch.has-hover: Icon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        name: IconName.close;
+        size: 18px;
+        color: #FFF9EC;
+    }
+
+    if !root.downloading && root.show-overlay: Icon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        name: root.downloaded
+            ? (root.playing-here ? IconName.pause : IconName.play)
+            : IconName.download;
+        size: 17px;
+        color: #FFF9EC;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            if root.downloading {
+                root.cancel-download();
+            } else if root.playing {
+                Music.toggle-playback();
+            } else {
+                root.primary-action();
+            }
+        }
+    }
+}
+
+component EpisodeRow inherits Pressable {
+    in property <EpisodeInfo> episode;
+    in property <image> art;
+    in property <image> fallback-art;
+    callback primary-action();
+    callback cancel-download();
+    callback open-menu(length, length);
+
+    property <bool> child-hovered: cover-action.hovered || more-btn.hovered;
+
+    height: 64px;
+    label: episode.title;
+    background: episode.playing ? Theme.bed : (self.hovered || child-hovered) ? Theme.surface : transparent;
+    animate background { duration: Motion.hover; easing: ease-out; }
+    pointer-clicked(toggle, range, menu, x, y) => {
+        if menu {
+            root.open-menu(x, y);
+            return true;
+        }
+        return false;
+    }
+
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 4px;
+        spacing: 12px;
+
+        VerticalLayout {
+            alignment: center;
+            cover-action := EpisodeCoverAction {
+                art: root.art;
+                fallback-art: root.fallback-art;
+                downloaded: root.episode.downloaded;
+                downloading: root.episode.downloading;
+                download-progress: root.episode.download-progress;
+                download-percent: root.episode.download-percent;
+                playing: root.episode.playing;
+                row-hovered: root.hovered || root.child-hovered;
+                primary-action => { root.primary-action(); }
+                cancel-download => { root.cancel-download(); }
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+
+            HorizontalLayout {
+                alignment: start;
+                spacing: 7px;
+                if !root.episode.played: VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 6px;
+                        height: 6px;
+                        border-radius: 3px;
+                        background: Theme.accent;
+                    }
+                }
+                Text {
+                    horizontal-stretch: 1;
+                    text: root.episode.title;
+                    font-size: 15px;
+                    font-weight: root.episode.playing ? 700 : 600;
+                    color: root.episode.playing ? Theme.accent : Theme.ink;
+                    overflow: elide;
+                }
+            }
+
+            if root.episode.published != "" || root.episode.downloading: Text {
+                text: root.episode.downloading
+                    ? (root.episode.published != ""
+                        ? root.episode.published + " · " + (root.episode.download-percent != "" ? root.episode.download-percent : @tr("EpisodeRow" => "Downloading…"))
+                        : (root.episode.download-percent != "" ? root.episode.download-percent : @tr("EpisodeRow" => "Downloading…")))
+                    : root.episode.published;
+                font-size: 12px;
+                color: root.episode.downloading ? Theme.accent : Theme.muted;
+                horizontal-alignment: left;
+                overflow: elide;
+            }
+        }
+
+        if root.episode.duration != "": Text {
+            text: root.episode.duration;
+            color: Theme.muted;
+            vertical-alignment: center;
+        }
+
+        VerticalLayout {
+            alignment: center;
+            more-btn := MoreButton {
+                open-menu(x, y) => { root.open-menu(x, y); }
+            }
+        }
+    }
+
+    Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.line;
+    }
+}
+
+component SearchResultRow inherits Rectangle {
+    in property <PodcastSearchResult> item;
+    in property <image> art;
+    in property <bool> busy;
+    in property <bool> subscribing-this;
+    callback subscribe();
+
+    height: 68px;
+    border-radius: 8px;
+    background: touch.has-hover ? Theme.surface : transparent;
+
+    touch := TouchArea { }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            Cover {
+                width: 48px;
+                height: 48px;
+                border-radius: 6px;
+                art: root.art;
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Text {
+                text: root.item.title;
+                font-size: 14px;
+                font-weight: 600;
+                color: Theme.ink;
+                overflow: elide;
+            }
+            Text {
+                text: root.item.genre != ""
+                    ? root.item.author + " · " + root.item.genre
+                    : root.item.author;
+                font-size: 12px;
+                color: Theme.muted;
+                overflow: elide;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            PillButton {
+                height: 34px;
+                primary: !root.item.subscribed;
+                enabled: !root.item.subscribed && !root.busy;
+                text: root.item.subscribed
+                    ? @tr("Subscribed")
+                    : (root.subscribing-this ? @tr("PodcastsView" => "Subscribing…") : @tr("Subscribe"));
+                clicked => { root.subscribe(); }
+            }
+        }
+    }
+}
+
+export component PodcastsView inherits Rectangle {
+    property <bool> has-podcast: PodcastState.selected-index >= 0 && PodcastState.selected-index < PodcastState.podcasts.length;
+    property <PodcastInfo> current-podcast: has-podcast ? PodcastState.podcasts[PodcastState.selected-index] : {
+        title: "",
+        author: "",
+        description: "",
+        feed-url: "",
+        episode-count: 0,
+        unplayed-count: 0,
+    };
+    property <image> current-cover: PodcastState.podcast-covers[PodcastState.selected-index];
+    property <length> sidebar-width: min(300px, max(250px, root.width * 0.27));
+
+    property <bool> podcast-menu-open;
+    property <bool> episode-menu-open;
+    property <int> episode-menu-index: -1;
+    property <length> menu-x;
+    property <length> menu-y;
+
+    function close-overlays() {
+        root.podcast-menu-open = false;
+        root.episode-menu-open = false;
+        root.episode-menu-index = -1;
+        PodcastState.add-modal-open = false;
+        PodcastState.unsubscribe-modal-open = false;
+        PodcastState.detail-episode-index = -1;
+        Nav.editing = false;
+    }
+
+    function open-add-modal() {
+        root.close-overlays();
+        PodcastState.clear-search();
+        PodcastState.add-modal-open = true;
+    }
+
+    function open-podcast-menu(index: int, abs-x: length, abs-y: length) {
+        if index != PodcastState.selected-index {
+            PodcastState.select-podcast(index);
+        }
+        root.episode-menu-open = false;
+        root.menu-x = abs-x - root.absolute-position.x;
+        root.menu-y = abs-y - root.absolute-position.y;
+        root.podcast-menu-open = true;
+    }
+
+    function open-episode-menu(index: int, abs-x: length, abs-y: length) {
+        root.podcast-menu-open = false;
+        root.episode-menu-index = index;
+        root.menu-x = abs-x - root.absolute-position.x;
+        root.menu-y = abs-y - root.absolute-position.y;
+        root.episode-menu-open = true;
+    }
+
+    VerticalLayout {
+        padding-top: 36px;
+
+        HorizontalLayout {
+            padding-left: 40px;
+            padding-right: 40px;
+            padding-bottom: 16px;
+            vertical-stretch: 0;
+            spacing: 12px;
+            Heading {
+                text: @tr("Sidebar" => "Podcasts");
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            if PodcastState.podcasts.length > 0: VerticalLayout {
+                alignment: center;
+                PillButton {
+                    text: PodcastState.refreshing ? @tr("Refreshing…") : @tr("Refresh");
+                    enabled: !PodcastState.refreshing;
+                    clicked => {
+                        root.close-overlays();
+                        PodcastState.refresh-all();
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                PillButton {
+                    primary: true;
+                    text: @tr("Add podcast");
+                    clicked => { root.open-add-modal(); }
+                }
+            }
+        }
+
+        if PodcastState.status-message != "": HorizontalLayout {
+            padding-left: 40px;
+            padding-right: 40px;
+            padding-bottom: 12px;
+            vertical-stretch: 0;
+            Text {
+                text: PodcastState.status-message;
+                color: Theme.muted;
+                wrap: word-wrap;
+            }
+        }
+
+        if PodcastState.podcasts.length == 0: VerticalLayout {
+            vertical-stretch: 1;
+            alignment: center;
+            spacing: 16px;
+            Text {
+                text: @tr("Subscribe to podcasts by searching iTunes or pasting an RSS feed URL.");
+                color: Theme.muted;
+                font-size: 16px;
+                horizontal-alignment: center;
+            }
+            HorizontalLayout {
+                alignment: center;
+                PillButton {
+                    primary: true;
+                    text: @tr("Add podcast");
+                    clicked => { root.open-add-modal(); }
+                }
+            }
+        }
+
+        if PodcastState.podcasts.length > 0: HorizontalLayout {
+            vertical-stretch: 1;
+            padding-left: 40px;
+            padding-right: 40px;
+            padding-bottom: 24px;
+            spacing: 24px;
+
+            // Left column: subscribed podcasts
+            Rectangle {
+                width: root.sidebar-width;
+                podcast-list := ListView {
+                    width: parent.width;
+                    height: parent.height;
+                    for podcast[i] in PodcastState.podcasts: PodcastRow {
+                        width: podcast-list.visible-width;
+                        podcast: podcast;
+                        art: PodcastState.podcast-covers[i];
+                        selected: i == PodcastState.selected-index;
+                        clicked => { PodcastState.select-podcast(i); }
+                        open-menu(x, y) => { root.open-podcast-menu(i, x, y); }
+                    }
+                }
+            }
+
+            Rectangle {
+                width: 1px;
+                background: Theme.line;
+            }
+
+            // Right column: podcast header + search + episode list
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 14px;
+
+                if root.has-podcast: HorizontalLayout {
+                    vertical-stretch: 0;
+                    spacing: 16px;
+
+                    Cover {
+                        width: 96px;
+                        height: 96px;
+                        border-radius: 10px;
+                        art: root.current-cover;
+                    }
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: 4px;
+                        Text {
+                            text: root.current-podcast.title;
+                            font-size: 22px;
+                            font-weight: 700;
+                            color: Theme.ink;
+                            overflow: elide;
+                        }
+                        if root.current-podcast.author != "": Text {
+                            text: root.current-podcast.author;
+                            font-size: 14px;
+                            color: Theme.muted;
+                            overflow: elide;
+                        }
+                        if root.current-podcast.description != "": Text {
+                            text: root.current-podcast.description;
+                            font-size: 12px;
+                            color: Theme.muted;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: @tr("{n} episode" | "{n} episodes" % root.current-podcast.episode-count);
+                            font-size: 12px;
+                            color: Theme.muted;
+                        }
+                    }
+
+                    VerticalLayout {
+                        alignment: start;
+                        MoreButton {
+                            open-menu(x, y) => { root.open-podcast-menu(PodcastState.selected-index, x, y); }
+                        }
+                    }
+                }
+
+                if root.has-podcast: HorizontalLayout {
+                    vertical-stretch: 0;
+                    spacing: 10px;
+                    PillButton {
+                        horizontal-stretch: 0;
+                        height: 36px;
+                        text: PodcastState.refreshing ? @tr("Refreshing…") : @tr("Refresh feed");
+                        enabled: !PodcastState.refreshing;
+                        clicked => { PodcastState.refresh-selected(); }
+                    }
+                    PillButton {
+                        horizontal-stretch: 0;
+                        height: 36px;
+                        text: @tr("Mark all played");
+                        enabled: root.current-podcast.unplayed-count > 0;
+                        clicked => { PodcastState.mark-all-played(); }
+                    }
+                    SearchField {
+                        horizontal-stretch: 1;
+                        min-width: 180px;
+                        height: 36px;
+                        text-size: 14px;
+                        enabled: Nav.screen == Screen.podcasts
+                            && !PodcastState.add-modal-open
+                            && !PodcastState.unsubscribe-modal-open
+                            && PodcastState.detail-episode-index < 0;
+                        query <=> PodcastState.episode-query;
+                        placeholder: @tr("Search episodes…");
+                        edited => { PodcastState.filter-episodes(self.query); }
+                    }
+                }
+
+                if root.has-podcast && PodcastState.episodes.length == 0: Text {
+                    vertical-stretch: 1;
+                    text: PodcastState.episode-query != ""
+                        ? @tr("No episodes match your search.")
+                        : @tr("No episodes found in this feed.");
+                    color: Theme.muted;
+                    vertical-alignment: top;
+                    wrap: word-wrap;
+                }
+
+                if root.has-podcast && PodcastState.episodes.length > 0: Rectangle {
+                    vertical-stretch: 1;
+                    episode-list := ListView {
+                        width: parent.width;
+                        height: parent.height;
+                        for episode[i] in PodcastState.episodes: EpisodeRow {
+                            width: episode-list.visible-width;
+                            episode: episode;
+                            art: i < PodcastState.episode-covers.length ? PodcastState.episode-covers[i] : root.current-cover;
+                            fallback-art: root.current-cover;
+                            double-clicked => {
+                                if episode.downloaded {
+                                    PodcastState.play-episode(i);
+                                }
+                            }
+                            primary-action => {
+                                if episode.downloaded {
+                                    PodcastState.play-episode(i);
+                                } else if !episode.downloading {
+                                    PodcastState.download-episode(i);
+                                }
+                            }
+                            cancel-download => { PodcastState.cancel-download(i); }
+                            open-menu(x, y) => { root.open-episode-menu(i, x, y); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Podcast context menu
+    if root.podcast-menu-open && root.has-podcast: MenuOverlay {
+        dismiss => { root.podcast-menu-open = false; }
+        MenuPanel {
+            width: 240px;
+            height: 222px;
+            x: clamp(root.menu-x, 10px, parent.width - self.width - 10px);
+            y: clamp(root.menu-y, 10px, parent.height - self.height - 10px);
+            VerticalLayout {
+                padding: 10px;
+                spacing: 2px;
+                alignment: start;
+                MenuHeader { title: root.current-podcast.title; }
+                Rectangle { height: 1px; background: Theme.line; }
+                MenuItem {
+                    label: @tr("Refresh feed");
+                    clicked => {
+                        root.podcast-menu-open = false;
+                        PodcastState.refresh-selected();
+                    }
+                }
+                MenuItem {
+                    label: @tr("Mark all played");
+                    clicked => {
+                        root.podcast-menu-open = false;
+                        PodcastState.mark-all-played();
+                    }
+                }
+                MenuItem {
+                    label: @tr("Open download folder");
+                    clicked => {
+                        root.podcast-menu-open = false;
+                        PodcastState.open-download-folder();
+                    }
+                }
+                Rectangle { height: 1px; background: Theme.line; }
+                MenuItem {
+                    label: @tr("Unsubscribe…");
+                    text-color: Theme.light ? #C62828 : #FF6B6B;
+                    clicked => {
+                        root.podcast-menu-open = false;
+                        PodcastState.unsubscribe-modal-open = true;
+                    }
+                }
+            }
+        }
+    }
+
+    // Episode context menu
+    if root.episode-menu-open && root.episode-menu-index >= 0 && root.episode-menu-index < PodcastState.episodes.length: MenuOverlay {
+        property <EpisodeInfo> ep: PodcastState.episodes[root.episode-menu-index];
+        dismiss => { root.episode-menu-open = false; }
+        MenuPanel {
+            width: 240px;
+            height: ep.downloaded ? 298px : 182px;
+            x: clamp(root.menu-x, 10px, parent.width - self.width - 10px);
+            y: clamp(root.menu-y, 10px, parent.height - self.height - 10px);
+            VerticalLayout {
+                padding: 10px;
+                spacing: 2px;
+                alignment: start;
+                MenuHeader { title: ep.title; }
+                Rectangle { height: 1px; background: Theme.line; }
+                MenuItem {
+                    label: @tr("Details…");
+                    clicked => {
+                        root.episode-menu-open = false;
+                        PodcastState.open-episode-details(root.episode-menu-index);
+                    }
+                }
+                if ep.downloaded: MenuItem {
+                    label: @tr("Play");
+                    clicked => {
+                        root.episode-menu-open = false;
+                        PodcastState.play-episode(root.episode-menu-index);
+                    }
+                }
+                if ep.downloaded: MenuItem {
+                    label: @tr("QueueButtons" => "Play next");
+                    clicked => {
+                        root.episode-menu-open = false;
+                        PodcastState.enqueue-episode(root.episode-menu-index, true);
+                    }
+                }
+                if ep.downloaded: MenuItem {
+                    label: @tr("QueueButtons" => "Add to queue");
+                    clicked => {
+                        root.episode-menu-open = false;
+                        PodcastState.enqueue-episode(root.episode-menu-index, false);
+                    }
+                }
+                if !ep.downloaded && !ep.downloading: MenuItem {
+                    label: @tr("Download");
+                    clicked => {
+                        root.episode-menu-open = false;
+                        PodcastState.download-episode(root.episode-menu-index);
+                    }
+                }
+                if ep.downloading: MenuItem {
+                    label: @tr("Cancel download");
+                    clicked => {
+                        root.episode-menu-open = false;
+                        PodcastState.cancel-download(root.episode-menu-index);
+                    }
+                }
+                MenuItem {
+                    label: ep.played ? @tr("Mark as unplayed") : @tr("Mark as played");
+                    clicked => {
+                        root.episode-menu-open = false;
+                        PodcastState.toggle-episode-played(root.episode-menu-index);
+                    }
+                }
+                if ep.downloaded: Rectangle { height: 1px; background: Theme.line; }
+                if ep.downloaded: MenuItem {
+                    label: @tr("Delete download");
+                    text-color: Theme.light ? #C62828 : #FF6B6B;
+                    clicked => {
+                        root.episode-menu-open = false;
+                        PodcastState.delete-episode-file(root.episode-menu-index);
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Full-window modal overlay rendered at the top level of AppWindow.
+export component PodcastDialogs inherits Rectangle {
+    // 0 = Search iTunes, 1 = Feed URL
+    property <int> add-tab: 0;
+    property <string> search-query;
+    property <string> feed-url;
+    property <bool> has-podcast: PodcastState.selected-index >= 0 && PodcastState.selected-index < PodcastState.podcasts.length;
+    property <PodcastInfo> current-podcast: has-podcast ? PodcastState.podcasts[PodcastState.selected-index] : {
+        title: "",
+        author: "",
+        description: "",
+        feed-url: "",
+        episode-count: 0,
+        unplayed-count: 0,
+    };
+    property <bool> detail-open: PodcastState.detail-episode-index >= 0 && PodcastState.detail-episode-index < PodcastState.episodes.length;
+    property <EpisodeInfo> detail-episode: detail-open ? PodcastState.episodes[PodcastState.detail-episode-index] : {
+        title: "",
+        summary: "",
+        description: "",
+        meta: "",
+        published: "",
+        duration: "",
+        downloaded: false,
+        downloading: false,
+        download-progress: -1,
+        download-percent: "",
+        played: false,
+        playing: false,
+        progress: 0,
+    };
+    property <int> close-token: PodcastState.modal-close-token;
+
+    changed close-token => {
+        if PodcastState.add-modal-open {
+            root.close();
+        }
+    }
+
+    function close() {
+        PodcastState.add-modal-open = false;
+        PodcastState.unsubscribe-modal-open = false;
+        PodcastState.detail-episode-index = -1;
+        Nav.editing = false;
+    }
+
+    MenuOverlay {
+        dim: true;
+        dismiss => { root.close(); }
+        MenuPanel {
+            width: PodcastState.add-modal-open ? 580px : (root.detail-open ? 580px : 440px);
+            height: PodcastState.add-modal-open
+                ? (root.add-tab == 0 ? 520px : 260px)
+                : (root.detail-open ? 500px : 220px);
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+
+            if PodcastState.add-modal-open: VerticalLayout {
+                padding: 24px;
+                spacing: 14px;
+
+                HorizontalLayout {
+                    SectionTitle {
+                        text: @tr("PodcastsView" => "Add podcast");
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                    }
+                    IconButton {
+                        label: @tr("SongMenu" => "Close");
+                        icon: IconName.close;
+                        clicked => { root.close(); }
+                    }
+                }
+
+                // Mode selector: iTunes Store search vs Feed URL
+                HorizontalLayout {
+                    spacing: 16px;
+                    alignment: start;
+                    TabButton {
+                        text: @tr("PodcastsView" => "Search iTunes");
+                        font-size: 14px;
+                        selected: root.add-tab == 0;
+                        clicked => { root.add-tab = 0; }
+                    }
+                    TabButton {
+                        text: @tr("PodcastsView" => "Feed URL");
+                        font-size: 14px;
+                        selected: root.add-tab == 1;
+                        clicked => { root.add-tab = 1; }
+                    }
+                }
+
+                if PodcastState.subscribing: Rectangle {
+                    vertical-stretch: 0;
+                    height: 38px;
+                    border-radius: 8px;
+                    background: Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.accent;
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        spacing: 10px;
+                        alignment: start;
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 8px;
+                                height: 8px;
+                                border-radius: 4px;
+                                background: Theme.accent;
+                            }
+                        }
+                        Text {
+                            horizontal-stretch: 1;
+                            text: @tr("PodcastsView" => "Subscribing and fetching episodes…");
+                            font-size: 13px;
+                            font-weight: 600;
+                            color: Theme.accent;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+                }
+
+                // Tab 0: Search iTunes Store
+                if root.add-tab == 0: VerticalLayout {
+                    vertical-stretch: 1;
+                    spacing: 12px;
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            height: 42px;
+                            border-radius: 10px;
+                            background: Theme.surface;
+                            border-width: search-input.has-focus ? 2px : 1px;
+                            border-color: search-input.has-focus ? Theme.accent : Theme.line;
+                            Text {
+                                x: 14px;
+                                width: parent.width - 28px;
+                                height: parent.height;
+                                visible: root.search-query == "";
+                                color: Theme.muted;
+                                text: @tr("PodcastsView" => "Search podcasts in iTunes Store…");
+                                vertical-alignment: center;
+                            }
+                            search-input := TextInput {
+                                x: 14px;
+                                width: parent.width - 28px;
+                                height: parent.height;
+                                single-line: true;
+                                color: Theme.ink;
+                                vertical-alignment: center;
+                                text <=> root.search-query;
+                                accessible-label: @tr("PodcastsView" => "Search podcasts in iTunes Store…");
+                                init => { self.focus(); }
+                                changed has-focus => { Nav.editing = self.has-focus; }
+                                accepted => {
+                                    if root.search-query != "" && !PodcastState.searching {
+                                        PodcastState.search-itunes(root.search-query);
+                                    }
+                                }
+                            }
+                        }
+                        PillButton {
+                            height: 42px;
+                            primary: true;
+                            enabled: root.search-query != "" && !PodcastState.searching;
+                            text: PodcastState.searching ? @tr("PodcastsView" => "Searching…") : @tr("PodcastsView" => "Search");
+                            clicked => { PodcastState.search-itunes(root.search-query); }
+                        }
+                    }
+
+                    if PodcastState.modal-error != "": Text {
+                        text: PodcastState.modal-error;
+                        font-size: 13px;
+                        color: Theme.light ? #C62828 : #FF6B6B;
+                        wrap: word-wrap;
+                    }
+
+                    if PodcastState.search-results.length == 0 && PodcastState.searching: VerticalLayout {
+                        vertical-stretch: 1;
+                        alignment: center;
+                        Text {
+                            text: @tr("PodcastsView" => "Searching iTunes Store…");
+                            color: Theme.muted;
+                            horizontal-alignment: center;
+                        }
+                    }
+
+                    if PodcastState.search-results.length == 0 && !PodcastState.searching && PodcastState.modal-error == "": VerticalLayout {
+                        vertical-stretch: 1;
+                        alignment: center;
+                        Text {
+                            text: @tr("PodcastsView" => "Search by podcast name, host, or topic.");
+                            color: Theme.muted;
+                            horizontal-alignment: center;
+                        }
+                    }
+
+                    if PodcastState.search-results.length > 0: Rectangle {
+                        vertical-stretch: 1;
+                        results-list := ListView {
+                            width: parent.width;
+                            height: parent.height;
+                            for item[i] in PodcastState.search-results: SearchResultRow {
+                                width: results-list.visible-width;
+                                item: item;
+                                art: PodcastState.search-covers[i];
+                                busy: PodcastState.subscribing;
+                                subscribing-this: PodcastState.subscribing && item.feed-url == PodcastState.subscribing-feed;
+                                subscribe => { PodcastState.subscribe-feed(item.feed-url, item.artwork-url); }
+                            }
+                        }
+                    }
+                }
+
+                // Tab 1: Direct RSS feed URL
+                if root.add-tab == 1: VerticalLayout {
+                    vertical-stretch: 1;
+                    spacing: 12px;
+
+                    Rectangle {
+                        height: 44px;
+                        border-radius: 10px;
+                        background: Theme.surface;
+                        border-width: url-input.has-focus ? 2px : 1px;
+                        border-color: url-input.has-focus ? Theme.accent : Theme.line;
+                        Text {
+                            x: 14px;
+                            width: parent.width - 28px;
+                            height: parent.height;
+                            visible: root.feed-url == "";
+                            color: Theme.muted;
+                            text: @tr("PodcastsView" => "RSS feed URL (https://…)");
+                            vertical-alignment: center;
+                        }
+                        url-input := TextInput {
+                            x: 14px;
+                            width: parent.width - 28px;
+                            height: parent.height;
+                            single-line: true;
+                            color: Theme.ink;
+                            vertical-alignment: center;
+                            text <=> root.feed-url;
+                            accessible-label: @tr("PodcastsView" => "RSS feed URL (https://…)");
+                            init => { self.focus(); }
+                            changed has-focus => { Nav.editing = self.has-focus; }
+                            accepted => {
+                                if root.feed-url != "" && !PodcastState.subscribing {
+                                    PodcastState.subscribe-feed(root.feed-url, "");
+                                }
+                            }
+                        }
+                    }
+
+                    if PodcastState.modal-error != "": Text {
+                        text: PodcastState.modal-error;
+                        font-size: 13px;
+                        color: Theme.light ? #C62828 : #FF6B6B;
+                        wrap: word-wrap;
+                    }
+
+                    HorizontalLayout {
+                        alignment: end;
+                        spacing: 10px;
+                        PillButton {
+                            ghost: true;
+                            text: @tr("SettingsView" => "Cancel");
+                            clicked => { root.close(); }
+                        }
+                        PillButton {
+                            primary: true;
+                            enabled: root.feed-url != "" && !PodcastState.subscribing;
+                            text: PodcastState.subscribing ? @tr("PodcastsView" => "Subscribing…") : @tr("PodcastsView" => "Subscribe");
+                            clicked => { PodcastState.subscribe-feed(root.feed-url, ""); }
+                        }
+                    }
+                }
+            }
+
+            if root.detail-open && !PodcastState.add-modal-open && !PodcastState.unsubscribe-modal-open: VerticalLayout {
+                padding: 24px;
+                spacing: 16px;
+
+                HorizontalLayout {
+                    spacing: 16px;
+                    Cover {
+                        width: 104px;
+                        height: 104px;
+                        border-radius: 10px;
+                        art: PodcastState.detail-cover;
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: start;
+                        spacing: 4px;
+                        Text {
+                            text: root.detail-episode.title;
+                            font-size: 18px;
+                            font-weight: 700;
+                            color: Theme.ink;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: root.current-podcast.title;
+                            font-size: 13px;
+                            font-weight: 500;
+                            color: Theme.accent;
+                            overflow: elide;
+                        }
+                        if root.detail-episode.meta != "": Text {
+                            text: root.detail-episode.meta;
+                            font-size: 12px;
+                            color: Theme.muted;
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: start;
+                        IconButton {
+                            label: @tr("SongMenu" => "Close");
+                            icon: IconName.close;
+                            clicked => { root.close(); }
+                        }
+                    }
+                }
+
+                Rectangle { height: 1px; background: Theme.line; }
+
+                scroll-box := Rectangle {
+                    vertical-stretch: 1;
+                    Flickable {
+                        width: parent.width;
+                        height: parent.height;
+                        content-width: scroll-box.width;
+                        content-height: desc-col.preferred-height;
+                        desc-col := VerticalLayout {
+                            x: 0;
+                            y: 0;
+                            width: scroll-box.width;
+                            padding-top: 4px;
+                            padding-right: 10px;
+                            padding-bottom: 12px;
+                            spacing: 10px;
+                            alignment: start;
+
+                            if PodcastState.detail-paragraphs.length == 0: Text {
+                                text: @tr("PodcastsView" => "No description available for this episode.");
+                                font-size: 14px;
+                                color: Theme.muted;
+                                wrap: word-wrap;
+                            }
+
+                            for paragraph in PodcastState.detail-paragraphs: Text {
+                                text: paragraph;
+                                font-size: 14px;
+                                color: Theme.ink;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 10px;
+                    if root.detail-episode.downloading: DownloadProgressButton {
+                        progress: root.detail-episode.download-progress;
+                        percent: root.detail-episode.download-percent;
+                        cancel => { PodcastState.cancel-download(PodcastState.detail-episode-index); }
+                    }
+                    if !root.detail-episode.downloading: PillButton {
+                        primary: root.detail-episode.downloaded;
+                        with-play-icon: root.detail-episode.downloaded;
+                        text: root.detail-episode.downloaded
+                            ? @tr("PodcastsView" => "Play")
+                            : @tr("PodcastsView" => "Download");
+                        clicked => {
+                            if root.detail-episode.downloaded {
+                                PodcastState.play-episode(PodcastState.detail-episode-index);
+                                root.close();
+                            } else {
+                                PodcastState.download-episode(PodcastState.detail-episode-index);
+                            }
+                        }
+                    }
+                    PillButton {
+                        ghost: true;
+                        text: @tr("SongMenu" => "Close");
+                        clicked => { root.close(); }
+                    }
+                }
+            }
+
+            if PodcastState.unsubscribe-modal-open: DeleteConfirmation {
+                title: @tr("PodcastsView" => "Unsubscribe from podcast");
+                subject: root.current-podcast.title;
+                message: @tr("PodcastsView" => "This removes the subscription and episode list. Downloaded files stay on disk.");
+                cancel => { root.close(); }
+                DangerPill {
+                    side-padding: 22px;
+                    text: @tr("PodcastsView" => "Unsubscribe");
+                    clicked => {
+                        PodcastState.unsubscribe-selected();
+                        root.close();
+                    }
+                }
+            }
+        }
+    }
+}

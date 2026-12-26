@@ -1,7 +1,7 @@
 import { Theme } from "theme.slint";
 export { Theme, ThemeMode, ThemePalette, AccentColor } from "theme.slint";
-import { Action, Browse, Music, Sources, Selection, SourceAction } from "music.slint";
-export { Music, LyricsState, PlaylistState, Sources, Browse, Selection, Action, PlaylistAction, SourceAction, SongRef, Album, TrackInfo, FolderInfo, GroupInfo, GroupRow, CatalogInfo, RepeatMode } from "music.slint";
+import { Action, Browse, Music, PodcastState, Sources, Selection, SourceAction } from "music.slint";
+export { Music, LyricsState, PlaylistState, PodcastState, Sources, Browse, Selection, Action, PlaylistAction, SourceAction, SongRef, Album, TrackInfo, FolderInfo, GroupInfo, GroupRow, CatalogInfo, RepeatMode, PodcastInfo, EpisodeInfo, PodcastSearchResult } from "music.slint";
 export { Nav, Screen, SettingsTab, LibraryTab, PlayerPane } from "navigation.slint";
 import { Nav, PlayerPane, Screen, SettingsTab, LibraryTab } from "navigation.slint";
 export { Settings, LinkInfo, LinkStatus } from "settings.slint";
@@ -12,6 +12,7 @@ import { ListenView } from "views/listen.slint";
 import { SearchView } from "views/search.slint";
 import { LibraryView } from "views/library.slint";
 import { PlaylistsView } from "views/playlists.slint";
+import { PodcastsView, PodcastDialogs } from "views/podcasts.slint";
 import { FavoritesView } from "views/favorites.slint";
 import { AlbumView } from "views/album.slint";
 import { ArtistView } from "views/artist.slint";
@@ -158,7 +159,7 @@ export component AppWindow inherits Window {
 
     forward-focus: keys;
     keys := FocusScope {
-        enabled: Nav.onboarding-step < 0 && !Nav.about-open && !Selection.menu-open;
+        enabled: Nav.onboarding-step < 0 && !Nav.about-open && !Selection.menu-open && !PodcastState.add-modal-open && !PodcastState.unsubscribe-modal-open && PodcastState.detail-episode-index < 0;
         visible: Nav.onboarding-step < 0;
         changed enabled => {
             if self.enabled { self.focus(); }
@@ -252,6 +253,7 @@ export component AppWindow inherits Window {
                     if Nav.screen == Screen.search: SearchView { }
                     if Nav.screen == Screen.library: LibraryView { }
                     if Nav.screen == Screen.playlists: PlaylistsView { }
+                    if Nav.screen == Screen.podcasts: PodcastsView { }
                     if Nav.screen == Screen.favorites: FavoritesView { }
                     if Nav.screen == Screen.album: AlbumView { }
                     if Nav.screen == Screen.artist: ArtistView { }
@@ -293,6 +295,7 @@ export component AppWindow inherits Window {
         version: root.version;
     }
     if Selection.menu-open: SongMenu { }
+    if PodcastState.add-modal-open || PodcastState.unsubscribe-modal-open || PodcastState.detail-episode-index >= 0: PodcastDialogs { }
 
     // Integrated macOS titlebar drag area (leaves space for the traffic-light buttons).
     if Settings.is-macos: TouchArea {

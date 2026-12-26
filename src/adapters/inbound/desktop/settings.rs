@@ -6,8 +6,8 @@ use toa_core::{
     ports::outbound::AudioCapabilities,
 };
 
-use super::{AppWindow, Settings, show_error};
-use crate::preferences::{self, GeneralSettings};
+use super::{AppWindow, Nav, Screen, Settings, show_error};
+use crate::preferences::{self, GeneralSettings, PodcastSettings};
 pub use crate::preferences::{
     PlaybackSettings, load_equalizer, load_playback as load, save_equalizer,
 };
@@ -123,6 +123,7 @@ pub(super) fn setup(
     let mut playback = load(config_dir.as_deref());
     let mut equalizer = load_equalizer(config_dir.as_deref());
     let media_keys = preferences::load_media_keys(config_dir.as_deref());
+    let podcasts = preferences::load_podcasts(config_dir.as_deref());
 
     // The active route can fall back to the system device at startup. Only a
     // confirmed switch may replace the user's saved preference.
@@ -152,6 +153,15 @@ pub(super) fn setup(
     settings.set_eq_bands(Rc::new(VecModel::from(band_ints.to_vec())).into());
     settings.set_is_macos(cfg!(target_os = "macos"));
     settings.set_media_keys(media_keys);
+    settings.set_podcasts_enabled(podcasts.enabled);
+    settings.set_podcast_download_dir(
+        podcasts
+            .resolved_download_dir()
+            .to_string_lossy()
+            .into_owned()
+            .into(),
+    );
+    settings.set_podcast_refresh_index(podcasts.refresh_index());
     settings.set_keep_playing_on_close(general.keep_playing_on_close);
     settings.set_hide_from_dock(general.hide_from_dock);
     settings.set_mini_player_on_top(general.mini_player_on_top);
@@ -186,6 +196,55 @@ pub(super) fn setup(
             shortcuts_dir.as_deref(),
             weak.unwrap().global::<Settings>().get_media_keys(),
         );
+    });
+    let weak = ui.as_weak();
+    let podcasts_dir = config_dir.clone();
+    settings.on_podcasts_settings_changed(move || {
+        let ui = weak.unwrap();
+        let state = ui.global::<Settings>();
+        let enabled = state.get_podcasts_enabled();
+        let dir_text = state.get_podcast_download_dir();
+        let download_dir = (!dir_text.is_empty()).then(|| PathBuf::from(dir_text.as_str()));
+        let refresh_interval_minutes =
+            preferences::podcast_refresh_from_index(state.get_podcast_refresh_index());
+        preferences::save_podcasts(
+            podcasts_dir.as_deref(),
+            &PodcastSettings {
+                enabled,
+                download_dir,
+                refresh_interval_minutes,
+            },
+        );
+        if !enabled {
+            let nav = ui.global::<Nav>();
+            if nav.get_screen() == Screen::Podcasts {
+                nav.invoke_go(Screen::Listen);
+            }
+        }
+    });
+    let weak = ui.as_weak();
+    let folder_dir = config_dir.clone();
+    settings.on_choose_podcast_folder(move || {
+        let ui = weak.unwrap();
+        let state = ui.global::<Settings>();
+        let current = PathBuf::from(state.get_podcast_download_dir().as_str());
+        let mut dialog = rfd::FileDialog::new();
+        if current.is_dir() {
+            dialog = dialog.set_directory(&current);
+        }
+        if let Some(chosen) = dialog.pick_folder() {
+            state.set_podcast_download_dir(chosen.to_string_lossy().into_owned().into());
+            preferences::save_podcasts(
+                folder_dir.as_deref(),
+                &PodcastSettings {
+                    enabled: state.get_podcasts_enabled(),
+                    download_dir: Some(chosen),
+                    refresh_interval_minutes: preferences::podcast_refresh_from_index(
+                        state.get_podcast_refresh_index(),
+                    ),
+                },
+            );
+        }
     });
     let weak = ui.as_weak();
     settings.on_general_changed(move || {

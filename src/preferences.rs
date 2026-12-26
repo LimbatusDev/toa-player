@@ -1,6 +1,10 @@
 //! Toa's per-user preferences. Each file can be updated independently.
 
-use std::{fs, io::Write, path::Path};
+use std::{
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+};
 
 use toa_core::domain::{EQ_BANDS, Equalizer};
 
@@ -298,6 +302,89 @@ pub fn save_appearance(dir: Option<&Path>, appearance: AppearanceSettings) {
     );
 }
 
+pub const PODCAST_REFRESH_MINUTES: [u32; 5] = [0, 30, 60, 360, 1440];
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PodcastSettings {
+    pub enabled: bool,
+    pub download_dir: Option<PathBuf>,
+    pub refresh_interval_minutes: u32,
+}
+
+impl Default for PodcastSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            download_dir: None,
+            refresh_interval_minutes: 60,
+        }
+    }
+}
+
+impl PodcastSettings {
+    pub fn default_download_dir() -> PathBuf {
+        dirs::audio_dir()
+            .or_else(dirs::home_dir)
+            .unwrap_or_else(|| PathBuf::from("."))
+            .join("Podcasts")
+    }
+
+    pub fn resolved_download_dir(&self) -> PathBuf {
+        self.download_dir
+            .clone()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or_else(Self::default_download_dir)
+    }
+
+    pub fn refresh_index(&self) -> i32 {
+        PODCAST_REFRESH_MINUTES
+            .iter()
+            .position(|&m| m == self.refresh_interval_minutes)
+            .unwrap_or(2) as i32
+    }
+}
+
+pub fn podcast_refresh_from_index(index: i32) -> u32 {
+    PODCAST_REFRESH_MINUTES
+        .get(index.max(0) as usize)
+        .copied()
+        .unwrap_or(60)
+}
+
+pub fn load_podcasts(dir: Option<&Path>) -> PodcastSettings {
+    let mut settings = PodcastSettings::default();
+    for (key, value) in entries(&read(dir, "podcasts").unwrap_or_default()) {
+        match key {
+            "enabled" => settings.enabled = value == "true",
+            "download_dir" => {
+                settings.download_dir = (!value.is_empty()).then(|| PathBuf::from(value));
+            }
+            "refresh_interval_minutes" => {
+                if let Ok(minutes) = value.parse::<u32>()
+                    && PODCAST_REFRESH_MINUTES.contains(&minutes)
+                {
+                    settings.refresh_interval_minutes = minutes;
+                }
+            }
+            _ => {}
+        }
+    }
+    settings
+}
+
+pub fn save_podcasts(dir: Option<&Path>, settings: &PodcastSettings) {
+    let download_dir = settings
+        .download_dir
+        .as_deref()
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let content = format!(
+        "enabled={}\ndownload_dir={}\nrefresh_interval_minutes={}\n",
+        settings.enabled, download_dir, settings.refresh_interval_minutes,
+    );
+    write(dir, "podcasts", &content);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -383,5 +470,31 @@ mod tests {
             save_theme(dir, theme);
             assert_eq!(load_theme(dir), Some(theme));
         }
+    }
+
+    #[test]
+    fn podcast_preferences_round_trip_and_validate_interval() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = Some(temp.path());
+        assert_eq!(load_podcasts(dir), PodcastSettings::default());
+        let custom = PodcastSettings {
+            enabled: true,
+            download_dir: Some(PathBuf::from("/tmp/toa-podcasts")),
+            refresh_interval_minutes: 360,
+        };
+        save_podcasts(dir, &custom);
+        assert_eq!(load_podcasts(dir), custom);
+        assert_eq!(custom.refresh_index(), 3);
+        assert_eq!(podcast_refresh_from_index(3), 360);
+
+        fs::write(
+            temp.path().join("podcasts"),
+            "enabled=true\ndownload_dir=\nrefresh_interval_minutes=999\n",
+        )
+        .unwrap();
+        let loaded = load_podcasts(dir);
+        assert!(loaded.enabled);
+        assert_eq!(loaded.download_dir, None);
+        assert_eq!(loaded.refresh_interval_minutes, 60);
     }
 }

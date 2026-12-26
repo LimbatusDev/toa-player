@@ -48,6 +48,7 @@ fn test_controller(
         ui: ui.as_weak(),
         events,
     };
+    let podcast_dir = tempfile::tempdir().unwrap().keep();
     let controller = Controller::new(
         ui,
         player,
@@ -55,6 +56,7 @@ fn test_controller(
         jobs,
         crate::file_actions(),
         Default::default(),
+        &podcast_dir,
     );
     (controller, work, rx)
 }
