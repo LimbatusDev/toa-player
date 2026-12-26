@@ -258,6 +258,12 @@ export component NowPlayingView inherits Rectangle {
                         text: LyricsState.lyrics-status != "" ? LyricsState.lyrics-status
                             : @tr("Place a matching .lrc file next to the song to see lyrics.");
                     }
+                    if Music.has-track && !Settings.offline: Text {
+                        text: @tr("LRCLIB receives the title, artist, album and duration when available. Synced lyrics are saved next to the song.");
+                        color: Theme.muted;
+                        font-size: 14px;
+                        wrap: word-wrap;
+                    }
                     if Music.has-track: HorizontalLayout {
                         alignment: start;
                         PillButton {

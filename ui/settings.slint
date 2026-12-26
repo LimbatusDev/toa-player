@@ -22,9 +22,9 @@ export global Settings {
     // Resolve descriptor text in bindings so changing languages also updates
     // an open setup form. Keep the existing translation contexts.
     pure public function integration-text(key: string) -> string {
-        return key == "scrobble-profile" ? @tr("Integrations" => "Show what’s playing and scrobble to your profile.")
-            : key == "listen-history" ? @tr("Integrations" => "Share the current song and save listens to your history.")
-            : key == "rich-presence" ? @tr("Integrations" => "Show the song, artist, album and progress on Discord.")
+        return key == "scrobble-profile" ? @tr("Integrations" => "Send the current song and listening times to Last.fm. Others may see them on your profile.")
+            : key == "listen-history" ? @tr("Integrations" => "Send the current song and listening history to ListenBrainz. Your history can be published in public datasets under CC0.")
+            : key == "rich-presence" ? @tr("Integrations" => "People on Discord may see the song, artist, album and progress, depending on your activity settings.")
             : key == "api-key" ? @tr("Credentials" => "Last.fm API key")
             : key == "shared-secret" ? @tr("Credentials" => "Last.fm shared secret")
             : key == "user-token" ? @tr("Credentials" => "ListenBrainz user token")

@@ -821,7 +821,7 @@ export component PodcastDialogs inherits Rectangle {
         MenuPanel {
             width: PodcastState.add-modal-open ? 580px : (root.detail-open ? 580px : 440px);
             height: PodcastState.add-modal-open
-                ? (root.add-tab == 0 ? 520px : 340px)
+                ? (root.add-tab == 0 ? 520px : 430px)
                 : (root.detail-open ? 500px : 220px);
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
@@ -861,6 +861,12 @@ export component PodcastDialogs inherits Rectangle {
                     }
                 }
 
+                Text {
+                    color: Theme.muted;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                    text: @tr("PodcastsView" => "Feed, artwork and audio hosts can see your IP address. Toa checks subscriptions hourly by default. Change this in Settings → Podcasts.");
+                }
                 if PodcastState.subscribing: Rectangle {
                     vertical-stretch: 0;
                     height: 38px;
@@ -898,6 +904,12 @@ export component PodcastDialogs inherits Rectangle {
                 if root.add-tab == 0: VerticalLayout {
                     vertical-stretch: 1;
                     spacing: 12px;
+                    Text {
+                        color: Theme.muted;
+                        font-size: 13px;
+                        wrap: word-wrap;
+                        text: @tr("PodcastsView" => "Apple receives your search. Viewing results may load artwork from other servers.");
+                    }
 
                     HorizontalLayout {
                         spacing: 10px;

@@ -138,6 +138,9 @@ export component Integrations inherits VerticalLayout {
         info: service;
     }
     Hint {
-        text: @tr("Only songs with title and artist tags are shared. Disconnecting removes pending listens for that service.");
+        text: @tr("Only tagged songs are shared. Last.fm and ListenBrainz receive title, artist, album and duration when available. Credentials stay in the system keyring.");
+    }
+    Hint {
+        text: @tr("Toa retries pending listens when online. Disconnecting clears pending listens for that service. Previously sent history stays with the provider.");
     }
 }

@@ -218,6 +218,10 @@ msgctxt "NowPlayingView"
 msgid "Search lyrics online"
 msgstr "Buscar letra en línea"
 
+msgctxt "NowPlayingView"
+msgid "LRCLIB receives the title, artist, album and duration when available. Synced lyrics are saved next to the song."
+msgstr "LRCLIB recibe el título, el artista, el álbum y la duración si están disponibles. La letra sincronizada se guarda junto a la canción."
+
 msgctxt "AppWindow"
 msgid "No lyrics found online for this song."
 msgstr "No se encontró la letra en línea para esta canción."
@@ -1071,20 +1075,24 @@ msgid "Confirm access"
 msgstr "Confirmar acceso"
 
 msgctxt "Integrations"
-msgid "Show what’s playing and scrobble to your profile."
-msgstr "Muestra lo que suena y registra las escuchas en tu perfil."
+msgid "Send the current song and listening times to Last.fm. Others may see them on your profile."
+msgstr "Envía a Last.fm la canción actual y las horas de escucha. Otras personas podrían ver estos datos en tu perfil."
 
 msgctxt "Integrations"
-msgid "Share the current song and save listens to your history."
-msgstr "Comparte la canción actual y guarda las escuchas en tu historial."
+msgid "Send the current song and listening history to ListenBrainz. Your history can be published in public datasets under CC0."
+msgstr "Envía la canción actual y el historial a ListenBrainz. Tu historial puede incluirse en conjuntos de datos públicos bajo CC0."
 
 msgctxt "Integrations"
-msgid "Show the song, artist, album and progress on Discord."
-msgstr "Muestra la canción, el artista, el disco y el progreso en Discord."
+msgid "People on Discord may see the song, artist, album and progress, depending on your activity settings."
+msgstr "Otras personas en Discord pueden ver la canción, el artista, el álbum y el progreso, según tus ajustes de actividad."
 
 msgctxt "Integrations"
-msgid "Only songs with title and artist tags are shared. Disconnecting removes pending listens for that service."
-msgstr "Solo se comparten canciones con etiquetas de título y artista. Al desconectar un servicio se eliminan sus escuchas pendientes."
+msgid "Only tagged songs are shared. Last.fm and ListenBrainz receive title, artist, album and duration when available. Credentials stay in the system keyring."
+msgstr "Solo se comparten canciones etiquetadas. Last.fm y ListenBrainz reciben título, artista, álbum y duración si están disponibles. Las credenciales se guardan en el llavero del sistema."
+
+msgctxt "Integrations"
+msgid "Toa retries pending listens when online. Disconnecting clears pending listens for that service. Previously sent history stays with the provider."
+msgstr "Toa reintenta los envíos pendientes cuando hay conexión. Al desconectar el servicio se borran los envíos pendientes. El proveedor conserva el historial ya enviado."
 
 msgctxt "SettingsView"
 msgid "Crossfade between songs"
@@ -1437,8 +1445,16 @@ msgid "Check for new episodes"
 msgstr "Buscar nuevos episodios"
 
 msgctxt "PodcastSettings"
-msgid "How often to refresh subscribed feeds automatically"
-msgstr "Cada cuánto actualizar los feeds suscritos automáticamente"
+msgid "Feed and artwork servers see your IP address and Toa version. Choose Manual to stop automatic checks."
+msgstr "Los servidores de feeds y portadas ven tu IP y la versión de Toa. Elige Manual para detener las comprobaciones automáticas."
+
+msgctxt "PodcastsView"
+msgid "Feed, artwork and audio hosts can see your IP address. Toa checks subscriptions hourly by default. Change this in Settings → Podcasts."
+msgstr "Los servidores de feeds, portadas y audio pueden ver tu IP. Toa revisa las suscripciones cada hora por defecto. Puedes cambiarlo en Ajustes → Podcasts."
+
+msgctxt "PodcastsView"
+msgid "Apple receives your search. Viewing results may load artwork from other servers."
+msgstr "Apple recibe tu búsqueda. Al ver los resultados se pueden descargar portadas de otros servidores."
 
 msgctxt "PodcastSettings"
 msgid "Manual"
