@@ -29,16 +29,24 @@ pub fn reveal(file: &Path) -> std::io::Result<()> {
     use std::process::Command;
 
     let file = std::path::absolute(file)?;
+    let directory = file.is_dir();
     #[cfg(target_os = "macos")]
-    let status = Command::new("open").arg("-R").arg(&file).status()?;
+    let status = Command::new("open")
+        .args((!directory).then_some("-R"))
+        .arg(&file)
+        .status()?;
     #[cfg(target_os = "windows")]
     let status = Command::new("explorer.exe")
-        .arg("/select,")
+        .args((!directory).then_some("/select,"))
         .arg(&file)
         .status()?;
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     let status = Command::new("xdg-open")
-        .arg(file.parent().unwrap_or(&file))
+        .arg(if directory {
+            &file
+        } else {
+            file.parent().unwrap_or(&file)
+        })
         .status()?;
     if status.success() {
         Ok(())

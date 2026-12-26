@@ -754,10 +754,12 @@ impl Controller {
         state.on_open_download_folder(move || {
             let Some(c) = c.upgrade() else { return };
             let dir = Podcasts::download_dir(&c.ui());
-            let _ = fs::create_dir_all(&dir);
-            if let Err(error) = (files.reveal)(&dir) {
-                show_error(error.to_string());
-            }
+            let sender = c.sender.clone();
+            std::thread::spawn(move || {
+                if let Err(error) = fs::create_dir_all(&dir).and_then(|()| (files.reveal)(&dir)) {
+                    sender.send(Event::Error(super::DesktopError::File(error)));
+                }
+            });
         });
     }
 
