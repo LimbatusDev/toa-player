@@ -50,6 +50,7 @@ export component AboutDialog inherits FocusScope {
     property <bool> closing;
     property <[string]> document;
     property <string> document-title;
+    property <bool> privacy;
     property <bool> reading: document.length > 0;
     // 0 while closed, 1 while open. Opening settles slowly; closing is quick.
     property <float> progress: shown && !closing ? 1 : 0;
@@ -210,6 +211,7 @@ export component AboutDialog inherits FocusScope {
                         text-color: Theme.accent;
                         clicked => {
                             root.document-title = "Toa · GPL-3.0-only";
+                            root.privacy = false;
                             root.document = Music.license-text(false);
                         }
                     }
@@ -218,6 +220,7 @@ export component AboutDialog inherits FocusScope {
                         text-color: Theme.accent;
                         clicked => {
                             root.document-title = self.text;
+                            root.privacy = false;
                             root.document = Music.license-text(true);
                         }
                     }
@@ -226,6 +229,7 @@ export component AboutDialog inherits FocusScope {
                         text-color: Theme.accent;
                         clicked => {
                             root.document-title = self.text;
+                            root.privacy = true;
                             root.document = Music.privacy-text();
                         }
                     }
@@ -250,6 +254,7 @@ export component AboutDialog inherits FocusScope {
             padding: 28px;
             spacing: 20px;
             HorizontalLayout {
+                spacing: 12px;
                 Text {
                     text: root.document-title;
                     font-size: 21px;
@@ -272,8 +277,10 @@ export component AboutDialog inherits FocusScope {
                 vertical-stretch: 1;
                 for line in root.document: Text {
                     width: lines.width - 18px;
-                    text: line;
-                    font-size: 15px;
+                    property <bool> heading: root.privacy && line.starts-with("#");
+                    text: self.heading ? line.replace-all("#", "") : line;
+                    font-size: self.heading ? 18px : 15px;
+                    font-weight: self.heading ? 700 : 400;
                     color: Theme.ink;
                     wrap: word-wrap;
                 }
