@@ -6,6 +6,9 @@ members = ["crates/toa-core"]
 version = "0.1.0"
 license = "GPL-3.0-only"
 
+[profile.dev]
+debug = 0
+
 [package]
 name = "toa"
 version.workspace = true
