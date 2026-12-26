@@ -176,8 +176,8 @@ impl PodcastStore {
         )
         .map_err(store_err)?;
 
-        for ep in &feed.episodes {
-            tx.execute(
+        let mut upsert = tx
+            .prepare(
                 "INSERT INTO podcast_episodes (
                     podcast_url, guid, title, description, artwork_url, audio_url,
                     published_at, published_ts, duration_secs
@@ -190,7 +190,11 @@ impl PodcastStore {
                     published_at = excluded.published_at,
                     published_ts = excluded.published_ts,
                     duration_secs = COALESCE(excluded.duration_secs, podcast_episodes.duration_secs)",
-                params![
+            )
+            .map_err(store_err)?;
+        for ep in &feed.episodes {
+            upsert
+                .execute(params![
                     feed_url,
                     ep.guid,
                     ep.title,
@@ -200,10 +204,10 @@ impl PodcastStore {
                     ep.published_at,
                     ep.published_ts,
                     ep.duration_secs.map(|d| d as i64),
-                ],
-            )
-            .map_err(store_err)?;
+                ])
+                .map_err(store_err)?;
         }
+        drop(upsert);
         tx.commit().map_err(store_err)
     }
 
