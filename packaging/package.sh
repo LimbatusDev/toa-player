@@ -15,6 +15,7 @@ stage_linux() {
     install -Dm644 packaging/toa.desktop "$work/root/usr/share/applications/toa.desktop"
     install -Dm644 "$icon" "$work/root/usr/share/icons/hicolor/scalable/apps/toa.svg"
     install -Dm644 LICENSE "$work/root/usr/share/$1/toa/LICENSE"
+    install -Dm644 THIRD-PARTY-NOTICES "$work/root/usr/share/$1/toa/THIRD-PARTY-NOTICES"
 }
 
 case "$1" in
@@ -55,6 +56,7 @@ case "$1" in
         mkdir -p "$contents/MacOS" "$contents/Resources" "$iconset"
         install -m755 "$binary" "$contents/MacOS/toa"
         install -m644 LICENSE "$contents/Resources/LICENSE"
+        install -m644 THIRD-PARTY-NOTICES "$contents/Resources/THIRD-PARTY-NOTICES"
         sed "s/@VERSION@/$version/g" packaging/macos/Info.plist > "$contents/Info.plist"
         for size in 16 32 128 256 512; do
             base=$iconset/icon_${size}x${size}

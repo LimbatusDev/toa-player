@@ -25,6 +25,7 @@ cp -a "%{_topdir}/root/usr" "%{buildroot}/"
 
 %files
 %license %{_datadir}/licenses/toa/LICENSE
+%license %{_datadir}/licenses/toa/THIRD-PARTY-NOTICES
 %{_bindir}/toa
 %{_datadir}/applications/toa.desktop
 %{_datadir}/icons/hicolor/scalable/apps/toa.svg

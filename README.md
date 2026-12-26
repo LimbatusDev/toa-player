@@ -295,6 +295,7 @@ at startup in [`src/main.rs`](src/main.rs).
 | --- | --- |
 | `cargo run` | Launch the player |
 | `make build` | Build the workspace in release mode using `Cargo.lock` |
+| `make notices` | Regenerate the bundled third-party license texts from the locked dependency graph |
 | `make check` | Check the workspace, including the Slint UI |
 | `make format` | Format Rust source files |
 | `make lint` | Run Clippy on all targets |
@@ -355,3 +356,11 @@ before use. After downloading an AppImage, make it executable with `chmod +x`.
 Toa and `toa-core` are licensed under the [GNU General Public License,
 version 3 only](LICENSE) (`GPL-3.0-only`). Third-party dependencies retain
 their respective licenses.
+
+[THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES) covers the supported desktop targets.
+Linux packaging regenerates it before compiling and installs a copy alongside
+`LICENSE`. After changing dependencies, run `make notices` and commit the result.
+The generator uses `cargo-about` 0.9.3 (downloaded with SHA-256 verification on
+Linux, or install with `cargo install --locked cargo-about --version 0.9.3`).
+Review new licenses, native components and changes to the AppImage runtime
+separately. Distribute the corresponding source alongside release binaries.

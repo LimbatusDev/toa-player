@@ -1,4 +1,4 @@
-.PHONY: format lint check build package deb rpm appimage app dmg help
+.PHONY: format lint check build package package-build notices deb rpm appimage app dmg help
 .DEFAULT_GOAL := help
 
 HOST := $(shell uname -s)
@@ -12,13 +12,17 @@ lint:
 check:
 	cargo check --workspace
 
-build:
+build package-build:
 	cargo build --workspace --release --locked
+
+notices:
+	sh packaging/notices.sh
 
 ifeq ($(HOST),Linux)
 package: deb rpm appimage
 
-deb rpm appimage: build
+package-build: notices
+deb rpm appimage: package-build
 	@sh packaging/package.sh $@
 else
 deb rpm appimage:
@@ -50,6 +54,7 @@ help:
 	@echo "make lint      Run Clippy"
 	@echo "make check     Type-check the workspace"
 	@echo "make build     Build Toa in release mode"
+	@echo "make notices   Refresh THIRD-PARTY-NOTICES from Cargo.lock"
 	@echo "make package   Build all packages for this host in dist/"
 	@echo "make deb       Build a Debian package (Linux)"
 	@echo "make rpm       Build an RPM package (Linux)"

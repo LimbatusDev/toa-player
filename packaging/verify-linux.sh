@@ -24,12 +24,14 @@ esac
 
 desktop=/usr/share/applications/toa.desktop
 icon=/usr/share/icons/hicolor/scalable/apps/toa.svg
-for path in /usr/bin/toa "$desktop" "$icon" "$license"; do
+notices=${license%/*}/THIRD-PARTY-NOTICES
+for path in /usr/bin/toa "$desktop" "$icon" "$license" "$notices"; do
     echo "$files" | grep -Fx "$path"
     test -s "$path"
 done
 test -x /usr/bin/toa
 cmp LICENSE "$license"
+cmp THIRD-PARTY-NOTICES "$notices"
 cmp packaging/toa.desktop "$desktop"
 cmp assets/branding/toa-icon.svg "$icon"
 desktop-file-validate "$desktop"
