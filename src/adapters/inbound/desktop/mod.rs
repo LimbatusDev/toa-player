@@ -34,7 +34,7 @@ use std::{
 };
 
 use crate::adapters::{FileActions, ImportedPlaylist, LookupError, LyricsLookup, LyricsText};
-use slint::{LogicalSize, Weak};
+use slint::Weak;
 use toa_core::{
     domain::{Equalizer, TrackId},
     ports::{
@@ -94,7 +94,7 @@ struct Controller {
     playback: rendering::PlaybackView,
     equalizer_save: slint::Timer,
     podcast_refresh: slint::Timer,
-    normal_size: Cell<LogicalSize>,
+    full_window: Cell<Option<window::FullWindow>>,
 }
 
 impl Controller {
@@ -119,7 +119,7 @@ impl Controller {
             playback: rendering::PlaybackView::new(&ui.global::<Music>()),
             equalizer_save: slint::Timer::default(),
             podcast_refresh: slint::Timer::default(),
-            normal_size: Cell::new(LogicalSize::new(1280., 820.)),
+            full_window: Cell::default(),
         });
         controller.render(
             Snapshot::capture(player, Arc::new(player.library().clone())),

@@ -159,6 +159,22 @@ fn song_rows_select_ranges_and_apply_actions_in_visible_order_without_playing() 
 }
 
 #[test]
+fn leaving_compact_mode_restores_a_maximized_window() {
+    let dir = tempfile::tempdir().unwrap();
+    let ui = test_window();
+    let (controller, _, _) = test_controller(&ui, &test_player(dir.path()));
+    ui.show().unwrap();
+    ui.window().set_maximized(true);
+    assert!(ui.window().is_maximized());
+    controller.toggle_compact();
+    assert!(!ui.window().is_maximized());
+    controller.toggle_compact();
+    mock_elapsed_time(Duration::from_millis(1));
+    slint::platform::update_timers_and_animations();
+    assert!(ui.window().is_maximized());
+}
+
+#[test]
 fn compact_window_fits_the_player_bar_and_optional_titlebar() {
     let standard = test_window();
     let mac = AppWindow::new().unwrap();

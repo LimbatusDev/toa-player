@@ -9,6 +9,13 @@ use std::{
     time::Duration,
 };
 
+#[derive(Clone, Copy)]
+pub(super) enum FullWindow {
+    Normal(slint::LogicalSize),
+    Maximized,
+    Fullscreen,
+}
+
 fn position_traffic_lights(ui: &AppWindow) {
     let logical = ui.window().size().to_logical(ui.window().scale_factor());
     tray::position_traffic_lights(logical.width, ui.global::<Music>().get_compact());
@@ -152,8 +159,14 @@ impl Controller {
         });
 
         if compact {
-            self.normal_size
-                .set(window.size().to_logical(window.scale_factor()));
+            let previous = if window.is_fullscreen() {
+                FullWindow::Fullscreen
+            } else if window.is_maximized() {
+                FullWindow::Maximized
+            } else {
+                FullWindow::Normal(window.size().to_logical(window.scale_factor()))
+            };
+            self.full_window.set(Some(previous));
             window.set_fullscreen(false);
             window.set_maximized(false);
             music.set_compact(true);
@@ -162,12 +175,19 @@ impl Controller {
 
         // Wait for Slint to lift the mini player's fixed size before restoring the window.
         music.set_compact(false);
-        let size = self.normal_size.get();
+        let previous = self.full_window.take();
         let weak = ui.as_weak();
         slint::Timer::single_shot(Duration::ZERO, move || {
-            if let Some(ui) = weak.upgrade() {
-                ui.window().set_size(size);
-                tray::position_traffic_lights(size.width, false);
+            if let Some(ui) = weak.upgrade()
+                && !ui.global::<Music>().get_compact()
+            {
+                match previous {
+                    Some(FullWindow::Normal(size)) => ui.window().set_size(size),
+                    Some(FullWindow::Maximized) => ui.window().set_maximized(true),
+                    Some(FullWindow::Fullscreen) => ui.window().set_fullscreen(true),
+                    None => {}
+                }
+                position_traffic_lights(&ui);
             }
         });
     }
