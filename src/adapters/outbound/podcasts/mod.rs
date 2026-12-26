@@ -1,5 +1,6 @@
 pub mod download;
 pub mod itunes;
+mod protection;
 pub mod rss;
 pub mod store;
 

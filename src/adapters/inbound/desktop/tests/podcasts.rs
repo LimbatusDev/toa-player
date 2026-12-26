@@ -61,7 +61,7 @@ fn a_failed_episode_read_keeps_the_previous_selection_visible() {
     rusqlite::Connection::open(&path)
         .unwrap()
         .execute(
-            "UPDATE podcast_episodes SET title = X'FF' WHERE podcast_url = 'B'",
+            "UPDATE podcast_episodes SET title = X'FF' WHERE title = 'Épisode B'",
             [],
         )
         .unwrap();

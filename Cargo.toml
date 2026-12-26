@@ -18,6 +18,7 @@ description = "Toa desktop music player"
 
 [dependencies]
 toa-core = { path = "crates/toa-core" }
+aes-siv = "0.7"
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 crossbeam-queue = "0.3"
 discord-rich-presence = "1.2"
@@ -30,7 +31,7 @@ notify = "8.2"
 opus-pure = "0.2.7"
 rfd = "0.18"
 roxmltree = "0.21"
-rusqlite = { version = "0.44", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled", "functions"] }
 rustfft = "6.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -39,6 +40,7 @@ tempfile = "3"
 ureq = { version = "3.6", default-features = false, features = ["rustls", "json"] }
 walkdir = "2"
 webbrowser = "1"
+zeroize = "1"
 rodio = { version = "0.23", default-features = false, features = [
     "playback", "flac", "mp3", "mp4", "symphonia-alac", "vorbis", "wav",
 ] }
