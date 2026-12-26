@@ -38,7 +38,7 @@ pub fn lookup(track: &Track) -> Result<LyricsText, FetchError> {
 
 fn fetch(track: TaggedSong<'_>) -> Result<OnlineLyrics, FetchError> {
     let duration = track.duration.map(|d| d.as_secs().to_string());
-    let http = super::http_agent(2);
+    let http = super::http_agent();
     let search = [("track_name", track.title), ("artist_name", track.artist)];
     let mut params = search.to_vec();
     if !track.album.is_empty() {
@@ -74,11 +74,8 @@ fn request_json(
     url: &str,
     params: &[(&str, &str)],
 ) -> Result<Option<Value>, FetchError> {
-    let mut response = http
-        .get(url)
-        .query_pairs(params.iter().copied())
-        .call()
-        .map_err(|_| FetchError::Network)?;
+    let request = http.get(url).query_pairs(params.iter().copied());
+    let mut response = super::get(http, request, 2).map_err(|_| FetchError::Network)?;
     let status = response.status().as_u16();
     if status == 404 {
         return Ok(None);

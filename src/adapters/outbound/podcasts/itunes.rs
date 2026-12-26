@@ -12,18 +12,14 @@ pub fn search(query: &str) -> Result<Vec<SearchResult>, PodcastError> {
     if term.is_empty() {
         return Ok(Vec::new());
     }
-    let http =
-        crate::adapters::outbound::http_agent_with_timeout(5, std::time::Duration::from_secs(15));
-    let mut response = http
-        .get(ITUNES_SEARCH_API)
-        .query_pairs([
-            ("media", "podcast"),
-            ("entity", "podcast"),
-            ("limit", "20"),
-            ("term", term),
-        ])
-        .call()
-        .map_err(super::request_error)?;
+    let http = super::super::http_agent_with_timeout(std::time::Duration::from_secs(15));
+    let request = http.get(ITUNES_SEARCH_API).query_pairs([
+        ("media", "podcast"),
+        ("entity", "podcast"),
+        ("limit", "20"),
+        ("term", term),
+    ]);
+    let mut response = super::super::get(&http, request, 5).map_err(super::request_error)?;
     let status = response.status().as_u16();
     if !(200..=299).contains(&status) {
         return Err(PodcastError::Network(format!("HTTP {status}")));

@@ -24,5 +24,17 @@ pub fn open(url: &str) -> std::io::Result<()> {
     if offline() {
         return Err(std::io::Error::other("Toa is offline"));
     }
-    webbrowser::open(url)
+    let target = url::Url::parse(url)
+        .ok()
+        .filter(safe_target)
+        .ok_or_else(|| std::io::Error::other("Invalid HTTPS link"))?;
+    webbrowser::open(target.as_str())
+        .map_err(|_| std::io::Error::other("Could not open the browser"))
+}
+
+pub fn safe_target(url: &url::Url) -> bool {
+    url.scheme() == "https"
+        && url.has_host()
+        && url.username().is_empty()
+        && url.password().is_none()
 }

@@ -4,7 +4,7 @@ use ureq::{Agent, Body, http::Response};
 use super::provider::{Error, Result};
 
 pub(super) fn agent() -> Agent {
-    super::super::http_agent(0)
+    super::super::http_agent()
 }
 
 pub(super) fn field(value: &Value, key: &str) -> Result<String> {

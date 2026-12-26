@@ -103,10 +103,7 @@ impl Controller {
             }
         });
         music.on_open_url(|url| {
-            let url = url.as_str();
-            if (url.starts_with("https://") || url.starts_with("http://"))
-                && let Err(e) = crate::network::open(url)
-            {
+            if let Err(e) = crate::network::open(url.as_str()) {
                 show_error(e.to_string());
             }
         });

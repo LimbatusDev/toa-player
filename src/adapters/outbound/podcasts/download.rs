@@ -8,7 +8,9 @@ use std::{
     time::{Duration, Instant},
 };
 
+use super::super::{get, http_agent_stream, http_agent_with_timeout};
 use super::{FeedFetch, PodcastError, request_error, rss, sanitize_filename, valid_url};
+use ureq::ResponseExt;
 
 const FEED_BODY_LIMIT: u64 = 32 * 1024 * 1024;
 const COVER_BODY_LIMIT: u64 = 10 * 1024 * 1024;
@@ -26,12 +28,7 @@ pub fn fetch_feed(
     if !valid_url(url) {
         return Err(PodcastError::InvalidUrl);
     }
-    let http = crate::adapters::outbound::http_agent_stream(
-        10,
-        CONNECT_TIMEOUT,
-        RESPONSE_TIMEOUT,
-        FEED_BODY_TIMEOUT,
-    );
+    let http = http_agent_stream(CONNECT_TIMEOUT, RESPONSE_TIMEOUT, FEED_BODY_TIMEOUT);
     let mut request = http.get(url).header(
         "Accept",
         "application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8",
@@ -42,7 +39,7 @@ pub fn fetch_feed(
     if let Some(lm) = last_modified.filter(|s| !s.is_empty()) {
         request = request.header("If-Modified-Since", lm);
     }
-    let mut response = request.call().map_err(request_error)?;
+    let mut response = get(&http, request, 10).map_err(request_error)?;
     let status = response.status().as_u16();
     if status == 304 {
         return Ok(FeedFetch::NotModified);
@@ -50,16 +47,20 @@ pub fn fetch_feed(
     if !(200..=299).contains(&status) {
         return Err(PodcastError::Network(format!("HTTP {status}")));
     }
-    let next_etag = response
-        .headers()
-        .get("etag")
-        .and_then(|v| v.to_str().ok())
-        .map(str::to_owned);
-    let next_lm = response
-        .headers()
-        .get("last-modified")
-        .and_then(|v| v.to_str().ok())
-        .map(str::to_owned);
+    // Validators from a redirected resource do not belong to the feed URL.
+    let validator = |name: &str| {
+        if response.get_uri() != url {
+            return None;
+        }
+        response
+            .headers()
+            .get(name)?
+            .to_str()
+            .ok()
+            .map(str::to_owned)
+    };
+    let next_etag = validator("etag");
+    let next_lm = validator("last-modified");
     let body = response
         .body_mut()
         .with_config()
@@ -112,8 +113,8 @@ pub fn fetch_preview_bytes(artwork_url: &str) -> Option<Vec<u8>> {
 }
 
 fn fetch_bytes(url: &str, limit: u64) -> Option<Vec<u8>> {
-    let http = crate::adapters::outbound::http_agent_with_timeout(8, Duration::from_secs(20));
-    let mut response = http.get(url).call().ok()?;
+    let http = http_agent_with_timeout(Duration::from_secs(20));
+    let mut response = get(&http, http.get(url), 8).ok()?;
     if !(200..=299).contains(&response.status().as_u16()) {
         return None;
     }
@@ -150,13 +151,8 @@ pub fn download_episode(
     let title = sanitize_filename(episode_title, "episode");
     let stem = format!("{title}-{}", &short_hash[..8]);
 
-    let http = crate::adapters::outbound::http_agent_stream(
-        10,
-        CONNECT_TIMEOUT,
-        RESPONSE_TIMEOUT,
-        EPISODE_TIMEOUT,
-    );
-    let response = http.get(url).call().map_err(request_error)?;
+    let http = http_agent_stream(CONNECT_TIMEOUT, RESPONSE_TIMEOUT, EPISODE_TIMEOUT);
+    let response = get(&http, http.get(url), 10).map_err(request_error)?;
     save_episode(
         response,
         &show_dir,

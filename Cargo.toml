@@ -38,6 +38,7 @@ serde_json = "1"
 symphonia = { version = "0.5.5", default-features = false, features = ["ogg", "isomp4"] }
 tempfile = "3"
 ureq = { version = "3.6", default-features = false, features = ["rustls", "json"] }
+url = "2"
 walkdir = "2"
 webbrowser = "1"
 zeroize = "1"
@@ -78,7 +79,6 @@ keyring = { version = "3.6", features = ["windows-native"] }
 
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
 souvlaki = { version = "0.9.3", default-features = false, features = ["use_zbus"] }
-url = "2"
 
 [build-dependencies]
 slint-build = "1.19"

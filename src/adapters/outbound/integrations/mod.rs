@@ -284,7 +284,7 @@ fn offline_mode_blocks_existing_clients_and_does_not_replay_private_listens() {
         );
         return;
     }
-    let http = super::http_agent(0);
+    let http = super::http_agent();
     let (tx, rx) = mpsc::channel();
     let mut publisher = Publisher {
         controls: Workers(Arc::new([Worker {
