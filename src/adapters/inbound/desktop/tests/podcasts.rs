@@ -222,6 +222,73 @@ fn a_temporarily_unavailable_download_reappears_when_the_drive_returns() {
 }
 
 #[test]
+fn a_tagged_episode_stays_private_across_scans_and_session_restore() {
+    use toa_core::ports::inbound::Command;
+    let dir = tempfile::tempdir().unwrap();
+    let music = dir.path().join("Music");
+    let episodes = music.join("Podcasts");
+    std::fs::create_dir_all(&episodes).unwrap();
+    let load = || {
+        Player::load(
+            crate::tests::Output::default(),
+            LocalFiles(cached_tags(dir.path().join("covers"))),
+            Database::open(&dir.path().join("music.sqlite3")).unwrap(),
+        )
+        .unwrap()
+    };
+    let mut player = load();
+    player.request_scan(ScanRequest::Add(vec![music]));
+    let result = player.take_scan().unwrap().run(|_, _, _| {});
+    player.finish_scan(result).unwrap();
+
+    let ui = test_window();
+    let (controller, work, _) = test_controller(&ui, &player);
+    let state = ui.global::<PodcastState>();
+    subscribe(&controller, "A");
+    let path = episodes.join("episode.opus");
+    downloaded_episode(&controller, 0, &path);
+    std::fs::write(
+        &path,
+        include_bytes!("../../../../tests/fixtures/tone.opus"),
+    )
+    .unwrap();
+    state.invoke_play_episode(0);
+    let Job::Execute(play) = work.try_recv().unwrap() else {
+        panic!("missing play command")
+    };
+    player.execute(play).unwrap();
+    let play_id = player.status().play_id;
+    assert!(player.status().track.unwrap().shareable_tags().is_none());
+
+    player.request_scan(ScanRequest::Refresh);
+    let result = player.take_scan().unwrap().run(|_, _, _| {});
+    player.finish_scan(result).unwrap();
+    assert_eq!(player.status().play_id, play_id);
+    let song = player.library().tracks.shared(0);
+    assert_eq!(song.id, player.queue()[0].id);
+    assert!(song.shareable_tags().is_some());
+    assert!(player.status().track.unwrap().shareable_tags().is_none());
+
+    player.save_session().unwrap();
+    player.execute(Command::AppendQueue(vec![song])).unwrap();
+    state.invoke_enqueue_episode(0, false);
+    let Job::Execute(enqueue) = work.try_recv().unwrap() else {
+        panic!("missing enqueue command")
+    };
+    player.execute(enqueue).unwrap();
+    player.shutdown().unwrap();
+    drop(player);
+
+    let mut restored = load();
+    restored.execute(Command::Play).unwrap();
+    assert!(restored.status().track.unwrap().shareable_tags().is_none());
+    restored.execute(Command::Next).unwrap();
+    assert!(restored.status().track.unwrap().shareable_tags().is_some());
+    restored.execute(Command::Next).unwrap();
+    assert!(restored.status().track.unwrap().shareable_tags().is_none());
+}
+
+#[test]
 fn stopping_an_episode_preserves_its_resume_position() {
     use toa_core::ports::inbound::Command;
     let dir = tempfile::tempdir().unwrap();

@@ -6,7 +6,7 @@ use super::{
     storage_error,
 };
 
-const VERSION: i32 = 7;
+const VERSION: i32 = 8;
 
 fn version(db: &Connection) -> Result<i32, StorageError> {
     db.pragma_query_value(None, "user_version", |row| row.get(0))
@@ -24,7 +24,7 @@ pub(super) fn migrate(db: &mut Connection) -> Result<(), StorageError> {
     let prior = version(&tx)?;
     match prior {
         0 => upgrade_unversioned(&tx).map_err(storage_error)?,
-        1..=6 => {}
+        1..=7 => {}
         VERSION => return Ok(()),
         other => {
             return Err(StorageError(format!(
@@ -55,7 +55,24 @@ pub(super) fn migrate(db: &mut Connection) -> Result<(), StorageError> {
         CREATE INDEX IF NOT EXISTS playlist_entries_path ON playlist_entries(path);",
     )
     .map_err(storage_error)?;
-    // Earlier releases could leave gaps when removing songs from the library.
+    if prior < 7 {
+        compact_playlists(&tx).map_err(storage_error)?;
+    }
+    if prior < 8 {
+        // Older queues recorded only the file identity and shuffle rank.
+        tx.execute(
+            "ALTER TABLE queue ADD COLUMN from_podcasts INTEGER NOT NULL DEFAULT 0",
+            [],
+        )
+        .map_err(storage_error)?;
+    }
+    tx.pragma_update(None, "user_version", VERSION)
+        .map_err(storage_error)?;
+    tx.commit().map_err(storage_error)
+}
+
+// Earlier releases could leave gaps when removing songs from the library.
+fn compact_playlists(tx: &Transaction<'_>) -> rusqlite::Result<()> {
     let gaps = tx
         .prepare(
             "SELECT playlist FROM playlist_entries GROUP BY playlist
@@ -64,12 +81,8 @@ pub(super) fn migrate(db: &mut Connection) -> Result<(), StorageError> {
         .and_then(|mut stmt| {
             stmt.query_map([], |row| row.get(0))?
                 .collect::<rusqlite::Result<Vec<String>>>()
-        })
-        .map_err(storage_error)?;
-    super::playlists::compact(&tx, gaps).map_err(storage_error)?;
-    tx.pragma_update(None, "user_version", VERSION)
-        .map_err(storage_error)?;
-    tx.commit().map_err(storage_error)
+        })?;
+    super::playlists::compact(tx, gaps)
 }
 
 fn upgrade_unversioned(tx: &Transaction<'_>) -> rusqlite::Result<()> {

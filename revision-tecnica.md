@@ -9,7 +9,7 @@ Se revisaron 178 archivos Rust y Slint (33.626 líneas, incluidas las pruebas).
 | Estado | Prioridad | Trabajo | Esfuerzo estimado |
 | --- | --- | --- | --- |
 | [x] | Alta | 1. Evitar acciones sobre otro episodio tras reordenar el feed | Bajo |
-| [ ] | Alta | 2. Conservar la privacidad de los episodios al escanear y restaurar | Medio |
+| [x] | Alta | 2. Conservar la privacidad de los episodios al escanear y restaurar | Medio |
 | [ ] | Alta | 3. Sacar las operaciones de almacenamiento de podcasts del hilo de Slint | Alto |
 | [ ] | Media | 4. Separar la vista de podcasts y compartir su lógica de selección | Bajo |
 | [ ] | Media | 5. Evitar la doble decodificación de portadas descargadas | Bajo |
@@ -75,6 +75,11 @@ datos a servicios externos.
 incluso al reordenar, actualizar metadatos o restaurar una sesión. Probar el
 mismo archivo abierto desde Podcasts y desde la biblioteca, y mantener la
 compatibilidad con bases de datos anteriores.
+
+**Migración:** el esquema 8 de `music.sqlite3` guarda la procedencia por
+entrada. Las colas anteriores carecen de ese dato y conservan el tratamiento
+previo como música. Para que una descarga ya encolada quede identificada como
+episodio, hay que volver a añadirla desde Podcasts.
 
 ## Estructura, duplicación y rendimiento
 

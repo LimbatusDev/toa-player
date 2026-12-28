@@ -3,10 +3,12 @@ use std::{cell::LazyCell, collections::HashMap, time::Duration};
 use rusqlite::{Connection, OptionalExtension, Result, Transaction, params};
 use toa_core::{
     application::{Checkpoint, LibraryTracks, QueueCheckpoint, Session},
-    domain::{Repeat, Track},
+    domain::{PlaybackOrigin, Repeat, Track},
 };
 
 use super::mapping::Key;
+
+const QUEUE_ROWS: &str = "SELECT path, original, from_podcasts FROM queue ORDER BY rowid";
 
 pub(super) fn read(db: &Connection, tracks: &LibraryTracks) -> Result<Session> {
     let mut session = db
@@ -39,31 +41,35 @@ pub(super) fn read(db: &Connection, tracks: &LibraryTracks) -> Result<Session> {
             .map(|(i, track)| (&track.id, i))
             .collect::<HashMap<_, _>>()
     });
-    let mut queue = db.prepare("SELECT path, original FROM queue ORDER BY rowid")?;
+    let mut queue = db.prepare(QUEUE_ROWS)?;
     let mut entries = queue.query([])?;
     while let Some(row) = entries.next()? {
         let Key(id) = row.get::<_, Key>(0)?;
         if let Some(rank) = row.get::<_, Option<u32>>(1)? {
             session.original_order.push(rank as usize);
         }
-        session.tracks.push(
-            index
-                .get(&id)
-                .map(|&i| tracks.shared(i))
-                .unwrap_or_else(|| Track::from_id(id).into()),
-        );
+        let track = index
+            .get(&id)
+            .map(|&i| tracks.shared(i))
+            .unwrap_or_else(|| Track::from_id(id).into());
+        session.tracks.push(if row.get::<_, bool>(2)? {
+            track.with_origin(PlaybackOrigin::Podcast)
+        } else {
+            track
+        });
     }
     Ok(session)
 }
 
 fn prefix_matches(tx: &Transaction<'_>, queue: &QueueCheckpoint<'_>) -> Result<bool> {
-    let mut select = tx.prepare("SELECT path, original FROM queue ORDER BY rowid")?;
+    let mut select = tx.prepare(QUEUE_ROWS)?;
     let mut rows = select.query([])?;
     for (i, track) in queue.tracks.iter().take(queue.saved_prefix).enumerate() {
         let Some(row) = rows.next()? else {
             return Ok(false);
         };
         if row.get::<_, Key>(0)?.0 != track.id
+            || row.get::<_, bool>(2)? != (track.origin == PlaybackOrigin::Podcast)
             || row.get::<_, Option<i64>>(1)? != queue.original_order.get(i).map(|&rank| rank as i64)
         {
             return Ok(false);
@@ -114,10 +120,15 @@ pub(super) fn write(
         tx.execute("DELETE FROM queue", [])?;
         start = 0;
     }
-    let mut insert = tx.prepare("INSERT INTO queue(path, original) VALUES (?,?)")?;
+    let mut insert =
+        tx.prepare("INSERT INTO queue(path, original, from_podcasts) VALUES (?,?,?)")?;
     for (i, track) in queue.tracks.iter().enumerate().skip(start) {
         let rank = queue.original_order.get(i).map(|rank| *rank as i64);
-        insert.execute(params![Key(&track.id), rank])?;
+        insert.execute(params![
+            Key(&track.id),
+            rank,
+            track.origin == PlaybackOrigin::Podcast
+        ])?;
     }
     Ok(version)
 }

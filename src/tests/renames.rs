@@ -35,6 +35,7 @@ fn renaming_a_song_preserves_references_across_restarts() {
         "ALTER TABLE tracks DROP COLUMN file_id;
          ALTER TABLE tracks DROP COLUMN metadata_pending;
          ALTER TABLE tracks DROP COLUMN metadata_revision;
+         ALTER TABLE queue DROP COLUMN from_podcasts;
          UPDATE tracks SET bytes = NULL, modified_ns = NULL;
          PRAGMA user_version = 1;",
     )

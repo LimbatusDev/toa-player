@@ -12,7 +12,8 @@ fn reopening_v6_compacts_existing_gaps_before_appending() {
     let db = Database::open(&file).unwrap();
     db.connection
         .execute_batch(
-            "DROP INDEX playlist_entries_path;
+            "ALTER TABLE queue DROP COLUMN from_podcasts;
+         DROP INDEX playlist_entries_path;
          INSERT INTO playlists VALUES ('Mix');
          INSERT INTO playlist_entries VALUES ('Mix', 1, x'61'), ('Mix', 3, x'61');
          PRAGMA user_version=6;",
@@ -89,7 +90,8 @@ fn equivalent_local_keys_merge_without_collapsing_queue_or_playlist_occurrences(
     let db = Database::open(&file).unwrap();
     db.connection
         .execute_batch(
-            "ALTER TABLE tracks DROP COLUMN metadata_revision;
+            "ALTER TABLE queue DROP COLUMN from_podcasts;
+         ALTER TABLE tracks DROP COLUMN metadata_revision;
          PRAGMA user_version=2;
          INSERT INTO tracks(path,title,artist,album,album_artist,genre,modified_ns,added_at)
            VALUES (CAST('Music/song.wav' AS BLOB),'Old','','','','',1,100),

@@ -1,6 +1,7 @@
 use super::{SourceId, TrackId};
 use std::{
     path::{Path, PathBuf},
+    sync::Arc,
     time::Duration,
 };
 
@@ -18,9 +19,18 @@ pub struct FileStamp {
     pub file_id: Option<[u8; 16]>,
 }
 
+/// The same local file can occur in a queue as both music and a podcast.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PlaybackOrigin {
+    #[default]
+    Music,
+    Podcast,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Track {
     pub id: TrackId,
+    pub origin: PlaybackOrigin,
     /// Unix seconds when this track joined the library. Unknown for older entries.
     pub added_at: Option<i64>,
     pub title: String,
@@ -50,7 +60,18 @@ pub struct TaggedSong<'a> {
 }
 
 impl Track {
+    /// Keep ordinary queue entries shared with the library.
+    pub fn with_origin(mut self: Arc<Self>, origin: PlaybackOrigin) -> Arc<Self> {
+        if self.origin != origin {
+            Arc::make_mut(&mut self).origin = origin;
+        }
+        self
+    }
+
     pub fn shareable_tags(&self) -> Option<TaggedSong<'_>> {
+        if self.origin != PlaybackOrigin::Music {
+            return None;
+        }
         let title = self.title.trim();
         let artist = self.artist.trim();
         (self.title_tagged && !title.is_empty() && !artist.is_empty()).then(|| TaggedSong {

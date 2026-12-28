@@ -7,7 +7,7 @@ use rusqlite::{
     Connection, Error, Result, Row,
     types::{Assign, FromSql, FromSqlError, FromSqlResult, ToSql, ValueRef},
 };
-use toa_core::domain::{Cover, FileStamp, SourceId, Track, TrackId};
+use toa_core::domain::{Cover, FileStamp, PlaybackOrigin, SourceId, Track, TrackId};
 
 // SQLite's BLOB affinity preserves the storage class, including in primary
 // keys. Even a local path spelling the exact JSON pair stays distinct.
@@ -133,6 +133,7 @@ fn track(row: &Row<'_>) -> Result<Track> {
     let file_id = row.get(15)?;
     Ok(Track {
         id: row.get::<_, Key>(0)?.0,
+        origin: PlaybackOrigin::Music,
         added_at: row.get(14)?,
         title: row.get(1)?,
         title_tagged: tagged.unwrap_or(false),

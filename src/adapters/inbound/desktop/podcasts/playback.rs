@@ -2,7 +2,7 @@ use std::{rc::Rc, time::Duration};
 
 use slint::ComponentHandle;
 use toa_core::{
-    domain::{Cover, PlaybackState, PlaybackStatus, Track, TrackId},
+    domain::{Cover, PlaybackOrigin, PlaybackState, PlaybackStatus, Track, TrackId},
     ports::inbound::Command,
 };
 
@@ -41,8 +41,8 @@ impl Podcasts {
         let path = ep.local_path.as_ref().filter(|p| p.is_file())?;
         let track = Track {
             id: TrackId::Local(path.clone()),
+            origin: PlaybackOrigin::Podcast,
             title: ep.title.clone(),
-            title_tagged: false,
             artist: if show.author.is_empty() {
                 show.title.clone()
             } else {
