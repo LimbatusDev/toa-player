@@ -100,6 +100,7 @@ export component CoverPlay inherits Rectangle {
 component ListRow inherits Pressable {
     in property <int> order;
     in property <bool> animate-in;
+    in property <{top: length, bottom: length}> viewport;
     height: 58px;
     background: self.hovered ? Theme.surface : transparent;
     animate background { duration: Motion.hover; easing: ease-out; }
@@ -111,7 +112,10 @@ component ListRow inherits Pressable {
         background: Theme.line;
     }
     // Virtualized rows must be readable immediately, even during fast scrolling.
-    if animate-in && order < Motion.stagger-limit: Arrive { order: root.order; }
+    if animate-in && order < Motion.stagger-limit: Arrive {
+        order: root.order;
+        viewport: root.viewport;
+    }
 }
 
 export component SelectableRow inherits ListRow {

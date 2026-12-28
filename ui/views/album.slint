@@ -93,6 +93,7 @@ export component AlbumView inherits Rectangle {
                     for song[i] in Music.album-songs: TrackRow {
                         song: song;
                         order: i;
+                        viewport: pane.viewport;
                     }
                     Rectangle { height: 40px; }
                     if Music.suggestions.length > 0: SectionTitle {
@@ -100,6 +101,7 @@ export component AlbumView inherits Rectangle {
                     }
                     Rectangle { height: 14px; }
                     AlbumGrid {
+                        viewport: pane.viewport;
                         available: root.list-width;
                         fixed-columns: root.list-width < 480px ? 2 : 4;
                         albums: Music.suggestions;

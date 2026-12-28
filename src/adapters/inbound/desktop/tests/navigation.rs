@@ -76,7 +76,8 @@ fn song_rows_select_ranges_and_apply_actions_in_visible_order_without_playing() 
     ui.window()
         .dispatch_event(WindowEvent::WindowActiveChanged(true));
     ui.window().take_snapshot().unwrap();
-    mock_elapsed_time(Duration::from_millis(800));
+    // Focus the search control while the library entrance is still playing.
+    mock_elapsed_time(Duration::from_millis(80));
     slint::platform::update_timers_and_animations();
     ui.window().take_snapshot().unwrap();
     let click = |x, y, button| {

@@ -5,17 +5,17 @@ import { Theme } from "../theme.slint";
 export global Motion {
     // Content settling into place: fast start, long soft landing.
     out property <easing> settle: cubic-bezier(0.2, 0.7, 0.2, 1);
-    out property <duration> enter: 550ms;
+    out property <duration> enter: 240ms;
     out property <duration> pop: 450ms;
-    out property <duration> fade: 500ms;
+    out property <duration> fade: 180ms;
     out property <duration> flow: 700ms;
     out property <duration> exit: 220ms;
     out property <duration> expand: 300ms;
     out property <duration> hover: 160ms;
     // Gap between neighbours in a cascade, and the most neighbours that wait.
-    out property <duration> stagger: 35ms;
-    out property <int> stagger-limit: 12;
-    out property <length> rise: 14px;
+    out property <duration> stagger: 18ms;
+    out property <int> stagger-limit: 6;
+    out property <length> rise: 8px;
 }
 
 // Keep the contents at their natural size while the surrounding layout opens.
@@ -58,7 +58,7 @@ export component Reveal inherits Rectangle {
     in property <duration> duration: Motion.enter;
     in property <color> curtain: Theme.bg;
     property <bool> shown;
-    out property <float> progress: !enabled || shown ? 1 : 0;
+    out property <float> progress: shown || !enabled ? 1 : 0;
 
     animate progress {
         duration: root.duration;
@@ -92,8 +92,13 @@ export component Reveal inherits Rectangle {
 // the one before it, so a list arrives like a wave.
 export component Arrive inherits Reveal {
     in property <int> order;
+    in property <{top: length, bottom: length}> viewport;
+    // Virtual lists leave the viewport empty; their recycled rows never wait.
+    enabled: viewport.bottom > viewport.top && order < Motion.stagger-limit
+        && self.absolute-position.y < viewport.bottom
+        && self.absolute-position.y + self.height > viewport.top;
     rise: 0px;
-    delay: 60ms + min(root.order, Motion.stagger-limit) * Motion.stagger;
+    delay: root.order * Motion.stagger;
 }
 
 // A full-window curtain that fades away once, as the app appears after the welcome.

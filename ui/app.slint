@@ -276,7 +276,7 @@ export component AppWindow inherits Window {
             // Back from Now Playing: the page underneath keeps its place and fades back in.
             if !Nav.player-open: FadeIn { }
             if Nav.player-open: Reveal {
-                rise: 32px;
+                rise: 16px;
                 NowPlayingView {
                     opening: parent.progress < 1;
                     // A hidden search field must release the keyboard to the player.

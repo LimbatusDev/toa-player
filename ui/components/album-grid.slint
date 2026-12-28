@@ -12,11 +12,11 @@ export component AlbumCard inherits Pressable {
     in property <length> text-gap: 10px;
     // Place in the grid's wave; later cards arrive a moment later.
     in property <int> order;
-    in property <bool> animate-in: true;
+    in property <{top: length, bottom: length}> viewport;
     property <Album> album: Music.albums[index];
     property <bool> card-hovered: self.hovered || play-btn.hovered;
     // Rises into place as it arrives, and lifts a little under the pointer.
-    property <length> settle: animate-in ? (1 - arrive.progress) * 18px : 0px;
+    property <length> settle: (1 - arrive.progress) * 8px;
     property <length> lift: self.card-hovered ? -4px : 0;
     animate lift { duration: 240ms; easing: ease-out-quad; }
 
@@ -65,7 +65,7 @@ export component AlbumCard inherits Pressable {
     }
 
     arrive := Arrive {
-        enabled: root.animate-in;
+        viewport: root.viewport;
         y: -4px;
         height: parent.height + 26px;
         order: root.order;
@@ -77,7 +77,7 @@ export component AlbumGrid inherits Rectangle {
     in property <[int]> albums;
     in property <int> limit: albums.length;
     in property <int> offset;
-    in property <bool> animate-in: true;
+    in property <{top: length, bottom: length}> viewport;
     property <int> count: max(0, min(albums.length - offset, limit));
     in property <length> available;
     in property <length> min-cell: 150px;
@@ -100,7 +100,7 @@ export component AlbumGrid inherits Rectangle {
         width: root.cell;
         height: root.card-height;
         index: root.albums[root.offset + i];
-        animate-in: root.animate-in;
+        viewport: root.viewport;
         // Diagonal wave: from the top-left corner outwards.
         order: mod(i, root.columns) + floor(i / root.columns);
         title-size: root.title-size;

@@ -94,6 +94,7 @@ export component ListenView inherits Rectangle {
         Rectangle { height: 14px; }
         AlbumGrid {
             available: pane.content-width;
+            viewport: pane.viewport;
             albums: Music.recently-played.length > 0 ? Music.recently-played : Music.library-albums;
             limit: 6;
         }

@@ -14,7 +14,7 @@
 ## Animations
 
 - [x] [Open Now Playing](ui/views/now-playing.slint) with one entrance. Queue, lyrics and spectrum enter separately on subsequent pane switches.
-- [ ] Shorten page transitions and limit staggered entrances to visible items. Keep controls interactive throughout transitions.
+- [x] Shorten page transitions and [limit staggered entrances](ui/components/motion.slint) to visible items. Keep controls interactive throughout transitions.
 - [ ] Let users adjust animation speed or turn animations off across the app. Respect the system's reduced-motion preference.
 - [ ] Crossfade album covers once the new image is ready. Handle rapid track changes without flashing blank or outdated artwork.
 
@@ -101,3 +101,8 @@ The inner pane now starts settled, removing the second curtain and 14 px of
 movement. Eight switches still took 272/271 frames (WGPU/software); median
 host times in this run increased to 2.72/7.38 ms. This fixes overlapping
 movement; it does not establish a rendering speedup.
+
+With entrances shortened to 240 ms and fades to 180 ms, the same eight
+switches drew 120 frames on each renderer. The last staggered item now
+settles within 330 ms. Virtualized rows skip the effect entirely. The library
+interaction test now focuses and types in search 80 ms into the transition.
