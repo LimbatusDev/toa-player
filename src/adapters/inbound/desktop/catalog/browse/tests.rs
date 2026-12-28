@@ -35,6 +35,20 @@ fn browse_timings() {
     assert!(ui.global::<Browse>().get_pending());
     catalog.indexed(&ui, SearchIndex::build(library.tracks.clone()));
     assert_eq!(ui.global::<Browse>().get_songs().row_count(), 11);
+    let mut rebuilds = Vec::new();
+    for i in 0..7 {
+        let extra = Arc::new(Track::from_path(format!("Downloads/{i}.flac").into()));
+        let now = Instant::now();
+        catalog.rebuild(&ui, &library, std::slice::from_ref(&extra));
+        rebuilds.push(now.elapsed());
+        assert!(catalog.song(&extra).is_some());
+        assert_eq!(ui.global::<Browse>().get_songs().row_count(), 11);
+    }
+    rebuilds.sort();
+    eprintln!(
+        "Queue-only rebuild with active filter: median {:?}",
+        rebuilds[3]
+    );
     for tab in [
         LibraryTab::Songs,
         LibraryTab::Albums,

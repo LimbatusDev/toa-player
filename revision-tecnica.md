@@ -196,6 +196,12 @@ incremental de la cola.
   podcasts y listas. Comparar perfiles de desarrollo y `release` en el mismo
   equipo antes de fijar objetivos.
 
+`playlist_timings` mide siete ediciones de cada tipo y comprueba la lista al
+reabrir SQLite. `browse_timings` mide también siete cambios de cola con un
+filtro activo y las mismas 100.000 pistas en la biblioteca.
+Antes de optimizar, las medianas con 100.000 entradas en perfil `test`
+fueron 134,99 ms por cambio de cola y 213,57 ms por cambio de nombre.
+
 ## Mediciones de referencia
 
 Perfil `test` sin optimizaciones, datos sintéticos. Son operaciones distintas,

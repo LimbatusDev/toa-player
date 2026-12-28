@@ -1,6 +1,49 @@
 use super::*;
 
 #[test]
+#[ignore = "manual SQLite timings for edits to long playlists"]
+fn playlist_timings() {
+    use std::time::Instant;
+    use toa_core::ports::inbound::PlaylistEdit::{Append, Create, Rename};
+
+    for count in [1_000, 100_000] {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("music.sqlite3");
+        let mut player = local_player(Output::default(), dir.path().into(), &db);
+        let entries = (0..count)
+            .map(|i| TrackId::Local(format!("Music/{i}.flac").into()))
+            .collect();
+        let mut title = String::from("Mix");
+        player
+            .edit_playlist("", Create(title.clone(), entries))
+            .unwrap();
+        let mut appends = Vec::new();
+        let mut renames = Vec::new();
+        for i in 0..7 {
+            let start = Instant::now();
+            player
+                .edit_playlist(&title, Append(vec!["a.flac".into()]))
+                .unwrap();
+            appends.push(start.elapsed());
+            let next = format!("Mix {i}");
+            let start = Instant::now();
+            player.edit_playlist(&title, Rename(next.clone())).unwrap();
+            renames.push(start.elapsed());
+            title = next;
+        }
+        appends.sort();
+        renames.sort();
+        eprintln!(
+            "Playlist ({count} tracks): append {:?}, rename {:?}",
+            appends[3], renames[3]
+        );
+        drop(player);
+        let reopened = local_player(Output::default(), dir.path().into(), &db);
+        assert_eq!(reopened.library().playlists[&title].len(), count + 7);
+    }
+}
+
+#[test]
 fn bulk_favorites_keep_their_dates_until_unmarked() {
     use toa_core::ports::outbound::{MusicStore, PreferenceStore};
 
