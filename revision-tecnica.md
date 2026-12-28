@@ -11,7 +11,8 @@ Se revisaron 178 archivos Rust y Slint (33.626 líneas, incluidas las pruebas).
 | [x] | Alta | 1. Evitar acciones sobre otro episodio tras reordenar el feed | Bajo |
 | [x] | Alta | 2. Conservar la privacidad de los episodios al escanear y restaurar | Medio |
 | [ ] | Alta | 3. Sacar las operaciones de almacenamiento de podcasts del hilo de Slint | Alto |
-| [ ] | Media | 4. Separar la vista de podcasts y compartir su lógica de selección | Bajo |
+| [x] | Media | 4. Separar los menús de podcasts y compartir la lógica de selección | Bajo |
+| [ ] | Baja | 4. Continuar la separación de filas y diálogos de podcasts | Bajo |
 | [x] | Media | 5. Evitar la doble decodificación de portadas descargadas | Bajo |
 | [ ] | Media | 6. Reutilizar las agrupaciones del catálogo | Medio-alto |
 | [ ] | Baja | 7. Centralizar las frecuencias y los límites del ecualizador | Bajo |
@@ -39,7 +40,8 @@ Se revisaron 178 archivos Rust y Slint (33.626 líneas, incluidas las pruebas).
 ### 1. El menú puede borrar la descarga de otro episodio
 
 El [menú contextual](ui/views/podcasts.slint) conserva la posición de la
-fila. [Al actualizar](src/adapters/inbound/desktop/podcasts/refresh.rs),
+fila (ahora en [podcast-menus.slint](ui/views/podcast-menus.slint)).
+[Al actualizar](src/adapters/inbound/desktop/podcasts/refresh.rs),
 el panel de detalles recupera el episodio por GUID, pero el menú conserva
 el índice anterior. [El borrado](src/adapters/inbound/desktop/podcasts/downloads.rs)
 resuelve ese índice en el modelo actualizado y elimina el archivo.

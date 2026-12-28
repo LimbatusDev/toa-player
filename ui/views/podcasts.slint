@@ -6,7 +6,8 @@ import { Heading, IconButton, PillButton, Pressable, ListView, SectionTitle, Tab
 import { Cover } from "../components/art.slint";
 import { Icon, IconName } from "../components/icons.slint";
 import { MoreButton } from "../components/detail-header.slint";
-import { DangerPill, DeleteConfirmation, MenuHeader, MenuItem, MenuOverlay, MenuPanel } from "../components/menus.slint";
+import { DangerPill, DeleteConfirmation, MenuOverlay, MenuPanel } from "../components/menus.slint";
+import { PodcastMenus } from "podcast-menus.slint";
 import { Motion } from "../components/motion.slint";
 import { SearchField } from "../components/search-field.slint";
 import { TextField } from "../components/text-field.slint";
@@ -373,15 +374,8 @@ export component PodcastsView inherits Rectangle {
     property <image> current-cover: PodcastState.podcast-covers[PodcastState.selected-index];
     property <length> sidebar-width: min(300px, max(250px, root.width * 0.27));
 
-    property <bool> podcast-menu-open;
-    property <length> menu-x;
-    property <length> menu-y;
-
-    init => { PodcastState.episode-menu-index = -1; }
-
     function close-overlays() {
-        root.podcast-menu-open = false;
-        PodcastState.episode-menu-index = -1;
+        menus.close();
         PodcastState.add-modal-open = false;
         PodcastState.unsubscribe-modal-open = false;
         PodcastState.detail-episode-index = -1;
@@ -391,23 +385,6 @@ export component PodcastsView inherits Rectangle {
         root.close-overlays();
         PodcastState.clear-search();
         PodcastState.add-modal-open = true;
-    }
-
-    function open-podcast-menu(index: int, abs-x: length, abs-y: length) {
-        if index != PodcastState.selected-index {
-            PodcastState.select-podcast(index);
-        }
-        PodcastState.episode-menu-index = -1;
-        root.menu-x = abs-x - root.absolute-position.x;
-        root.menu-y = abs-y - root.absolute-position.y;
-        root.podcast-menu-open = true;
-    }
-
-    function open-episode-menu(index: int, abs-x: length, abs-y: length) {
-        root.podcast-menu-open = false;
-        root.menu-x = abs-x - root.absolute-position.x;
-        root.menu-y = abs-y - root.absolute-position.y;
-        PodcastState.episode-menu-index = index;
     }
 
     VerticalLayout {
@@ -498,7 +475,7 @@ export component PodcastsView inherits Rectangle {
                         art: PodcastState.podcast-covers[i];
                         selected: i == PodcastState.selected-index;
                         clicked => { PodcastState.select-podcast(i); }
-                        open-menu(x, y) => { root.open-podcast-menu(i, x, y); }
+                        open-menu(x, y) => { menus.open-podcast(i, x, y); }
                     }
                 }
             }
@@ -557,7 +534,7 @@ export component PodcastsView inherits Rectangle {
                     VerticalLayout {
                         alignment: start;
                         MoreButton {
-                            open-menu(x, y) => { root.open-podcast-menu(PodcastState.selected-index, x, y); }
+                            open-menu(x, y) => { menus.open-podcast(PodcastState.selected-index, x, y); }
                         }
                     }
                 }
@@ -627,7 +604,7 @@ export component PodcastsView inherits Rectangle {
                                 }
                             }
                             cancel-download => { PodcastState.cancel-download(i); }
-                            open-menu(x, y) => { root.open-episode-menu(i, x, y); }
+                            open-menu(x, y) => { menus.open-episode(i, x, y); }
                         }
                     }
                 }
@@ -635,106 +612,7 @@ export component PodcastsView inherits Rectangle {
         }
     }
 
-    // Podcast context menu
-    if root.podcast-menu-open && PodcastState.has-podcast: MenuOverlay {
-        dismiss => { root.podcast-menu-open = false; }
-        MenuPanel {
-            width: 240px;
-            height: 222px;
-            x: clamp(root.menu-x, 10px, parent.width - self.width - 10px);
-            y: clamp(root.menu-y, 10px, parent.height - self.height - 10px);
-            VerticalLayout {
-                padding: 10px;
-                spacing: 2px;
-                alignment: start;
-                MenuHeader { title: PodcastState.current-podcast.title; }
-                Rectangle { height: 1px; background: Theme.line; }
-                if !Settings.offline: MenuItem {
-                    label: @tr("Refresh feed");
-                    clicked => {
-                        root.podcast-menu-open = false;
-                        PodcastState.refresh-selected();
-                    }
-                }
-                MenuItem {
-                    label: @tr("Mark all played");
-                    clicked => {
-                        root.podcast-menu-open = false;
-                        PodcastState.mark-all-played();
-                    }
-                }
-                MenuItem {
-                    label: @tr("Open download folder");
-                    clicked => {
-                        root.podcast-menu-open = false;
-                        PodcastState.open-download-folder();
-                    }
-                }
-                Rectangle { height: 1px; background: Theme.line; }
-                MenuItem {
-                    label: @tr("Unsubscribe…");
-                    text-color: Theme.light ? #C62828 : #FF6B6B;
-                    clicked => {
-                        root.podcast-menu-open = false;
-                        PodcastState.unsubscribe-modal-open = true;
-                    }
-                }
-            }
-        }
-    }
-
-    // Episode context menu
-    if PodcastState.episode-menu-index >= 0 && PodcastState.episode-menu-index < PodcastState.episodes.length: MenuOverlay {
-        property <EpisodeInfo> ep: PodcastState.episodes[PodcastState.episode-menu-index];
-        dismiss => { PodcastState.episode-menu-index = -1; }
-        MenuPanel {
-            width: 240px;
-            height: ep.downloaded ? 298px : 182px;
-            x: clamp(root.menu-x, 10px, parent.width - self.width - 10px);
-            y: clamp(root.menu-y, 10px, parent.height - self.height - 10px);
-            VerticalLayout {
-                padding: 10px;
-                spacing: 2px;
-                alignment: start;
-                MenuHeader { title: ep.title; }
-                Rectangle { height: 1px; background: Theme.line; }
-                MenuItem {
-                    label: @tr("Details…");
-                    clicked => { PodcastState.open-episode-details(PodcastState.take-episode-menu-index()); }
-                }
-                if ep.downloaded: MenuItem {
-                    label: @tr("Play");
-                    clicked => { PodcastState.play-episode(PodcastState.take-episode-menu-index()); }
-                }
-                if ep.downloaded: MenuItem {
-                    label: @tr("QueueButtons" => "Play next");
-                    clicked => { PodcastState.enqueue-episode(PodcastState.take-episode-menu-index(), true); }
-                }
-                if ep.downloaded: MenuItem {
-                    label: @tr("QueueButtons" => "Add to queue");
-                    clicked => { PodcastState.enqueue-episode(PodcastState.take-episode-menu-index(), false); }
-                }
-                if !Settings.offline && !ep.downloaded && !ep.downloading: MenuItem {
-                    label: @tr("Download");
-                    clicked => { PodcastState.download-episode(PodcastState.take-episode-menu-index()); }
-                }
-                if ep.downloading: MenuItem {
-                    label: @tr("Cancel download");
-                    clicked => { PodcastState.cancel-download(PodcastState.take-episode-menu-index()); }
-                }
-                MenuItem {
-                    label: ep.played ? @tr("Mark as unplayed") : @tr("Mark as played");
-                    clicked => { PodcastState.toggle-episode-played(PodcastState.take-episode-menu-index()); }
-                }
-                if ep.downloaded: Rectangle { height: 1px; background: Theme.line; }
-                if ep.downloaded: MenuItem {
-                    label: @tr("Delete download");
-                    text-color: Theme.light ? #C62828 : #FF6B6B;
-                    clicked => { PodcastState.delete-episode-file(PodcastState.take-episode-menu-index()); }
-                }
-            }
-        }
-    }
+    menus := PodcastMenus { }
 }
 
 // Full-window modal overlay rendered at the top level of AppWindow.
