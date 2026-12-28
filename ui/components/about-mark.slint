@@ -1,0 +1,106 @@
+import { BrandMark } from "brand.slint";
+import { Motion } from "motion.slint";
+
+struct Bend { ax: float, ay: float, bx: float, by: float, x: float, y: float }
+
+// Trace the play symbol, fill it, then open the river through it once.
+export component AboutMark inherits Rectangle {
+    height: 126px;
+    width: self.height * 366 / 416;
+    accessible-role: none;
+    property <color> ink: #070B40;
+    property <bool> shown;
+    property <float> progress: shown ? 1 : 0;
+    animate progress { delay: Motion.hover; duration: 2s; easing: linear; }
+    init => { if root.progress == 0 { root.shown = true; } }
+
+    pure function phase(start: float, end: float) -> float {
+        let t = clamp((progress - start) / (end - start), 0, 1);
+        return t * t * (3 - 2 * t);
+    }
+
+    property <float> outline: phase(0, 0.31);
+    property <float> level: phase(0.31, 0.51);
+    property <float> river: phase(0.56, 1);
+
+    // De Casteljau subdivision: keep only the travelled portion of each
+    // cubic. Bends ahead of the water collapse to the preceding endpoint.
+    pure function bend(prev: Bend, start: float, end: float, x1: float, y1: float,
+                       x2: float, y2: float, x3: float, y3: float) -> Bend {
+        let t = clamp((river - start) / (end - start), 0, 1);
+        let u = 1 - t;
+        let ax = u * prev.x + t * x1;
+        let ay = u * prev.y + t * y1;
+        let bx = u * ax + t * (u * x1 + t * x2);
+        let by = u * ay + t * (u * y1 + t * y2);
+        return {
+            ax: ax, ay: ay, bx: bx, by: by,
+            x: u * bx + t * (u * u * x1 + 2 * u * t * x2 + t * t * x3),
+            y: u * by + t * (u * u * y1 + 2 * u * t * y2 + t * t * y3),
+        };
+    }
+
+    if root.river < 1: Path {
+        visible: root.outline > 0;
+        viewbox-width: 366;
+        viewbox-height: 416;
+        // At 126px high one 380px dash covers the whole perimeter.
+        stroke-dash-array: [380px, 380px];
+        stroke-dash-offset: (1 - root.outline) * 380px;
+        stroke-line-cap: round;
+        stroke-width: 3.5px * (1 - root.level * root.level);
+        stroke: root.ink;
+        fill: root.level == 0 ? transparent : root.level == 1 ? root.ink
+            : @linear-gradient(170deg, root.ink.with-alpha(0) max(0, 0.96 - root.level),
+                root.ink min(1, 1.04 - root.level));
+
+        MoveTo { x: 0; y: 64; }
+        LineTo { x: 0; y: 44; }
+        CubicTo { control-1-x: 0; control-1-y: 19; control-2-x: 20; control-2-y: 0; x: 43; y: 0; }
+        CubicTo { control-1-x: 54; control-1-y: 0; control-2-x: 65; control-2-y: 6; x: 82; y: 15; }
+        LineTo { x: 330; y: 158; }
+        CubicTo { control-1-x: 353; control-1-y: 171; control-2-x: 366; control-2-y: 187; x: 366; y: 208; }
+        CubicTo { control-1-x: 366; control-1-y: 229; control-2-x: 353; control-2-y: 245; x: 330; y: 259; }
+        LineTo { x: 249; y: 307; }
+        QuadraticTo { control-x: 60; control-y: 416; x: 42; y: 416; }
+        CubicTo { control-1-x: 18; control-1-y: 414; control-2-x: 0; control-2-y: 395; x: 0; y: 370; }
+        LineTo { x: 0; y: 78; }
+
+        // Follow BrandMark's left bank downstream, then its right bank upstream.
+        property <Bend> l1: root.bend({ x: 0, y: 78 }, 0, 0.22, 28, 85, 103, 85, 103, 104);
+        property <Bend> l2: root.bend(l1, 0.22, 0.38, 103, 118, 29, 126, 29, 158);
+        property <Bend> l3: root.bend(l2, 0.38, 0.70, 29, 198, 172, 189, 172, 235);
+        property <Bend> left: root.bend(l3, 0.70, 1, 172, 273, 12, 310, 42, 416);
+        property <Bend> r1: root.bend({ x: 0, y: 64 }, 0, 0.22, 26, 77, 137, 72, 137, 105);
+        property <Bend> r2: root.bend(r1, 0.22, 0.38, 137, 127, 86, 135, 86, 149);
+        property <Bend> r3: root.bend(r2, 0.38, 0.45, 86, 158, 100, 162, 131, 168);
+        property <Bend> r4: root.bend(r3, 0.45, 0.70, 195, 181, 282, 195, 282, 252);
+        property <Bend> right: root.bend(r4, 0.70, 1, 282, 270, 272, 287, 249, 307);
+
+        CubicTo { control-1-x: l1.ax; control-1-y: l1.ay; control-2-x: l1.bx; control-2-y: l1.by; x: l1.x; y: l1.y; }
+        CubicTo { control-1-x: l2.ax; control-1-y: l2.ay; control-2-x: l2.bx; control-2-y: l2.by; x: l2.x; y: l2.y; }
+        CubicTo { control-1-x: l3.ax; control-1-y: l3.ay; control-2-x: l3.bx; control-2-y: l3.by; x: l3.x; y: l3.y; }
+        CubicTo { control-1-x: left.ax; control-1-y: left.ay; control-2-x: left.bx; control-2-y: left.by; x: left.x; y: left.y; }
+
+        // Round the leading edge until it meets the bottom of the triangle.
+        property <float> mouth: clamp((root.river - 0.70) / 0.30, 0, 1);
+        property <float> tip: min(1, root.river * 50) * (1 - mouth);
+        QuadraticTo {
+            control-x: (1 - mouth) * (left.x + right.x + tip * (left.y - right.y)) / 2 + mouth * 60;
+            control-y: (1 - mouth) * (left.y + right.y + tip * (right.x - left.x)) / 2 + mouth * 416;
+            x: right.x;
+            y: right.y;
+        }
+        CubicTo { control-1-x: right.bx; control-1-y: right.by; control-2-x: right.ax; control-2-y: right.ay; x: r4.x; y: r4.y; }
+        CubicTo { control-1-x: r4.bx; control-1-y: r4.by; control-2-x: r4.ax; control-2-y: r4.ay; x: r3.x; y: r3.y; }
+        CubicTo { control-1-x: r3.bx; control-1-y: r3.by; control-2-x: r3.ax; control-2-y: r3.ay; x: r2.x; y: r2.y; }
+        CubicTo { control-1-x: r2.bx; control-1-y: r2.by; control-2-x: r2.ax; control-2-y: r2.ay; x: r1.x; y: r1.y; }
+        CubicTo { control-1-x: r1.bx; control-1-y: r1.by; control-2-x: r1.ax; control-2-y: r1.ay; x: 0; y: 64; }
+        Close {}
+    }
+    if root.river == 1: BrandMark {
+        height: root.height;
+        fill: root.ink;
+        accessible-role: none;
+    }
+}

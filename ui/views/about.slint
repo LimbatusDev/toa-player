@@ -5,7 +5,8 @@ import { Nav } from "../navigation.slint";
 import { IconButton, LinkButton, ListView, Pressable } from "../components/controls.slint";
 import { IconName } from "../components/icons.slint";
 import { Motion, Reveal } from "../components/motion.slint";
-import { BrandMark, Wordmark } from "../components/brand.slint";
+import { Wordmark } from "../components/brand.slint";
+import { AboutMark } from "../components/about-mark.slint";
 
 component Credit inherits HorizontalLayout {
     in property <string> label;
@@ -167,12 +168,9 @@ export component AboutDialog inherits FocusScope {
                     image-fit: cover;
                     accessible-role: none;
                 }
-                BrandMark {
-                    height: 126px;
+                AboutMark {
                     x: (parent.width - self.width) / 2 + 7px;
-                    y: parent.height * 0.26 - self.height / 2 + (1 - root.progress) * Motion.rise;
-                    fill: #070B40;
-                    accessible-role: none;
+                    y: parent.height * 0.26 - self.height / 2;
                 }
             }
 
