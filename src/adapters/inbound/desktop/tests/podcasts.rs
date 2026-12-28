@@ -63,8 +63,10 @@ fn late_refresh_does_not_restore_an_unsubscribed_show_or_change_selection() {
     let ui = test_window();
     let (controller, _, _) = test_controller(&ui, &test_player(dir.path()));
     let state = ui.global::<PodcastState>();
+    assert!(!state.get_has_podcast());
     subscribe(&controller, "A");
     subscribe(&controller, "B");
+    assert_eq!(state.get_current_podcast().title, "B");
     state.invoke_refresh_selected();
     state.invoke_unsubscribe_selected();
     controller.handle_podcast_event(PodcastEvent::Refreshed {
@@ -73,7 +75,7 @@ fn late_refresh_does_not_restore_an_unsubscribed_show_or_change_selection() {
     });
     assert_eq!(state.get_podcasts().row_count(), 1);
     assert_eq!(state.get_selected_index(), 0);
-    assert_eq!(state.get_podcasts().row_data(0).unwrap().title, "A");
+    assert_eq!(state.get_current_podcast().title, "A");
 }
 
 #[test]

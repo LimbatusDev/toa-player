@@ -127,6 +127,14 @@ export global PodcastState {
     in property <[PodcastInfo]> podcasts;
     in property <[image]> podcast-covers;
     in property <int> selected-index: -1;
+    out property <bool> has-podcast: selected-index >= 0 && selected-index < podcasts.length;
+    out property <PodcastInfo> current-podcast: has-podcast ? podcasts[selected-index] : {
+        title: "",
+        author: "",
+        description: "",
+        episode-count: 0,
+        unplayed-count: 0,
+    };
     in property <[EpisodeInfo]> episodes;
     in property <[image]> episode-covers;
     in-out property <string> episode-query;

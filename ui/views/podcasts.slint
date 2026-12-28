@@ -370,14 +370,6 @@ component SearchResultRow inherits Rectangle {
 }
 
 export component PodcastsView inherits Rectangle {
-    property <bool> has-podcast: PodcastState.selected-index >= 0 && PodcastState.selected-index < PodcastState.podcasts.length;
-    property <PodcastInfo> current-podcast: has-podcast ? PodcastState.podcasts[PodcastState.selected-index] : {
-        title: "",
-        author: "",
-        description: "",
-        episode-count: 0,
-        unplayed-count: 0,
-    };
     property <image> current-cover: PodcastState.podcast-covers[PodcastState.selected-index];
     property <length> sidebar-width: min(300px, max(250px, root.width * 0.27));
 
@@ -521,7 +513,7 @@ export component PodcastsView inherits Rectangle {
                 horizontal-stretch: 1;
                 spacing: 14px;
 
-                if root.has-podcast: HorizontalLayout {
+                if PodcastState.has-podcast: HorizontalLayout {
                     vertical-stretch: 0;
                     spacing: 16px;
 
@@ -537,26 +529,26 @@ export component PodcastsView inherits Rectangle {
                         alignment: center;
                         spacing: 4px;
                         Text {
-                            text: root.current-podcast.title;
+                            text: PodcastState.current-podcast.title;
                             font-size: 22px;
                             font-weight: 700;
                             color: Theme.ink;
                             overflow: elide;
                         }
-                        if root.current-podcast.author != "": Text {
-                            text: root.current-podcast.author;
+                        if PodcastState.current-podcast.author != "": Text {
+                            text: PodcastState.current-podcast.author;
                             font-size: 14px;
                             color: Theme.muted;
                             overflow: elide;
                         }
-                        if root.current-podcast.description != "": Text {
-                            text: root.current-podcast.description;
+                        if PodcastState.current-podcast.description != "": Text {
+                            text: PodcastState.current-podcast.description;
                             font-size: 12px;
                             color: Theme.muted;
                             overflow: elide;
                         }
                         Text {
-                            text: @tr("{n} episode" | "{n} episodes" % root.current-podcast.episode-count);
+                            text: @tr("{n} episode" | "{n} episodes" % PodcastState.current-podcast.episode-count);
                             font-size: 12px;
                             color: Theme.muted;
                         }
@@ -570,7 +562,7 @@ export component PodcastsView inherits Rectangle {
                     }
                 }
 
-                if root.has-podcast: HorizontalLayout {
+                if PodcastState.has-podcast: HorizontalLayout {
                     vertical-stretch: 0;
                     spacing: 10px;
                     PillButton {
@@ -584,7 +576,7 @@ export component PodcastsView inherits Rectangle {
                         horizontal-stretch: 0;
                         height: 36px;
                         text: @tr("Mark all played");
-                        enabled: root.current-podcast.unplayed-count > 0;
+                        enabled: PodcastState.current-podcast.unplayed-count > 0;
                         clicked => { PodcastState.mark-all-played(); }
                     }
                     SearchField {
@@ -602,7 +594,7 @@ export component PodcastsView inherits Rectangle {
                     }
                 }
 
-                if root.has-podcast && PodcastState.episodes.length == 0: Text {
+                if PodcastState.has-podcast && PodcastState.episodes.length == 0: Text {
                     vertical-stretch: 1;
                     text: PodcastState.episode-query != ""
                         ? @tr("No episodes match your search.")
@@ -612,7 +604,7 @@ export component PodcastsView inherits Rectangle {
                     wrap: word-wrap;
                 }
 
-                if root.has-podcast && PodcastState.episodes.length > 0: Rectangle {
+                if PodcastState.has-podcast && PodcastState.episodes.length > 0: Rectangle {
                     vertical-stretch: 1;
                     episode-list := ListView {
                         width: parent.width;
@@ -644,7 +636,7 @@ export component PodcastsView inherits Rectangle {
     }
 
     // Podcast context menu
-    if root.podcast-menu-open && root.has-podcast: MenuOverlay {
+    if root.podcast-menu-open && PodcastState.has-podcast: MenuOverlay {
         dismiss => { root.podcast-menu-open = false; }
         MenuPanel {
             width: 240px;
@@ -655,7 +647,7 @@ export component PodcastsView inherits Rectangle {
                 padding: 10px;
                 spacing: 2px;
                 alignment: start;
-                MenuHeader { title: root.current-podcast.title; }
+                MenuHeader { title: PodcastState.current-podcast.title; }
                 Rectangle { height: 1px; background: Theme.line; }
                 if !Settings.offline: MenuItem {
                     label: @tr("Refresh feed");
@@ -751,14 +743,6 @@ export component PodcastDialogs inherits Rectangle {
     property <int> add-tab: 0;
     property <string> search-query;
     property <string> feed-url;
-    property <bool> has-podcast: PodcastState.selected-index >= 0 && PodcastState.selected-index < PodcastState.podcasts.length;
-    property <PodcastInfo> current-podcast: has-podcast ? PodcastState.podcasts[PodcastState.selected-index] : {
-        title: "",
-        author: "",
-        description: "",
-        episode-count: 0,
-        unplayed-count: 0,
-    };
     property <bool> detail-open: PodcastState.detail-episode-index >= 0 && PodcastState.detail-episode-index < PodcastState.episodes.length;
     property <EpisodeInfo> detail-episode: detail-open ? PodcastState.episodes[PodcastState.detail-episode-index] : {
         title: "",
@@ -1023,7 +1007,7 @@ export component PodcastDialogs inherits Rectangle {
                             wrap: word-wrap;
                         }
                         Text {
-                            text: root.current-podcast.title;
+                            text: PodcastState.current-podcast.title;
                             font-size: 13px;
                             font-weight: 500;
                             color: Theme.accent;
@@ -1115,7 +1099,7 @@ export component PodcastDialogs inherits Rectangle {
 
             if PodcastState.unsubscribe-modal-open: DeleteConfirmation {
                 title: @tr("PodcastsView" => "Unsubscribe from podcast");
-                subject: root.current-podcast.title;
+                subject: PodcastState.current-podcast.title;
                 message: @tr("PodcastsView" => "This removes the subscription and episode list. Downloaded files stay on disk.");
                 cancel => { root.close(); }
                 DangerPill {
