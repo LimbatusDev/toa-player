@@ -1,0 +1,168 @@
+import { PodcastState, EpisodeInfo } from "../music.slint";
+import { Settings } from "../settings.slint";
+import { Theme } from "../theme.slint";
+import { IconButton, PillButton } from "../components/controls.slint";
+import { Cover } from "../components/art.slint";
+import { IconName } from "../components/icons.slint";
+
+component DownloadProgressButton inherits Rectangle {
+    in property <float> progress: -1;
+    in property <string> percent;
+    out property <bool> hovered: area.has-hover;
+    callback cancel();
+
+    height: 34px;
+    min-width: 112px;
+    border-radius: 17px;
+    clip: true;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: area.has-hover ? Theme.accent : Theme.line;
+
+    if root.progress >= 0: Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width * clamp(root.progress, 0.0, 1.0);
+        height: parent.height;
+        background: Theme.accent;
+        opacity: area.has-hover ? 0.16 : 0.24;
+    }
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        alignment: center;
+        Text {
+            text: area.has-hover
+                ? @tr("EpisodeRow" => "Cancel")
+                : (root.percent != "" ? root.percent : @tr("EpisodeRow" => "Downloading…"));
+            font-size: 13px;
+            font-weight: 600;
+            color: area.has-hover ? Theme.accent : Theme.ink;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+
+    area := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.cancel(); }
+    }
+}
+
+export component EpisodeDetails inherits VerticalLayout {
+    callback close();
+    property <EpisodeInfo> detail-episode: PodcastState.episodes[PodcastState.detail-episode-index];
+
+    padding: 24px;
+    spacing: 16px;
+
+    HorizontalLayout {
+        spacing: 16px;
+        Cover {
+            width: 104px;
+            height: 104px;
+            border-radius: 10px;
+            art: PodcastState.detail-cover;
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: start;
+            spacing: 4px;
+            Text {
+                text: root.detail-episode.title;
+                font-size: 18px;
+                font-weight: 700;
+                color: Theme.ink;
+                wrap: word-wrap;
+            }
+            Text {
+                text: PodcastState.current-podcast.title;
+                font-size: 13px;
+                font-weight: 500;
+                color: Theme.accent;
+                overflow: elide;
+            }
+            if root.detail-episode.meta != "": Text {
+                text: root.detail-episode.meta;
+                font-size: 12px;
+                color: Theme.muted;
+            }
+        }
+        VerticalLayout {
+            alignment: start;
+            IconButton {
+                label: @tr("SongMenu" => "Close");
+                icon: IconName.close;
+                clicked => { root.close(); }
+            }
+        }
+    }
+
+    Rectangle { height: 1px; background: Theme.line; }
+
+    scroll-box := Rectangle {
+        vertical-stretch: 1;
+        Flickable {
+            width: parent.width;
+            height: parent.height;
+            content-width: scroll-box.width;
+            content-height: desc-col.preferred-height;
+            desc-col := VerticalLayout {
+                x: 0;
+                y: 0;
+                width: scroll-box.width;
+                padding-top: 4px;
+                padding-right: 10px;
+                padding-bottom: 12px;
+                spacing: 10px;
+                alignment: start;
+
+                if PodcastState.detail-paragraphs.length == 0: Text {
+                    text: @tr("PodcastsView" => "No description available for this episode.");
+                    font-size: 14px;
+                    color: Theme.muted;
+                    wrap: word-wrap;
+                }
+
+                for paragraph in PodcastState.detail-paragraphs: Text {
+                    text: paragraph;
+                    font-size: 14px;
+                    color: Theme.ink;
+                    wrap: word-wrap;
+                }
+            }
+        }
+    }
+
+    HorizontalLayout {
+        alignment: end;
+        spacing: 10px;
+        if root.detail-episode.downloading: DownloadProgressButton {
+            progress: root.detail-episode.download-progress;
+            percent: root.detail-episode.download-percent;
+            cancel => { PodcastState.cancel-download(PodcastState.detail-episode-index); }
+        }
+        if !root.detail-episode.downloading: PillButton {
+            enabled: !Settings.offline || root.detail-episode.downloaded;
+            primary: root.detail-episode.downloaded;
+            with-play-icon: root.detail-episode.downloaded;
+            text: root.detail-episode.downloaded
+                ? @tr("PodcastsView" => "Play")
+                : @tr("PodcastsView" => "Download");
+            clicked => {
+                if root.detail-episode.downloaded {
+                    PodcastState.play-episode(PodcastState.detail-episode-index);
+                    root.close();
+                } else {
+                    PodcastState.download-episode(PodcastState.detail-episode-index);
+                }
+            }
+        }
+        PillButton {
+            ghost: true;
+            text: @tr("SongMenu" => "Close");
+            clicked => { root.close(); }
+        }
+    }
+}

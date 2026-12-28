@@ -13,7 +13,7 @@ Se revisaron 178 archivos Rust y Slint (33.626 líneas, incluidas las pruebas).
 | [x] | Alta | 3. Sacar las operaciones de almacenamiento de podcasts del hilo de Slint | Alto |
 | [x] | Media | 3. Reutilizar los episodios al volver a seleccionar el mismo podcast | Bajo |
 | [x] | Media | 4. Separar los menús de podcasts y compartir la lógica de selección | Bajo |
-| [ ] | Baja | 4. Continuar la separación de filas y diálogos de podcasts | Bajo |
+| [x] | Baja | 4. Separar filas, suscripción y diálogos de podcasts | Bajo |
 | [x] | Media | 5. Evitar la doble decodificación de portadas descargadas | Bajo |
 | [ ] | Media | 6. Reutilizar las agrupaciones del catálogo | Medio-alto |
 | [ ] | Baja | 7. Centralizar las frecuencias y los límites del ecualizador | Bajo |
@@ -131,6 +131,12 @@ El análisis encontró poca duplicación literal extensa en Rust. En Slint,
 los diálogos. Centralizar la selección en [PodcastState](ui/music.slint)
 y extraer componentes por responsabilidad: filas, menús, suscripción y
 detalles. Conservar los textos traducibles y la navegación por teclado.
+
+**Implementación:** la vista coordina las [filas](ui/views/podcast-rows.slint)
+y los menús. Los [diálogos](ui/views/podcast-dialogs.slint) componen el
+[formulario de suscripción](ui/views/podcast-subscription.slint) y los
+[detalles del episodio](ui/views/episode-details.slint). `PodcastState`
+expone la selección para todos los componentes.
 
 ### 5. Portadas de podcasts
 

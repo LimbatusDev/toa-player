@@ -1,0 +1,59 @@
+import { PodcastState } from "../music.slint";
+import { DangerPill, DeleteConfirmation, MenuOverlay, MenuPanel } from "../components/menus.slint";
+import { PodcastSubscription } from "podcast-subscription.slint";
+import { EpisodeDetails } from "episode-details.slint";
+
+// Full-window modal overlay rendered at the top level of AppWindow.
+export component PodcastDialogs inherits Rectangle {
+    // 0 = Search iTunes, 1 = Feed URL
+    property <int> add-tab: 0;
+    property <bool> detail-open: PodcastState.detail-episode-index >= 0 && PodcastState.detail-episode-index < PodcastState.episodes.length;
+    property <int> close-token: PodcastState.modal-close-token;
+
+    changed close-token => {
+        if PodcastState.add-modal-open {
+            root.close();
+        }
+    }
+
+    function close() {
+        PodcastState.add-modal-open = false;
+        PodcastState.unsubscribe-modal-open = false;
+        PodcastState.detail-episode-index = -1;
+    }
+
+    MenuOverlay {
+        dim: true;
+        dismiss => { root.close(); }
+        MenuPanel {
+            width: PodcastState.add-modal-open ? 580px : (root.detail-open ? 580px : 440px);
+            height: PodcastState.add-modal-open
+                ? (root.add-tab == 0 ? 520px : 430px)
+                : (root.detail-open ? 500px : 220px);
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+
+            if PodcastState.add-modal-open: PodcastSubscription {
+                add-tab <=> root.add-tab;
+                close => { root.close(); }
+            }
+            if root.detail-open && !PodcastState.add-modal-open && !PodcastState.unsubscribe-modal-open: EpisodeDetails {
+                close => { root.close(); }
+            }
+            if PodcastState.unsubscribe-modal-open: DeleteConfirmation {
+                title: @tr("PodcastsView" => "Unsubscribe from podcast");
+                subject: PodcastState.current-podcast.title;
+                message: @tr("PodcastsView" => "This removes the subscription and episode list. Downloaded files stay on disk.");
+                cancel => { root.close(); }
+                DangerPill {
+                    side-padding: 22px;
+                    text: @tr("PodcastsView" => "Unsubscribe");
+                    clicked => {
+                        PodcastState.unsubscribe-selected();
+                        root.close();
+                    }
+                }
+            }
+        }
+    }
+}
