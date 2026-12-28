@@ -9,6 +9,10 @@ license = "GPL-3.0-only"
 [profile.dev]
 debug = 0
 
+# Keep application code debuggable while speeding up software painting and UI tests.
+[profile.dev.package.i-slint-renderer-software]
+opt-level = 2
+
 [package]
 name = "toa"
 version.workspace = true
