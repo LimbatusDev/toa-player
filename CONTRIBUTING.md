@@ -19,7 +19,7 @@ and logs. [Report security vulnerabilities privately](SECURITY.md).
 
 1. For a large change, open an issue first to discuss the approach.
 2. Fork the repository, create a branch from `main` and follow the
-   [build instructions](README.md#getting-started) to run Toa locally.
+   [build instructions](docs/development.md#run-from-source) to run Toa locally.
 3. Keep the change focused. For a bug fix, add a regression test when practical.
    If you change UI text, update the [Spanish translations](ui/translations/es/).
    If you change dependencies, run `make notices` and commit the updated

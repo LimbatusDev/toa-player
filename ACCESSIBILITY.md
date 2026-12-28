@@ -24,7 +24,7 @@ in English and Spanish.
 
 - **Keyboard:** Use Tab to move between controls and Enter to activate a
   focused button. Outside text fields, Space plays or pauses, and the left
-  and right arrows seek by five seconds. See all [keyboard shortcuts](README.md#keyboard-shortcuts).
+  and right arrows seek by five seconds. See all [keyboard shortcuts](docs/user-guide.md#keyboard-shortcuts).
 - **Screen readers:** Toa provides labels for playback buttons and exposes
   the song position as a percentage. We haven't verified every task across
   screen readers and operating systems.
