@@ -36,9 +36,45 @@ component LyricsMark inherits Rectangle {
     }
 }
 
+component LyricsInfoButton inherits IconButton {
+    in property <bool> local;
+    label: @tr("About online lyrics search");
+    icon: IconName.info;
+    icon-color: Theme.muted;
+    accessible-expandable: true;
+    accessible-expanded: details.is-open;
+    active: details.is-open;
+    clicked => { details.show(); }
+
+    details := PopupWindow {
+        width: 312px;
+        height: note.preferred-height;
+        x: (root.width - self.width) / 2;
+        y: root.height + 6px;
+        close-policy: close-on-click-outside;
+        Rectangle {
+            background: Theme.surface;
+            border-radius: 12px;
+            border-color: Theme.line;
+            border-width: 1px;
+            note := VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+                LyricsHint {
+                    color: Theme.ink;
+                    text: @tr("Searching sends the title and artist to LRCLIB, plus album and duration if available.");
+                }
+                if root.local: LyricsHint {
+                    text: @tr("Toa saves synced lyrics beside the song when possible.");
+                }
+            }
+        }
+    }
+}
+
 component EmptyLyrics inherits ScrollPane {
     property <bool> local: Music.has-track && LyricsState.lyrics-file-name != "";
-    property <string> status: Settings.offline ? @tr("Turn off offline mode to search for lyrics online.") : LyricsState.lyrics-status;
+    property <string> status: Settings.offline ? @tr("OfflineSwitch" => "Offline mode") : LyricsState.lyrics-status;
 
     padding-x: 6px;
     top-padding: max(6px, (root.height - content.preferred-height) / 2);
@@ -63,6 +99,7 @@ component EmptyLyrics inherits ScrollPane {
             }
             if !Settings.offline: HorizontalLayout {
                 alignment: start;
+                spacing: 6px;
                 PillButton {
                     text: LyricsState.lyrics-loading ? @tr("SearchView" => "Searching…") : @tr("Search lyrics online");
                     primary: true;
@@ -70,10 +107,7 @@ component EmptyLyrics inherits ScrollPane {
                     opacity: !self.enabled ? 0.7 : self.pressed ? 0.8 : self.hovered ? 0.9 : 1;
                     clicked => { LyricsState.fetch-lyrics(); }
                 }
-            }
-            if !Settings.offline: LyricsHint {
-                text: @tr("Searching sends the title and artist to LRCLIB, plus album and duration if available.")
-                    + (root.local ? " " + @tr("Toa saves synced lyrics beside the song when possible.") : "");
+                LyricsInfoButton { local: root.local; }
             }
         }
         if root.local: VerticalLayout {
@@ -82,12 +116,9 @@ component EmptyLyrics inherits ScrollPane {
             HorizontalLayout {
                 padding-top: 10px;
                 spacing: 16px;
-                Text {
-                    text: @tr("Have an .lrc file?");
-                    font-size: 17px;
-                    font-weight: 600;
-                    color: Theme.ink;
-                    wrap: word-wrap;
+                LyricsHint {
+                    text: @tr("Save lyrics as “{}”", LyricsState.lyrics-file-name);
+                    min-width: 0px;
                     vertical-alignment: center;
                     horizontal-stretch: 1;
                 }
@@ -96,9 +127,6 @@ component EmptyLyrics inherits ScrollPane {
                     text-color: Theme.accent;
                     clicked => { Selection.reveal(Music.now-playing); }
                 }
-            }
-            LyricsHint {
-                text: @tr("Save it as “{}” in the song’s folder.", LyricsState.lyrics-file-name);
             }
         }
     }

@@ -3,8 +3,6 @@ mod navigation;
 mod playback;
 mod playlists;
 mod podcasts;
-#[path = "/private/var/folders/sj/txzmkgpd46l8m9z9dtg6pkd80000gn/T/opencode/toa-lyrics.rLPkxn/preview.rs"]
-mod preview;
 mod sources;
 
 use std::{cell::Cell, rc::Rc, sync::mpsc, time::Duration};
