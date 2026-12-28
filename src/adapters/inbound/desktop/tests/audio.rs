@@ -33,6 +33,7 @@ fn disabling_media_keys_preserves_tray_controls() {
 
 #[test]
 fn equalizer_edits_apply_immediately_and_save_after_idle_or_on_exit() {
+    use toa_core::domain::{EQ_FREQUENCIES_HZ, Equalizer};
     let ui = test_window();
     let dir = tempfile::tempdir().unwrap();
     settings::setup(
@@ -45,6 +46,12 @@ fn equalizer_edits_apply_immediately_and_save_after_idle_or_on_exit() {
     let player = test_player(dir.path());
     let (controller, work, _rx) = test_controller(&ui, &player);
     let state = ui.global::<Settings>();
+    assert!(state.get_eq_frequencies().iter().eq(EQ_FREQUENCIES_HZ));
+    assert_eq!(state.get_eq_max_gain(), Equalizer::MAX_GAIN_DB);
+    assert_eq!(
+        state.get_eq_presets().row_count(),
+        settings::EQ_PRESETS.len()
+    );
     let advance = |ms| {
         mock_elapsed_time(Duration::from_millis(ms));
         slint::platform::update_timers_and_animations();
@@ -66,6 +73,12 @@ fn equalizer_edits_apply_immediately_and_save_after_idle_or_on_exit() {
         settings::current_equalizer(&state)
     );
     assert!(!controller.equalizer_save.running());
+    state.invoke_eq_band_changed(0, i32::MAX);
+    assert_eq!(
+        state.get_eq_bands().row_data(0),
+        Some(Equalizer::MAX_GAIN_DB)
+    );
+    assert_eq!(state.get_eq_preset(), -1);
 }
 
 #[test]

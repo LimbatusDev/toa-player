@@ -94,7 +94,7 @@ pub fn load_equalizer(dir: Option<&Path>) -> Equalizer {
             "bands" => {
                 for (i, part) in value.split(',').take(EQ_BANDS).enumerate() {
                     if let Ok(db) = part.trim().parse::<i32>() {
-                        eq.bands[i] = db.clamp(-12, 12) as f32;
+                        eq.bands[i] = Equalizer::clamp_db(db) as f32;
                     }
                 }
             }
@@ -108,7 +108,7 @@ pub fn save_equalizer(dir: Option<&Path>, eq: &Equalizer) {
     let bands = eq
         .bands
         .iter()
-        .map(|v| (v.round() as i32).clamp(-12, 12).to_string())
+        .map(|v| Equalizer::clamp_db(v.round() as i32).to_string())
         .collect::<Vec<_>>()
         .join(",");
     let content = format!(

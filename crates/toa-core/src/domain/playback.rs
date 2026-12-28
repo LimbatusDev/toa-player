@@ -42,13 +42,22 @@ pub enum PlaybackState {
     Playing,
 }
 
-pub const EQ_BANDS: usize = 10;
+pub const EQ_FREQUENCIES_HZ: [i32; 10] = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+pub const EQ_BANDS: usize = EQ_FREQUENCIES_HZ.len();
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Equalizer {
     pub enabled: bool,
     pub prevent_clipping: bool,
     pub bands: [f32; EQ_BANDS],
+}
+
+impl Equalizer {
+    pub const MAX_GAIN_DB: i32 = 12;
+
+    pub fn clamp_db(db: i32) -> i32 {
+        db.clamp(-Self::MAX_GAIN_DB, Self::MAX_GAIN_DB)
+    }
 }
 
 impl Default for Equalizer {

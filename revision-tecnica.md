@@ -16,7 +16,7 @@ Se revisaron 178 archivos Rust y Slint (33.626 líneas, incluidas las pruebas).
 | [x] | Baja | 4. Separar filas, suscripción y diálogos de podcasts | Bajo |
 | [x] | Media | 5. Evitar la doble decodificación de portadas descargadas | Bajo |
 | [x] | Media | 6. Reutilizar las agrupaciones del catálogo | Medio-alto |
-| [ ] | Baja | 7. Centralizar las frecuencias y los límites del ecualizador | Bajo |
+| [x] | Baja | 7. Centralizar las frecuencias y los límites del ecualizador | Bajo |
 | [ ] | Media | 8. Evitar que renombrar una lista reescriba todas sus entradas | Medio-alto |
 | [ ] | Baja | 9. Ampliar la verificación y actualizar las tareas de escritorio | Medio |
 
@@ -182,6 +182,11 @@ Las frecuencias, límites de ganancia y preajustes se reparten entre
 [vista](ui/views/settings-equalizer.slint). Mantener una fuente de valores
 numéricos en Rust y exponerlos a Slint. Conservar las etiquetas traducibles
 en la interfaz y la validación de valores en el procesamiento de audio.
+
+**Implementación:** el [dominio](crates/toa-core/src/domain/playback.rs)
+define las frecuencias y el límite de ganancia. Los ajustes de Rust vinculan
+cada preajuste a sus ganancias y envían al gráfico las frecuencias, el
+límite y el orden de los preajustes. Slint conserva las traducciones.
 
 ### 8. Ediciones de listas largas
 

@@ -11,6 +11,8 @@ export struct LinkInfo {
     waiting-message: string,
 }
 
+export enum EqPreset { flat, bass, vocals, acoustic, electronic, late-night }
+
 // User preferences persisted across sessions.
 export global Settings {
     in property <[LinkInfo]> integrations;
@@ -59,7 +61,10 @@ export global Settings {
     in-out property <bool> eq-enabled: false;
     in-out property <bool> eq-prevent-clipping: true;
     in-out property <int> eq-preset: 0;
-    in-out property <[int]> eq-bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    in property <[EqPreset]> eq-presets;
+    in property <[int]> eq-frequencies;
+    in property <int> eq-max-gain;
+    in property <[int]> eq-bands;
     callback eq-preset-selected(int);
     callback eq-band-changed(int, int);
     callback eq-changed();

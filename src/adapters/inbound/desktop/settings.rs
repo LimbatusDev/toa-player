@@ -2,23 +2,23 @@ use std::{path::PathBuf, rc::Rc};
 
 use slint::{ComponentHandle, Model, SharedString, VecModel};
 use toa_core::{
-    domain::{EQ_BANDS, Equalizer},
+    domain::{EQ_BANDS, EQ_FREQUENCIES_HZ, Equalizer},
     ports::outbound::AudioCapabilities,
 };
 
-use super::{AppWindow, Nav, Screen, Settings, show_error};
+use super::{AppWindow, EqPreset, Nav, Screen, Settings, catalog::model, show_error};
 use crate::preferences::{self, GeneralSettings, PodcastSettings};
 pub use crate::preferences::{
     PlaybackSettings, load_equalizer, load_playback as load, save_equalizer,
 };
 
-pub const EQ_PRESETS: [[i32; EQ_BANDS]; 6] = [
-    [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],      // Flat
-    [7, 8, 6, 3, 0, -1, -1, 0, 1, 1],    // Bass
-    [-2, -1, 0, 2, 4, 4, 3, 1, 0, -1],   // Vocals
-    [3, 2, 1, 1, 2, 2, 3, 3, 2, 1],      // Acoustic
-    [5, 4, 1, 0, -2, 2, 1, 2, 4, 5],     // Electronic
-    [-4, -3, -1, 1, 2, 2, 1, 0, -2, -3], // Late night
+pub(super) const EQ_PRESETS: &[(EqPreset, [i32; EQ_BANDS])] = &[
+    (EqPreset::Flat, [0; EQ_BANDS]),
+    (EqPreset::Bass, [7, 8, 6, 3, 0, -1, -1, 0, 1, 1]),
+    (EqPreset::Vocals, [-2, -1, 0, 2, 4, 4, 3, 1, 0, -1]),
+    (EqPreset::Acoustic, [3, 2, 1, 1, 2, 2, 3, 3, 2, 1]),
+    (EqPreset::Electronic, [5, 4, 1, 0, -2, 2, 1, 2, 4, 5]),
+    (EqPreset::LateNight, [-4, -3, -1, 1, 2, 2, 1, 0, -2, -3]),
 ];
 
 #[derive(Clone, Debug)]
@@ -30,7 +30,7 @@ pub struct LoadedSettings {
 pub(super) fn matching_preset(bands: &[i32; EQ_BANDS]) -> i32 {
     EQ_PRESETS
         .iter()
-        .position(|preset| preset == bands)
+        .position(|(_, preset)| preset == bands)
         .map_or(-1, |i| i as i32)
 }
 
@@ -38,7 +38,7 @@ pub(super) fn current_equalizer(settings: &Settings<'_>) -> Equalizer {
     let model = settings.get_eq_bands();
     let mut bands = [0.0; EQ_BANDS];
     for (i, slot) in bands.iter_mut().enumerate() {
-        *slot = model.row_data(i).unwrap_or(0).clamp(-12, 12) as f32;
+        *slot = Equalizer::clamp_db(model.row_data(i).unwrap_or(0)) as f32;
     }
     Equalizer {
         enabled: settings.get_eq_enabled(),
@@ -136,7 +136,7 @@ pub(super) fn setup(
 
     let mut band_ints = [0_i32; EQ_BANDS];
     for (i, &v) in equalizer.bands.iter().enumerate() {
-        band_ints[i] = (v.round() as i32).clamp(-12, 12);
+        band_ints[i] = Equalizer::clamp_db(v.round() as i32);
     }
 
     settings.set_supports_crossfade(capabilities.crossfade);
@@ -148,9 +148,14 @@ pub(super) fn setup(
     settings.set_normalize_volume(playback.normalize_volume);
     settings.set_resume_on_start(playback.resume_on_start);
     settings.set_eq_enabled(equalizer.enabled);
+    settings.set_eq_frequencies(model(EQ_FREQUENCIES_HZ.to_vec()));
+    settings.set_eq_max_gain(Equalizer::MAX_GAIN_DB);
+    settings.set_eq_presets(model(
+        EQ_PRESETS.iter().map(|(preset, _)| *preset).collect(),
+    ));
     settings.set_eq_prevent_clipping(equalizer.prevent_clipping);
     settings.set_eq_preset(matching_preset(&band_ints));
-    settings.set_eq_bands(Rc::new(VecModel::from(band_ints.to_vec())).into());
+    settings.set_eq_bands(model(band_ints.to_vec()));
     settings.set_is_macos(cfg!(target_os = "macos"));
     settings.set_supports_mpris(cfg!(target_os = "linux"));
     settings.set_mpris(general.mpris);

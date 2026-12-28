@@ -1,4 +1,4 @@
-import { Settings } from "../settings.slint";
+import { Settings, EqPreset } from "../settings.slint";
 import { PillButton } from "../components/controls.slint";
 import { EqualizerGraph } from "../components/equalizer-graph.slint";
 import { Divider, SettingRow, ToggleSwitch } from "../components/settings-controls.slint";
@@ -23,15 +23,13 @@ export component EqualizerSettings inherits VerticalLayout {
         spacing: 8px;
         alignment: start;
 
-        for preset[i] in [
-            @tr("SettingsView" => "Flat"),
-            @tr("SettingsView" => "Bass"),
-            @tr("SettingsView" => "Vocals"),
-            @tr("SettingsView" => "Acoustic"),
-            @tr("SettingsView" => "Electronic"),
-            @tr("SettingsView" => "Late night"),
-        ]: PillButton {
-            text: preset;
+        for preset[i] in Settings.eq-presets: PillButton {
+            text: preset == EqPreset.flat ? @tr("SettingsView" => "Flat")
+                : preset == EqPreset.bass ? @tr("SettingsView" => "Bass")
+                : preset == EqPreset.vocals ? @tr("SettingsView" => "Vocals")
+                : preset == EqPreset.acoustic ? @tr("SettingsView" => "Acoustic")
+                : preset == EqPreset.electronic ? @tr("SettingsView" => "Electronic")
+                : @tr("SettingsView" => "Late night");
             height: 36px;
             primary: Settings.eq-preset == i;
             clicked => { Settings.eq-preset-selected(i); }
@@ -40,6 +38,8 @@ export component EqualizerSettings inherits VerticalLayout {
 
     EqualizerGraph {
         bands: Settings.eq-bands;
+        frequencies: Settings.eq-frequencies;
+        max-gain: Settings.eq-max-gain;
         active: Settings.eq-enabled;
         band-changed(band, db) => { Settings.eq-band-changed(band, db); }
     }

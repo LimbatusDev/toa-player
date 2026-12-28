@@ -8,11 +8,8 @@ use std::{
 };
 
 use rodio::{ChannelCount, Sample, SampleRate, Source, source::SeekError};
-use toa_core::domain::{EQ_BANDS, Equalizer};
+use toa_core::domain::{EQ_BANDS, EQ_FREQUENCIES_HZ, Equalizer};
 
-const FREQUENCIES: [f32; EQ_BANDS] = [
-    32.0, 64.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0,
-];
 const Q: f32 = 1.41;
 const MAX_CHANNELS: usize = 8;
 const SYNC_INTERVAL: usize = 256;
@@ -67,8 +64,7 @@ impl BiquadCoeffs {
     };
 
     fn peaking(freq: f32, sample_rate: f32, gain_db: f32) -> Self {
-        let gain_db = gain_db.clamp(-12.0, 12.0);
-        if gain_db.abs() < 0.05 || freq >= sample_rate * 0.48 {
+        if !gain_db.is_finite() || gain_db.abs() < 0.05 || freq >= sample_rate * 0.48 {
             return Self::IDENTITY;
         }
         let a = 10.0_f32.powf(gain_db / 40.0);
@@ -142,9 +138,10 @@ impl<S: Source> EqualizerSource<S> {
 
     fn recompute(&mut self) {
         let mut max_boost = 0.0_f32;
-        for (i, &freq) in FREQUENCIES.iter().enumerate() {
-            let db = self.settings.bands[i].clamp(-12.0, 12.0);
-            self.coeffs[i] = BiquadCoeffs::peaking(freq, self.sample_rate, db);
+        let limit = Equalizer::MAX_GAIN_DB as f32;
+        for (i, &freq) in EQ_FREQUENCIES_HZ.iter().enumerate() {
+            let db = self.settings.bands[i].clamp(-limit, limit);
+            self.coeffs[i] = BiquadCoeffs::peaking(freq as f32, self.sample_rate, db);
             if self.coeffs[i].active {
                 max_boost = max_boost.max(db);
             }

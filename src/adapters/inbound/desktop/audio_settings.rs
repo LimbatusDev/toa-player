@@ -1,7 +1,10 @@
 use super::{AppWindow, Controller, Event, Sender, Settings, settings, worker::Job};
 use slint::{ComponentHandle, Model};
 use std::{rc::Rc, time::Duration};
-use toa_core::ports::inbound::Command;
+use toa_core::{
+    domain::{EQ_BANDS, Equalizer},
+    ports::inbound::Command,
+};
 
 pub(super) fn bind_discovery(ui: &AppWindow, sender: Sender, devices: fn() -> Option<Vec<String>>) {
     // Some hosts probe each device. Coalesce refreshes off both the event loop
@@ -64,7 +67,7 @@ impl Controller {
         });
         let c = self.clone();
         playback_settings.on_eq_preset_selected(move |index| {
-            let Some(&preset) = settings::EQ_PRESETS.get(index as usize) else {
+            let Some((_, preset)) = settings::EQ_PRESETS.get(index as usize) else {
                 return;
             };
             let ui = c.ui();
@@ -84,12 +87,12 @@ impl Controller {
             let state = ui.global::<Settings>();
             let bands = state.get_eq_bands();
             let idx = band as usize;
-            let clamped = db.clamp(-12, 12);
+            let clamped = Equalizer::clamp_db(db);
             if idx >= bands.row_count() || bands.row_data(idx) == Some(clamped) {
                 return;
             }
             bands.set_row_data(idx, clamped);
-            let mut values = [0_i32; toa_core::domain::EQ_BANDS];
+            let mut values = [0_i32; EQ_BANDS];
             for (i, slot) in values.iter_mut().enumerate() {
                 *slot = bands.row_data(i).unwrap_or(0);
             }
