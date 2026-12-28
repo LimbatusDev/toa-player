@@ -146,13 +146,62 @@ fn a_late_download_cannot_attach_to_a_new_subscription() {
     );
 }
 
-fn downloaded_episode(controller: &Controller, path: &std::path::Path) {
+fn downloaded_episode(controller: &Controller, row: i32, path: &std::path::Path) {
     std::fs::write(path, []).unwrap();
-    let request = controller.podcasts.borrow_mut().begin_download(0).unwrap();
+    let request = controller
+        .podcasts
+        .borrow_mut()
+        .begin_download(row)
+        .unwrap();
     controller.handle_podcast_event(PodcastEvent::EpisodeDownloaded {
         request,
         result: Ok(path.to_owned()),
     });
+}
+
+#[test]
+fn a_refresh_invalidates_the_menu_before_another_download_takes_its_row() {
+    let dir = tempfile::tempdir().unwrap();
+    let ui = test_window();
+    let (controller, _, _) = test_controller(&ui, &test_player(dir.path()));
+    let state = ui.global::<PodcastState>();
+    let mut initial = feed("A");
+    let FeedFetch::Updated { feed: show, .. } = &mut initial else {
+        unreachable!()
+    };
+    let mut newer = show.episodes[0].clone();
+    newer.guid = "2".into();
+    newer.title = "Newer".into();
+    newer.published_ts += 1;
+    show.episodes.push(newer);
+    controller.handle_podcast_event(PodcastEvent::Subscribed {
+        feed_url: "A".into(),
+        result: Ok(initial),
+        cover_path: None,
+    });
+    let path = dir.path().join("newer.mp3");
+    downloaded_episode(&controller, 0, &path);
+    let older = dir.path().join("older.mp3");
+    downloaded_episode(&controller, 1, &older);
+
+    state.invoke_refresh_selected();
+    state.set_episode_menu_index(1);
+    let mut update = feed("A");
+    let FeedFetch::Updated { feed: show, .. } = &mut update else {
+        unreachable!()
+    };
+    show.episodes[0].published_ts += 2;
+    controller.handle_podcast_event(PodcastEvent::Refreshed {
+        updates: vec![("A".into(), Ok(update), None)],
+        silent: true,
+    });
+    assert_eq!(state.get_episodes().row_data(1).unwrap().title, "Newer");
+    state.invoke_delete_episode_file(state.invoke_take_episode_menu_index());
+    assert!(path.exists() && older.exists());
+
+    state.set_episode_menu_index(0);
+    state.invoke_delete_episode_file(state.invoke_take_episode_menu_index());
+    assert!(path.exists() && !older.exists());
 }
 
 #[test]
@@ -163,7 +212,7 @@ fn a_temporarily_unavailable_download_reappears_when_the_drive_returns() {
     let state = ui.global::<PodcastState>();
     subscribe(&controller, "A");
     let path = dir.path().join("one.mp3");
-    downloaded_episode(&controller, &path);
+    downloaded_episode(&controller, 0, &path);
     std::fs::remove_file(&path).unwrap();
     state.invoke_select_podcast(0);
     assert!(!state.get_episodes().row_data(0).unwrap().downloaded);
@@ -186,7 +235,7 @@ fn stopping_an_episode_preserves_its_resume_position() {
     let (controller, work, _) = test_controller(&ui, &player);
     let state = ui.global::<PodcastState>();
     subscribe(&controller, "A");
-    downloaded_episode(&controller, &dir.path().join("one.mp3"));
+    downloaded_episode(&controller, 0, &dir.path().join("one.mp3"));
     let play = || {
         state.invoke_play_episode(0);
         let Job::Execute(command) = work.try_recv().unwrap() else {

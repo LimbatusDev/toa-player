@@ -244,6 +244,8 @@ impl Podcasts {
 
     fn sync_episodes_ui(&mut self, ui: &AppWindow) {
         let state = ui.global::<PodcastState>();
+        // A new feed, filter or selection can assign this row to a different download.
+        state.set_episode_menu_index(-1);
         self.filter_episodes(&state.get_episode_query());
         self.sync_episode_rows();
         let show_art = self

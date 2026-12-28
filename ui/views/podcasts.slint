@@ -382,15 +382,14 @@ export component PodcastsView inherits Rectangle {
     property <length> sidebar-width: min(300px, max(250px, root.width * 0.27));
 
     property <bool> podcast-menu-open;
-    property <bool> episode-menu-open;
-    property <int> episode-menu-index: -1;
     property <length> menu-x;
     property <length> menu-y;
 
+    init => { PodcastState.episode-menu-index = -1; }
+
     function close-overlays() {
         root.podcast-menu-open = false;
-        root.episode-menu-open = false;
-        root.episode-menu-index = -1;
+        PodcastState.episode-menu-index = -1;
         PodcastState.add-modal-open = false;
         PodcastState.unsubscribe-modal-open = false;
         PodcastState.detail-episode-index = -1;
@@ -406,7 +405,7 @@ export component PodcastsView inherits Rectangle {
         if index != PodcastState.selected-index {
             PodcastState.select-podcast(index);
         }
-        root.episode-menu-open = false;
+        PodcastState.episode-menu-index = -1;
         root.menu-x = abs-x - root.absolute-position.x;
         root.menu-y = abs-y - root.absolute-position.y;
         root.podcast-menu-open = true;
@@ -414,10 +413,9 @@ export component PodcastsView inherits Rectangle {
 
     function open-episode-menu(index: int, abs-x: length, abs-y: length) {
         root.podcast-menu-open = false;
-        root.episode-menu-index = index;
         root.menu-x = abs-x - root.absolute-position.x;
         root.menu-y = abs-y - root.absolute-position.y;
-        root.episode-menu-open = true;
+        PodcastState.episode-menu-index = index;
     }
 
     VerticalLayout {
@@ -694,9 +692,9 @@ export component PodcastsView inherits Rectangle {
     }
 
     // Episode context menu
-    if root.episode-menu-open && root.episode-menu-index >= 0 && root.episode-menu-index < PodcastState.episodes.length: MenuOverlay {
-        property <EpisodeInfo> ep: PodcastState.episodes[root.episode-menu-index];
-        dismiss => { root.episode-menu-open = false; }
+    if PodcastState.episode-menu-index >= 0 && PodcastState.episode-menu-index < PodcastState.episodes.length: MenuOverlay {
+        property <EpisodeInfo> ep: PodcastState.episodes[PodcastState.episode-menu-index];
+        dismiss => { PodcastState.episode-menu-index = -1; }
         MenuPanel {
             width: 240px;
             height: ep.downloaded ? 298px : 182px;
@@ -710,61 +708,37 @@ export component PodcastsView inherits Rectangle {
                 Rectangle { height: 1px; background: Theme.line; }
                 MenuItem {
                     label: @tr("Details…");
-                    clicked => {
-                        root.episode-menu-open = false;
-                        PodcastState.open-episode-details(root.episode-menu-index);
-                    }
+                    clicked => { PodcastState.open-episode-details(PodcastState.take-episode-menu-index()); }
                 }
                 if ep.downloaded: MenuItem {
                     label: @tr("Play");
-                    clicked => {
-                        root.episode-menu-open = false;
-                        PodcastState.play-episode(root.episode-menu-index);
-                    }
+                    clicked => { PodcastState.play-episode(PodcastState.take-episode-menu-index()); }
                 }
                 if ep.downloaded: MenuItem {
                     label: @tr("QueueButtons" => "Play next");
-                    clicked => {
-                        root.episode-menu-open = false;
-                        PodcastState.enqueue-episode(root.episode-menu-index, true);
-                    }
+                    clicked => { PodcastState.enqueue-episode(PodcastState.take-episode-menu-index(), true); }
                 }
                 if ep.downloaded: MenuItem {
                     label: @tr("QueueButtons" => "Add to queue");
-                    clicked => {
-                        root.episode-menu-open = false;
-                        PodcastState.enqueue-episode(root.episode-menu-index, false);
-                    }
+                    clicked => { PodcastState.enqueue-episode(PodcastState.take-episode-menu-index(), false); }
                 }
                 if !Settings.offline && !ep.downloaded && !ep.downloading: MenuItem {
                     label: @tr("Download");
-                    clicked => {
-                        root.episode-menu-open = false;
-                        PodcastState.download-episode(root.episode-menu-index);
-                    }
+                    clicked => { PodcastState.download-episode(PodcastState.take-episode-menu-index()); }
                 }
                 if ep.downloading: MenuItem {
                     label: @tr("Cancel download");
-                    clicked => {
-                        root.episode-menu-open = false;
-                        PodcastState.cancel-download(root.episode-menu-index);
-                    }
+                    clicked => { PodcastState.cancel-download(PodcastState.take-episode-menu-index()); }
                 }
                 MenuItem {
                     label: ep.played ? @tr("Mark as unplayed") : @tr("Mark as played");
-                    clicked => {
-                        root.episode-menu-open = false;
-                        PodcastState.toggle-episode-played(root.episode-menu-index);
-                    }
+                    clicked => { PodcastState.toggle-episode-played(PodcastState.take-episode-menu-index()); }
                 }
                 if ep.downloaded: Rectangle { height: 1px; background: Theme.line; }
                 if ep.downloaded: MenuItem {
                     label: @tr("Delete download");
                     text-color: Theme.light ? #C62828 : #FF6B6B;
-                    clicked => {
-                        root.episode-menu-open = false;
-                        PodcastState.delete-episode-file(root.episode-menu-index);
-                    }
+                    clicked => { PodcastState.delete-episode-file(PodcastState.take-episode-menu-index()); }
                 }
             }
         }

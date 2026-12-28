@@ -141,9 +141,16 @@ export global PodcastState {
     in property <int> modal-close-token;
     in-out property <bool> add-modal-open;
     in-out property <bool> unsubscribe-modal-open;
+    in-out property <int> episode-menu-index: -1;
     in-out property <int> detail-episode-index: -1;
     in property <image> detail-cover;
     in property <[string]> detail-paragraphs;
+
+    public function take-episode-menu-index() -> int {
+        let row = episode-menu-index;
+        episode-menu-index = -1;
+        return row;
+    }
 
     callback select-podcast(int);
     callback filter-episodes(string);

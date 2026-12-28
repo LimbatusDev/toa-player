@@ -8,7 +8,7 @@ Se revisaron 178 archivos Rust y Slint (33.626 líneas, incluidas las pruebas).
 
 | Estado | Prioridad | Trabajo | Esfuerzo estimado |
 | --- | --- | --- | --- |
-| [ ] | Alta | 1. Evitar acciones sobre otro episodio tras reordenar el feed | Bajo |
+| [x] | Alta | 1. Evitar acciones sobre otro episodio tras reordenar el feed | Bajo |
 | [ ] | Alta | 2. Conservar la privacidad de los episodios al escanear y restaurar | Medio |
 | [ ] | Alta | 3. Sacar las operaciones de almacenamiento de podcasts del hilo de Slint | Alto |
 | [ ] | Media | 4. Separar la vista de podcasts y compartir su lógica de selección | Bajo |
