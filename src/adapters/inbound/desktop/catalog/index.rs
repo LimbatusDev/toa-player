@@ -152,14 +152,25 @@ impl Index {
     fn group(&mut self, tracks: &LibraryTracks) {
         let in_library = self.tracks.same_snapshot(tracks);
         let mut groups = HashMap::new();
+        let mut last_album = None;
         for (row, track) in tracks.iter().enumerate() {
             let Entry::Vacant(entry) = self.by_id.entry(track.id.clone()) else {
                 continue;
             };
-            let album = *groups.entry(track.album_key()).or_insert_with(|| {
-                self.albums.push(AlbumGroup::new(tracks.clone(), track));
-                self.albums.len() - 1
-            });
+            // Most library tracks are contiguous by album. Queues and
+            // compilations can still return to an earlier group.
+            let key = track.album_key();
+            let album = match last_album {
+                Some((previous, album)) if previous == key => album,
+                _ => {
+                    let album = *groups.entry(key).or_insert_with(|| {
+                        self.albums.push(AlbumGroup::new(tracks.clone(), track));
+                        self.albums.len() - 1
+                    });
+                    last_album = Some((key, album));
+                    album
+                }
+            };
             let rows = &mut self.albums[album].rows;
             let song = Song {
                 album,

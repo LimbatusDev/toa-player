@@ -62,6 +62,7 @@ fn matching_tags_and_item_names_stay_separate_across_sources() {
         remote("one", path),
         remote("two", path),
         remote("two", "other"),
+        remote("one", "later"),
     ]
     .map(|track| Track {
         artist: "Ana".into(),
@@ -77,15 +78,16 @@ fn matching_tags_and_item_names_stay_separate_across_sources() {
         ..Library::default()
     };
     let mut index = Index::new(&library, &[]);
-    let [local, one, two, other] = ids.map(|id| index.song(&id).unwrap());
+    let [local, one, two, other, later] = ids.map(|id| index.song(&id).unwrap());
     assert_eq!(index.library_albums, 3);
     assert_ne!(one.album, two.album);
     assert_eq!(other.album, two.album);
+    assert_eq!((later.album, later.track), (one.album, 1));
     assert_eq!(index.recent(&library), [two.album, one.album]);
     index.update_favorites(&library);
     assert_eq!(index.favorites().collect::<Vec<_>>(), [one]);
     assert!(!index.liked(local));
-    assert_eq!(index.artist("Ana").songs, [local, one, two, other]);
+    assert_eq!(index.artist("Ana").songs, [local, one, later, two, other]);
 
     let mut folders = Folders::default();
     folders.refresh(&index);

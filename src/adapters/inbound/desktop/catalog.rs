@@ -1,7 +1,7 @@
 mod browse;
 mod index;
 
-use std::{path::PathBuf, rc::Rc, sync::Arc};
+use std::{cell::LazyCell, path::PathBuf, rc::Rc, sync::Arc};
 
 use slint::{ComponentHandle, Model, ModelExt, ModelRc, VecModel};
 use toa_core::{
@@ -14,7 +14,7 @@ use super::{
     format_time,
 };
 pub(super) use index::search::{SearchIndex, normalize};
-use index::{Artist, Index, Song, folders::Folders, search::Field};
+use index::{AlbumGroup, Artist, Index, Song, folders::Folders, search::Field};
 
 #[cfg(test)]
 use super::tests::test_window;
@@ -24,7 +24,7 @@ use slint::Image;
 #[derive(Default)]
 pub(super) struct Catalog {
     index: Index,
-    albums: Rc<VecModel<Album>>,
+    albums: Rc<VecModel<AlbumRow>>,
     indexing: Arc<()>,
     query: String,
     browser: Folders,
@@ -68,6 +68,26 @@ fn song_model(songs: impl IntoIterator<Item = Song>) -> ModelRc<SongRef> {
 
 fn album_model(albums: Vec<usize>) -> ModelRc<i32> {
     model(albums.into_iter().map(|i| i as i32).collect())
+}
+
+// Slint asks for a row more than once. Defer its strings and nested model
+// until first use, then keep the same track model across queue-only edits.
+type AlbumRow = Rc<dyn Fn() -> Album>;
+
+fn album_row(group: &AlbumGroup) -> AlbumRow {
+    let tracks = group.tracks.clone();
+    let rows = group.rows.clone();
+    let album = LazyCell::new(move || {
+        let first = &tracks[rows[0]];
+        Album {
+            title: first.album_title().into(),
+            artist: first.album_key().0.into(),
+            year: first.year.map(|y| y.to_string()).unwrap_or_default().into(),
+            genre: first.genre.as_str().into(),
+            tracks: ModelRc::new(VecModel::from(rows).map(move |row| info(&tracks[row]))),
+        }
+    });
+    Rc::new(move || album.clone())
 }
 
 fn info(track: &Track) -> TrackInfo {
@@ -174,28 +194,10 @@ impl Catalog {
         let selected = self.album_selection(nav.get_album());
         self.index.rebuild(library, queue);
 
-        let albums = self
-            .index
-            .albums
-            .iter()
-            .skip(keep)
-            .map(|album| {
-                let first = album.first();
-                let tracks = album.tracks.clone();
-                Album {
-                    title: first.album_title().into(),
-                    artist: first.album_key().0.into(),
-                    year: first.year.map(|y| y.to_string()).unwrap_or_default().into(),
-                    genre: first.genre.as_str().into(),
-                    tracks: ModelRc::new(
-                        VecModel::from(album.rows.clone()).map(move |row| info(&tracks[row])),
-                    ),
-                }
-            })
-            .collect::<Vec<_>>();
+        let albums: Vec<_> = self.index.albums[keep..].iter().map(album_row).collect();
         if keep == 0 {
             self.albums.set_vec(albums);
-            music.set_albums(self.albums.clone().into());
+            music.set_albums(ModelRc::new(self.albums.clone().map(|row| row())));
         } else {
             for row in (keep..self.albums.row_count()).rev() {
                 self.albums.remove(row);
@@ -215,7 +217,7 @@ impl Catalog {
         }
         if !reuse {
             self.browser.invalidate();
-            music.set_library_albums(model((0..self.index.library_albums as i32).collect()));
+            music.set_library_albums(ModelRc::new(self.index.library_albums));
             music.set_library_songs(song_model(self.index.songs()));
             ui.global::<super::Sources>()
                 .set_folders(folder_model(&self.index.folders));
