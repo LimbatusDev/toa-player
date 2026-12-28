@@ -94,7 +94,7 @@ struct Controller {
     playback: rendering::PlaybackView,
     equalizer_save: slint::Timer,
     podcast_refresh: slint::Timer,
-    full_window: Cell<Option<window::FullWindow>>,
+    windows: Cell<crate::preferences::WindowLayout>,
 }
 
 impl Controller {
@@ -119,7 +119,7 @@ impl Controller {
             playback: rendering::PlaybackView::new(&ui.global::<Music>()),
             equalizer_save: slint::Timer::default(),
             podcast_refresh: slint::Timer::default(),
-            full_window: Cell::default(),
+            windows: Cell::default(),
         });
         controller.bind_podcasts(ui, files);
         controller.render(
@@ -203,6 +203,7 @@ impl Controller {
 
 pub struct Desktop {
     ui: AppWindow,
+    config: Option<std::path::PathBuf>,
     sender: Sender,
     events: mpsc::Receiver<Event>,
     loaded: settings::LoadedSettings,
@@ -267,11 +268,12 @@ impl Desktop {
             Vec::new()
         };
         let loaded = settings::setup(&ui, config.clone(), general, outputs, capabilities);
-        if let Some(config) = config {
+        if let Some(config) = config.clone() {
             appearance::setup(&ui, config);
         }
         Ok(Some(Self {
             ui,
+            config,
             sender,
             events,
             loaded,
@@ -328,6 +330,7 @@ impl Desktop {
     ) -> Result<(), slint::PlatformError> {
         let Self {
             ui,
+            config,
             sender,
             events,
             start_hidden,
@@ -351,11 +354,18 @@ impl Desktop {
                 c.handle(event);
             }
         });
+        controller
+            .windows
+            .set(crate::preferences::load_window(config.as_deref()));
         let tray = controller.start_window(&ui, start_hidden)?;
         let worker = worker::start(player, rx, controller.sender.clone(), watch);
         controller.bind_sources(&ui, files.audio_extensions, folder);
         ui.invoke_pump();
         let result = slint::run_event_loop_until_quit();
+        if ui.get_window_shown() {
+            controller.remember_window(&ui);
+        }
+        crate::preferences::save_window(config.as_deref(), controller.windows.get());
         controller.flush_equalizer();
         #[cfg(target_os = "linux")]
         controller.drops.detach();

@@ -155,8 +155,10 @@ or **Off**. If your desktop reports a preference for reduced motion, Toa
 skips animations and remembers the speed you chose.
 
 Use the diagonal arrow in the player to switch between the full window and
-the mini player. See [Linux desktop tips](#linux-desktop-tips) for pinning
-the mini player on Wayland.
+the mini player. Toa opens in the full window and remembers its size and
+display mode. Each player has its own saved position. On Wayland the desktop
+chooses where windows appear; see [Linux desktop tips](#linux-desktop-tips)
+for pinning the mini player.
 
 ## Listen offline
 

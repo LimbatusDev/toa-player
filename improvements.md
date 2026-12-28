@@ -21,7 +21,7 @@
 ## Windows and compact player
 
 - [x] [Restore the main window](src/adapters/inbound/desktop/window.rs) to its previous size, maximized state or full-screen mode when leaving compact mode.
-- [ ] Remember window geometry for each mode across launches. Keep windows on screen when monitors or display scales change.
+- [x] [Remember both window frames](src/adapters/inbound/desktop/window/geometry.rs) across launches, fit the available display and recheck on scale changes.
 - [x] Toggle compact mode with `Ctrl+Shift+M` (`⌘⇧M` on macOS). Offer an always-on-top setting where supported and the [compositor menu on Wayland](docs/user-guide.md#linux-desktop-tips).
 - [x] Allow closing to the system tray when a tray is available. Use the [tray menu](src/adapters/inbound/desktop/tray.rs) to restore the window, control playback or quit.
 
@@ -119,3 +119,17 @@ The display now keeps the last decoded image while loading and shares it
 between tracks with the same cover. A software snapshot test samples the
 160 ms fade at 0 and 80 ms, interrupts it with another image and checks the
 final color and missing-cover fallback. Recycled library rows stay immediate.
+
+### Window restoration
+
+Previously only the full window size or state survived a mode switch in the
+same process. The `window` preference now stores logical sizes and offsets
+relative to a display, with separate frames and a main-window display mode.
+Startup still defaults to the main window. Wayland controls placement.
+
+A native macOS probe saved and reloaded 960 × 1357 and 480 × 156 frames.
+The window manager placed both at the same coordinates, overriding requested
+positions. The round-trip test uses distinct positions and simulates a
+2560 × 1600 screen at 2×: a 1400 × 900 frame fits at 1280 × 770 with 30 px
+of decoration, and the mini player moves from (1200, 950) to (800, 644).
+The app's minimum size still applies on smaller displays.

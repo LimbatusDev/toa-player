@@ -256,6 +256,46 @@ pub fn save_theme(dir: Option<&Path>, theme: Theme) {
     write(dir, "welcome", name);
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct WindowLayout {
+    pub main: Option<WindowFrame>,
+    pub mini: Option<WindowFrame>,
+    pub state: WindowState,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum WindowState {
+    #[default]
+    Normal,
+    Maximized,
+    Fullscreen,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct WindowFrame {
+    pub size: [u32; 2],
+    pub position: Option<WindowPosition>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct WindowPosition {
+    // Native desktop origin, logical distance from that display's upper left.
+    pub monitor: [i32; 2],
+    pub offset: [i32; 2],
+}
+
+pub fn load_window(dir: Option<&Path>) -> WindowLayout {
+    read(dir, "window")
+        .and_then(|json| serde_json::from_str(&json).ok())
+        .unwrap_or_default()
+}
+
+pub fn save_window(dir: Option<&Path>, layout: WindowLayout) {
+    if let Ok(json) = serde_json::to_string(&layout) {
+        write(dir, "window", &json);
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Palette {
     #[default]

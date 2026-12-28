@@ -9,12 +9,7 @@ use std::{
     time::Duration,
 };
 
-#[derive(Clone, Copy)]
-pub(super) enum FullWindow {
-    Normal(slint::LogicalSize),
-    Maximized,
-    Fullscreen,
-}
+mod geometry;
 
 fn position_traffic_lights(ui: &AppWindow) {
     let logical = ui.window().size().to_logical(ui.window().scale_factor());
@@ -23,10 +18,14 @@ fn position_traffic_lights(ui: &AppWindow) {
 
 impl Controller {
     fn show(&self, ui: &AppWindow) -> Result<(), slint::PlatformError> {
-        if !ui.get_window_shown() {
+        let opening = !ui.get_window_shown();
+        if opening {
             ui.set_window_occluded(false);
         }
         ui.show()?;
+        if opening {
+            geometry::restore(ui, self.windows.get());
+        }
         ui.set_window_shown(true);
         #[cfg(target_os = "linux")]
         self.drops.attach(ui, self.sender.clone());
@@ -51,6 +50,7 @@ impl Controller {
         self.bind_window_events(ui);
         let tray = Rc::new(OnceCell::<tray::Tray>::new());
         let close_tray = Rc::downgrade(&tray);
+        let controller = self.clone();
         let weak = ui.as_weak();
         #[cfg(target_os = "linux")]
         let drops = self.drops.clone();
@@ -61,6 +61,7 @@ impl Controller {
                 let _ = slint::quit_event_loop();
                 return slint::CloseRequestResponse::HideWindow;
             };
+            controller.remember_window(&ui);
             ui.set_window_shown(false);
             let settings = ui.global::<Settings>();
             let available = close_tray
@@ -122,6 +123,24 @@ impl Controller {
                 #[cfg(target_os = "macos")]
                 WindowEvent::Focused(true) => super::appearance::system_motion(&controller.ui()),
                 WindowEvent::Occluded(covered) => controller.ui().set_window_occluded(*covered),
+                WindowEvent::ScaleFactorChanged { .. } => {
+                    // Winit applies the new scale after dispatching this event.
+                    let controller = controller.clone();
+                    slint::Timer::single_shot(Duration::ZERO, move || {
+                        let Some(ui) = controller.sender.ui.upgrade() else {
+                            return;
+                        };
+                        let window = ui.window();
+                        if ui.get_window_shown()
+                            && !window.is_minimized()
+                            && !window.is_fullscreen()
+                            && !window.is_maximized()
+                        {
+                            controller.remember_window(&ui);
+                            geometry::restore(&ui, controller.windows.get());
+                        }
+                    });
+                }
                 // Only the compositor can offer "Always on Top" on Wayland.
                 // Opening its menu requires the serial of the pointer press.
                 WindowEvent::CursorMoved { position, .. } if wayland => cursor = *position,
@@ -164,35 +183,20 @@ impl Controller {
             window.set_enabled_buttons(buttons);
         });
 
+        self.remember_window(&ui);
         if compact {
-            let previous = if window.is_fullscreen() {
-                FullWindow::Fullscreen
-            } else if window.is_maximized() {
-                FullWindow::Maximized
-            } else {
-                FullWindow::Normal(window.size().to_logical(window.scale_factor()))
-            };
-            self.full_window.set(Some(previous));
             window.set_fullscreen(false);
             window.set_maximized(false);
-            music.set_compact(true);
-            return;
         }
-
-        // Wait for Slint to lift the mini player's fixed size before restoring the window.
-        music.set_compact(false);
-        let previous = self.full_window.take();
+        // Let Slint apply the new size constraints before restoring either frame.
+        music.set_compact(compact);
+        let layout = self.windows.get();
         let weak = ui.as_weak();
         slint::Timer::single_shot(Duration::ZERO, move || {
             if let Some(ui) = weak.upgrade()
-                && !ui.global::<Music>().get_compact()
+                && ui.global::<Music>().get_compact() == compact
             {
-                match previous {
-                    Some(FullWindow::Normal(size)) => ui.window().set_size(size),
-                    Some(FullWindow::Maximized) => ui.window().set_maximized(true),
-                    Some(FullWindow::Fullscreen) => ui.window().set_fullscreen(true),
-                    None => {}
-                }
+                geometry::restore(&ui, layout);
                 position_traffic_lights(&ui);
             }
         });
