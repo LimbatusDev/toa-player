@@ -2,7 +2,7 @@ import { Theme } from "../theme.slint";
 import { Settings } from "../settings.slint";
 import { Nav, PlayerPane } from "../navigation.slint";
 import { Album, Music, LyricsState, Action, Selection, SongRef } from "../music.slint";
-import { Cover } from "../components/art.slint";
+import { PlayingCover } from "../components/art.slint";
 import { Heading, Pressable, IconButton, LinkButton, PillButton, ScrollPane, SectionTitle, TabButton } from "../components/controls.slint";
 import { IconName } from "../components/icons.slint";
 import { CoverList } from "../components/songs.slint";
@@ -330,11 +330,10 @@ export component NowPlayingView inherits Rectangle {
 
             VerticalLayout {
                 alignment: center;
-                Cover {
+                PlayingCover {
                     width: art-size;
                     height: art-size;
                     border-radius: 8px;
-                    art: Music.cover;
                     accessible-role: image;
                     accessible-label: @tr("Album cover");
                 }
@@ -405,10 +404,9 @@ export component NowPlayingView inherits Rectangle {
             VerticalLayout {
                 width: art-size;
                 alignment: center;
-                Cover {
+                PlayingCover {
                     height: art-size;
                     border-radius: 8px;
-                    art: Music.cover;
                     accessible-role: image;
                     accessible-label: @tr("Album cover");
                 }
@@ -454,11 +452,10 @@ export component NowPlayingView inherits Rectangle {
             spacing: 36px;
             HorizontalLayout {
                 spacing: 20px;
-                Cover {
+                PlayingCover {
                     width: 88px;
                     height: 88px;
                     border-radius: 6px;
-                    art: Music.cover;
                 }
                 VerticalLayout {
                     alignment: center;

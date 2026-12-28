@@ -16,7 +16,7 @@
 - [x] [Open Now Playing](ui/views/now-playing.slint) with one entrance. Queue, lyrics and spectrum enter separately on subsequent pane switches.
 - [x] Shorten page transitions and [limit staggered entrances](ui/components/motion.slint) to visible items. Keep controls interactive throughout transitions.
 - [x] Offer normal, fast and disabled [animations](ui/views/settings-appearance.slint). Give system reduction priority over the saved speed.
-- [ ] Crossfade album covers once the new image is ready. Handle rapid track changes without flashing blank or outdated artwork.
+- [x] [Crossfade ready covers](ui/components/art.slint) in the player bar, mini player and Now Playing. Ignore superseded loads and clear missing or unreadable covers.
 
 ## Windows and compact player
 
@@ -113,3 +113,9 @@ Toa checks AppKit on launch and refocus, and reads GNOME or Plasma 6 settings
 asynchronously at startup where `gsettings` or `kreadconfig6` is installed.
 The spectrum remains a live audio display. A round-trip test verifies the
 saved speed survives system reduction and palette changes.
+
+Current artwork previously switched to the empty model row during each load.
+The display now keeps the last decoded image while loading and shares it
+between tracks with the same cover. A software snapshot test samples the
+160 ms fade at 0 and 80 ms, interrupts it with another image and checks the
+final color and missing-cover fallback. Recycled library rows stay immediate.

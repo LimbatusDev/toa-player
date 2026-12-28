@@ -190,8 +190,10 @@ impl PlaybackView {
             if rebuild || song != music.get_now_playing() || ui.get_track().is_empty() {
                 ui.set_track(track.title.as_str().into());
                 music.set_now_playing(song);
-                music.set_current_artwork(Artwork::Playing.model(ui, vec![track.cover.clone()]));
+                Artwork::select_playing(ui, track.cover.as_ref());
             }
+        } else {
+            Artwork::select_playing(ui, None);
         }
         if ui.global::<Nav>().get_player_open() {
             ui.global::<Selection>().invoke_clear();

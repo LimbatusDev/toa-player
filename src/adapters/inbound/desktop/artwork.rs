@@ -25,6 +25,26 @@ pub(super) enum Artwork {
 }
 
 impl Artwork {
+    pub(super) fn select_playing(ui: &AppWindow, cover: Option<&Cover>) {
+        let music = ui.global::<Music>();
+        let Some(cover) = cover else {
+            music.set_current_artwork(ModelRc::default());
+            music.set_cover(Image::default());
+            return;
+        };
+        let current = music.get_current_artwork();
+        if let Some(model) = current.as_any().downcast_ref::<Covers>()
+            && matches!(model.covers.borrow().first(), Some(Some(Source::Local(old))) if old == cover)
+        {
+            return;
+        }
+        // Replacing the model invalidates its request. Keep the displayed
+        // image until the new request completes, including on rapid skips.
+        let model = Self::Playing.model(ui, vec![Some(cover.clone())]);
+        music.set_current_artwork(model.clone());
+        model.row_data(0);
+    }
+
     pub fn model(self, ui: &AppWindow, covers: Vec<Option<Cover>>) -> ModelRc<Image> {
         self.sources(
             ui,
@@ -182,9 +202,10 @@ fn start(ui: slint::Weak<AppWindow>, target: Artwork) -> mpsc::Sender<(Weak<()>,
             if request.strong_count() == 0 {
                 continue;
             }
-            let Some(pixels) = cover.pixels(target) else {
+            let pixels = cover.pixels(target);
+            if pixels.is_none() && !matches!(target, Artwork::Playing) {
                 continue;
-            };
+            }
             let _ = ui.upgrade_in_event_loop(move |ui| {
                 let Some(request) = request.upgrade() else {
                     return;
@@ -203,7 +224,11 @@ fn start(ui: slint::Weak<AppWindow>, target: Artwork) -> mpsc::Sender<(Weak<()>,
                 };
                 let mut cache = model.cache.borrow_mut();
                 if let Some(entry) = cache.iter_mut().find(|e| Arc::ptr_eq(&request, &e.request)) {
-                    entry.image = Image::from_rgba8(pixels);
+                    entry.image = pixels.map(Image::from_rgba8).unwrap_or_default();
+                    if matches!(target, Artwork::Playing) {
+                        // Failed reads must retire the previous cover too.
+                        music.set_cover(entry.image.clone());
+                    }
                     let row = entry.row;
                     drop(cache);
                     model.notify.row_changed(row);
@@ -249,6 +274,39 @@ fn pixels(mut image: image::DynamicImage, limit: u32) -> SharedPixelBuffer<Rgba8
     }
     let data = image.into_rgba8();
     SharedPixelBuffer::clone_from_slice(data.as_raw(), data.width(), data.height())
+}
+
+#[test]
+fn playing_cover_blends_ready_images_and_clears_missing_art() {
+    use i_slint_backend_testing::mock_elapsed_time;
+    use std::time::Duration;
+
+    let ui = super::tests::test_window();
+    ui.global::<super::Nav>().set_onboarding_step(-1);
+    let music = ui.global::<Music>();
+    music.set_compact(true);
+    let image = |rgb: [u8; 3]| Image::from_rgb8(SharedPixelBuffer::clone_from_slice(&rgb, 1, 1));
+    music.set_cover(image([255, 0, 0]));
+    ui.show().unwrap();
+    let pixel = |ms| {
+        mock_elapsed_time(Duration::from_millis(ms));
+        slint::platform::update_timers_and_animations();
+        let frame = ui.window().take_snapshot().unwrap();
+        frame.as_slice()[88 * frame.width() as usize + 36]
+    };
+    pixel(0);
+    assert_eq!(pixel(500).r, 255);
+    music.set_cover(image([0, 255, 0]));
+    assert_eq!(pixel(0).r, 255);
+    let mid = pixel(80);
+    assert!(mid.r > 0 && mid.g > 0);
+    music.set_cover(image([0, 0, 255]));
+    pixel(0);
+    assert_eq!(pixel(250).b, 255);
+    Artwork::select_playing(&ui, None);
+    assert_eq!(music.get_cover().size().width, 0);
+    let placeholder = pixel(0);
+    assert!(placeholder.r > 0 || placeholder.g > 0);
 }
 
 #[test]

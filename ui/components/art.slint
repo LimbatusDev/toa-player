@@ -1,4 +1,6 @@
 import { Theme } from "../theme.slint";
+import { Music } from "../music.slint";
+import { Motion } from "motion.slint";
 
 export component Cover inherits Rectangle {
     in property <image> art;
@@ -22,5 +24,41 @@ export component Cover inherits Rectangle {
             border-radius: self.width / 2;
             background: Theme.accent;
         }
+    }
+}
+
+// Only the active track holds a second image. Recycled library rows must
+// never fade through the artwork of a different album.
+export component PlayingCover inherits Rectangle {
+    border-radius: 6px;
+    property <image> ready: Music.cover;
+    property <image> current;
+    property <image> previous;
+    property <bool> shown: true;
+    property <float> blend: shown ? 1 : 0;
+    animate blend { enabled: root.shown && Motion.enabled; duration: Motion.hover; easing: linear; }
+    init => { root.current = root.ready; }
+    changed ready => {
+        if root.ready.width == 0 || root.current.width == 0 || !Motion.enabled {
+            root.previous = root.ready;
+        } else {
+            // An interrupted fade starts from the more visible image.
+            if root.blend >= 0.5 { root.previous = root.current; }
+            root.shown = false;
+            if root.blend == 0 { root.shown = true; }
+        }
+        root.current = root.ready;
+    }
+    changed blend => {
+        if root.blend == 1 { root.previous = root.current; }
+    }
+    if root.blend < 1: Cover {
+        border-radius: root.border-radius;
+        art: root.previous;
+    }
+    Cover {
+        border-radius: root.border-radius;
+        art: root.current;
+        opacity: root.blend;
     }
 }

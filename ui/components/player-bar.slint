@@ -2,7 +2,7 @@ import { Theme } from "../theme.slint";
 import { Nav, PlayerPane } from "../navigation.slint";
 import { Album, Music, Action, SongRef, RepeatMode } from "../music.slint";
 import { Waves } from "waves.slint";
-import { Cover } from "art.slint";
+import { PlayingCover } from "art.slint";
 import { IconName } from "icons.slint";
 import { IconButton, Pressable, VolumeSlider } from "controls.slint";
 
@@ -163,7 +163,7 @@ export component PlayerBar inherits Rectangle {
         spacing: 6px;
         VerticalLayout {
             alignment: center;
-            Cover { width: 48px; height: 48px; art: Music.cover; }
+            PlayingCover { width: 48px; height: 48px; }
         }
         VerticalLayout {
             alignment: center;
@@ -234,11 +234,10 @@ export component PlayerBar inherits Rectangle {
                     spacing: 14px;
                     VerticalLayout {
                         alignment: center;
-                        Cover {
+                        PlayingCover {
                             width: 54px;
                             height: 54px;
                             border-radius: 4px;
-                            art: Music.cover;
                         }
                     }
                     VerticalLayout {
