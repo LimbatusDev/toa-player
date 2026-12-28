@@ -1,7 +1,7 @@
 mod browse;
 mod index;
 
-use std::{path::PathBuf, sync::Arc};
+use std::{path::PathBuf, rc::Rc, sync::Arc};
 
 use slint::{ComponentHandle, Model, ModelExt, ModelRc, VecModel};
 use toa_core::{
@@ -24,6 +24,7 @@ use slint::Image;
 #[derive(Default)]
 pub(super) struct Catalog {
     index: Index,
+    albums: Rc<VecModel<Album>>,
     indexing: Arc<()>,
     query: String,
     browser: Folders,
@@ -156,21 +157,30 @@ impl Catalog {
     }
 
     pub fn rebuild(&mut self, ui: &AppWindow, library: &Library, queue: &[Arc<Track>]) {
-        ui.global::<Selection>().invoke_clear();
         let music = ui.global::<Music>();
         let nav = ui.global::<Nav>();
+        let reuse = self.is_current(library);
+        let keep = if reuse { self.index.library_albums } else { 0 };
+        let selection = ui.global::<Selection>();
+        if !reuse
+            || nav.get_player_open()
+            || selection
+                .get_songs()
+                .iter()
+                .any(|s| s.album as usize >= keep)
+        {
+            selection.invoke_clear();
+        }
         let selected = self.album_selection(nav.get_album());
         self.index.rebuild(library, queue);
-        self.browser.invalidate();
 
-        let mut covers = Vec::with_capacity(self.index.albums.len());
         let albums = self
             .index
             .albums
             .iter()
+            .skip(keep)
             .map(|album| {
                 let first = album.first();
-                covers.push(album.cover().cloned());
                 let tracks = album.tracks.clone();
                 Album {
                     title: first.album_title().into(),
@@ -182,15 +192,36 @@ impl Catalog {
                     ),
                 }
             })
-            .collect();
-        music.set_albums(model(albums));
-        music.set_artwork(super::artwork::Artwork::Albums.model(ui, covers));
-        music.set_library_albums(model((0..self.index.library_albums as i32).collect()));
-        music.set_library_songs(song_model(self.index.songs()));
-        ui.global::<super::Sources>()
-            .set_folders(folder_model(&self.index.folders));
-        self.update_browse(ui);
-        self.filter(&music);
+            .collect::<Vec<_>>();
+        if keep == 0 {
+            self.albums.set_vec(albums);
+            music.set_albums(self.albums.clone().into());
+        } else {
+            for row in (keep..self.albums.row_count()).rev() {
+                self.albums.remove(row);
+            }
+            if !albums.is_empty() {
+                self.albums.extend(albums);
+            }
+        }
+        super::artwork::Artwork::update_albums(ui, keep, |start| {
+            self.index.albums[start..]
+                .iter()
+                .map(|album| album.cover().cloned())
+                .collect()
+        });
+        if reuse && selected.as_ref().is_some_and(|s| s.in_library) {
+            return;
+        }
+        if !reuse {
+            self.browser.invalidate();
+            music.set_library_albums(model((0..self.index.library_albums as i32).collect()));
+            music.set_library_songs(song_model(self.index.songs()));
+            ui.global::<super::Sources>()
+                .set_folders(folder_model(&self.index.folders));
+            self.update_browse(ui);
+            self.filter(&music);
+        }
         let album = selected
             .as_ref()
             .and_then(|selection| self.album_index(selection));
@@ -480,6 +511,35 @@ fn album_selection_survives_removing_the_first_track_even_when_queued() {
     assert_eq!(catalog.album(0)[0].title, "2");
     catalog.rebuild(&ui, &library, &[]);
     assert_eq!(catalog.album_index(&selection), Some(0));
+}
+
+#[test]
+fn queue_only_rebuild_keeps_library_models_and_discards_stale_extra_rows() {
+    let ui = test_window();
+    let library = Library {
+        tracks: vec![Track::from_path("music/one.wav".into())].into(),
+        ..Default::default()
+    };
+    let old = Arc::new(Track::from_path("old.wav".into()));
+    let new = Arc::new(Track::from_path("new.wav".into()));
+    let mut catalog = Catalog::default();
+    catalog.rebuild(&ui, &library, std::slice::from_ref(&old));
+    let music = ui.global::<Music>();
+    let selection = ui.global::<Selection>();
+    selection.set_songs(music.get_library_songs());
+    let rows = music.get_albums().row_data(0).unwrap().tracks;
+    let covers = music.get_artwork();
+    catalog.rebuild(&ui, &library, std::slice::from_ref(&new));
+    assert_eq!(selection.get_songs(), music.get_library_songs());
+    assert_eq!(music.get_albums().row_data(0).unwrap().tracks, rows);
+    assert_eq!(music.get_artwork(), covers);
+    assert!(catalog.song(&old).is_none());
+    selection.set_songs(model(vec![catalog.song(&new).unwrap()]));
+    catalog.rebuild(&ui, &library, &[]);
+    assert_eq!(selection.get_songs().row_count(), 0);
+    assert_eq!(covers.row_count(), 1);
+    assert_eq!(music.get_albums().row_count(), 1);
+    assert!(catalog.song(&new).is_none());
 }
 
 #[test]

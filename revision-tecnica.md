@@ -15,7 +15,7 @@ Se revisaron 178 archivos Rust y Slint (33.626 líneas, incluidas las pruebas).
 | [x] | Media | 4. Separar los menús de podcasts y compartir la lógica de selección | Bajo |
 | [x] | Baja | 4. Separar filas, suscripción y diálogos de podcasts | Bajo |
 | [x] | Media | 5. Evitar la doble decodificación de portadas descargadas | Bajo |
-| [ ] | Media | 6. Reutilizar las agrupaciones del catálogo | Medio-alto |
+| [x] | Media | 6. Reutilizar las agrupaciones del catálogo | Medio-alto |
 | [ ] | Baja | 7. Centralizar las frecuencias y los límites del ecualizador | Bajo |
 | [ ] | Media | 8. Evitar que renombrar una lista reescriba todas sus entradas | Medio-alto |
 | [ ] | Baja | 9. Ampliar la verificación y actualizar las tareas de escritorio | Medio |
@@ -162,6 +162,16 @@ Separar las agrupaciones de la biblioteca de los elementos adicionales.
 Reutilizar las primeras mientras se conserve la misma biblioteca. Medir
 el coste restante y evaluar preparar los grupos fuera del hilo gráfico.
 Conservar la selección y descartar resultados de versiones anteriores.
+
+**Implementación:** mientras se conserva la misma versión de las pistas,
+se sustituyen únicamente los grupos externos a la biblioteca. Se conservan
+las filas, filtros, portadas y selecciones válidas de la biblioteca. El
+índice de búsqueda sigue rechazando resultados de escaneos anteriores.
+En `browse_timings`, actualizar el catálogo por una pista externa con un
+filtro activo pasó de 134,99 ms a 7,13 µs de mediana en perfil `test`.
+La primera agrupación sigue siendo síncrona: la cola y las listas necesitan
+las posiciones de la misma versión antes de publicar sus filas. Moverla
+requeriría coordinar esas tres vistas al recibir cada escaneo.
 
 ### 7. Ecualizador
 

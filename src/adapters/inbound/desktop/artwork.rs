@@ -58,11 +58,36 @@ impl Artwork {
         ModelRc::new(Covers {
             ui: ui.as_weak(),
             target: self,
-            covers,
+            covers: RefCell::new(covers),
             cache: RefCell::default(),
             notify: ModelNotify::default(),
             worker: OnceCell::new(),
         })
+    }
+
+    pub(super) fn update_albums(
+        ui: &AppWindow,
+        keep: usize,
+        covers_from: impl FnOnce(usize) -> Vec<Option<Cover>>,
+    ) {
+        let music = ui.global::<Music>();
+        let model = music.get_artwork();
+        if keep > 0
+            && let Some(current) = model.as_any().downcast_ref::<Covers>()
+        {
+            let mut covers = current.covers.borrow_mut();
+            covers.truncate(keep);
+            covers.extend(
+                covers_from(keep)
+                    .into_iter()
+                    .map(|cover| cover.map(Source::Local)),
+            );
+            drop(covers);
+            current.cache.borrow_mut().retain(|entry| entry.row < keep);
+            current.notify.reset();
+        } else {
+            music.set_artwork(Self::Albums.model(ui, covers_from(0)));
+        }
     }
 }
 
@@ -100,7 +125,7 @@ struct Entry {
 struct Covers {
     ui: slint::Weak<AppWindow>,
     target: Artwork,
-    covers: Vec<Option<Source>>,
+    covers: RefCell<Vec<Option<Source>>>,
     cache: RefCell<VecDeque<Entry>>,
     notify: ModelNotify,
     worker: OnceCell<mpsc::Sender<(Weak<()>, Source)>>,
@@ -110,11 +135,12 @@ impl Model for Covers {
     type Data = Image;
 
     fn row_count(&self) -> usize {
-        self.covers.len()
+        self.covers.borrow().len()
     }
 
     fn row_data(&self, row: usize) -> Option<Image> {
-        let Some(cover) = self.covers.get(row)? else {
+        let covers = self.covers.borrow();
+        let Some(cover) = covers.get(row)? else {
             return Some(Image::default());
         };
         let mut cache = self.cache.borrow_mut();

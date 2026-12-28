@@ -94,14 +94,22 @@ pub struct Index {
 
 impl Index {
     pub fn rebuild(&mut self, library: &Library, queue: &[Arc<Track>]) {
-        // New queue or playlist entries do not invalidate library search results.
-        let fields = if self.has_tracks(library) {
-            std::mem::take(&mut self.fields)
-        } else {
-            Vec::new()
-        };
-        *self = Self::new(library, queue);
-        self.fields = fields;
+        if !self.has_tracks(library) {
+            *self = Self::new(library, queue);
+            return;
+        }
+        if !self.is_current(library) {
+            self.folders = self.roots(&library.folders);
+            self.folder_roots.take();
+        }
+        // Library rows, album positions and search fields stay valid together.
+        // Only the suffix can change when a placeholder acquires metadata.
+        for album in self.albums.drain(self.library_albums..) {
+            for track in album.iter() {
+                self.by_id.remove(&track.id);
+            }
+        }
+        self.group_extras(library, queue);
     }
 
     fn new(library: &Library, queue: &[Arc<Track>]) -> Self {
@@ -114,13 +122,17 @@ impl Index {
         index.group(&library.tracks);
         index.library_albums = index.albums.len();
         index.folders = index.roots(&library.folders);
+        index.group_extras(library, queue);
+        index
+    }
 
+    fn group_extras(&mut self, library: &Library, queue: &[Arc<Track>]) {
         // Queued tracks retain their metadata after a rescan. Playlist-only IDs
         // get a placeholder, and neither kind joins a library album.
         let mut seen = HashSet::new();
         let mut extra: Vec<_> = queue
             .iter()
-            .filter(|t| !index.by_id.contains_key(&t.id) && seen.insert(&t.id))
+            .filter(|t| !self.by_id.contains_key(&t.id) && seen.insert(&t.id))
             .cloned()
             .collect();
         extra.extend(
@@ -128,14 +140,13 @@ impl Index {
                 .playlists
                 .values()
                 .flat_map(|ids| ids.iter())
-                .filter(|id| !index.by_id.contains_key(id) && seen.insert(id))
+                .filter(|id| !self.by_id.contains_key(id) && seen.insert(id))
                 .cloned()
                 .map(|id| Arc::new(Track::from_id(id))),
         );
         if !extra.is_empty() {
-            index.group(&extra.into_iter().collect());
+            self.group(&extra.into_iter().collect());
         }
-        index
     }
 
     fn group(&mut self, tracks: &LibraryTracks) {
