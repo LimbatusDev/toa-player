@@ -406,10 +406,23 @@ fn a_tagged_episode_stays_private_across_scans_and_session_restore() {
     let mut restored = load();
     restored.execute(Command::Play).unwrap();
     assert!(restored.status().track.unwrap().shareable_tags().is_none());
-    restored.execute(Command::Next).unwrap();
-    assert!(restored.status().track.unwrap().shareable_tags().is_some());
+    // The upcoming entries have the same file ID but different privacy rules.
+    assert!(restored.status().upcoming[0].shareable_tags().is_some());
+    assert!(restored.status().upcoming[1].shareable_tags().is_none());
+    restored
+        .execute(Command::EditUpcoming {
+            from: 1,
+            to: Some(0),
+        })
+        .unwrap();
+    restored.shutdown().unwrap();
+    drop(restored);
+
+    let mut restored = load();
     restored.execute(Command::Next).unwrap();
     assert!(restored.status().track.unwrap().shareable_tags().is_none());
+    restored.execute(Command::Next).unwrap();
+    assert!(restored.status().track.unwrap().shareable_tags().is_some());
 }
 
 #[test]

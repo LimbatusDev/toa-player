@@ -91,8 +91,9 @@ entrada. Las colas anteriores carecen de ese dato y conservan el tratamiento
 previo como música. Para que una descarga ya encolada quede identificada como
 episodio, hay que volver a añadirla desde Podcasts.
 La [prueba de privacidad](src/adapters/inbound/desktop/tests/podcasts.rs)
-abre la misma descarga como episodio y como música, escanea la biblioteca
-y comprueba la procedencia tras restaurar la sesión.
+abre la misma descarga como episodio y como música, escanea la biblioteca,
+intercambia las dos entradas de la cola y comprueba la procedencia de cada
+una al restaurar la sesión.
 
 ## Estructura, duplicación y rendimiento
 
