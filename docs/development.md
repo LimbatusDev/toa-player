@@ -38,11 +38,13 @@ audio, so you can run them without an audio device or music files.
 | Test adapters, database upgrades and session restoration | `cargo test -p toa --bin toa` |
 | Build the workspace in release mode | `make build` |
 
-See the [Makefile](../Makefile) for the equivalent Cargo commands. To measure
-grouping, indexing, search and sorting on 100,000 synthetic tracks, run:
+See the [Makefile](../Makefile) for the equivalent Cargo commands. To compare
+catalog operations, software rendering, podcast subscriptions, queue saves
+and playlist edits, run the manual timings on the same machine, one at a time:
 
 ```sh
-cargo test -p toa --bin toa large_library_timings -- --ignored --nocapture
+cargo test -p toa --bin toa --locked -- timings --ignored --nocapture --test-threads=1
+cargo test --release -p toa --bin toa --locked -- timings --ignored --nocapture --test-threads=1
 ```
 
 ## Project structure

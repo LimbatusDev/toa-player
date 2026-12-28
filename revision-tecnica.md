@@ -20,7 +20,8 @@ Se revisaron 178 archivos Rust y Slint (33.626 líneas, incluidas las pruebas).
 | [x] | Media | 8. Reutilizar las entradas y las filas de Slint al renombrar | Bajo |
 | [x] | Media | 8. Evitar que renombrar una lista reescriba todas sus entradas | Medio-alto |
 | [x] | Baja | 9. Incluir macOS en las comprobaciones de CI | Bajo |
-| [ ] | Baja | 9. Actualizar las tareas de escritorio y comparar perfiles | Medio |
+| [x] | Baja | 9. Comparar las seis mediciones en desarrollo y `release` | Bajo |
+| [ ] | Baja | 9. Actualizar las tareas de escritorio | Bajo |
 
 ## Arquitectura que conviene conservar
 
@@ -57,6 +58,10 @@ borró el archivo del 2 y dejó el del 1. Se usaron descargas temporales.
 cerrar el menú o conservar su objetivo por `(feed_url, guid)`. Proteger
 también reproducción, cola, descarga, cancelación y estado de escucha.
 
+**Corrección:** al sustituir el modelo se cierra el menú y se invalida la
+fila seleccionada para todas sus acciones. La [prueba de regresión](src/adapters/inbound/desktop/tests/podcasts.rs)
+comprueba que las dos descargas siguen en disco después de la actualización.
+
 ### 2. Privacidad de los episodios al actualizar la biblioteca
 
 La [política de privacidad](PRIVACY.es.md) excluye de las integraciones los
@@ -85,6 +90,9 @@ compatibilidad con bases de datos anteriores.
 entrada. Las colas anteriores carecen de ese dato y conservan el tratamiento
 previo como música. Para que una descarga ya encolada quede identificada como
 episodio, hay que volver a añadirla desde Podcasts.
+La [prueba de privacidad](src/adapters/inbound/desktop/tests/podcasts.rs)
+abre la misma descarga como episodio y como música, escanea la biblioteca
+y comprueba la procedencia tras restaurar la sesión.
 
 ## Estructura, duplicación y rendimiento
 
@@ -149,6 +157,10 @@ lo decodifica otra vez. Reutilizar la imagen validada cuando se necesitan
 píxeles de inmediato. Mantener la escritura atómica, los límites de tamaño,
 la lectura de caché y la alternativa de usar la portada completa si falta
 una miniatura.
+
+**Implementación:** la descarga devuelve la imagen decodificada al validar
+una portada nueva. La interfaz aprovecha esos píxeles. Si la portada ya
+estaba en caché, la lee del disco en el hilo de carga de imágenes.
 
 ### 6. Reconstrucción del catálogo
 
@@ -236,12 +248,48 @@ filtro activo y las mismas 100.000 pistas en la biblioteca.
 Antes de optimizar, las medianas con 100.000 entradas en perfil `test`
 fueron 134,99 ms por cambio de cola y 213,57 ms por cambio de nombre.
 
-## Mediciones de referencia
+## Comparación después de las mejoras
+
+Apple M4 Pro (arm64), macOS 27.3, Rust 1.101.0. Se ejecutaron las seis
+pruebas manuales en serie en el mismo equipo, con datos sintéticos. El
+perfil `test` hereda la configuración de desarrollo sin optimizaciones.
+Cada columna corresponde a una ejecución del conjunto. Las filas que
+indican mediana agrupan varias muestras dentro de esa ejecución.
+
+| Operación | `test` | `release` |
+| --- | ---: | ---: |
+| Catálogo inicial con filtro pendiente, 100.000 pistas | 115,59 ms | 22,74 ms |
+| Agrupar 100.000 pistas | 68,35 ms | 11,60 ms |
+| Crear el índice de búsqueda | 223,56 ms | 14,86 ms |
+| Buscar en el índice | 5,54 ms | 0,80 ms |
+| Ordenar por título | 41,21 ms | 4,52 ms |
+| Actualizar el catálogo por una pista externa, filtro activo (mediana) | 6,08 µs | 2,08 µs |
+| Cambiar a Canciones y renderizar 2.000 pistas por software (mediana) | 64,43 ms | 3,63 ms |
+| Procesar una suscripción de 1.000 episodios, sin red | 770,02 ms | 62,93 ms |
+| Publicar los episodios en Slint, incluido en el tiempo anterior | 0,81 ms | 0,13 ms |
+| Volver a seleccionar esa suscripción (mediana) | 1,00 ms | 0,15 ms |
+| Guardar la cola tras añadir una pista a 100.000 (mediana) | 0,30 ms | 0,25 ms |
+| Añadir una entrada a una lista de 100.000 y guardar (mediana) | 6,27 ms | 2,38 ms |
+| Renombrar una lista de 100.000 y guardar (mediana) | 0,28 ms | 0,24 ms |
+
+La primera carga del catálogo sigue siendo la operación síncrona más
+costosa de esta comparación en `release`. El cambio de cola mide solo
+`Catalog::rebuild`. La prueba de renderizado toma una captura de 1280 × 820
+en el backend de pruebas de Slint. Siguen pendientes las mediciones con
+GPU y bibliotecas reales, antes de fijar objetivos de rendimiento.
+
+Para repetir ambas ejecuciones desde la raíz:
+
+```sh
+cargo test -p toa --bin toa --locked -- timings --ignored --nocapture --test-threads=1
+cargo test --release -p toa --bin toa --locked -- timings --ignored --nocapture --test-threads=1
+```
+
+## Mediciones de referencia antes de las mejoras
 
 Perfil `test` sin optimizaciones, datos sintéticos. Son operaciones distintas,
 algunas solapadas; los tiempos no se suman. El renderizado por software
 de prueba tardó aproximadamente 61–71 ms para grupos de 100 a 2.000 canciones.
-Quedan por medir `release`, GPU y cargas de uso real.
 
 | Operación con 100.000 pistas | Tiempo |
 | --- | ---: |
@@ -275,8 +323,3 @@ Ediciones medidas en otra prueba temporal, medianas de siete ejecuciones:
 En la revisión inicial pasaron formato, Clippy, las pruebas seleccionadas de
 reproducción, podcasts, búsqueda e integraciones y las cuatro mediciones
 manuales existentes. La suite completa quedó fuera de esa revisión.
-Para repetir las mediciones incluidas en el repositorio:
-
-```sh
-cargo test -p toa --bin toa timings -- --ignored --nocapture --test-threads=1
-```
