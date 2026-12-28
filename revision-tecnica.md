@@ -19,7 +19,8 @@ Se revisaron 178 archivos Rust y Slint (33.626 líneas, incluidas las pruebas).
 | [x] | Baja | 7. Centralizar las frecuencias y los límites del ecualizador | Bajo |
 | [x] | Media | 8. Reutilizar las entradas y las filas de Slint al renombrar | Bajo |
 | [x] | Media | 8. Evitar que renombrar una lista reescriba todas sus entradas | Medio-alto |
-| [ ] | Baja | 9. Ampliar la verificación y actualizar las tareas de escritorio | Medio |
+| [x] | Baja | 9. Incluir macOS en las comprobaciones de CI | Bajo |
+| [ ] | Baja | 9. Actualizar las tareas de escritorio y comparar perfiles | Medio |
 
 ## Arquitectura que conviene conservar
 
@@ -221,6 +222,8 @@ el esquema 9; para volver atrás hace falta una copia previa de la base.
 
 - Valorar macOS en [CI](.github/workflows/ci.yml) junto a Windows, Ubuntu y
   Fedora, especialmente por las integraciones específicas de plataforma.
+  La matriz nativa incluye `macos-15`, la misma imagen del flujo de
+  empaquetado, y ejecuta Clippy, pruebas y compilación.
 - Revisar [improvements.md](improvements.md): la carga de portadas en segundo
   plano y varias funciones de bandeja ya estaban implementadas.
 - Incorporar regresiones para los dos fallos y mediciones repetibles para
