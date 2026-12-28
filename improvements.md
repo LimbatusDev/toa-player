@@ -13,7 +13,7 @@
 
 ## Animations
 
-- [ ] Remove overlapping entrance animations when opening Now Playing. Animate the queue or lyrics pane separately only when switching panes.
+- [x] [Open Now Playing](ui/views/now-playing.slint) with one entrance. Queue, lyrics and spectrum enter separately on subsequent pane switches.
 - [ ] Shorten page transitions and limit staggered entrances to visible items. Keep controls interactive throughout transitions.
 - [ ] Let users adjust animation speed or turn animations off across the app. Respect the system's reduced-motion preference.
 - [ ] Crossfade album covers once the new image is ready. Handle rapid track changes without flashing blank or outdated artwork.
@@ -93,3 +93,11 @@ The welcome river previously toggled every 2.8 s even while hidden. Software
 snapshots 900 ms apart now stay identical under cover and change again on return.
 The [visibility tests](src/adapters/inbound/desktop/tests/navigation.rs) also
 observe a playback tick while covered and one position refresh on exposure.
+
+### Transitions
+
+Now Playing previously combined two 550 ms entrances (32 + 14 px of rise).
+The inner pane now starts settled, removing the second curtain and 14 px of
+movement. Eight switches still took 272/271 frames (WGPU/software); median
+host times in this run increased to 2.72/7.38 ms. This fixes overlapping
+movement; it does not establish a rendering speedup.

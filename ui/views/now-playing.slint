@@ -302,6 +302,7 @@ component Spectrum inherits Rectangle {
 
 // Full-screen "Now playing" over the library.
 export component NowPlayingView inherits Rectangle {
+    in property <bool> opening;
     property <SongRef> now: Music.now-playing;
     property <Album> album: Music.albums[now.album];
     property <string> title: Music.has-track ? album.tracks[now.track].title : @tr("Nothing playing");
@@ -316,6 +317,7 @@ export component NowPlayingView inherits Rectangle {
 
     // Switching panes, the new one rises into place.
     if Nav.pane == PlayerPane.queue: Reveal {
+        enabled: !root.opening;
         // Starts below the Queue / Lyrics / Close row.
         x: 80px;
         y: 84px;
@@ -389,6 +391,7 @@ export component NowPlayingView inherits Rectangle {
 
     // Switching panes, the new one rises into place.
     if Nav.pane == PlayerPane.lyrics: Reveal {
+        enabled: !root.opening;
         // Starts below the Queue / Lyrics / Close row.
         x: 80px;
         y: 84px;
@@ -442,6 +445,7 @@ export component NowPlayingView inherits Rectangle {
     }
 
     if Settings.supports-spectrum && Nav.pane == PlayerPane.spectrum: Reveal {
+        enabled: !root.opening;
         x: 80px;
         y: 84px;
         width: root.width - 160px;

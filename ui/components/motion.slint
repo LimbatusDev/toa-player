@@ -66,9 +66,9 @@ export component Reveal inherits Rectangle {
         easing: root.easing;
     }
 
-    // Read the starting value first, so the change below animates.
+    // A child mounted during its parent's entrance stays settled when enabled.
     init => {
-        if root.progress == 0 {
+        if !root.enabled || root.progress == 0 {
             root.shown = true;
         }
     }

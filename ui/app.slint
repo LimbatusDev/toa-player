@@ -278,6 +278,7 @@ export component AppWindow inherits Window {
             if Nav.player-open: Reveal {
                 rise: 32px;
                 NowPlayingView {
+                    opening: parent.progress < 1;
                     // A hidden search field must release the keyboard to the player.
                     init => { keys.focus(); }
                 }
