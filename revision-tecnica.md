@@ -1,0 +1,206 @@
+# Revisión técnica de Toa Player
+
+Base de la revisión: `f5493bd`. Los hallazgos y tiempos de este documento
+describen esa versión. La lista de seguimiento recoge el avance posterior.
+Se revisaron 178 archivos Rust y Slint (33.626 líneas, incluidas las pruebas).
+
+## Seguimiento
+
+| Estado | Prioridad | Trabajo | Esfuerzo estimado |
+| --- | --- | --- | --- |
+| [ ] | Alta | 1. Evitar acciones sobre otro episodio tras reordenar el feed | Bajo |
+| [ ] | Alta | 2. Conservar la privacidad de los episodios al escanear y restaurar | Medio |
+| [ ] | Alta | 3. Sacar las operaciones de almacenamiento de podcasts del hilo de Slint | Alto |
+| [ ] | Media | 4. Separar la vista de podcasts y compartir su lógica de selección | Bajo |
+| [ ] | Media | 5. Evitar la doble decodificación de portadas descargadas | Bajo |
+| [ ] | Media | 6. Reutilizar las agrupaciones del catálogo | Medio-alto |
+| [ ] | Baja | 7. Centralizar las frecuencias y los límites del ecualizador | Bajo |
+| [ ] | Media | 8. Evitar que renombrar una lista reescriba todas sus entradas | Medio-alto |
+| [ ] | Baja | 9. Ampliar la verificación y actualizar las tareas de escritorio | Medio |
+
+## Arquitectura que conviene conservar
+
+- [toa-core](crates/toa-core/src/) separa dominio, aplicación y puertos sin
+  dependencias externas. [main.rs](src/main.rs) conecta los adaptadores.
+- Slint y las teclas multimedia utilizan los mismos comandos. El
+  [hilo de reproducción](src/adapters/inbound/desktop/worker.rs) es dueño del
+  reproductor y serializa las operaciones. Los escaneos y los
+  [observadores](crates/toa-core/src/application/player/observers.rs)
+  trabajan por separado.
+- `Arc` permite compartir la biblioteca y la cola. El guardado de sesión
+  aprovecha las escrituras incrementales. Las portadas se cargan en segundo
+  plano con una caché de hasta 96 entradas por modelo.
+- Mantener estos límites al refactorizar. Las mediciones actuales permiten
+  abordar problemas concretos sin introducir más crates ni otro entorno
+  de ejecución asíncrono.
+
+## Fallos reproducidos
+
+### 1. El menú puede borrar la descarga de otro episodio
+
+El [menú contextual](ui/views/podcasts.slint) conserva la posición de la
+fila. [Al actualizar](src/adapters/inbound/desktop/podcasts/refresh.rs),
+el panel de detalles recupera el episodio por GUID, pero el menú conserva
+el índice anterior. [El borrado](src/adapters/inbound/desktop/podcasts/downloads.rs)
+resuelve ese índice en el modelo actualizado y elimina el archivo.
+
+En la prueba, la fila 1 de `[episodio 2, episodio 1]` pasó a representar
+el episodio 2 al insertar el 3 al principio. La acción con el índice anterior
+borró el archivo del 2 y dejó el del 1. Se usaron descargas temporales.
+
+**Criterio de aceptación:** al cambiar el orden, el filtro o la suscripción,
+cerrar el menú o conservar su objetivo por `(feed_url, guid)`. Proteger
+también reproducción, cola, descarga, cancelación y estado de escucha.
+
+### 2. Privacidad de los episodios al actualizar la biblioteca
+
+La [política de privacidad](PRIVACY.es.md) excluye de las integraciones los
+episodios iniciados desde Podcasts. El mismo archivo abierto por separado
+puede tratarse como música. La [carpeta de descarga predeterminada](src/preferences.rs)
+puede estar dentro de una biblioteca vigilada.
+
+La [reproducción de podcasts](src/adapters/inbound/desktop/podcasts/playback.rs)
+usa `title_tagged: false`. Al descubrir una descarga etiquetada, el
+[escaneo](crates/toa-core/src/application/player/mod.rs) actualiza la
+[cola por ID](crates/toa-core/src/application/playback/mod.rs).
+La [restauración de sesión](src/adapters/outbound/storage/session.rs)
+también recupera la pista de la biblioteca por ID.
+
+Con el archivo Opus de prueba, el [publicador](src/adapters/outbound/integrations/mod.rs)
+descartó los metadatos al comenzar, pero los aceptó después del escaneo y al
+reanudar tras reiniciar. Se inspeccionaron mensajes internos sin enviar
+datos a servicios externos.
+
+**Criterio de aceptación:** conservar la procedencia por entrada de la cola,
+incluso al reordenar, actualizar metadatos o restaurar una sesión. Probar el
+mismo archivo abierto desde Podcasts y desde la biblioteca, y mantener la
+compatibilidad con bases de datos anteriores.
+
+## Estructura, duplicación y rendimiento
+
+### 3. Persistencia de podcasts en el hilo gráfico
+
+[Podcasts](src/adapters/inbound/desktop/podcasts.rs) mantiene directamente
+`PodcastStore`, la selección, los modelos, suscripciones, descargas y progreso.
+La red ya se ejecuta en segundo plano. Al recibir el resultado, Slint espera
+la escritura, la relectura de episodios y la comprobación de archivos.
+[SQLite](src/adapters/outbound/podcasts/store.rs) recupera y descifra también
+descripciones completas. El acceso inicial al llavero puede añadir demora.
+
+Trasladar consultas, escrituras y comprobaciones de archivos a un hilo de
+trabajo dedicado. Separar callbacks y conversión a modelos de la lógica de
+aplicación. Descartar respuestas obsoletas al cambiar de selección. Evaluar
+carga diferida de descripciones, reutilización de episodios y actualizaciones
+por fila. Conservar la búsqueda local en las notas y la detección de discos
+que vuelven a estar disponibles.
+
+### 4. Vista de podcasts y duplicación
+
+El análisis encontró poca duplicación literal extensa en Rust. En Slint,
+[podcasts.slint](ui/views/podcasts.slint) tenía 1.158 líneas y repetía
+`has-podcast`, `current-podcast` y sus valores por defecto en la vista y
+los diálogos. Centralizar la selección en [PodcastState](ui/music.slint)
+y extraer componentes por responsabilidad: filas, menús, suscripción y
+detalles. Conservar los textos traducibles y la navegación por teclado.
+
+### 5. Portadas de podcasts
+
+En una descarga sin caché, [download_cover](src/adapters/outbound/podcasts/download.rs)
+decodifica la imagen para validarla antes de escribirla.
+[cached_pixels](src/adapters/inbound/desktop/artwork.rs) abre el archivo y
+lo decodifica otra vez. Reutilizar la imagen validada cuando se necesitan
+píxeles de inmediato. Mantener la escritura atómica, los límites de tamaño,
+la lectura de caché y la alternativa de usar la portada completa si falta
+una miniatura.
+
+### 6. Reconstrucción del catálogo
+
+[Controller::render](src/adapters/inbound/desktop/rendering.rs) puede llamar
+a [Catalog::rebuild](src/adapters/inbound/desktop/catalog.rs) desde Slint.
+La indexación textual ya se hace en segundo plano. La
+[agrupación](src/adapters/inbound/desktop/catalog/index.rs), la generación
+de álbumes y modelos y la actualización de filtros siguen siendo síncronas.
+Algunos cambios de cola y listas reconstruyen agrupaciones sin cambios en
+las pistas de la biblioteca.
+
+Separar las agrupaciones de la biblioteca de los elementos adicionales.
+Reutilizar las primeras mientras se conserve la misma biblioteca. Medir
+el coste restante y evaluar preparar los grupos fuera del hilo gráfico.
+Conservar la selección y descartar resultados de versiones anteriores.
+
+### 7. Ecualizador
+
+Las frecuencias, límites de ganancia y preajustes se reparten entre
+[audio](src/adapters/outbound/audio/equalizer.rs),
+[ajustes](src/adapters/inbound/desktop/settings.rs),
+[gráfica](ui/components/equalizer-graph.slint) y
+[vista](ui/views/settings-equalizer.slint). Mantener una fuente de valores
+numéricos en Rust y exponerlos a Slint. Conservar las etiquetas traducibles
+en la interfaz y la validación de valores en el procesamiento de audio.
+
+### 8. Ediciones de listas largas
+
+[Library::edit_playlist](crates/toa-core/src/application/library/playlists.rs)
+clona todas las entradas incluso al renombrar. En
+[SQLite](src/adapters/outbound/storage/playlists.rs), cada fila contiene
+el nombre de la lista, por lo que hay que actualizar todas sus entradas.
+Las ediciones ya se ejecutan fuera del hilo gráfico.
+
+Evaluar un identificador estable (`playlists.id`, `playlist_entries.playlist_id`)
+en la próxima migración. Verificar listas vacías, repetidos, orden, conflictos
+entre instancias y actualización de bases existentes. Conservar el guardado
+incremental de la cola.
+
+### 9. Verificación y mantenimiento
+
+- Valorar macOS en [CI](.github/workflows/ci.yml) junto a Windows, Ubuntu y
+  Fedora, especialmente por las integraciones específicas de plataforma.
+- Revisar [improvements.md](improvements.md): la carga de portadas en segundo
+  plano y varias funciones de bandeja ya estaban implementadas.
+- Incorporar regresiones para los dos fallos y mediciones repetibles para
+  podcasts y listas. Comparar perfiles de desarrollo y `release` en el mismo
+  equipo antes de fijar objetivos.
+
+## Mediciones de referencia
+
+Perfil `test` sin optimizaciones, datos sintéticos. Son operaciones distintas,
+algunas solapadas; los tiempos no se suman. El renderizado por software
+de prueba tardó aproximadamente 61–71 ms para grupos de 100 a 2.000 canciones.
+Quedan por medir `release`, GPU y cargas de uso real.
+
+| Operación con 100.000 pistas | Tiempo |
+| --- | ---: |
+| Reconstruir el catálogo con un filtro pendiente | 124,815 ms |
+| Agrupar | 71,162 ms |
+| Crear el índice de búsqueda | 223,405 ms |
+| Buscar en el índice | 5,585 ms |
+| Ordenar por título | 41,376 ms |
+| Abrir la carpeta principal | 24,240 ms |
+| Filtrar canciones (mediana) | 14,390 ms |
+| Filtrar álbumes (mediana) | 6,791 ms |
+| Filtrar artistas (mediana) | 8,310 ms |
+| Filtrar géneros (mediana) | 8,022 ms |
+| Filtrar carpetas (mediana) | 0,217 ms |
+| Guardar la cola tras añadir una canción | 0,251 ms |
+
+En una prueba temporal con 1.000 episodios, descripciones de 1 KiB y SQLite
+en memoria, procesar el resultado de una suscripción tardó **792,29 ms** y
+volver a seleccionar el podcast **382,39 ms**. Una ejecución, sin descarga
+de red ni acceso al llavero del usuario.
+
+Ediciones medidas en otra prueba temporal, medianas de siete ejecuciones:
+
+| Operación | 1.000 canciones | 100.000 canciones |
+| --- | ---: | ---: |
+| Añadir a la cola con una instantánea visible, sin guardar | 0,013 ms | 2,50 ms |
+| Añadir a una lista y guardar | 0,40 ms | 5,80 ms |
+| Renombrar una lista y guardar | 2,25 ms | 269,55 ms |
+
+En la revisión inicial pasaron formato, Clippy, las pruebas seleccionadas de
+reproducción, podcasts, búsqueda e integraciones y las cuatro mediciones
+manuales existentes. La suite completa quedó fuera de esa revisión.
+Para repetir las mediciones incluidas en el repositorio:
+
+```sh
+cargo test -p toa --bin toa timings -- --ignored --nocapture --test-threads=1
+```
