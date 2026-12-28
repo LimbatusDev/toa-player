@@ -1,0 +1,131 @@
+import { Nav } from "../navigation.slint";
+import { Theme } from "../theme.slint";
+import { IconButton } from "controls.slint";
+import { IconName } from "icons.slint";
+import { Motion } from "motion.slint";
+
+export component TextField inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> placeholder;
+    in property <string> label: placeholder;
+    in property <bool> enabled: true;
+    in property <bool> secret;
+    in property <bool> floating-label;
+    in property <length> text-size: 15px;
+    in property <length> leading: 14px;
+    in property <length> trailing: secret ? 46px : 14px;
+    out property <bool> focused: input.has-focus;
+    callback accepted();
+    callback edited();
+    forward-focus: input;
+
+    property <bool> revealed;
+    property <float> raised: floating-label && (focused || text != "") ? 1 : 0;
+    animate raised { duration: Motion.hover; easing: Motion.settle; }
+    changed focused => {
+        Nav.editing = root.focused;
+        if !root.focused { root.revealed = false; }
+    }
+    changed enabled => { if !root.enabled { root.revealed = false; } }
+
+    height: floating-label ? 54px : 44px;
+    border-radius: 12px;
+    background: Theme.surface;
+    border-width: focused ? 2px : 1px;
+    border-color: focused ? Theme.accent : hover.has-hover ? Theme.muted : Theme.bed;
+    animate border-color, border-width { duration: Motion.hover; easing: ease-out; }
+    Rectangle {
+        x: -3px;
+        y: -3px;
+        width: root.width + 6px;
+        height: root.height + 6px;
+        border-radius: root.border-radius + 3px;
+        border-width: 3px;
+        border-color: Theme.accent;
+        opacity: root.focused ? 0.14 : 0;
+        animate opacity { duration: Motion.hover; easing: ease-out; }
+    }
+    hover := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: MouseCursor.text;
+        clicked => { input.focus(); }
+    }
+    Text {
+        x: root.leading;
+        y: -10px * root.raised;
+        width: editor.width;
+        height: root.height;
+        text: root.placeholder;
+        visible: root.floating-label || (root.text == "" && input.preedit-text == "");
+        color: root.floating-label && root.focused ? Theme.accent : Theme.muted;
+        font-size: root.text-size - 3px * root.raised;
+        font-weight: root.floating-label ? 500 : 400;
+        vertical-alignment: center;
+        overflow: elide;
+        accessible-role: none;
+    }
+
+    // Keep the insertion point visible even for long tokens and feed URLs.
+    editor := Rectangle {
+        x: root.leading;
+        width: max(1px, root.width - root.leading - root.trailing);
+        height: root.height;
+        clip: true;
+        ContextMenuArea {
+            enabled: root.enabled;
+            Menu {
+                MenuItem { title: @tr("Undo"); activated => { input.undo(); } }
+                MenuItem { title: @tr("Redo"); activated => { input.redo(); } }
+                MenuSeparator {}
+                MenuItem {
+                    title: @tr("Cut");
+                    enabled: !root.secret && input.has-selection;
+                    activated => { input.cut(); }
+                }
+                MenuItem {
+                    title: @tr("Copy");
+                    enabled: !root.secret && input.has-selection;
+                    activated => { input.copy(); }
+                }
+                MenuItem { title: @tr("Paste"); activated => { input.paste(); } }
+                MenuItem { title: @tr("Select all"); activated => { input.select-all(); } }
+            }
+            input := TextInput {
+                property <length> offset;
+                width: max(editor.width - self.text-cursor-width, self.preferred-width);
+                x: clamp(self.offset, editor.width - self.width - self.text-cursor-width, 0px);
+                y: 8px * root.raised;
+                height: editor.height - self.y;
+                vertical-alignment: center;
+                font-size: root.text-size;
+                color: Theme.ink;
+                selection-background-color: Theme.accent;
+                selection-foreground-color: Theme.bg;
+                enabled: root.enabled;
+                single-line: true;
+                input-type: root.secret && !root.revealed ? InputType.password : InputType.text;
+                accessible-label: root.label;
+                accessible-placeholder-text: root.placeholder;
+                cursor-position-changed(pos) => {
+                    self.offset = clamp(self.x, -pos.x, editor.width - self.text-cursor-width - pos.x);
+                }
+                accepted => { root.accepted(); }
+                edited => { root.edited(); }
+            }
+        }
+    }
+    if root.secret && root.text != "": IconButton {
+        x: parent.width - self.width - 4px;
+        size: 38px;
+        icon-size: 19px;
+        icon: root.revealed ? IconName.eye-off : IconName.eye;
+        label: root.revealed ? @tr("Hide value") : @tr("Show value");
+        icon-color: self.hovered ? Theme.ink : Theme.muted;
+        hover-fill: Theme.line;
+        enabled: root.enabled;
+        clicked => {
+            input.focus();
+            root.revealed = !root.revealed;
+        }
+    }
+}

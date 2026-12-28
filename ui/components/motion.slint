@@ -10,11 +10,42 @@ export global Motion {
     out property <duration> fade: 500ms;
     out property <duration> flow: 700ms;
     out property <duration> exit: 220ms;
+    out property <duration> expand: 300ms;
     out property <duration> hover: 160ms;
     // Gap between neighbours in a cascade, and the most neighbours that wait.
     out property <duration> stagger: 35ms;
     out property <int> stagger-limit: 12;
     out property <length> rise: 14px;
+}
+
+// Keep the contents at their natural size while the surrounding layout opens.
+export component Expansion inherits Rectangle {
+    in property <bool> expanded;
+    out property <float> progress: expanded ? 1 : 0;
+    out property <bool> mounted: expanded || progress > 0;
+    animate progress {
+        duration: root.expanded ? Motion.expand : Motion.exit;
+        easing: Motion.settle;
+    }
+    height: body.preferred-height * progress;
+    clip: true;
+    opacity: progress;
+    body := VerticalLayout {
+        y: 0;
+        width: root.width;
+        height: self.preferred-height;
+        @children
+    }
+}
+
+// Popups are created on demand and keep their final hit area from the start.
+export component PopIn inherits Rectangle {
+    property <bool> shown;
+    property <float> progress: shown ? 1 : 0;
+    opacity: progress;
+    transform-scale: 0.98 + progress * 0.02;
+    animate progress { duration: Motion.hover; easing: Motion.settle; }
+    init => { if root.progress == 0 { root.shown = true; } }
 }
 
 // Content that rises into place as it appears, under a curtain in the colour behind it.

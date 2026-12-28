@@ -3,6 +3,7 @@ import { Nav } from "../navigation.slint";
 import { Theme } from "../theme.slint";
 import { Heading, IconButton, PillButton, Pressable, ListView, SectionTitle } from "../components/controls.slint";
 import { IconName } from "../components/icons.slint";
+import { TextField } from "../components/text-field.slint";
 import { MoreButton } from "../components/detail-header.slint";
 import { CoverList } from "../components/songs.slint";
 import { DangerPill, DeleteConfirmation, MenuHeader, MenuItem, MenuOverlay, MenuPanel } from "../components/menus.slint";
@@ -329,41 +330,18 @@ export component PlaylistsView inherits Rectangle {
                         clicked => { root.close-overlays(); }
                     }
                 }
-                Rectangle {
-                    height: 44px;
-                    border-radius: 10px;
-                    background: Theme.surface;
-                    border-width: dialog-input.has-focus ? 2px : 1px;
-                    border-color: dialog-input.has-focus ? Theme.accent : Theme.line;
-                    Text {
-                        x: 14px;
-                        width: parent.width - 28px;
-                        height: parent.height;
-                        visible: root.draft-name == "";
-                        color: Theme.muted;
-                        text: @tr("Playlist name");
-                        vertical-alignment: center;
-                    }
-                    dialog-input := TextInput {
-                        x: 14px;
-                        width: parent.width - 28px;
-                        height: parent.height;
-                        single-line: true;
-                        color: Theme.ink;
-                        vertical-alignment: center;
-                        text <=> root.draft-name;
-                        accessible-label: @tr("Playlist name");
-                        init => { self.focus(); }
-                        changed has-focus => { Nav.editing = self.has-focus; }
-                        accepted => {
-                            if root.draft-name != "" {
-                                if root.creating {
-                                    PlaylistState.edit-playlist(PlaylistAction.create, root.draft-name, 0);
-                                } else {
-                                    PlaylistState.edit-playlist(PlaylistAction.rename, root.draft-name, 0);
-                                }
-                                root.close-overlays();
+                TextField {
+                    text <=> root.draft-name;
+                    placeholder: @tr("Playlist name");
+                    init => { self.focus(); }
+                    accepted => {
+                        if root.draft-name != "" {
+                            if root.creating {
+                                PlaylistState.edit-playlist(PlaylistAction.create, root.draft-name, 0);
+                            } else {
+                                PlaylistState.edit-playlist(PlaylistAction.rename, root.draft-name, 0);
                             }
+                            root.close-overlays();
                         }
                     }
                 }

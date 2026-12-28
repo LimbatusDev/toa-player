@@ -9,6 +9,7 @@ import { MoreButton } from "../components/detail-header.slint";
 import { DangerPill, DeleteConfirmation, MenuHeader, MenuItem, MenuOverlay, MenuPanel } from "../components/menus.slint";
 import { Motion } from "../components/motion.slint";
 import { SearchField } from "../components/search-field.slint";
+import { TextField } from "../components/text-field.slint";
 
 component PodcastRow inherits Pressable {
     in property <PodcastInfo> podcast;
@@ -913,37 +914,15 @@ export component PodcastDialogs inherits Rectangle {
 
                     HorizontalLayout {
                         spacing: 10px;
-                        Rectangle {
+                        TextField {
                             horizontal-stretch: 1;
                             height: 42px;
-                            border-radius: 10px;
-                            background: Theme.surface;
-                            border-width: search-input.has-focus ? 2px : 1px;
-                            border-color: search-input.has-focus ? Theme.accent : Theme.line;
-                            Text {
-                                x: 14px;
-                                width: parent.width - 28px;
-                                height: parent.height;
-                                visible: root.search-query == "";
-                                color: Theme.muted;
-                                text: @tr("PodcastsView" => "Search podcasts in iTunes Store…");
-                                vertical-alignment: center;
-                            }
-                            search-input := TextInput {
-                                x: 14px;
-                                width: parent.width - 28px;
-                                height: parent.height;
-                                single-line: true;
-                                color: Theme.ink;
-                                vertical-alignment: center;
-                                text <=> root.search-query;
-                                accessible-label: @tr("PodcastsView" => "Search podcasts in iTunes Store…");
-                                init => { self.focus(); }
-                                changed has-focus => { Nav.editing = self.has-focus; }
-                                accepted => {
-                                    if root.search-query != "" && !PodcastState.searching {
-                                        PodcastState.search-itunes(root.search-query);
-                                    }
+                            text <=> root.search-query;
+                            placeholder: @tr("PodcastsView" => "Search podcasts in iTunes Store…");
+                            init => { self.focus(); }
+                            accepted => {
+                                if root.search-query != "" && !PodcastState.searching {
+                                    PodcastState.search-itunes(root.search-query);
                                 }
                             }
                         }
@@ -1010,37 +989,15 @@ export component PodcastDialogs inherits Rectangle {
                         text: @tr("PodcastsView" => "Use HTTPS. A private feed link can grant access to your subscription. Keep it secret.");
                     }
 
-                    Rectangle {
-                        height: 44px;
-                        border-radius: 10px;
-                        background: Theme.surface;
-                        border-width: url-input.has-focus ? 2px : 1px;
-                        border-color: url-input.has-focus ? Theme.accent : Theme.line;
-                        Text {
-                            x: 14px;
-                            width: parent.width - 28px;
-                            height: parent.height;
-                            visible: root.feed-url == "";
-                            color: Theme.muted;
-                            text: @tr("PodcastsView" => "RSS feed URL (https://…)");
-                            vertical-alignment: center;
-                        }
-                        url-input := TextInput {
-                            input-type: password;
-                            x: 14px;
-                            width: parent.width - 28px;
-                            height: parent.height;
-                            single-line: true;
-                            color: Theme.ink;
-                            vertical-alignment: center;
-                            text <=> root.feed-url;
-                            accessible-label: @tr("PodcastsView" => "RSS feed URL (https://…)");
-                            init => { self.focus(); }
-                            changed has-focus => { Nav.editing = self.has-focus; }
-                            accepted => {
-                                if root.feed-url != "" && !PodcastState.subscribing {
-                                    PodcastState.subscribe-feed(root.feed-url, "");
-                                }
+                    TextField {
+                        secret: true;
+                        floating-label: true;
+                        text <=> root.feed-url;
+                        placeholder: @tr("PodcastsView" => "RSS feed URL (https://…)");
+                        init => { self.focus(); }
+                        accepted => {
+                            if root.feed-url != "" && !PodcastState.subscribing {
+                                PodcastState.subscribe-feed(root.feed-url, "");
                             }
                         }
                     }

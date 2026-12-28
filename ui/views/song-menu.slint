@@ -3,6 +3,7 @@ import { Nav, PlayerPane, Screen } from "../navigation.slint";
 import { Theme } from "../theme.slint";
 import { IconButton, LinkButton, PillButton, ListView, ScrollPane, SectionTitle } from "../components/controls.slint";
 import { IconName } from "../components/icons.slint";
+import { TextField } from "../components/text-field.slint";
 import { DangerPill, DeleteConfirmation, MenuHeader, MenuItem, MenuOverlay, MenuPanel } from "../components/menus.slint";
 
 component Detail inherits HorizontalLayout {
@@ -143,31 +144,13 @@ export component SongMenu inherits MenuOverlay {
             }
             HorizontalLayout {
                 spacing: 12px;
-                Rectangle {
-                    background: Theme.surface;
-                    border-radius: 8px;
+                name := TextField {
                     horizontal-stretch: 1;
-                    Text {
-                        x: 10px;
-                        height: parent.height;
-                        visible: name.text == "";
-                        color: Theme.muted;
-                        text: @tr("PlaylistsView" => "Playlist name");
-                        vertical-alignment: center;
-                    }
-                    name := TextInput {
-                        x: 10px;
-                        width: parent.width - 20px;
-                        height: parent.height;
-                        single-line: true;
-                        color: Theme.ink;
-                        vertical-alignment: center;
-                        accessible-label: @tr("PlaylistsView" => "Playlist name");
-                        accepted => {
-                            if self.text != "" {
-                                Selection.add-to-list(self.text, true);
-                                Selection.menu-open = false;
-                            }
+                    placeholder: @tr("PlaylistsView" => "Playlist name");
+                    accepted => {
+                        if self.text != "" {
+                            Selection.add-to-list(self.text, true);
+                            Selection.menu-open = false;
                         }
                     }
                 }

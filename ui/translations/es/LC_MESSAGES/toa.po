@@ -10,6 +10,38 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+msgctxt "TextField"
+msgid "Undo"
+msgstr "Deshacer"
+
+msgctxt "TextField"
+msgid "Redo"
+msgstr "Rehacer"
+
+msgctxt "TextField"
+msgid "Cut"
+msgstr "Cortar"
+
+msgctxt "TextField"
+msgid "Copy"
+msgstr "Copiar"
+
+msgctxt "TextField"
+msgid "Paste"
+msgstr "Pegar"
+
+msgctxt "TextField"
+msgid "Select all"
+msgstr "Seleccionar todo"
+
+msgctxt "TextField"
+msgid "Show value"
+msgstr "Mostrar valor"
+
+msgctxt "TextField"
+msgid "Hide value"
+msgstr "Ocultar valor"
+
 msgctxt "OfflineSwitch"
 msgid "Offline mode"
 msgstr "Modo sin conexión"

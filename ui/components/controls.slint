@@ -1,5 +1,5 @@
 import { Theme } from "../theme.slint";
-import { Motion } from "motion.slint";
+import { Motion, PopIn } from "motion.slint";
 import { Icon, IconName } from "icons.slint";
 import { ScrollView } from "std-widgets.slint";
 
@@ -82,10 +82,14 @@ export component Dropdown inherits Pressable {
     height: 40px;
     min-width: 118px;
     max-width: 260px;
-    border-radius: 10px;
+    accessible-expandable: true;
+    accessible-expanded: popup.is-open;
+    border-radius: 12px;
+    border-width: 1px;
+    border-color: popup.is-open ? Theme.accent : self.hovered ? Theme.muted : Theme.bed;
     background: Theme.surface;
     opacity: self.pressed ? 0.85 : 1;
-    animate background, opacity { duration: Motion.hover; easing: ease-out; }
+    animate border-color, opacity { duration: Motion.hover; easing: ease-out; }
     clicked => { popup.show(); }
 
     HorizontalLayout {
@@ -114,6 +118,8 @@ export component Dropdown inherits Pressable {
                 stroke-line-cap: round;
                 stroke-line-join: round;
                 commands: "M 6 9 L 12 15 L 18 9";
+                transform-rotation: popup.is-open ? 180deg : 0deg;
+                animate transform-rotation { duration: Motion.exit; easing: Motion.settle; }
             }
         }
     }
@@ -124,9 +130,9 @@ export component Dropdown inherits Pressable {
         width: max(root.width, 220px);
         close-policy: close-on-click-outside;
 
-        Rectangle {
+        PopIn {
             background: Theme.surface;
-            border-radius: 10px;
+            border-radius: 12px;
             border-width: 1px;
             border-color: Theme.line;
             clip: true;

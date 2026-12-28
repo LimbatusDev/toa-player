@@ -1,6 +1,7 @@
 import { Theme } from "../theme.slint";
 import { IconButton, PillButton, Pressable, SectionTitle } from "controls.slint";
 import { IconName } from "icons.slint";
+import { PopIn } from "motion.slint";
 
 export component DeleteConfirmation inherits VerticalLayout {
     in property <string> title;
@@ -110,7 +111,7 @@ export component MenuOverlay inherits FocusScope {
     @children
 }
 
-export component MenuPanel inherits Rectangle {
+export component MenuPanel inherits PopIn {
     border-radius: 14px;
     border-width: 1px;
     border-color: Theme.bed;

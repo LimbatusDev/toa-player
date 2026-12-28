@@ -1,10 +1,10 @@
-import { LineEdit } from "std-widgets.slint";
+import { TextField } from "../components/text-field.slint";
 import { Theme } from "../theme.slint";
 import { Settings, LinkInfo, LinkStatus } from "../settings.slint";
 import { LinkButton, PillButton, Pressable, ScrollPane } from "../components/controls.slint";
 import { Divider } from "../components/settings-controls.slint";
 import { Icon, IconName } from "../components/icons.slint";
-import { Motion } from "../components/motion.slint";
+import { Expansion, Motion } from "../components/motion.slint";
 
 component Hint inherits Text {
     color: Theme.muted;
@@ -53,26 +53,38 @@ component OutlineIcon inherits Path {
 
 component Credentials inherits VerticalLayout {
     in property <LinkInfo> info;
+    in property <bool> active;
     callback finished();
     property <string> key;
     property <string> secret;
-    spacing: 8px;
-
-    if root.info.key-label != "": LineEdit {
-        text <=> root.key;
-        placeholder-text: Settings.integration-text(root.info.key-label);
-        accessible-label: self.placeholder-text;
+    spacing: 10px;
+    changed active => {
+        if !root.active {
+            root.key = "";
+            root.secret = "";
+        }
     }
-    if root.info.secret-label != "": LineEdit {
+
+    if root.info.key-label != "": TextField {
+        enabled: root.active;
+        text <=> root.key;
+        placeholder: Settings.integration-text(root.info.key-label);
+        floating-label: true;
+        init => { self.focus(); }
+    }
+    if root.info.secret-label != "": TextField {
+        enabled: root.active;
         text <=> root.secret;
-        input-type: password;
-        placeholder-text: Settings.integration-text(root.info.secret-label);
-        accessible-label: self.placeholder-text;
+        secret: true;
+        placeholder: Settings.integration-text(root.info.secret-label);
+        floating-label: true;
+        init => { if root.info.key-label == "" { self.focus(); } }
     }
     HorizontalLayout {
         spacing: 12px;
         LinkButton {
             text: Settings.integration-text(root.info.setup-label);
+            enabled: root.active;
             text-color: Theme.accent;
             font-size: 14px;
             clicked => { Settings.service-page(root.info.service); }
@@ -82,7 +94,7 @@ component Credentials inherits VerticalLayout {
             text: @tr("Connect");
             primary: true;
             height: 38px;
-            enabled: (root.info.key-label == "" || root.key != "")
+            enabled: root.active && (root.info.key-label == "" || root.key != "")
                 && (root.info.secret-label == "" || root.secret != "");
             clicked => {
                 Settings.connect(root.info.service, root.key, root.secret);
@@ -96,7 +108,7 @@ component Credentials inherits VerticalLayout {
 
 component ServiceRow inherits VerticalLayout {
     in property <LinkInfo> info;
-    in property <bool> compact;
+    in property <float> compact;
     property <bool> editing;
     property <bool> offline: Settings.offline;
     changed offline => { if root.offline { root.editing = false; } }
@@ -121,8 +133,8 @@ component ServiceRow inherits VerticalLayout {
         : status == LinkStatus.revoked ? @tr("Access expired. Disconnect and reconnect to authorize again.")
         : root.confirming ? @tr("Allow access in your browser, then confirm here.")
         : "";
-    padding-top: compact ? 8px : 20px;
-    spacing: compact ? 8px : 16px;
+    padding-top: 20px - 12px * compact;
+    spacing: 16px - 8px * compact;
     HorizontalLayout {
         spacing: 16px;
         VerticalLayout {
@@ -147,6 +159,8 @@ component ServiceRow inherits VerticalLayout {
                 text: root.busy ? @tr("Connecting…") : root.linked ? @tr("Disconnect")
                     : root.editing || root.confirming ? @tr("Cancel") : @tr("Set up");
                 label: self.text + ": " + root.info.title;
+                accessible-expandable: !root.linked && !root.confirming;
+                accessible-expanded: root.editing;
                 height: 40px;
                 background: self.enabled && self.hovered ? Theme.line : Theme.surface;
                 enabled: !root.busy && root.status != LinkStatus.storage-error
@@ -184,22 +198,34 @@ component ServiceRow inherits VerticalLayout {
             horizontal-stretch: 1;
         }
     }
-    if root.editing && !Settings.offline: Credentials {
-        padding-left: 60px;
-        info: root.info;
-        finished => { root.editing = false; }
-    }
-    if root.confirming && !Settings.offline: HorizontalLayout {
-        padding-left: 60px;
-        alignment: start;
-        PillButton {
-            primary: true;
-            height: 38px;
-            text: @tr("Confirm access");
-            clicked => { Settings.confirm(root.info.service); }
+    VerticalLayout {
+        form := Expansion {
+            expanded: root.editing && !root.offline;
+            if form.mounted: Credentials {
+                padding-left: 60px;
+                padding-bottom: root.spacing;
+                active: form.expanded;
+                info: root.info;
+                finished => { root.editing = false; }
+            }
         }
+        confirmation := Expansion {
+            expanded: root.confirming && !root.offline;
+            if confirmation.mounted: HorizontalLayout {
+                padding-left: 60px;
+                padding-bottom: root.spacing;
+                alignment: start;
+                PillButton {
+                    primary: true;
+                    enabled: confirmation.expanded;
+                    height: 38px;
+                    text: @tr("Confirm access");
+                    clicked => { Settings.confirm(root.info.service); }
+                }
+            }
+        }
+        Divider {}
     }
-    Divider {}
 }
 
 component PrivacyNote inherits VerticalLayout {
@@ -223,7 +249,7 @@ export component Integrations inherits VerticalLayout {
 
     // Only the service forms can overflow this pane. Privacy scrolls independently.
     services := ScrollPane {
-        height: min(rows.preferred-height, max(0px, root.pane-space - (root.show-privacy ? 96px : 0px)));
+        height: min(rows.preferred-height, max(0px, root.pane-space - 96px * details.progress));
         padding-x: root.gutter;
         top-padding: 0px;
         bottom-padding: 0px;
@@ -233,7 +259,7 @@ export component Integrations inherits VerticalLayout {
             }
             for service in Settings.integrations: ServiceRow {
                 info: service;
-                compact: root.show-privacy && root.available-height < 520px;
+                compact: root.available-height < 520px ? details.progress : 0;
             }
         }
     }
@@ -268,31 +294,35 @@ export component Integrations inherits VerticalLayout {
             VerticalLayout {
                 alignment: center;
                 OutlineIcon {
-                    commands: root.show-privacy ? "M 6 15 L 12 9 L 18 15" : "M 6 9 L 12 15 L 18 9";
+                    commands: "M 6 9 L 12 15 L 18 9";
+                    transform-rotation: 180deg * details.progress;
                 }
             }
         }
     }
-    if root.show-privacy: ScrollPane {
-        height: min(notes.preferred-height, root.pane-space - services.height);
-        padding-x: root.gutter;
-        top-padding: 0px;
-        bottom-padding: 0px;
-        notes := VerticalLayout {
-            padding-top: 12px;
-            padding-left: 60px;
-            spacing: 16px;
-            PrivacyNote {
-                title: @tr("Song details");
-                text: @tr("Toa shares the current song only if it has title and artist tags. Last.fm and ListenBrainz also receive listening times, album and duration when available.");
-            }
-            PrivacyNote {
-                title: @tr("Discord activity");
-                text: @tr("Your activity settings control who can see the song, artist, album and playback progress.");
-            }
-            PrivacyNote {
-                title: @tr("Credentials and history");
-                text: @tr("Toa keeps account secrets in the system keyring and retries pending listens when online. Disconnecting clears pending listens for that service. The service keeps the history it already received.");
+    details := Expansion {
+        expanded: root.show-privacy;
+        if details.mounted: ScrollPane {
+            height: min(notes.preferred-height, root.pane-space - services.height);
+            padding-x: root.gutter;
+            top-padding: 0px;
+            bottom-padding: 0px;
+            notes := VerticalLayout {
+                padding-top: 12px;
+                padding-left: 60px;
+                spacing: 16px;
+                PrivacyNote {
+                    title: @tr("Song details");
+                    text: @tr("Toa shares the current song only if it has title and artist tags. Last.fm and ListenBrainz also receive listening times, album and duration when available.");
+                }
+                PrivacyNote {
+                    title: @tr("Discord activity");
+                    text: @tr("Your activity settings control who can see the song, artist, album and playback progress.");
+                }
+                PrivacyNote {
+                    title: @tr("Credentials and history");
+                    text: @tr("Toa keeps account secrets in the system keyring and retries pending listens when online. Disconnecting clears pending listens for that service. The service keeps the history it already received.");
+                }
             }
         }
     }
