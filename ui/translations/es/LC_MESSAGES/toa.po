@@ -1187,6 +1187,22 @@ msgid "Local files only"
 msgstr "Solo con los archivos de tu computadora"
 
 msgctxt "SettingsView"
+msgid "Animations"
+msgstr "Animaciones"
+
+msgctxt "SettingsView"
+msgid "Reduced motion in system settings takes priority."
+msgstr "La opción de reducir el movimiento del sistema tiene prioridad."
+
+msgctxt "SettingsView"
+msgid "Normal"
+msgstr "Normal"
+
+msgctxt "SettingsView"
+msgid "Fast"
+msgstr "Rápidas"
+
+msgctxt "SettingsView"
 msgid "Off"
 msgstr "Apagado"
 

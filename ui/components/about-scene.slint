@@ -75,7 +75,7 @@ component Frog inherits Pressable {
     property <float> lift: 4 * jump * (1 - jump);
     property <float> peek: self.hovered ? 1 : 0;
     property <float> ripple: swimming ? 1 : 0;
-    property <duration> jump-time: 560ms;
+    property <duration> jump-time: 560ms * Motion.factor;
     animate jump { duration: root.jump-time; easing: ease-in-out-sine; }
     animate peek { duration: Motion.hover; easing: ease-out; }
     animate ripple { enabled: root.swimming; delay: root.jump-time; duration: Motion.flow; easing: ease-out; }
@@ -140,8 +140,8 @@ export component AboutScene inherits Rectangle {
 
     // A single clock for the sky and water, stopped when the scene is hidden.
     property <bool> ready;
-    property <float> cycle: ready && active ? 1 : 0;
-    animate cycle { enabled: root.active; duration: 24s; iteration-count: -1; easing: linear; }
+    property <float> cycle: ready && active && Motion.enabled ? 1 : 0;
+    animate cycle { enabled: root.active && Motion.enabled; duration: 24s * Motion.factor; iteration-count: -1; easing: linear; }
     init => { if root.cycle == 0 { root.ready = true; } }
 
     // Match the cover crop of the illustration's 300 × 500 view box.

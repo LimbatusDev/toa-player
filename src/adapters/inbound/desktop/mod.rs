@@ -233,6 +233,8 @@ impl Desktop {
                 .select()?;
         }
         let ui = AppWindow::new()?;
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        appearance::system_motion(&ui);
         #[cfg(target_os = "linux")]
         session.configure(&ui);
         ui.set_version(env!("CARGO_PKG_VERSION").into());

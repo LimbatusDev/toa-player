@@ -10,8 +10,7 @@ export global Theme {
     in-out property <ThemePalette> palette: ThemePalette.toa;
     in-out property <AccentColor> accent-color: AccentColor.river;
     callback mode-changed(ThemeMode);
-    callback palette-changed(ThemePalette);
-    callback accent-changed(AccentColor);
+    callback appearance-changed();
 
     out property <bool> light: mode == ThemeMode.warm || (mode == ThemeMode.system && Palette.color-scheme == ColorScheme.light);
     property <bool> neutral: palette == ThemePalette.graphite;

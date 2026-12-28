@@ -324,7 +324,7 @@ export component LinkButton inherits Pressable {
         width: root.hovered ? parent.width : 0;
         height: 1px;
         background: root.text-color;
-        animate width { duration: 220ms; easing: ease-out-quad; }
+        animate width { duration: Motion.exit; easing: ease-out-quad; }
     }
 }
 

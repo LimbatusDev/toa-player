@@ -201,7 +201,7 @@ export component PaletteCard inherits Pressable {
     accessible-checked: selected;
     clicked => {
         Theme.palette = palette;
-        Theme.palette-changed(palette);
+        Theme.appearance-changed();
     }
 
     HorizontalLayout {
@@ -279,7 +279,7 @@ export component AccentSwatch inherits Pressable {
     accessible-checked: selected;
     clicked => {
         Theme.accent-color = accent;
-        Theme.accent-changed(accent);
+        Theme.appearance-changed();
     }
 
     VerticalLayout {

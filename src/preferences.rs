@@ -277,12 +277,20 @@ pub enum Accent {
 pub struct AppearanceSettings {
     pub palette: Palette,
     pub accent: Accent,
+    pub animation_speed: i32,
 }
 
 pub fn load_appearance(dir: Option<&Path>) -> AppearanceSettings {
     let mut appearance = AppearanceSettings::default();
     for (key, value) in entries(&read(dir, "appearance").unwrap_or_default()) {
         match key {
+            "animations" => {
+                appearance.animation_speed = match value {
+                    "fast" => 1,
+                    "off" => 2,
+                    _ => 0,
+                };
+            }
             "palette" => {
                 appearance.palette = match value {
                     "graphite" => Palette::Graphite,
@@ -316,10 +324,15 @@ pub fn save_appearance(dir: Option<&Path>, appearance: AppearanceSettings) {
         Accent::Amber => "amber",
         Accent::Lavender => "lavender",
     };
+    let animations = match appearance.animation_speed {
+        1 => "fast",
+        2 => "off",
+        _ => "normal",
+    };
     write(
         dir,
         "appearance",
-        &format!("palette={palette}\naccent={accent}\n"),
+        &format!("palette={palette}\naccent={accent}\nanimations={animations}\n"),
     );
 }
 

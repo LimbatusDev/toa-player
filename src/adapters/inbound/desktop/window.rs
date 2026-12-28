@@ -119,6 +119,8 @@ impl Controller {
         let mut cursor = winit::dpi::PhysicalPosition::default();
         ui.window().on_winit_window_event(move |window, event| {
             match event {
+                #[cfg(target_os = "macos")]
+                WindowEvent::Focused(true) => super::appearance::system_motion(&controller.ui()),
                 WindowEvent::Occluded(covered) => controller.ui().set_window_occluded(*covered),
                 // Only the compositor can offer "Always on Top" on Wayland.
                 // Opening its menu requires the serial of the pointer press.

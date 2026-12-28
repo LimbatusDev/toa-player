@@ -2,7 +2,9 @@ use std::path::PathBuf;
 
 use slint::ComponentHandle;
 
-use super::{AccentColor, AppWindow, Music, Nav, Theme as UiTheme, ThemeMode, ThemePalette};
+use super::{
+    AccentColor, AppWindow, MotionSettings, Music, Nav, Theme as UiTheme, ThemeMode, ThemePalette,
+};
 use crate::preferences::{Accent, Palette, Theme};
 
 impl From<Theme> for ThemeMode {
@@ -67,6 +69,53 @@ impl From<AccentColor> for Accent {
     }
 }
 
+// Slint 1.19 applies the Windows preference to every `animate`.
+#[cfg(target_os = "macos")]
+pub(super) fn system_motion(ui: &AppWindow) {
+    let workspace = objc2_app_kit::NSWorkspace::sharedWorkspace();
+    ui.global::<MotionSettings>()
+        .set_reduced(workspace.accessibilityDisplayShouldReduceMotion());
+}
+
+#[cfg(target_os = "linux")]
+pub(super) fn system_motion(ui: &AppWindow) {
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        use std::process::Command;
+        let kde = std::env::var("XDG_CURRENT_DESKTOP")
+            .is_ok_and(|s| s.split(':').any(|part| part.eq_ignore_ascii_case("kde")));
+        let result = if kde {
+            Command::new("kreadconfig6")
+                .args([
+                    "--file",
+                    "kdeglobals",
+                    "--group",
+                    "KDE",
+                    "--key",
+                    "AnimationDurationFactor",
+                ])
+                .output()
+        } else {
+            Command::new("gsettings")
+                .args(["get", "org.gnome.desktop.interface", "enable-animations"])
+                .output()
+        };
+        if let Ok(output) = result
+            && output.status.success()
+        {
+            let text = String::from_utf8_lossy(&output.stdout);
+            let reduced = if kde {
+                text.trim().parse::<f32>() == Ok(0.)
+            } else {
+                text.trim() == "false"
+            };
+            let _ = weak.upgrade_in_event_loop(move |ui| {
+                ui.global::<MotionSettings>().set_reduced(reduced)
+            });
+        }
+    });
+}
+
 pub(super) fn setup(ui: &AppWindow, config: PathBuf) {
     use crate::preferences::{
         AppearanceSettings, load_appearance, load_theme, save_appearance, save_theme,
@@ -79,6 +128,8 @@ pub(super) fn setup(ui: &AppWindow, config: PathBuf) {
     let appearance = load_appearance(Some(&config));
     theme.set_palette(appearance.palette.into());
     theme.set_accent_color(appearance.accent.into());
+    ui.global::<MotionSettings>()
+        .set_speed(appearance.animation_speed);
 
     let weak = ui.as_weak();
     let welcome_config = config.clone();
@@ -96,26 +147,42 @@ pub(super) fn setup(ui: &AppWindow, config: PathBuf) {
         }
     });
     let weak = ui.as_weak();
-    let palette_config = config.clone();
-    theme.on_palette_changed(move |palette| {
-        let accent = weak.unwrap().global::<UiTheme>().get_accent_color().into();
-        save_appearance(
-            Some(&palette_config),
-            AppearanceSettings {
-                palette: palette.into(),
-                accent,
-            },
-        );
-    });
-    let weak = ui.as_weak();
-    theme.on_accent_changed(move |accent| {
-        let palette = weak.unwrap().global::<UiTheme>().get_palette().into();
+    theme.on_appearance_changed(move || {
+        let ui = weak.unwrap();
+        let theme = ui.global::<UiTheme>();
         save_appearance(
             Some(&config),
             AppearanceSettings {
-                palette,
-                accent: accent.into(),
+                palette: theme.get_palette().into(),
+                accent: theme.get_accent_color().into(),
+                animation_speed: ui.global::<MotionSettings>().get_speed(),
             },
         );
     });
+}
+
+#[test]
+fn reduced_motion_overrides_speed_without_replacing_the_preference() {
+    let dir = tempfile::tempdir().unwrap();
+    let ui = super::tests::test_window();
+    setup(&ui, dir.path().to_owned());
+    let motion = ui.global::<MotionSettings>();
+    let theme = ui.global::<UiTheme>();
+    assert_eq!(motion.get_factor(), 1.);
+    motion.set_speed(1);
+    assert_eq!(motion.get_factor(), 0.5);
+    motion.set_reduced(true);
+    assert_eq!(motion.get_factor(), 0.);
+    theme.set_palette(ThemePalette::Graphite);
+    theme.invoke_appearance_changed();
+    let restored = AppWindow::new().unwrap();
+    setup(&restored, dir.path().to_owned());
+    assert_eq!(
+        restored.global::<UiTheme>().get_palette(),
+        ThemePalette::Graphite
+    );
+    let motion = restored.global::<MotionSettings>();
+    assert_eq!(motion.get_speed(), 1);
+    motion.set_speed(2);
+    assert_eq!(motion.get_factor(), 0.);
 }

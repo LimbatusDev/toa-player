@@ -1,6 +1,8 @@
 import { Theme, ThemeMode, ThemePalette, AccentColor } from "../theme.slint";
 import { AccentSwatch, PaletteCard, ThemeCard } from "../components/theme-cards.slint";
-import { Divider } from "../components/settings-controls.slint";
+import { Divider, SettingRow } from "../components/settings-controls.slint";
+import { Dropdown } from "../components/controls.slint";
+import { MotionSettings } from "../components/motion.slint";
 
 export component AppearanceSettings inherits VerticalLayout {
     alignment: start;
@@ -115,6 +117,22 @@ export component AppearanceSettings inherits VerticalLayout {
             accent: AccentColor.lavender;
             name: @tr("SettingsView" => "Lavender");
             swatch: Theme.light ? #6A44C8 : #A98BFF;
+        }
+    }
+
+    Rectangle { height: 22px; }
+    Divider { }
+    SettingRow {
+        title: @tr("SettingsView" => "Animations");
+        subtitle: @tr("SettingsView" => "Reduced motion in system settings takes priority.");
+        Dropdown {
+            label: @tr("SettingsView" => "Animations");
+            model: [@tr("SettingsView" => "Normal"), @tr("SettingsView" => "Fast"), @tr("SettingsView" => "Off")];
+            current-index: MotionSettings.speed;
+            selected(index) => {
+                MotionSettings.speed = index;
+                Theme.appearance-changed();
+            }
         }
     }
 }

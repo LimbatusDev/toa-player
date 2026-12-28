@@ -1,19 +1,26 @@
 import { Theme } from "../theme.slint";
 
-// Motion from the Toa design's CSS: `enter`, `pop`, `fade` and the river's `flow`.
-// Every `animate` here is skipped when the system asks for reduced motion.
+export global MotionSettings {
+    // Settings menu order: normal, fast, off. System reduction always wins.
+    in-out property <int> speed;
+    in property <bool> reduced;
+    out property <float> factor: reduced || speed == 2 ? 0 : speed == 1 ? 0.5 : 1;
+}
+
 export global Motion {
+    out property <float> factor: MotionSettings.factor;
+    out property <bool> enabled: factor > 0;
     // Content settling into place: fast start, long soft landing.
     out property <easing> settle: cubic-bezier(0.2, 0.7, 0.2, 1);
-    out property <duration> enter: 240ms;
-    out property <duration> pop: 450ms;
-    out property <duration> fade: 180ms;
-    out property <duration> flow: 700ms;
-    out property <duration> exit: 220ms;
-    out property <duration> expand: 300ms;
-    out property <duration> hover: 160ms;
+    out property <duration> enter: 240ms * factor;
+    out property <duration> pop: 450ms * factor;
+    out property <duration> fade: 180ms * factor;
+    out property <duration> flow: 700ms * factor;
+    out property <duration> exit: 220ms * factor;
+    out property <duration> expand: 300ms * factor;
+    out property <duration> hover: 160ms * factor;
     // Gap between neighbours in a cascade, and the most neighbours that wait.
-    out property <duration> stagger: 18ms;
+    out property <duration> stagger: 18ms * factor;
     out property <int> stagger-limit: 6;
     out property <length> rise: 8px;
 }

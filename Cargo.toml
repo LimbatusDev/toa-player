@@ -68,6 +68,7 @@ keyring = { version = "3.6", features = ["apple-native"] }
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3.2", features = [
     "objc2-core-foundation",
+    "NSAccessibility",
     "NSApplication",
     "NSButton",
     "NSControl",
@@ -76,6 +77,7 @@ objc2-app-kit = { version = "0.3.2", features = [
     "NSRunningApplication",
     "NSView",
     "NSWindow",
+    "NSWorkspace",
 ] }
 objc2-foundation = { version = "0.3.2", features = ["NSArray", "NSData"] }
 

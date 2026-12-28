@@ -134,14 +134,14 @@ component River inherits Rectangle {
     animate filled { enabled: root.active; duration: Motion.flow; easing: ease; }
     animate swell {
         enabled: root.active;
-        duration: 2800ms;
+        duration: 2800ms * Motion.factor;
         easing: ease-in-out-sine;
         direction: alternate;
         iteration-count: -1;
     }
     animate drift {
         enabled: root.active;
-        duration: 2800ms;
+        duration: 2800ms * Motion.factor;
         easing: ease-in-out-quad;
         direction: alternate;
         iteration-count: -1;
@@ -453,7 +453,7 @@ export component OnboardingView inherits Rectangle {
 
     // The river: it fills as you move through the steps.
     River {
-        active: root.window-visible;
+        active: root.window-visible && Motion.enabled;
         y: root.height - root.wave-height;
         height: root.wave-height;
         progress: root.progress;

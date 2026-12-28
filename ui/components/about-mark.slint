@@ -17,7 +17,7 @@ export component AboutMark inherits Pressable {
     animate ink { duration: Motion.hover; }
     property <bool> shown;
     property <float> progress: shown && active ? 1 : 0;
-    animate progress { enabled: root.shown && root.active; delay: Motion.hover; duration: 2s; easing: linear; }
+    animate progress { enabled: Motion.enabled && root.shown && root.active; delay: Motion.hover; duration: 2s * Motion.factor; easing: linear; }
     function replay() {
         root.shown = false;
         // Read the reset value before starting a new pass.

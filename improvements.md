@@ -15,7 +15,7 @@
 
 - [x] [Open Now Playing](ui/views/now-playing.slint) with one entrance. Queue, lyrics and spectrum enter separately on subsequent pane switches.
 - [x] Shorten page transitions and [limit staggered entrances](ui/components/motion.slint) to visible items. Keep controls interactive throughout transitions.
-- [ ] Let users adjust animation speed or turn animations off across the app. Respect the system's reduced-motion preference.
+- [x] Offer normal, fast and disabled [animations](ui/views/settings-appearance.slint). Give system reduction priority over the saved speed.
 - [ ] Crossfade album covers once the new image is ready. Handle rapid track changes without flashing blank or outdated artwork.
 
 ## Windows and compact player
@@ -106,3 +106,10 @@ With entrances shortened to 240 ms and fades to 180 ms, the same eight
 switches drew 120 frames on each renderer. The last staggered item now
 settles within 330 ms. Virtualized rows skip the effect entirely. The library
 interaction test now focuses and types in search 80 ms into the transition.
+
+Normal, fast and disabled motion use duration factors of 1, 0.5 and 0
+(240, 120 and 0 ms for page entrances). Slint handles Windows settings.
+Toa checks AppKit on launch and refocus, and reads GNOME or Plasma 6 settings
+asynchronously at startup where `gsettings` or `kreadconfig6` is installed.
+The spectrum remains a live audio display. A round-trip test verifies the
+saved speed survives system reduction and palette changes.

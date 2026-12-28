@@ -150,7 +150,9 @@ pause, mute Toa, minimize the window or leave the spectrum.
 
 Choose English or Spanish in **Settings → General → Language**. Toa applies
 your choice immediately and remembers it. In **Settings → Appearance**, choose
-a theme, palette and accent color.
+a theme, palette and accent color. Set **Animations** to **Normal**, **Fast**
+or **Off**. If your desktop reports a preference for reduced motion, Toa
+skips animations and remembers the speed you chose.
 
 Use the diagonal arrow in the player to switch between the full window and
 the mini player. See [Linux desktop tips](#linux-desktop-tips) for pinning
