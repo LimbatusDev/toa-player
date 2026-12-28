@@ -1,18 +1,27 @@
 import { BrandMark } from "brand.slint";
+import { Pressable } from "controls.slint";
 import { Motion } from "motion.slint";
 
 struct Bend { ax: float, ay: float, bx: float, by: float, x: float, y: float }
 
-// Trace the play symbol, fill it, then open the river through it once.
-export component AboutMark inherits Rectangle {
+// Trace the play symbol, fill it, then open the river through it.
+export component AboutMark inherits Pressable {
     height: 126px;
     width: self.height * 366 / 416;
-    accessible-role: none;
-    property <color> ink: #070B40;
+    label: @tr("Replay logo animation");
+    border-radius: 12px;
+    property <color> ink: self.hovered ? #0D3066 : #070B40;
+    animate ink { duration: Motion.hover; }
     property <bool> shown;
     property <float> progress: shown ? 1 : 0;
-    animate progress { delay: Motion.hover; duration: 2s; easing: linear; }
-    init => { if root.progress == 0 { root.shown = true; } }
+    animate progress { enabled: root.shown; delay: Motion.hover; duration: 2s; easing: linear; }
+    function replay() {
+        root.shown = false;
+        // Read the reset value before starting a new pass.
+        if root.progress == 0 { root.shown = true; }
+    }
+    init => { root.replay(); }
+    clicked => { root.replay(); }
 
     pure function phase(start: float, end: float) -> float {
         let t = clamp((progress - start) / (end - start), 0, 1);

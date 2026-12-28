@@ -830,6 +830,18 @@ msgctxt "AboutDialog"
 msgid "About Toa"
 msgstr "Acerca de Toa"
 
+msgctxt "AboutMark"
+msgid "Replay logo animation"
+msgstr "Repetir la animación del logo"
+
+msgctxt "Frog"
+msgid "Make the frog jump"
+msgstr "Hacer saltar a la rana"
+
+msgctxt "Frog"
+msgid "Send the frog back to the palms"
+msgstr "Devolver la rana a las palmeras"
+
 msgctxt "AboutDialog"
 msgid "Toa is a river in eastern Cuba, the one that carries the most water on the island. It comes down from the mountains and reaches the sea near Baracoa. Its name is an Indigenous word that means frog."
 msgstr "Toa es un río del oriente de Cuba, el más caudaloso de la isla. Baja de las montañas y llega al mar cerca de Baracoa. Su nombre es una voz indígena que significa rana."

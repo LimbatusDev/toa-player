@@ -1,0 +1,156 @@
+import { AboutMark } from "about-mark.slint";
+import { Pressable } from "controls.slint";
+import { Icon, IconName } from "icons.slint";
+import { Motion } from "motion.slint";
+
+component Bird inherits Path {
+    in property <angle> beat;
+    property <float> lift: 2.8 * sin(beat);
+    height: self.width * 0.7;
+    viewbox-width: 20;
+    viewbox-height: 14;
+    stroke: #114275;
+    stroke-width: 1.5px;
+    stroke-line-cap: round;
+    accessible-role: none;
+    MoveTo { x: 1; y: 7 - lift; }
+    QuadraticTo { control-x: 6; control-y: 5 - lift; x: 10; y: 10; }
+    QuadraticTo { control-x: 13; control-y: 4 - lift; x: 19; y: 5 - lift; }
+}
+
+// Both currents travel a whole number of dash patterns per cycle.
+component Current inherits Path {
+    in property <length> unit;
+    viewbox-y: 308;
+    viewbox-width: 300;
+    viewbox-height: 192;
+    height: 192 * unit;
+    y: 308 * unit;
+    stroke: @linear-gradient(180deg, #FFF9DC00 0%, #FFF9DC99 15%, #E2FBFFB8 65%, #E2FBFF00 100%);
+    stroke-line-cap: round;
+    accessible-role: none;
+}
+
+component Frog inherits Pressable {
+    in property <length> unit;
+    property <bool> swimming;
+    property <float> jump: swimming ? 1 : 0;
+    property <float> lift: 4 * jump * (1 - jump);
+    property <float> peek: self.hovered ? 1 : 0;
+    property <float> ripple: swimming ? 1 : 0;
+    property <duration> jump-time: 560ms;
+    animate jump { duration: root.jump-time; easing: ease-in-out-sine; }
+    animate peek { duration: Motion.hover; easing: ease-out; }
+    animate ripple { enabled: root.swimming; delay: root.jump-time; duration: Motion.flow; easing: ease-out; }
+
+    label: swimming ? @tr("Send the frog back to the palms") : @tr("Make the frog jump");
+    clicked => { root.swimming = !root.swimming; }
+    width: 44px;
+    height: 44px;
+    border-radius: 16px;
+    x: (72 + 86 * jump) * unit - self.width / 2;
+    y: (438 + 29 * jump - 52 * lift) * unit - self.height + 12px;
+
+    // The frog peeks over the bank, then lands on a lily pad.
+    if root.ripple > 0 && root.ripple < 1: Path {
+        width: (36 + 60 * root.ripple) * root.unit;
+        height: self.width * 0.25;
+        y: 32px - self.height / 2;
+        stroke: #E2FBFF;
+        stroke-width: 1.5px;
+        commands: "M0 5A20 5 0 1 1 40 5A20 5 0 1 1 0 5Z";
+        opacity: 1 - root.ripple;
+        accessible-role: none;
+    }
+    if root.jump > 0.95: Path {
+        width: 44 * root.unit;
+        height: self.width / 4;
+        y: 32px - self.height / 2;
+        fill: #0D9789;
+        stroke: #085B72;
+        stroke-width: 1px;
+        commands: "M43 4C37 -2 1 -1 1 5C1 12 35 12 42 7L33 5Z";
+        opacity: (root.jump - 0.95) * 20;
+        accessible-role: none;
+    }
+    Rectangle {
+        y: 32px - self.height;
+        height: min(frog.height, (9 + 7 * root.peek + 17 * root.jump + 20 * root.lift) * root.unit);
+        clip: true;
+        frog := Image {
+            y: 0;
+            width: (21 + 11 * root.jump + 4 * root.lift) * root.unit;
+            height: self.width * 0.8;
+            source: @image-url("../../assets/branding/toa-frog.svg");
+            opacity: min(1, 0.46 + root.peek + root.jump + root.lift);
+            accessible-role: none;
+        }
+    }
+    if root.ripple > 0: Icon {
+        y: 32px - frog.height - 16px * root.ripple;
+        name: IconName.heart;
+        filled: true;
+        color: #FF687A;
+        size: 11px;
+        opacity: root.ripple;
+    }
+}
+
+export component AboutScene inherits Rectangle {
+    in property <bool> active;
+    preferred-height: self.width * 5 / 3;
+    clip: true;
+
+    // A single clock for the sky and water, stopped when the scene is hidden.
+    property <bool> ready;
+    property <float> cycle: ready && active ? 1 : 0;
+    animate cycle { enabled: root.active; duration: 24s; iteration-count: -1; easing: linear; }
+    init => { if root.cycle == 0 { root.ready = true; } }
+
+    // Match the cover crop of the illustration's 300 × 500 view box.
+    scene := Rectangle {
+        property <length> unit: max(root.width / 300, root.height / 500);
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        width: 300 * unit;
+        height: 500 * unit;
+        Image {
+            width: parent.width;
+            height: parent.height;
+            source: @image-url("../../assets/branding/toa-river.svg");
+            accessible-role: none;
+        }
+
+        for bird[i] in [
+            { x: 63, y: 233, size: 20 },
+            { x: 86, y: 222, size: 15 },
+            { x: 91, y: 242, size: 14 },
+        ]: Bird {
+            property <angle> glide: root.cycle * 360deg + 60deg + i * 4deg;
+            x: (bird.x + 70 * (0.5 - cos(glide))) * scene.unit;
+            y: (bird.y + 5 * sin(2 * glide + i * 70deg)) * scene.unit;
+            width: bird.size * scene.unit;
+            beat: root.cycle * (12 + i) * 360deg + i * 110deg;
+        }
+        Current {
+            unit: scene.unit;
+            commands: "M148 308C162 312 193 310 193 316C193 323 120 326 120 334C120 341 291 340 255 377C229 408 138 428 155 500";
+            stroke-width: 1.7px;
+            stroke-dash-array: [22px, 78px, 8px, 10px, 32px, 90px];
+            stroke-dash-offset: (1 - root.cycle) * 960px;
+        }
+        Current {
+            unit: scene.unit;
+            commands: "M232 351C280 361 287 376 235 403C190 430 166 458 202 500";
+            stroke-width: 2.2px;
+            stroke-dash-array: [10px, 18px, 38px, 134px];
+            stroke-dash-offset: (1 - root.cycle) * 1000px + 64px;
+            opacity: 0.65;
+        }
+        AboutMark {
+            x: (parent.width - self.width) / 2 + 7px;
+            y: parent.height * 0.26 - self.height / 2;
+        }
+        Frog { unit: scene.unit; }
+    }
+}

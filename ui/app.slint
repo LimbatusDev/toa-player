@@ -293,6 +293,7 @@ export component AppWindow inherits Window {
     if Nav.onboarding-step < 0: FadeIn { }
     if Nav.about-open: AboutDialog {
         version: root.version;
+        window-visible: root.window-shown && !root.minimized && !Music.compact;
     }
     if Selection.menu-open: SongMenu { }
     if PodcastState.add-modal-open || PodcastState.unsubscribe-modal-open || PodcastState.detail-episode-index >= 0: PodcastDialogs { }

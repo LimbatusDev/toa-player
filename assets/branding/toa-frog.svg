@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 32" width="40" height="32">
+  <g stroke="#081947" stroke-width="1.6" stroke-linejoin="round">
+    <path fill="#35BAA8" d="M8 18C1 17 0 25 6 27L3 30H37L34 27C40 25 39 17 32 18Z"/>
+    <path fill="#85E5A8" d="M9 28Q7 16 20 16T31 28L32 31H8Z"/>
+    <path fill="#FFF6CD" stroke="none" d="M13 29Q13 21 20 21T27 29Z"/>
+    <path fill="#65D9A1" d="M4 13C3 2 13-3 17 5Q20 4 23 5C27-3 37 2 36 13C42 27-2 27 4 13Z"/>
+  </g>
+  <g fill="#FFFEEC">
+    <circle cx="11" cy="8" r="5"/><circle cx="29" cy="8" r="5"/>
+  </g>
+  <g fill="#081947">
+    <circle cx="12" cy="8" r="3"/><circle cx="28" cy="8" r="3"/>
+  </g>
+  <g fill="white">
+    <circle cx="13" cy="7" r="1"/><circle cx="29" cy="7" r="1"/>
+  </g>
+  <path d="M15 14Q20 19 25 14" stroke="#081947" stroke-width="1.8" stroke-linecap="round" fill="none"/>
+  <path d="M9 15H11M29 15H31" stroke="#FFAC90" stroke-width="2.5" stroke-linecap="round"/>
+</svg>

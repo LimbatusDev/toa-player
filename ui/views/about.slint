@@ -6,7 +6,7 @@ import { IconButton, LinkButton, ListView, Pressable } from "../components/contr
 import { IconName } from "../components/icons.slint";
 import { Motion, Reveal } from "../components/motion.slint";
 import { Wordmark } from "../components/brand.slint";
-import { AboutMark } from "../components/about-mark.slint";
+import { AboutScene } from "../components/about-scene.slint";
 
 component Credit inherits HorizontalLayout {
     in property <string> label;
@@ -80,6 +80,7 @@ component Paragraph inherits Text {
 export component AboutDialog inherits FocusScope {
     // The player version, from Cargo.toml.
     in property <string> version;
+    in property <bool> window-visible;
 
     property <bool> shown;
     property <bool> closing;
@@ -158,20 +159,9 @@ export component AboutDialog inherits FocusScope {
             visible: !root.reading;
             opacity: root.reading ? 0 : 1;
             animate opacity { duration: Motion.hover; easing: ease-out; }
-            Rectangle {
+            AboutScene {
                 width: 288px;
-                background: Theme.brand;
-                Image {
-                    source: @image-url("../../assets/branding/toa-river.svg");
-                    width: parent.width;
-                    height: parent.height;
-                    image-fit: cover;
-                    accessible-role: none;
-                }
-                AboutMark {
-                    x: (parent.width - self.width) / 2 + 7px;
-                    y: parent.height * 0.26 - self.height / 2;
-                }
+                active: root.window-visible && !root.reading;
             }
 
             VerticalLayout {

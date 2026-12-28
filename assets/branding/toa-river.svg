@@ -23,8 +23,6 @@
     <path d="M219 200L250 198Q273 191 282 198L300 200Z"/>
   </g>
   <circle cx="174" cy="279" r="34" fill="#FFF9DC"/>
-  <path fill="none" stroke="#114275" stroke-linecap="round" stroke-width="1.6"
-        d="M64 239q5-1 9 4q2-6 8-7M87 227q4 0 6 3q2-4 6-5M92 248q3-1 6 2q1-4 5-5"/>
 
   <!-- Successive ridges frame the narrow head of the river. -->
   <path fill="#68C5E7" d="M0 263L30 254L56 266L74 270Q91 262 98 265L130 280L149 277L166 287L185 288L205 276L227 278L241 260L274 253L300 256V339H0Z"/>
