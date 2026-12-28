@@ -101,11 +101,12 @@ fn independent_appenders_keep_both_entries_and_reject_stale_removals() {
     assert_eq!(load().library().playlists["Mix"].as_slice(), expected);
     assert_eq!(second.library().playlists["Mix"].as_slice(), expected);
     assert!(first.edit_playlist("Mix", Remove(0)).is_err());
+    assert!(first.edit_playlist("Mix", Rename("Stale".into())).is_err());
     assert_eq!(load().library().playlists["Mix"].as_slice(), expected);
 }
 
 #[test]
-fn appending_to_a_large_playlist_writes_only_the_new_entry() {
+fn appending_then_renaming_a_large_playlist_writes_only_the_new_entry() {
     use toa_core::ports::inbound::PlaylistEdit;
     let dir = tempfile::tempdir().unwrap();
     let db = dir.path().join("music.sqlite3");
@@ -132,13 +133,21 @@ fn appending_to_a_large_playlist_writes_only_the_new_entry() {
     player
         .edit_playlist("Mix", PlaylistEdit::Append(vec!["0.flac".into()]))
         .unwrap();
+    let rows = player.library().playlists["Mix"].clone();
+    player
+        .edit_playlist("Mix", PlaylistEdit::Rename("Renamed".into()))
+        .unwrap();
+    assert!(std::sync::Arc::ptr_eq(
+        &rows,
+        &player.library().playlists["Renamed"]
+    ));
     let counts: (i64, i64, i64) = inspect
         .query_row("SELECT * FROM counts", [], |row| {
             Ok((row.get(0)?, row.get(1)?, row.get(2)?))
         })
         .unwrap();
     assert_eq!(counts, (0, 1, 0));
-    assert_eq!(player.library().playlists["Mix"].len(), 10_001);
+    assert_eq!(player.library().playlists["Renamed"].len(), 10_001);
 }
 
 #[test]

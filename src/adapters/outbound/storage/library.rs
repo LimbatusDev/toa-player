@@ -155,15 +155,15 @@ pub(super) fn delete_tracks(
     let mut delete_fav = tx.prepare("DELETE FROM favorites WHERE path = ?")?;
     let mut delete_recent = tx.prepare("DELETE FROM recent WHERE path = ?")?;
     let mut delete_playlist =
-        tx.prepare("DELETE FROM playlist_entries WHERE path = ? RETURNING playlist")?;
+        tx.prepare("DELETE FROM playlist_entries WHERE path = ? RETURNING playlist_id")?;
     let mut affected = HashSet::new();
     let mut insert_excluded = tx.prepare("INSERT OR IGNORE INTO excluded(path) VALUES (?)")?;
     for id in removed {
         let key = Key(id);
         delete_fav.execute([&key])?;
         delete_recent.execute([&key])?;
-        for name in delete_playlist.query_map([&key], |row| row.get::<_, String>(0))? {
-            affected.insert(name?);
+        for list_id in delete_playlist.query_map([&key], |row| row.get::<_, i64>(0))? {
+            affected.insert(list_id?);
         }
         if exclude {
             insert_excluded.execute([&key])?;

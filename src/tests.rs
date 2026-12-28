@@ -20,6 +20,25 @@ use super::{
     Database, LocalFiles, Player, RodioOutput, adapters::outbound::metadata::cached_tags, fs,
 };
 
+// Older fixtures start with the current schema, then roll back the columns
+// introduced after the version under test.
+pub(crate) fn use_name_based_playlists(db: &rusqlite::Connection) {
+    db.execute_batch(
+        "CREATE TABLE legacy_playlists(name TEXT PRIMARY KEY);
+         CREATE TABLE legacy_entries(playlist TEXT, ordinal INTEGER, path BLOB NOT NULL,
+                                     PRIMARY KEY(playlist, ordinal));
+         INSERT INTO legacy_playlists SELECT name FROM playlists;
+         INSERT INTO legacy_entries SELECT name, ordinal, path
+             FROM playlists JOIN playlist_entries ON id = playlist_id;
+         DROP TABLE playlist_entries;
+         DROP TABLE playlists;
+         ALTER TABLE legacy_playlists RENAME TO playlists;
+         ALTER TABLE legacy_entries RENAME TO playlist_entries;
+         CREATE INDEX playlist_entries_path ON playlist_entries(path);",
+    )
+    .unwrap();
+}
+
 // Exercise the real discovery, metadata and SQLite adapters without an audio device.
 pub(crate) struct Output {
     state: Rc<Cell<PlaybackState>>,

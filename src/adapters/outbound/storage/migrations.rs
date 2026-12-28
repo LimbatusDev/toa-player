@@ -6,7 +6,7 @@ use super::{
     storage_error,
 };
 
-const VERSION: i32 = 8;
+const VERSION: i32 = 9;
 
 fn version(db: &Connection) -> Result<i32, StorageError> {
     db.pragma_query_value(None, "user_version", |row| row.get(0))
@@ -24,7 +24,7 @@ pub(super) fn migrate(db: &mut Connection) -> Result<(), StorageError> {
     let prior = version(&tx)?;
     match prior {
         0 => upgrade_unversioned(&tx).map_err(storage_error)?,
-        1..=7 => {}
+        1..=8 => {}
         VERSION => return Ok(()),
         other => {
             return Err(StorageError(format!(
@@ -51,10 +51,12 @@ pub(super) fn migrate(db: &mut Connection) -> Result<(), StorageError> {
     tx.execute_batch(
         "CREATE TABLE IF NOT EXISTS catalogs(
         source TEXT PRIMARY KEY, name TEXT, enabled INTEGER, timeout_seconds INTEGER);
-        CREATE TABLE IF NOT EXISTS excluded(path BLOB PRIMARY KEY);
-        CREATE INDEX IF NOT EXISTS playlist_entries_path ON playlist_entries(path);",
+        CREATE TABLE IF NOT EXISTS excluded(path BLOB PRIMARY KEY);",
     )
     .map_err(storage_error)?;
+    if prior < 9 {
+        assign_playlist_ids(&tx).map_err(storage_error)?;
+    }
     if prior < 7 {
         compact_playlists(&tx).map_err(storage_error)?;
     }
@@ -71,16 +73,37 @@ pub(super) fn migrate(db: &mut Connection) -> Result<(), StorageError> {
     tx.commit().map_err(storage_error)
 }
 
+// Keep the storage class of each track key (local BLOB or remote TEXT).
+// A missing parent fails the transaction instead of silently dropping entries.
+fn assign_playlist_ids(tx: &Transaction<'_>) -> rusqlite::Result<()> {
+    tx.execute_batch(
+        "ALTER TABLE playlist_entries RENAME TO old_entries;
+         ALTER TABLE playlists RENAME TO old_playlists;
+         CREATE TABLE playlists(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE);
+         CREATE TABLE playlist_entries(
+             playlist_id INTEGER NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+             ordinal INTEGER NOT NULL, path BLOB NOT NULL,
+             PRIMARY KEY(playlist_id, ordinal));
+         INSERT INTO playlists(name) SELECT name FROM old_playlists;
+         INSERT INTO playlist_entries(playlist_id, ordinal, path)
+             SELECT (SELECT id FROM playlists WHERE name = e.playlist), e.ordinal, e.path
+             FROM old_entries AS e;
+         DROP TABLE old_entries;
+         DROP TABLE old_playlists;
+         CREATE INDEX playlist_entries_path ON playlist_entries(path);",
+    )
+}
+
 // Earlier releases could leave gaps when removing songs from the library.
 fn compact_playlists(tx: &Transaction<'_>) -> rusqlite::Result<()> {
     let gaps = tx
         .prepare(
-            "SELECT playlist FROM playlist_entries GROUP BY playlist
+            "SELECT playlist_id FROM playlist_entries GROUP BY playlist_id
                   HAVING min(ordinal) <> 0 OR max(ordinal) <> count(*) - 1",
         )
         .and_then(|mut stmt| {
             stmt.query_map([], |row| row.get(0))?
-                .collect::<rusqlite::Result<Vec<String>>>()
+                .collect::<rusqlite::Result<Vec<i64>>>()
         })?;
     super::playlists::compact(tx, gaps)
 }

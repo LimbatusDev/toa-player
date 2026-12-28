@@ -6,10 +6,55 @@ use toa_core::domain::{Cover, FileStamp, Repeat, SourceId};
 use super::*;
 
 #[test]
+fn v8_playlists_keep_empty_lists_and_ordered_local_and_remote_repeats() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("music.sqlite3");
+    let db = Database::open(&file).unwrap();
+    crate::tests::use_name_based_playlists(&db.connection);
+    db.connection
+        .execute_batch(
+            r#"INSERT INTO playlists VALUES ('A'), ('Empty');
+               INSERT INTO playlist_entries VALUES
+                   ('A', 2, x'61'), ('A', 0, x'61'), ('A', 1, '["home","42"]');
+               PRAGMA user_version=8;"#,
+        )
+        .unwrap();
+    drop(db);
+    let mut db = Database::open(&file).unwrap();
+    let playlists = db.load().unwrap().0.playlists;
+    let tracks = &playlists["A"];
+    assert_eq!(
+        tracks.as_slice(),
+        ["a".into(), remote("home", "42"), "a".into()]
+    );
+    assert!(playlists["Empty"].is_empty());
+    let id = |db: &Database, name| {
+        db.connection
+            .query_row("SELECT id FROM playlists WHERE name = ?", [name], |row| {
+                row.get::<_, i64>(0)
+            })
+            .unwrap()
+    };
+    let original = id(&db, "A");
+    db.write_playlist(Some(("A", tracks)), Some(("New", tracks)))
+        .unwrap();
+    assert_eq!(id(&db, "New"), original);
+    db.write_playlist(Some(("New", tracks)), None).unwrap();
+    let count: i64 = db
+        .connection
+        .query_row("SELECT count(*) FROM playlist_entries", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(count, 0);
+}
+
+#[test]
 fn reopening_v6_compacts_existing_gaps_before_appending() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("music.sqlite3");
     let db = Database::open(&file).unwrap();
+    crate::tests::use_name_based_playlists(&db.connection);
     db.connection
         .execute_batch(
             "ALTER TABLE queue DROP COLUMN from_podcasts;
@@ -88,6 +133,7 @@ fn equivalent_local_keys_merge_without_collapsing_queue_or_playlist_occurrences(
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("music.sqlite3");
     let db = Database::open(&file).unwrap();
+    crate::tests::use_name_based_playlists(&db.connection);
     db.connection
         .execute_batch(
             "ALTER TABLE queue DROP COLUMN from_podcasts;

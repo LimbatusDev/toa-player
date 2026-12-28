@@ -18,7 +18,7 @@ Se revisaron 178 archivos Rust y Slint (33.626 líneas, incluidas las pruebas).
 | [x] | Media | 6. Reutilizar las agrupaciones del catálogo | Medio-alto |
 | [x] | Baja | 7. Centralizar las frecuencias y los límites del ecualizador | Bajo |
 | [x] | Media | 8. Reutilizar las entradas y las filas de Slint al renombrar | Bajo |
-| [ ] | Media | 8. Evitar que renombrar una lista reescriba todas sus entradas | Medio-alto |
+| [x] | Media | 8. Evitar que renombrar una lista reescriba todas sus entradas | Medio-alto |
 | [ ] | Baja | 9. Ampliar la verificación y actualizar las tareas de escritorio | Medio |
 
 ## Arquitectura que conviene conservar
@@ -206,6 +206,16 @@ incremental de la cola.
 reutiliza las filas visibles y actualiza el nombre y la posición de la lista
 tras confirmar el cambio. Las ediciones de contenido siguen sustituyendo el
 `Arc`, para descartar acciones pendientes sobre filas obsoletas.
+
+**Migración:** la [versión 9](src/adapters/outbound/storage/migrations.rs)
+de `music.sqlite3` asigna un identificador a cada lista y copia sus entradas
+en una transacción. Conserva el orden, repeticiones, listas vacías y claves
+locales y remotas. Al renombrar se modifica una fila de `playlists`. En la
+prueba con 10.001 canciones pasamos de actualizar 10.001 entradas a cero.
+Con 100.000 canciones la mediana de `playlist_timings` bajó de 213,57 ms a
+0,28 ms en perfil `test`. Ante escrituras de otra instancia se comprueba
+el contenido antes de renombrar. Una versión anterior de Toa no podrá abrir
+el esquema 9; para volver atrás hace falta una copia previa de la base.
 
 ### 9. Verificación y mantenimiento
 

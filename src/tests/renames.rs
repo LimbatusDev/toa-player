@@ -29,6 +29,7 @@ fn renaming_a_song_preserves_references_across_restarts() {
     drop(player);
 
     let conn = rusqlite::Connection::open(&db).unwrap();
+    use_name_based_playlists(&conn);
     // An existing v1 library has no file identities. The first scan must
     // record them even for tracks whose tags cannot be read.
     conn.execute_batch(

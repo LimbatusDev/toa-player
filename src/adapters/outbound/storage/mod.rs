@@ -28,6 +28,8 @@ pub struct Database {
 impl Database {
     pub fn open(path: &Path) -> Result<Self, StorageError> {
         let mut db = Connection::open(path).map_err(storage_error)?;
+        db.pragma_update(None, "foreign_keys", "ON")
+            .map_err(storage_error)?;
         migrations::migrate(&mut db)?;
         // data_version changes only for commits from other connections.
         let version = db
