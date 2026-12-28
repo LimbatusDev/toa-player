@@ -1,6 +1,7 @@
 use super::{
-    ComponentHandle, Controller, Event, FeedFetch, FeedUpdate, PodcastEvent, PodcastState,
-    Settings, download, preferences,
+    AppWindow, ComponentHandle, Controller, Event, FeedFetch, FeedUpdate, PodcastEvent,
+    PodcastState, Podcasts, Settings, download, preferences,
+    storage::{Job, RefreshResult},
 };
 use crate::adapters::outbound::podcasts::unix_seconds;
 
@@ -30,7 +31,7 @@ impl Controller {
         }
         let silent = matches!(scope, Refresh::DueBefore(_));
         let selected = pod.selected_index;
-        let shows: Vec<_> = pod
+        let mut shows: Vec<_> = pod
             .podcasts
             .iter_mut()
             .enumerate()
@@ -45,6 +46,7 @@ impl Controller {
                 Some(show.clone())
             })
             .collect();
+        shows.retain(|p| !pod.removing.contains(&p.feed_url));
         if shows.is_empty() {
             return;
         }
@@ -85,55 +87,43 @@ impl Controller {
             sender.send(Event::Podcast(PodcastEvent::Refreshed { updates, silent }));
         });
     }
+}
 
-    pub(super) fn finish_refresh(&self, updates: Vec<FeedUpdate>, silent: bool) {
-        let mut pod = self.podcasts.borrow_mut();
-        let Some(pending) = pod.refreshing.take() else {
+impl Podcasts {
+    pub(super) fn store_refresh(&self, mut updates: Vec<FeedUpdate>, silent: bool) {
+        let Some(pending) = &self.refreshing else {
             return;
         };
-        let ui = self.ui();
+        // Unsubscribing invalidates a network result even if the URL was added again.
+        updates.retain(|(url, _, _)| pending.contains(url));
+        self.storage.submit(Job::Refresh(updates, silent));
+    }
+
+    pub(super) fn finish_refresh(&mut self, ui: &AppWindow, result: RefreshResult, silent: bool) {
+        self.refreshing = None;
         let state = ui.global::<PodcastState>();
         state.set_refreshing(false);
-        let mut changed = false;
-        let mut errors = Vec::new();
-        for (url, result, cover) in updates {
-            // Unsubscribing invalidates the job even if the same URL was added again.
-            if !pending.contains(&url) {
-                continue;
-            }
-            match result.and_then(|fetch| pod.apply_feed_fetch(&url, fetch, cover.as_deref())) {
-                Ok(updated) => changed |= updated,
-                Err(error) => errors.push(error),
+        for (url, checked) in result.checked {
+            if let Some(show) = self.podcasts.iter_mut().find(|p| p.feed_url == url) {
+                show.last_checked_at = checked;
             }
         }
-        if !silent && !errors.is_empty() {
-            let message = match errors.as_slice() {
+        if !silent && !result.errors.is_empty() {
+            let message = match result.errors.as_slice() {
                 [error] => error.to_string(),
-                _ => format!("Could not refresh {} podcast feeds.", errors.len()),
+                _ => format!("Could not refresh {} podcast feeds.", result.errors.len()),
             };
             state.set_status_message(message.into());
         }
-        if changed {
-            // New episodes can shift every row. Keep the selected feed and
-            // bind the open detail pane to the same episode after reordering.
-            let detail = pod
-                .episode_index_at(state.get_detail_episode_index())
-                .map(|i| pod.episodes[i].guid.clone());
-            if let Err(error) = pod.reload_from_store(None) {
-                state.set_status_message(error.to_string().into());
-                return;
-            }
-            pod.sync_ui(&ui);
-            let row = detail.and_then(|guid| {
-                pod.visible_episodes
-                    .iter()
-                    .position(|&i| pod.episodes[i].guid == guid)
-            });
-            drop(pod);
-            if let Some(row) = row {
-                state.invoke_open_episode_details(row as i32);
-            } else {
-                state.set_detail_episode_index(-1);
+        if let Some(shows) = result.shows {
+            self.replace_shows(ui, shows);
+            // A pending selection is already queued after this write. Only
+            // reload a visible feed whose episodes actually changed.
+            if self.pending.is_none()
+                && let Some(show) = self.selected_podcast()
+                && result.changed.contains(&show.feed_url)
+            {
+                self.select(&state, show.feed_url.clone(), false, false);
             }
         }
     }

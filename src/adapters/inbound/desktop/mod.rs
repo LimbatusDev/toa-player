@@ -139,7 +139,6 @@ impl Controller {
                 }
             },
         );
-        controller.check_podcast_auto_refresh();
         Self::show_catalogs(ui, player.catalog_settings());
         controller.bind_catalogs(ui);
         controller.bind_navigation(ui);
@@ -334,6 +333,7 @@ impl Desktop {
         } = self;
         let folder = player.library().folders.first().cloned();
         let (jobs, rx) = mpsc::channel();
+        let podcasts = podcasts::Podcasts::new(&data_dir, sender.clone());
         let controller = Controller::new(
             &ui,
             &player,
@@ -341,7 +341,7 @@ impl Desktop {
             jobs,
             files,
             lyrics::Lyrics::new(lyrics, Some(online)),
-            podcasts::Podcasts::new(&data_dir),
+            podcasts,
         );
         let c = controller.clone();
         ui.on_pump(move || {

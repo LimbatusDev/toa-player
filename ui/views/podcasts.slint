@@ -435,7 +435,13 @@ export component PodcastsView inherits Rectangle {
             }
         }
 
-        if PodcastState.podcasts.length == 0: VerticalLayout {
+        if PodcastState.loading: Text {
+            text: @tr("Loading episodes…");
+            color: Theme.muted;
+            horizontal-alignment: center;
+            vertical-stretch: 0;
+        }
+        if !PodcastState.loading && PodcastState.podcasts.length == 0: VerticalLayout {
             vertical-stretch: 1;
             alignment: center;
             spacing: 16px;

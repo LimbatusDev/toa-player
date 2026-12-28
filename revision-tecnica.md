@@ -10,7 +10,7 @@ Se revisaron 178 archivos Rust y Slint (33.626 líneas, incluidas las pruebas).
 | --- | --- | --- | --- |
 | [x] | Alta | 1. Evitar acciones sobre otro episodio tras reordenar el feed | Bajo |
 | [x] | Alta | 2. Conservar la privacidad de los episodios al escanear y restaurar | Medio |
-| [ ] | Alta | 3. Sacar las operaciones de almacenamiento de podcasts del hilo de Slint | Alto |
+| [x] | Alta | 3. Sacar las operaciones de almacenamiento de podcasts del hilo de Slint | Alto |
 | [x] | Media | 3. Reutilizar los episodios al volver a seleccionar el mismo podcast | Bajo |
 | [x] | Media | 4. Separar los menús de podcasts y compartir la lógica de selección | Bajo |
 | [ ] | Baja | 4. Continuar la separación de filas y diálogos de podcasts | Bajo |
@@ -108,6 +108,20 @@ archivos sin volver a leer y descifrar el feed. Con `podcast_timings`, la
 mediana pasó de 387,63 ms a 1,04 ms para 1.000 episodios sin descargas. El
 procesamiento inicial seguía tardando 771,88 ms. Cambiar a otro podcast
 todavía requiere consultar SQLite.
+
+**Implementación:** el [hilo de almacenamiento](src/adapters/inbound/desktop/podcasts/storage.rs)
+abre SQLite y el llavero, procesa lecturas y escrituras en orden y comprueba
+los archivos. Al cerrar, termina las escrituras recibidas. Slint conserva la
+lista visible hasta que llega la selección solicitada y descarta respuestas
+anteriores. Los cambios de progreso actualizan la fila correspondiente. Se
+mantienen las notas para buscar sin conexión; leerlas bajo demanda retrasaría
+la primera búsqueda. La verificación final antes de reproducir o encolar se
+hace en el hilo de reproducción.
+
+En `podcast_timings` con 1.000 episodios, enviar la suscripción al hilo tardó
+3,58 µs y publicar los episodios en Slint 0,93 ms. El total hasta ver la
+lista fue 777,23 ms en perfil `test`. La espera de SQLite queda fuera del
+hilo gráfico; estas mediciones excluyen la descarga de red.
 
 ### 4. Vista de podcasts y duplicación
 

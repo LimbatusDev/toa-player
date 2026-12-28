@@ -4,14 +4,13 @@ import { Theme } from "../theme.slint";
 import { MenuHeader, MenuItem, MenuOverlay, MenuPanel } from "../components/menus.slint";
 
 export component PodcastMenus inherits Rectangle {
-    property <bool> podcast-menu-open;
     property <length> menu-x;
     property <length> menu-y;
 
     init => { root.close(); }
 
     public function close() {
-        root.podcast-menu-open = false;
+        PodcastState.podcast-menu-open = false;
         PodcastState.episode-menu-index = -1;
     }
 
@@ -21,21 +20,21 @@ export component PodcastMenus inherits Rectangle {
     }
 
     public function open-podcast(index: int, abs-x: length, abs-y: length) {
-        if index != PodcastState.selected-index {
+        if index != PodcastState.selected-index || PodcastState.loading {
             PodcastState.select-podcast(index);
         }
         PodcastState.episode-menu-index = -1;
         root.position-menu(abs-x, abs-y);
-        root.podcast-menu-open = true;
+        PodcastState.podcast-menu-open = true;
     }
 
     public function open-episode(index: int, abs-x: length, abs-y: length) {
-        root.podcast-menu-open = false;
+        PodcastState.podcast-menu-open = false;
         root.position-menu(abs-x, abs-y);
         PodcastState.episode-menu-index = index;
     }
 
-    if root.podcast-menu-open && PodcastState.has-podcast: MenuOverlay {
+    if PodcastState.podcast-menu-open && PodcastState.has-podcast && !PodcastState.loading: MenuOverlay {
         dismiss => { root.close(); }
         MenuPanel {
             width: 240px;

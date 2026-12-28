@@ -41,6 +41,7 @@ CREATE INDEX IF NOT EXISTS podcast_downloads
     ON podcast_episodes(local_path) WHERE local_path IS NOT NULL;
 ";
 
+#[derive(Clone)]
 pub struct EpisodeProgress {
     pub feed_url: String,
     pub guid: String,

@@ -12,12 +12,12 @@ use std::{
 use super::super::DesktopError;
 use super::{
     AppWindow, Controller, Episode, Event, FileActions, PodcastError, PodcastEvent, PodcastState,
-    Podcasts, Settings, download, preferences, show_error,
+    Podcasts, Settings, download, preferences, storage::Job,
 };
 
 pub(in crate::adapters::inbound::desktop) struct Download {
-    feed_url: String,
-    guid: String,
+    pub(super) feed_url: String,
+    pub(super) guid: String,
     show: String,
     title: String,
     audio_url: String,
@@ -50,7 +50,10 @@ impl Podcasts {
         row: i32,
     ) -> Option<Arc<Download>> {
         let ep = &self.episodes[self.episode_index_at(row)?];
-        if self.downloaded_path(ep).is_some() || self.download_for(ep).is_some() {
+        if self.removing.contains(&ep.podcast_url)
+            || self.downloaded_path(ep).is_some()
+            || self.download_for(ep).is_some()
+        {
             return None;
         }
         let request = Arc::new(Download {
@@ -91,6 +94,25 @@ impl Podcasts {
         }
     }
 
+    pub(super) fn store_download(
+        &mut self,
+        state: &PodcastState<'_>,
+        request: Arc<Download>,
+        result: Result<PathBuf, PodcastError>,
+    ) {
+        if !self
+            .downloading
+            .iter()
+            .any(|dl| Arc::ptr_eq(&dl.request, &request))
+        {
+            return;
+        }
+        match result {
+            Ok(path) => self.storage.submit(Job::Downloaded(request, path)),
+            Err(error) => self.finish_download(state, &request, Err(error)),
+        }
+    }
+
     pub(super) fn finish_download(
         &mut self,
         state: &PodcastState<'_>,
@@ -109,11 +131,6 @@ impl Podcasts {
         let (feed, guid) = (&request.feed_url, &request.guid);
         match result {
             Ok(path) => {
-                if let Ok(store) = &self.store
-                    && let Err(error) = store.set_episode_local_path(feed, guid, Some(&path))
-                {
-                    state.set_status_message(error.to_string().into());
-                }
                 if let Some(ep) = self
                     .episodes
                     .iter_mut()
@@ -129,7 +146,7 @@ impl Podcasts {
         self.update_episode_row(feed, guid);
     }
 
-    fn delete_download(&mut self, row: i32) {
+    fn delete_download(&self, row: i32) {
         let Some(i) = self.episode_index_at(row) else {
             return;
         };
@@ -137,20 +154,13 @@ impl Podcasts {
         let Some(path) = self.downloaded_path(ep) else {
             return;
         };
-        if let Err(error) = fs::remove_file(path)
-            && error.kind() != std::io::ErrorKind::NotFound
-        {
-            show_error(error.to_string());
-            return;
+        if !self.removing.contains(&ep.podcast_url) {
+            self.storage.submit(Job::Delete(
+                ep.podcast_url.clone(),
+                ep.guid.clone(),
+                path.to_owned(),
+            ));
         }
-        if let Ok(store) = &self.store
-            && let Err(error) = store.set_episode_local_path(&ep.podcast_url, &ep.guid, None)
-        {
-            show_error(error.to_string());
-        }
-        self.episodes[i].local_path = None;
-        let ep = &self.episodes[i];
-        self.update_episode_row(&ep.podcast_url, &ep.guid);
     }
 }
 
@@ -208,7 +218,7 @@ impl Controller {
         let c = Rc::downgrade(self);
         state.on_delete_episode_file(move |index| {
             let Some(c) = c.upgrade() else { return };
-            c.podcasts.borrow_mut().delete_download(index);
+            c.podcasts.borrow().delete_download(index);
         });
 
         let c = Rc::downgrade(self);

@@ -1617,6 +1617,10 @@ msgstr[0] "{n} episodio"
 msgstr[1] "{n} episodios"
 
 msgctxt "PodcastsView"
+msgid "Loading episodes…"
+msgstr "Cargando episodios…"
+
+msgctxt "PodcastsView"
 msgid "Refresh feed"
 msgstr "Actualizar feed"
 
