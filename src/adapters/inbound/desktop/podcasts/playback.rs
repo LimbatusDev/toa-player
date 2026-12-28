@@ -74,8 +74,11 @@ impl Podcasts {
     }
 
     pub(in crate::adapters::inbound::desktop) fn playback(&mut self, status: &PlaybackStatus<'_>) {
+        // A download can also be in the music library. Only the podcast
+        // queue entry owns the episode's resume position and played flag.
         let path = status
             .track
+            .filter(|track| track.origin == PlaybackOrigin::Podcast)
             .and_then(Track::local_path)
             .filter(|_| status.state != PlaybackState::Stopped);
         let changed = self.last_sample.map(|s| s.play_id) != path.map(|_| status.play_id);

@@ -426,6 +426,52 @@ fn a_tagged_episode_stays_private_across_scans_and_session_restore() {
 }
 
 #[test]
+fn playing_a_download_as_music_keeps_the_episode_checkpoint() {
+    use toa_core::{domain::Track, ports::inbound::Command};
+
+    let dir = tempfile::tempdir().unwrap();
+    let ui = test_window();
+    let mut player = Player::load(
+        crate::tests::Output::default(),
+        LocalFiles(cached_tags(dir.path().join("covers"))),
+        Database::open(&dir.path().join("music.sqlite3")).unwrap(),
+    )
+    .unwrap();
+    let (controller, jobs, events) = test_controller(&ui, &player);
+    let state = ui.global::<PodcastState>();
+    subscribe(&controller, &events, "A");
+    let path = dir.path().join("one.mp3");
+    downloaded_episode(&controller, &events, 0, &path);
+    state.invoke_play_episode(0);
+    let Job::Execute(play) = jobs.try_recv().unwrap() else {
+        panic!("missing episode command")
+    };
+    player.execute(play).unwrap();
+    player
+        .execute(Command::Seek(Duration::from_secs(30)))
+        .unwrap();
+    controller.podcasts.borrow_mut().playback(&player.status());
+    stored(&controller, &events);
+    assert!(state.get_episodes().row_data(0).unwrap().playing);
+
+    player
+        .execute(Command::PlayAt {
+            track: Track::from_path(path).into(),
+            position: Duration::from_secs(60),
+        })
+        .unwrap();
+    controller.podcasts.borrow_mut().playback(&player.status());
+    // Selection goes through the same FIFO as progress writes.
+    state.invoke_select_podcast(0);
+    while state.get_loading() {
+        stored(&controller, &events);
+    }
+    let episode = state.get_episodes().row_data(0).unwrap();
+    assert_eq!(episode.progress, 0.25);
+    assert!(!episode.playing);
+}
+
+#[test]
 fn stopping_an_episode_preserves_its_resume_position() {
     use toa_core::ports::inbound::Command;
     let dir = tempfile::tempdir().unwrap();
