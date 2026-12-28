@@ -86,7 +86,7 @@ export component SongMenu inherits MenuOverlay {
             }
             if root.local-file: MenuItem {
                 label: @tr("Show in folder");
-                clicked => { Selection.reveal(); Selection.menu-open = false; }
+                clicked => { Selection.reveal(Selection.songs[0]); Selection.menu-open = false; }
             }
             if root.can-move-up: MenuItem {
                 label: @tr("NowPlayingView" => "Move up");

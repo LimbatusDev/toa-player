@@ -71,10 +71,12 @@ impl Controller {
             c.execute(Command::AppendQueue(tracks));
         });
         let c = self.clone();
-        selection.on_reveal(move || {
-            let Some(TrackId::Local(path)) = c.selected_ids().into_iter().next() else {
+        selection.on_reveal(move |song| {
+            let catalog = c.catalog.borrow();
+            let Some(path) = catalog.track(song).and_then(|track| track.local_path()) else {
                 return;
             };
+            let path = path.to_owned();
             let sender = c.sender.clone();
             std::thread::spawn(move || {
                 if let Err(e) = (files.reveal)(&path) {

@@ -60,6 +60,13 @@ impl Lyrics {
             view.set_lyrics_synced(true);
             view.set_lyrics_loading(self.worker.is_some() && track.is_some());
             view.set_lyrics_status(Default::default());
+            view.set_lyrics_file_name(
+                track
+                    .and_then(Track::local_path)
+                    .and_then(|path| path.file_stem())
+                    .map(|stem| format!("{}.lrc", stem.to_string_lossy()).into())
+                    .unwrap_or_default(),
+            );
             if self.worker.is_some() {
                 self.pending = track.map(|t| (t.clone(), sender.clone()));
                 if !self.loading {

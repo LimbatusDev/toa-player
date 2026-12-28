@@ -214,17 +214,41 @@ msgctxt "NowPlayingView"
 msgid "Remove from queue"
 msgstr "Quitar de la cola"
 
-msgctxt "NowPlayingView"
-msgid "Place a matching .lrc file next to the song to see lyrics."
-msgstr "Guarda un archivo .lrc con el mismo nombre junto a la canción para ver la letra."
+msgctxt "EmptyLyrics"
+msgid "No lyrics yet"
+msgstr "Aún no hay letra"
 
-msgctxt "NowPlayingView"
+msgctxt "EmptyLyrics"
+msgid "Play a song to see lyrics"
+msgstr "Reproduce una canción para ver la letra"
+
+msgctxt "EmptyLyrics"
+msgid "Turn off offline mode to search for lyrics online."
+msgstr "Desactiva el modo sin conexión para buscar la letra en línea."
+
+msgctxt "EmptyLyrics"
 msgid "Search lyrics online"
 msgstr "Buscar letra en línea"
 
-msgctxt "NowPlayingView"
-msgid "LRCLIB receives the title, artist, album and duration when available. Synced lyrics are saved next to the song."
-msgstr "LRCLIB recibe el título, el artista, el álbum y la duración si están disponibles. La letra sincronizada se guarda junto a la canción."
+msgctxt "EmptyLyrics"
+msgid "LRCLIB receives the title and artist, plus album and duration when available."
+msgstr "LRCLIB recibe el título y el artista, además del álbum y la duración si están disponibles."
+
+msgctxt "EmptyLyrics"
+msgid "Toa saves synced lyrics next to the song when possible."
+msgstr "Cuando es posible, Toa guarda la letra sincronizada junto a la canción."
+
+msgctxt "EmptyLyrics"
+msgid "Have a lyrics file?"
+msgstr "¿Tienes un archivo de letra?"
+
+msgctxt "EmptyLyrics"
+msgid "Open song folder"
+msgstr "Abrir carpeta de la canción"
+
+msgctxt "EmptyLyrics"
+msgid "Save it next to the song as “{}”."
+msgstr "Guárdalo junto a la canción con el nombre «{}»."
 
 msgctxt "AppWindow"
 msgid "No lyrics found online for this song."

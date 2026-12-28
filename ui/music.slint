@@ -57,7 +57,7 @@ export global Selection {
     callback favorite(bool);
     callback enqueue();
     callback add-to-list(string, bool);
-    callback reveal();
+    callback reveal(SongRef);
     callback remove-from-library(bool);
 
     public function open-menu(x: length, y: length) {
@@ -83,6 +83,8 @@ export global LyricsState {
     in property <bool> lyrics-synced: true;
     in property <bool> lyrics-loading: false;
     in property <string> lyrics-status;
+    // Empty for tracks without a local file.
+    in property <string> lyrics-file-name;
     callback seek-lyric(int);
     callback fetch-lyrics();
 }

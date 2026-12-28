@@ -1,12 +1,107 @@
 import { Theme } from "../theme.slint";
 import { Settings } from "../settings.slint";
 import { Nav, PlayerPane } from "../navigation.slint";
-import { Album, Music, LyricsState, Action, SongRef } from "../music.slint";
+import { Album, Music, LyricsState, Action, Selection, SongRef } from "../music.slint";
 import { Cover } from "../components/art.slint";
-import { Pressable, IconButton, LinkButton, PillButton, SectionTitle, TabButton } from "../components/controls.slint";
+import { Heading, Pressable, IconButton, LinkButton, PillButton, SectionTitle, TabButton } from "../components/controls.slint";
 import { IconName } from "../components/icons.slint";
 import { CoverList } from "../components/songs.slint";
 import { Reveal } from "../components/motion.slint";
+
+component LyricsHint inherits Text {
+    color: Theme.muted;
+    font-size: 15px;
+    line-height-factor: 1.2;
+    wrap: word-wrap;
+}
+
+component EmptyLyrics inherits Rectangle {
+    property <bool> local: Music.has-track && LyricsState.lyrics-file-name != "";
+
+    VerticalLayout {
+        x: 0;
+        width: min(root.width, 440px);
+        alignment: center;
+
+        // An accented line, like the current line in synced lyrics.
+        HorizontalLayout {
+            alignment: start;
+            Rectangle {
+                width: 58px;
+                height: 40px;
+                accessible-role: none;
+                Path {
+                    stroke: Theme.muted;
+                    stroke-line-cap: round;
+                    stroke-width: 4px;
+                    opacity: 0.5;
+                    commands: "M 2 8 H 28 M 2 32 H 18";
+                }
+                Path {
+                    stroke: Theme.accent;
+                    stroke-line-cap: round;
+                    stroke-width: 4px;
+                    commands: "M 2 20 H 34";
+                }
+                Path {
+                    fill: Theme.accent;
+                    commands: "M 42 5 Q 42 3 44 3 L 56 1 Q 58 1 58 3 V 8 L 46 10 V 30 C 46 40 30 42 30 34 C 30 29 36 27 42 27 Z";
+                }
+            }
+        }
+        Rectangle { height: 16px; }
+        Heading {
+            text: Music.has-track ? @tr("No lyrics yet") : @tr("Play a song to see lyrics");
+        }
+        if Music.has-track && Settings.offline: LyricsHint {
+            text: @tr("Turn off offline mode to search for lyrics online.");
+        }
+        if Music.has-track && !Settings.offline: VerticalLayout {
+            spacing: 14px;
+            padding-top: 16px;
+            if LyricsState.lyrics-status != "": LyricsHint {
+                color: Theme.ink;
+                text: LyricsState.lyrics-status;
+            }
+            HorizontalLayout {
+                alignment: start;
+                PillButton {
+                    text: LyricsState.lyrics-loading ? @tr("SearchView" => "Searching…") : @tr("Search lyrics online");
+                    primary: true;
+                    enabled: !LyricsState.lyrics-loading;
+                    clicked => { LyricsState.fetch-lyrics(); }
+                }
+            }
+            LyricsHint {
+                text: @tr("LRCLIB receives the title and artist, plus album and duration when available.")
+                    + (root.local ? " " + @tr("Toa saves synced lyrics next to the song when possible.") : "");
+            }
+        }
+        if root.local: VerticalLayout {
+            padding-top: 24px;
+            Rectangle { height: 1px; background: Theme.line; }
+            HorizontalLayout {
+                padding-top: 10px;
+                Text {
+                    text: @tr("Have a lyrics file?");
+                    font-size: 17px;
+                    font-weight: 600;
+                    color: Theme.ink;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                LinkButton {
+                    text: @tr("Open song folder");
+                    text-color: Theme.accent;
+                    clicked => { Selection.reveal(Music.now-playing); }
+                }
+            }
+            LyricsHint {
+                text: @tr("Save it next to the song as “{}”.", LyricsState.lyrics-file-name);
+            }
+        }
+    }
+}
 
 // Lyrics that scroll under soft top and bottom fades; the current line is in the accent.
 component Lyrics inherits Rectangle {
@@ -213,7 +308,7 @@ export component NowPlayingView inherits Rectangle {
         height: root.height - 120px;
 
         HorizontalLayout {
-            property <length> art-size: min(460px, root.height - 248px);
+            property <length> art-size: min(460px, root.height - 248px, root.width - 160px - 88px - 360px);
             spacing: 88px;
 
             VerticalLayout {
@@ -249,31 +344,8 @@ export component NowPlayingView inherits Rectangle {
 
             VerticalLayout {
                 horizontal-stretch: 1;
-                padding-top: 52px;
-                if LyricsState.lyrics.length == 0: VerticalLayout {
-                    alignment: start;
-                    spacing: 18px;
-                    SectionTitle {
-                        wrap: word-wrap;
-                        text: LyricsState.lyrics-status != "" ? LyricsState.lyrics-status
-                            : @tr("Place a matching .lrc file next to the song to see lyrics.");
-                    }
-                    if Music.has-track && !Settings.offline: Text {
-                        text: @tr("LRCLIB receives the title, artist, album and duration when available. Synced lyrics are saved next to the song.");
-                        color: Theme.muted;
-                        font-size: 14px;
-                        wrap: word-wrap;
-                    }
-                    if Music.has-track: HorizontalLayout {
-                        alignment: start;
-                        PillButton {
-                            text: Settings.offline ? @tr("OfflineSwitch" => "Offline mode")
-                                : LyricsState.lyrics-loading ? @tr("SearchView" => "Searching…") : @tr("Search lyrics online");
-                            enabled: !Settings.offline && !LyricsState.lyrics-loading;
-                            clicked => { LyricsState.fetch-lyrics(); }
-                        }
-                    }
-                }
+                padding-top: LyricsState.lyrics.length > 0 ? 52px : 0px;
+                if LyricsState.lyrics.length == 0: EmptyLyrics { vertical-stretch: 1; }
                 if LyricsState.lyrics.length > 0: Lyrics {
                     vertical-stretch: 1;
                 }
