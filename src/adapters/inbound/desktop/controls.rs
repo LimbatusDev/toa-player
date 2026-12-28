@@ -2,6 +2,7 @@ use super::{Action, AppWindow, Controller, Music, worker::Job};
 use slint::ComponentHandle;
 use std::{rc::Rc, time::Duration};
 use toa_core::ports::inbound::Command;
+use unicode_segmentation::UnicodeSegmentation;
 
 pub(super) fn adjacent_row(from: usize, move_up: bool) -> usize {
     if move_up {
@@ -82,20 +83,23 @@ impl Controller {
                 Command::Forward(by)
             });
         });
+        let lyrics = ui.global::<super::LyricsState>();
+        lyrics.on_letters(|line| {
+            super::catalog::model(line.graphemes(true).map(Into::into).collect())
+        });
         let c = self.clone();
-        ui.global::<super::LyricsState>()
-            .on_seek_lyric(move |index| {
-                if let Some(time) = c.lyrics.borrow().timestamp(index)
-                    && let Some(playback) = c.playback.visible()
-                {
-                    c.execute(Command::SeekVisible {
-                        play_id: playback.status().play_id,
-                        position: time,
-                    });
-                }
-            });
+        lyrics.on_seek_lyric(move |index| {
+            if let Some(time) = c.lyrics.borrow().timestamp(index)
+                && let Some(playback) = c.playback.visible()
+            {
+                c.execute(Command::SeekVisible {
+                    play_id: playback.status().play_id,
+                    position: time,
+                });
+            }
+        });
         let c = self.clone();
-        ui.global::<super::LyricsState>().on_fetch_lyrics(move || {
+        lyrics.on_fetch_lyrics(move || {
             if c.ui().global::<super::Settings>().get_offline() {
                 return;
             }

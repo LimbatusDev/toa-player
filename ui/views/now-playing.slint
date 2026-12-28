@@ -132,31 +132,55 @@ component EmptyLyrics inherits ScrollPane {
     }
 }
 
-// Reveal the already laid-out text without changing wrapping or seek targets.
-component LyricReveal inherits Rectangle {
-    in property <float> progress;
-    in property <length> text-width;
-    property <length> feather: 32px;
-    property <length> edge: (min(text-width, self.width) + feather) * progress;
+component LyricText inherits Text {
+    font-size: 30px;
+    font-weight: 700;
+    letter-spacing: -0.8px;
+}
 
-    Rectangle {
-        x: root.edge - root.feather;
-        // Overlap the solid part so fractional positions leave no hairline.
-        width: root.feather + 1px;
-        background: @linear-gradient(90deg, Theme.bg.transparentize(100%) 0%, Theme.bg 100%);
-    }
-    Rectangle {
-        x: root.edge;
-        width: max(0px, parent.width - self.x);
-        background: Theme.bg;
+// The diagonal passes through each point when x + y reaches the wavefront.
+// Keep the shaped text underneath so wrapping and seek targets never move.
+component LyricReveal inherits Rectangle {
+    in property <string> line;
+    in property <length> text-width;
+    in property <color> ink;
+    in property <length> edge;
+    in property <length> band;
+    property <length> span: max(1px, self.width + self.height);
+    property <float> start: (edge - band) / span;
+    property <float> end: (edge - band * 0.65) / span;
+    property <color> flash: ink == Theme.accent ? Theme.ink : Theme.accent;
+    accessible-role: none;
+    background: end <= 0 ? Theme.bg : start >= 1 ? transparent
+        : @linear-gradient(135deg, Theme.bg.transparentize(100%) max(0, start), Theme.bg min(1, end));
+
+    // Keep wrapped lines intact and bound the number of temporary glyphs.
+    if root.text-width <= root.width && root.line.character-count <= 96
+        && root.edge > 0px && root.edge < root.text-width + root.band + root.height / 2: HorizontalLayout {
+        x: 0;
+        width: root.text-width;
+        for letter in LyricsState.letters(root.line): Rectangle {
+            property <float> phase: clamp((root.edge - self.x - root.height / 2) / root.band, 0, 1);
+            preferred-width: glyph.preferred-width;
+            glyph := LyricText {
+                x: 0;
+                y: 6px * (1 - phase) * (1 - phase);
+                height: parent.height;
+                text: letter;
+                vertical-alignment: center;
+                color: root.ink.mix(root.flash, phase).with-alpha(min(1, phase * 3, (1 - phase) * 5));
+                accessible-role: none;
+            }
+        }
     }
 }
 
 // Lyrics that scroll under soft top and bottom fades; the current line is in the accent.
 component Lyrics inherits Rectangle {
     property <length> current-offset: 0px;
-    property <int> first-line;
+    property <length> band: 156px;
     property <float> reveal: LyricsState.reveal-result ? 0 : 1;
+    property <length> wavefront: reveal * (self.width + self.height + band);
     animate reveal { duration: Motion.expand; easing: linear; }
 
     // Defer the initial selection until wrapped rows have their final positions.
@@ -167,7 +191,6 @@ component Lyrics inherits Rectangle {
         triggered => {
             root.ready = true;
             if root.reveal == 0 {
-                root.first-line = max(0, LyricsState.current-lyric);
                 LyricsState.reveal-result = false;
             }
         }
@@ -196,6 +219,9 @@ component Lyrics inherits Rectangle {
             for line[i] in LyricsState.lyrics: Pressable {
                 label: line;
                 enabled: LyricsState.lyrics-synced;
+                property <length> top: self.y + flick.content-y;
+                property <color> ink: !LyricsState.lyrics-synced ? Theme.ink
+                    : i == LyricsState.current-lyric ? Theme.accent : Theme.muted;
                 property <bool> current: LyricsState.lyrics-synced && i == root.current-line;
                 changed current => {
                     if self.current { root.current-offset = self.y; }
@@ -209,20 +235,18 @@ component Lyrics inherits Rectangle {
                 VerticalLayout {
                     padding-top: 8px;
                     padding-bottom: 8px;
-                    phrase := Text {
+                    phrase := LyricText {
                         text: line;
-                        font-size: 30px;
-                        font-weight: 700;
-                        letter-spacing: -0.8px;
                         wrap: word-wrap;
-                        color: !LyricsState.lyrics-synced ? Theme.ink
-                            : i == LyricsState.current-lyric ? Theme.accent : Theme.muted;
+                        color: ink;
                     }
                 }
-                // Stagger nearby lines over the first half of one shared animation.
-                if abs(i - root.first-line) <= ceil(root.height / 48px) && root.reveal < 1: LyricReveal {
+                if root.reveal < 1 && top < root.height && top + self.height > 0px: LyricReveal {
+                    line: phrase.text;
                     text-width: phrase.preferred-width;
-                    progress: clamp(2 * root.reveal - min(1, abs(i - root.first-line) / 8), 0, 1);
+                    ink: parent.ink;
+                    edge: root.wavefront - top;
+                    band: root.band;
                 }
             }
         }

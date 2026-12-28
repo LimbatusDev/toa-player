@@ -87,6 +87,7 @@ export global LyricsState {
     in-out property <bool> reveal-result;
     // Empty for tracks without a local file.
     in property <string> lyrics-file-name;
+    pure callback letters(string) -> [string];
     callback seek-lyric(int);
     callback fetch-lyrics();
 }

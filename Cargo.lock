@@ -5937,6 +5937,7 @@ dependencies = [
  "tempfile",
  "toa-core",
  "tray-icon",
+ "unicode-segmentation",
  "ureq",
  "url",
  "walkdir",

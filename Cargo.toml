@@ -37,6 +37,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 symphonia = { version = "0.5.5", default-features = false, features = ["ogg", "isomp4"] }
 tempfile = "3"
+unicode-segmentation = "1"
 ureq = { version = "3.6", default-features = false, features = ["rustls", "json"] }
 url = "2"
 walkdir = "2"
