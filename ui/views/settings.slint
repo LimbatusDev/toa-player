@@ -16,11 +16,11 @@ export component SettingsView inherits ScrollPane {
     in-out property <int> language-index;
     callback language-changed(int);
 
-    Heading {
+    heading := Heading {
         text: @tr("Settings");
     }
 
-    Rectangle { height: 28px; }
+    gap := Rectangle { height: 28px; }
 
     HorizontalLayout {
         spacing: 44px;
@@ -90,7 +90,9 @@ export component SettingsView inherits ScrollPane {
 
             if Nav.settings-tab == SettingsTab.sources: SourceSettings {}
             if Nav.settings-tab == SettingsTab.podcasts: PodcastSettings {}
-            if Nav.settings-tab == SettingsTab.integrations: Integrations { }
+            if Nav.settings-tab == SettingsTab.integrations: Integrations {
+                available-height: root.height - root.top-padding - heading.preferred-height - gap.height - root.bottom-padding;
+            }
             if Nav.settings-tab == SettingsTab.playback: PlaybackSettings {}
             if Settings.supports-equalizer && Nav.settings-tab == SettingsTab.equalizer: EqualizerSettings {}
             if Nav.settings-tab == SettingsTab.appearance: AppearanceSettings {}

@@ -23,8 +23,17 @@ packages = {
 required = set()
 for target in tomllib.loads(Path("about.toml").read_text())["targets"]:
     tree = cargo(
-        "tree", "-p", "toa", "--target", target, "-e", "normal,no-proc-macro",
-        "--prefix", "none", "--format", "{p}",
+        "tree",
+        "-p",
+        "toa",
+        "--target",
+        target,
+        "-e",
+        "normal,no-proc-macro",
+        "--prefix",
+        "none",
+        "--format",
+        "{p}",
     )
     required.update(re.findall(r"^([\w-]+) v(\S+)", tree, re.MULTILINE))
 
@@ -54,6 +63,8 @@ print("Additional copyright and license notices")
 for notice, crates in supplements.items():
     print()
     for name, version in crates:
-        print(f"  {name} {version}  {packages[name, version]['repository'] or ''}".rstrip())
+        print(
+            f"  {name} {version}  {packages[name, version]['repository'] or ''}".rstrip()
+        )
     print()
     print("\n".join(line.rstrip() for line in notice.rstrip().splitlines()))

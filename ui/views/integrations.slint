@@ -1,7 +1,7 @@
 import { LineEdit } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { Settings, LinkInfo, LinkStatus } from "../settings.slint";
-import { LinkButton, PillButton, Pressable } from "../components/controls.slint";
+import { LinkButton, PillButton, Pressable, ScrollPane } from "../components/controls.slint";
 import { Divider } from "../components/settings-controls.slint";
 import { Icon, IconName } from "../components/icons.slint";
 import { Motion } from "../components/motion.slint";
@@ -96,6 +96,7 @@ component Credentials inherits VerticalLayout {
 
 component ServiceRow inherits VerticalLayout {
     in property <LinkInfo> info;
+    in property <bool> compact;
     property <bool> editing;
     property <bool> offline: Settings.offline;
     changed offline => { if root.offline { root.editing = false; } }
@@ -120,8 +121,8 @@ component ServiceRow inherits VerticalLayout {
         : status == LinkStatus.revoked ? @tr("Access expired. Disconnect and reconnect to authorize again.")
         : root.confirming ? @tr("Allow access in your browser, then confirm here.")
         : "";
-    padding-top: 20px;
-    spacing: 16px;
+    padding-top: compact ? 10px : 20px;
+    spacing: compact ? 8px : 16px;
     HorizontalLayout {
         spacing: 16px;
         VerticalLayout {
@@ -214,15 +215,28 @@ component PrivacyNote inherits VerticalLayout {
 }
 
 export component Integrations inherits VerticalLayout {
+    in property <length> available-height;
     property <bool> show-privacy;
+    property <length> pane-space: max(0px, available-height - gap.height - privacy.height);
     alignment: start;
-    if Settings.offline: Hint {
-        text: @tr("Offline mode is on. Turn it off to connect or resume sharing.");
+
+    // Only the service forms can overflow this pane. Privacy scrolls independently.
+    services := ScrollPane {
+        height: min(rows.preferred-height, max(0px, root.pane-space - (root.show-privacy ? 96px : 0px)));
+        padding-x: 12px;
+        top-padding: 0px;
+        bottom-padding: 0px;
+        rows := VerticalLayout {
+            if Settings.offline: Hint {
+                text: @tr("Offline mode is on. Turn it off to connect or resume sharing.");
+            }
+            for service in Settings.integrations: ServiceRow {
+                info: service;
+                compact: root.show-privacy && root.available-height < 520px;
+            }
+        }
     }
-    for service in Settings.integrations: ServiceRow {
-        info: service;
-    }
-    Rectangle { height: 10px; }
+    gap := Rectangle { height: 10px; }
     privacy := Pressable {
         label: @tr("Privacy and data sharing");
         accessible-expandable: true;
@@ -233,8 +247,8 @@ export component Integrations inherits VerticalLayout {
         background: self.hovered ? Theme.surface : transparent;
         animate background { duration: Motion.hover; easing: ease-out; }
         HorizontalLayout {
-            padding-left: 12px;
-            padding-right: 12px;
+            padding-left: 24px;
+            padding-right: 24px;
             spacing: 28px;
             VerticalLayout {
                 alignment: center;
@@ -258,21 +272,27 @@ export component Integrations inherits VerticalLayout {
             }
         }
     }
-    if root.show-privacy: VerticalLayout {
-        padding-top: 12px;
-        padding-left: 60px;
-        spacing: 16px;
-        PrivacyNote {
-            title: @tr("Song details");
-            text: @tr("Toa shares the current song only if it has title and artist tags. Last.fm and ListenBrainz also receive listening times, album and duration when available.");
-        }
-        PrivacyNote {
-            title: @tr("Discord activity");
-            text: @tr("Your activity settings control who can see the song, artist, album and playback progress.");
-        }
-        PrivacyNote {
-            title: @tr("Credentials and history");
-            text: @tr("Toa keeps account secrets in the system keyring and retries pending listens when online. Disconnecting clears pending listens for that service. The service keeps the history it already received.");
+    if root.show-privacy: ScrollPane {
+        height: min(notes.preferred-height, root.pane-space - services.height);
+        padding-x: 12px;
+        top-padding: 0px;
+        bottom-padding: 0px;
+        notes := VerticalLayout {
+            padding-top: 12px;
+            padding-left: 60px;
+            spacing: 16px;
+            PrivacyNote {
+                title: @tr("Song details");
+                text: @tr("Toa shares the current song only if it has title and artist tags. Last.fm and ListenBrainz also receive listening times, album and duration when available.");
+            }
+            PrivacyNote {
+                title: @tr("Discord activity");
+                text: @tr("Your activity settings control who can see the song, artist, album and playback progress.");
+            }
+            PrivacyNote {
+                title: @tr("Credentials and history");
+                text: @tr("Toa keeps account secrets in the system keyring and retries pending listens when online. Disconnecting clears pending listens for that service. The service keeps the history it already received.");
+            }
         }
     }
 }

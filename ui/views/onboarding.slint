@@ -4,7 +4,7 @@ import { Sources, SourceAction } from "../music.slint";
 import { Waves } from "../components/waves.slint";
 import { Cover } from "../components/art.slint";
 import { Logo, BrandMark, Wordmark } from "../components/brand.slint";
-import { PillButton, Pressable, TabButton, ScrollPane } from "../components/controls.slint";
+import { PillButton, Pressable, TabButton } from "../components/controls.slint";
 import { OfflineSwitch } from "../components/settings-controls.slint";
 import { Integrations } from "integrations.slint";
 import { Motion, Reveal } from "../components/motion.slint";
@@ -436,12 +436,10 @@ export component OnboardingView inherits Rectangle {
                     next => { Nav.finish-onboarding(); }
                 }
             }
-            ScrollPane {
+            VerticalLayout {
                 width: min(630px, root.available * 0.57);
-                padding-x: 12px;
-                top-padding: max(8px, (self.height - services.preferred-height) / 2);
-                bottom-padding: 8px;
-                services := Integrations {}
+                alignment: center;
+                Integrations { available-height: parent.height - 16px; }
             }
         }
     }
