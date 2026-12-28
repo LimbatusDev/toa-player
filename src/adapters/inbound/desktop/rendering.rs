@@ -1,6 +1,6 @@
 use super::{
     AppWindow, Controller, Music, Nav, RepeatMode, Screen, Selection, SongRef,
-    artwork::Artwork,
+    artwork::PlayingArtwork,
     format_time,
     worker::{QueueChange, Snapshot, Update},
 };
@@ -22,6 +22,7 @@ pub(super) struct PlaybackView {
     upcoming: Rc<VecModel<SongRef>>,
     elapsed: Cell<Option<(u64, Option<u64>)>>,
     tick_pending: Cell<bool>,
+    artwork: PlayingArtwork,
 }
 
 impl Controller {
@@ -190,11 +191,10 @@ impl PlaybackView {
             if rebuild || song != music.get_now_playing() || ui.get_track().is_empty() {
                 ui.set_track(track.title.as_str().into());
                 music.set_now_playing(song);
-                Artwork::select_playing(ui, track.cover.as_ref());
             }
-        } else {
-            Artwork::select_playing(ui, None);
         }
+        self.artwork
+            .select(ui, status.track.and_then(|track| track.cover.as_ref()));
         if ui.global::<Nav>().get_player_open() {
             ui.global::<Selection>().invoke_clear();
         }
