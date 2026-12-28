@@ -1,3 +1,4 @@
+import { Theme } from "../theme.slint";
 import { BrandMark } from "brand.slint";
 import { Pressable } from "controls.slint";
 import { Motion } from "motion.slint";
@@ -10,7 +11,8 @@ export component AboutMark inherits Pressable {
     width: self.height * 366 / 416;
     label: @tr("Replay logo animation");
     border-radius: 12px;
-    property <color> ink: self.hovered ? #0D3066 : #070B40;
+    property <color> ink: Theme.light ? (self.hovered ? #0D3066 : #070B40)
+        : (self.hovered ? #D5F7FF : #85E3FF);
     animate ink { duration: Motion.hover; }
     property <bool> shown;
     property <float> progress: shown ? 1 : 0;

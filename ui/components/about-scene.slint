@@ -1,7 +1,44 @@
+import { Theme } from "../theme.slint";
 import { AboutMark } from "about-mark.slint";
 import { Pressable } from "controls.slint";
 import { Icon, IconName } from "icons.slint";
 import { Motion } from "motion.slint";
+
+component Sky inherits Rectangle {
+    in property <length> unit;
+    in property <float> cycle;
+    accessible-role: none;
+    background: Theme.light
+        ? @linear-gradient(180deg, #42C4FF 0%, #95E2FF 31%, #FFEDCE 49%, #FFBD82 58%)
+        : @linear-gradient(180deg, #0B144F 0%, #18398B 32%, #546AC2 43%, #DE8CA3 53%, #FFBA82 58%);
+
+    if !Theme.light: Path {
+        viewbox-width: 300;
+        viewbox-height: 500;
+        stroke: #E2FBFFAA;
+        stroke-width: 1.6px;
+        stroke-line-cap: round;
+        commands: "M37 63h0.4M74 121h0.1M55 167h0.9M144 31h0.1M226 52h0.8M202 83h0.1M270 125h0.3M241 172h0.1";
+    }
+
+    // Breathe light into the sky every eight seconds. Keep the disc still.
+    Rectangle {
+        x: 174 * root.unit - self.width / 2;
+        y: 279 * root.unit - self.height / 2;
+        width: 204 * root.unit;
+        height: self.width;
+        Rectangle {
+            opacity: 0.56 + 0.18 * sin(root.cycle * 1080deg);
+            background: @radial-gradient(circle, #FFE494 22%, #FFD37D70 39%, #FFBA7100 70%);
+        }
+        Rectangle {
+            width: 68 * root.unit;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: Theme.light ? #FFFBDF : @linear-gradient(180deg, #FFF2C1, #FFAA78);
+        }
+    }
+}
 
 component Bird inherits Path {
     in property <angle> beat;
@@ -9,7 +46,7 @@ component Bird inherits Path {
     height: self.width * 0.7;
     viewbox-width: 20;
     viewbox-height: 14;
-    stroke: #114275;
+    stroke: Theme.light ? #114275 : #152157;
     stroke-width: 1.5px;
     stroke-line-cap: round;
     accessible-role: none;
@@ -114,10 +151,23 @@ export component AboutScene inherits Rectangle {
         y: (root.height - self.height) / 2;
         width: 300 * unit;
         height: 500 * unit;
-        Image {
+        Sky {
+            unit: scene.unit;
+            cycle: root.cycle;
+        }
+        landscape := Image {
             width: parent.width;
             height: parent.height;
             source: @image-url("../../assets/branding/toa-river.svg");
+            accessible-role: none;
+        }
+        // Tint only the land and water, leaving the sunset behind the ridges.
+        if !Theme.light: Image {
+            width: parent.width;
+            height: parent.height;
+            source: landscape.source;
+            colorize: #101458;
+            opacity: 0.42;
             accessible-role: none;
         }
 

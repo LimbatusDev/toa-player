@@ -1,12 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="300" height="500" viewBox="0 0 300 500">
   <defs>
-    <linearGradient id="sky" x2="0" y2="1">
-      <stop stop-color="#0CB6FF"/>
-      <stop offset=".44" stop-color="#6DDCFF"/>
-      <stop offset=".64" stop-color="#E0F5ED"/>
-    </linearGradient>
     <linearGradient id="water" x2="0" y2="1">
-      <stop stop-color="#C3F6FF"/>
+      <stop stop-color="#FFE3A7"/>
+      <stop offset=".18" stop-color="#B4F1FC"/>
       <stop offset=".55" stop-color="#43D7FF"/>
       <stop offset="1" stop-color="#0CB6FF"/>
     </linearGradient>
@@ -16,13 +12,12 @@
     </g>
   </defs>
 
-  <path fill="url(#sky)" d="M0 0H300V500H0Z"/>
+  <!-- The themed sky and sun sit behind this transparent foreground. -->
   <g fill="#FFF9EC" opacity=".48">
     <path d="M0 206Q19 196 48 206L89 210H0Z"/>
     <path d="M203 225Q226 221 248 221Q270 211 300 218V225Z"/>
     <path d="M219 200L250 198Q273 191 282 198L300 200Z"/>
   </g>
-  <circle cx="174" cy="279" r="34" fill="#FFF9DC"/>
 
   <!-- Successive ridges frame the narrow head of the river. -->
   <path fill="#68C5E7" d="M0 263L30 254L56 266L74 270Q91 262 98 265L130 280L149 277L166 287L185 288L205 276L227 278L241 260L274 253L300 256V339H0Z"/>
