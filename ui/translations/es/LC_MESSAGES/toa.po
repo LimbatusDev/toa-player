@@ -231,24 +231,24 @@ msgid "Search lyrics online"
 msgstr "Buscar letra en línea"
 
 msgctxt "EmptyLyrics"
-msgid "LRCLIB receives the title and artist, plus album and duration when available."
-msgstr "LRCLIB recibe el título y el artista, además del álbum y la duración si están disponibles."
+msgid "Searching sends the title and artist to LRCLIB, plus album and duration if available."
+msgstr "Al buscar, se envían a LRCLIB el título y el artista, además del álbum y la duración si están disponibles."
 
 msgctxt "EmptyLyrics"
-msgid "Toa saves synced lyrics next to the song when possible."
-msgstr "Cuando es posible, Toa guarda la letra sincronizada junto a la canción."
+msgid "Toa saves synced lyrics beside the song when possible."
+msgstr "Toa guarda la letra sincronizada junto a la canción cuando es posible."
 
 msgctxt "EmptyLyrics"
-msgid "Have a lyrics file?"
-msgstr "¿Tienes un archivo de letra?"
+msgid "Have an .lrc file?"
+msgstr "¿Tienes un archivo .lrc?"
 
 msgctxt "EmptyLyrics"
 msgid "Open song folder"
-msgstr "Abrir carpeta de la canción"
+msgstr "Abrir carpeta"
 
 msgctxt "EmptyLyrics"
-msgid "Save it next to the song as “{}”."
-msgstr "Guárdalo junto a la canción con el nombre «{}»."
+msgid "Save it as “{}” in the song’s folder."
+msgstr "Guárdalo como «{}» en la carpeta de la canción."
 
 msgctxt "AppWindow"
 msgid "No lyrics found online for this song."

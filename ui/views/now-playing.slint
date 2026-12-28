@@ -3,7 +3,7 @@ import { Settings } from "../settings.slint";
 import { Nav, PlayerPane } from "../navigation.slint";
 import { Album, Music, LyricsState, Action, Selection, SongRef } from "../music.slint";
 import { Cover } from "../components/art.slint";
-import { Heading, Pressable, IconButton, LinkButton, PillButton, SectionTitle, TabButton } from "../components/controls.slint";
+import { Heading, Pressable, IconButton, LinkButton, PillButton, ScrollPane, SectionTitle, TabButton } from "../components/controls.slint";
 import { IconName } from "../components/icons.slint";
 import { CoverList } from "../components/songs.slint";
 import { Reveal } from "../components/motion.slint";
@@ -15,66 +15,65 @@ component LyricsHint inherits Text {
     wrap: word-wrap;
 }
 
-component EmptyLyrics inherits Rectangle {
-    property <bool> local: Music.has-track && LyricsState.lyrics-file-name != "";
-
-    VerticalLayout {
+// An accented line, like the current line in synced lyrics.
+component LyricsMark inherits Rectangle {
+    width: 58px;
+    height: 40px;
+    accessible-role: none;
+    for length[i] in [28px, 34px, 20px]: Rectangle {
         x: 0;
-        width: min(root.width, 440px);
-        alignment: center;
+        y: 6px + i * 12px;
+        width: length;
+        height: 4px;
+        border-radius: 2px;
+        background: i == 1 ? Theme.accent : Theme.muted.transparentize(45%);
+    }
+    Path {
+        viewbox-width: 58;
+        viewbox-height: 40;
+        fill: Theme.accent;
+        commands: "M 42 5 Q 42 3 44 3 L 56 1 Q 58 1 58 3 V 8 L 46 10 V 30 C 46 40 30 42 30 34 C 30 29 36 27 42 27 Z";
+    }
+}
 
-        // An accented line, like the current line in synced lyrics.
+component EmptyLyrics inherits ScrollPane {
+    property <bool> local: Music.has-track && LyricsState.lyrics-file-name != "";
+    property <string> status: Settings.offline ? @tr("Turn off offline mode to search for lyrics online.") : LyricsState.lyrics-status;
+
+    padding-x: 6px;
+    top-padding: max(6px, (root.height - content.preferred-height) / 2);
+    bottom-padding: 6px;
+
+    content := VerticalLayout {
+        width: min(root.content-width - 8px, 440px);
         HorizontalLayout {
             alignment: start;
-            Rectangle {
-                width: 58px;
-                height: 40px;
-                accessible-role: none;
-                Path {
-                    stroke: Theme.muted;
-                    stroke-line-cap: round;
-                    stroke-width: 4px;
-                    opacity: 0.5;
-                    commands: "M 2 8 H 28 M 2 32 H 18";
-                }
-                Path {
-                    stroke: Theme.accent;
-                    stroke-line-cap: round;
-                    stroke-width: 4px;
-                    commands: "M 2 20 H 34";
-                }
-                Path {
-                    fill: Theme.accent;
-                    commands: "M 42 5 Q 42 3 44 3 L 56 1 Q 58 1 58 3 V 8 L 46 10 V 30 C 46 40 30 42 30 34 C 30 29 36 27 42 27 Z";
-                }
-            }
+            LyricsMark {}
         }
         Rectangle { height: 16px; }
         Heading {
             text: Music.has-track ? @tr("No lyrics yet") : @tr("Play a song to see lyrics");
         }
-        if Music.has-track && Settings.offline: LyricsHint {
-            text: @tr("Turn off offline mode to search for lyrics online.");
-        }
-        if Music.has-track && !Settings.offline: VerticalLayout {
+        if Music.has-track: VerticalLayout {
             spacing: 14px;
             padding-top: 16px;
-            if LyricsState.lyrics-status != "": LyricsHint {
-                color: Theme.ink;
-                text: LyricsState.lyrics-status;
+            if root.status != "": LyricsHint {
+                color: Settings.offline ? Theme.muted : Theme.ink;
+                text: root.status;
             }
-            HorizontalLayout {
+            if !Settings.offline: HorizontalLayout {
                 alignment: start;
                 PillButton {
                     text: LyricsState.lyrics-loading ? @tr("SearchView" => "Searching…") : @tr("Search lyrics online");
                     primary: true;
                     enabled: !LyricsState.lyrics-loading;
+                    opacity: !self.enabled ? 0.7 : self.pressed ? 0.8 : self.hovered ? 0.9 : 1;
                     clicked => { LyricsState.fetch-lyrics(); }
                 }
             }
-            LyricsHint {
-                text: @tr("LRCLIB receives the title and artist, plus album and duration when available.")
-                    + (root.local ? " " + @tr("Toa saves synced lyrics next to the song when possible.") : "");
+            if !Settings.offline: LyricsHint {
+                text: @tr("Searching sends the title and artist to LRCLIB, plus album and duration if available.")
+                    + (root.local ? " " + @tr("Toa saves synced lyrics beside the song when possible.") : "");
             }
         }
         if root.local: VerticalLayout {
@@ -82,11 +81,13 @@ component EmptyLyrics inherits Rectangle {
             Rectangle { height: 1px; background: Theme.line; }
             HorizontalLayout {
                 padding-top: 10px;
+                spacing: 16px;
                 Text {
-                    text: @tr("Have a lyrics file?");
+                    text: @tr("Have an .lrc file?");
                     font-size: 17px;
                     font-weight: 600;
                     color: Theme.ink;
+                    wrap: word-wrap;
                     vertical-alignment: center;
                     horizontal-stretch: 1;
                 }
@@ -97,7 +98,7 @@ component EmptyLyrics inherits Rectangle {
                 }
             }
             LyricsHint {
-                text: @tr("Save it next to the song as “{}”.", LyricsState.lyrics-file-name);
+                text: @tr("Save it as “{}” in the song’s folder.", LyricsState.lyrics-file-name);
             }
         }
     }
