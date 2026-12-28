@@ -58,6 +58,7 @@ Turn on **Settings → General → Offline mode** to pause internet requests.
 Read the [privacy notice](PRIVACY.md) ([Español](PRIVACY.es.md)) for details.
 
 [User guide](docs/user-guide.md) ·
+[Changelog](CHANGELOG.md) ·
 [Keyboard shortcuts](docs/user-guide.md#keyboard-shortcuts) ·
 [Accessibility](ACCESSIBILITY.md) ·
 [Report a bug or suggest a feature](https://github.com/LimbatusDev/toa-player/issues/new/choose)

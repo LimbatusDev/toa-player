@@ -183,10 +183,12 @@ and `v*` tags. To build the macOS DMG, Linux DEB/RPM and Windows executable,
 run [Package Toa](../.github/workflows/package.yml) on `main` and download
 the results from **Artifacts**.
 
-After CI passes, push an annotated `vMAJOR.MINOR.PATCH` tag matching the
-workspace version in `Cargo.toml`, for example `v0.1.0`. The
-[Linux packages workflow](../.github/workflows/linux-packages.yml) uses the
-tag message as release notes. Native Ubuntu 24.04 runners build six packages:
+Update the workspace version in `Cargo.toml`, refresh `Cargo.lock` and
+`THIRD-PARTY-NOTICES`, and add an entry to the [changelog](../CHANGELOG.md).
+Use that entry and the Linux download instructions as the message of an
+annotated `vMAJOR.MINOR.PATCH` tag matching the workspace version. After CI
+passes, push the tag. The [Linux packages workflow](../.github/workflows/linux-packages.yml)
+uses the tag message as release notes. Native Ubuntu 24.04 runners build six packages:
 
 | CPU | Ubuntu | Fedora | AppImage |
 | --- | --- | --- | --- |
