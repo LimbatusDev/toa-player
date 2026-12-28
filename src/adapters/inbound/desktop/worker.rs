@@ -223,8 +223,8 @@ impl Job {
                 schedule.after_playback(player);
                 Ok(())
             }
-            // Every committed edit replaces this list's Arc, even if two
-            // occurrences have the same ID. Other playlists stay valid.
+            // The name guards renames; the Arc guards changes to occurrences,
+            // even when two of them have the same ID.
             Job::VisiblePlaylist(name, rows, _)
                 if !player
                     .library()

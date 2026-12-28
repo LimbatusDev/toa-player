@@ -20,7 +20,7 @@ impl Library {
             PlaylistEdit::Create(..) | PlaylistEdit::Import(..) | PlaylistEdit::Rename(_)
         );
         let (old, title, entries) = match edit {
-            PlaylistEdit::Create(title, entries) => (None, title, entries),
+            PlaylistEdit::Create(title, entries) => (None, title, Arc::new(entries)),
             PlaylistEdit::Import(title, entries) => {
                 // The worker sees other imports even if the UI hasn't rendered them yet.
                 let base = title.trim();
@@ -30,7 +30,11 @@ impl Library {
                     candidate = format!("{base} ({n})");
                     n += 1;
                 }
-                (None, candidate, entries)
+                (None, candidate, Arc::new(entries))
+            }
+            PlaylistEdit::Rename(title) => {
+                let entries = lists.get(name).ok_or(PlaylistError::NotFound)?;
+                (Some(name), title, entries.clone())
             }
             _ => {
                 let entries = lists.get(name).ok_or(PlaylistError::NotFound)?;
@@ -40,9 +44,7 @@ impl Library {
                     return Ok(None);
                 }
                 let mut entries = entries.as_ref().clone();
-                let mut title = name.to_owned();
                 match edit {
-                    PlaylistEdit::Rename(new) => title = new,
                     PlaylistEdit::Append(songs) => entries.extend(songs),
                     PlaylistEdit::Move { from, to }
                         if from < entries.len() && to < entries.len() =>
@@ -55,7 +57,7 @@ impl Library {
                     }
                     _ => return Ok(None),
                 }
-                (Some(name), title, entries)
+                (Some(name), name.to_owned(), Arc::new(entries))
             }
         };
         let target = title.trim();
@@ -68,12 +70,13 @@ impl Library {
         let previous = old.map(|name| (name, lists[name].as_slice()));
         let entries = store
             .write_playlist(previous, Some((target, &entries)))?
+            .map(Arc::new)
             .unwrap_or(entries);
         let lists = Arc::make_mut(lists);
         if let Some(old) = old {
             lists.remove(old);
         }
-        lists.insert(target.to_owned(), entries.into());
+        lists.insert(target.to_owned(), entries);
         Ok(select.then(|| target.to_owned()))
     }
 }

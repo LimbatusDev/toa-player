@@ -136,9 +136,13 @@ fn playlist_selection_follows_only_committed_creates_and_renames() {
         (PlaylistAction::Create, " Third "),
         (PlaylistAction::Rename, " Renamed "),
     ] {
+        let old_rows = view.get_playlist_songs();
         view.invoke_edit_playlist(action, title.into(), 0);
         controller.handle(receive());
         assert_eq!(selected(), title.trim());
+        if action == PlaylistAction::Rename {
+            assert_eq!(old_rows, view.get_playlist_songs());
+        }
     }
     controller.submit(Job::Shutdown);
     handle.join().unwrap();

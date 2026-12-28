@@ -20,13 +20,16 @@ pub(super) struct Playlists {
 
 impl Playlists {
     pub fn needs_rebuild(&self, library: &Library, catalog: &Catalog) -> bool {
-        // Both lists are in BTreeMap order. A committed edit replaces only
-        // the affected Arc, including when SQLite rebased a concurrent append.
+        // Both lists are in BTreeMap order. A rename keeps the same rows
+        // under a new name, even when it moves in the sidebar.
         library.playlists.iter().any(|(name, ids)| {
             let unchanged = self
                 .lists
                 .binary_search_by(|(old, _)| old.cmp(name))
-                .is_ok_and(|i| Arc::ptr_eq(&self.lists[i].1, ids));
+                .map_or_else(
+                    |_| self.lists.iter().any(|(_, old)| Arc::ptr_eq(old, ids)),
+                    |i| Arc::ptr_eq(&self.lists[i].1, ids),
+                );
             !unchanged && ids.iter().any(|id| catalog.playlist_song(id).is_none())
         })
     }
@@ -74,11 +77,11 @@ impl Playlists {
                 .collect(),
         ));
         if !rebuilt
-            && let Some((name, rows)) = previous
+            && let Some((_, rows)) = previous
             && let Some((next, current)) = self.lists.get(index)
-            && name == *next
             && Arc::ptr_eq(&rows, current)
         {
+            self.selected.clone_from(next);
             view.set_playlist_index(index as i32);
             return false;
         }

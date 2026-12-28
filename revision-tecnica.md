@@ -17,6 +17,7 @@ Se revisaron 178 archivos Rust y Slint (33.626 líneas, incluidas las pruebas).
 | [x] | Media | 5. Evitar la doble decodificación de portadas descargadas | Bajo |
 | [x] | Media | 6. Reutilizar las agrupaciones del catálogo | Medio-alto |
 | [x] | Baja | 7. Centralizar las frecuencias y los límites del ecualizador | Bajo |
+| [x] | Media | 8. Reutilizar las entradas y las filas de Slint al renombrar | Bajo |
 | [ ] | Media | 8. Evitar que renombrar una lista reescriba todas sus entradas | Medio-alto |
 | [ ] | Baja | 9. Ampliar la verificación y actualizar las tareas de escritorio | Medio |
 
@@ -200,6 +201,11 @@ Evaluar un identificador estable (`playlists.id`, `playlist_entries.playlist_id`
 en la próxima migración. Verificar listas vacías, repetidos, orden, conflictos
 entre instancias y actualización de bases existentes. Conservar el guardado
 incremental de la cola.
+
+**Avance:** un cambio de nombre conserva el `Arc` de las entradas. Slint
+reutiliza las filas visibles y actualiza el nombre y la posición de la lista
+tras confirmar el cambio. Las ediciones de contenido siguen sustituyendo el
+`Arc`, para descartar acciones pendientes sobre filas obsoletas.
 
 ### 9. Verificación y mantenimiento
 
