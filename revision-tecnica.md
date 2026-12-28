@@ -11,6 +11,7 @@ Se revisaron 178 archivos Rust y Slint (33.626 líneas, incluidas las pruebas).
 | [x] | Alta | 1. Evitar acciones sobre otro episodio tras reordenar el feed | Bajo |
 | [x] | Alta | 2. Conservar la privacidad de los episodios al escanear y restaurar | Medio |
 | [ ] | Alta | 3. Sacar las operaciones de almacenamiento de podcasts del hilo de Slint | Alto |
+| [x] | Media | 3. Reutilizar los episodios al volver a seleccionar el mismo podcast | Bajo |
 | [x] | Media | 4. Separar los menús de podcasts y compartir la lógica de selección | Bajo |
 | [ ] | Baja | 4. Continuar la separación de filas y diálogos de podcasts | Bajo |
 | [x] | Media | 5. Evitar la doble decodificación de portadas descargadas | Bajo |
@@ -100,6 +101,13 @@ aplicación. Descartar respuestas obsoletas al cambiar de selección. Evaluar
 carga diferida de descripciones, reutilización de episodios y actualizaciones
 por fila. Conservar la búsqueda local en las notas y la detección de discos
 que vuelven a estar disponibles.
+
+**Avance:** al pulsar de nuevo sobre la suscripción activa se conservan los
+episodios y el índice de búsqueda. Se comprueba la disponibilidad de los
+archivos sin volver a leer y descifrar el feed. Con `podcast_timings`, la
+mediana pasó de 387,63 ms a 1,04 ms para 1.000 episodios sin descargas. El
+procesamiento inicial seguía tardando 771,88 ms. Cambiar a otro podcast
+todavía requiere consultar SQLite.
 
 ### 4. Vista de podcasts y duplicación
 

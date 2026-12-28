@@ -67,6 +67,7 @@ pub(super) struct Podcasts {
     podcasts: Vec<Podcast>,
     selected_index: Option<usize>,
     episodes: Vec<Episode>,
+    unavailable_downloads: HashSet<PathBuf>,
     episode_search: Vec<[String; 3]>,
     visible_episodes: Vec<usize>,
     episode_model: Rc<VecModel<EpisodeInfo>>,
@@ -95,6 +96,7 @@ impl Podcasts {
             podcasts: Vec::new(),
             selected_index: None,
             episodes: Vec::new(),
+            unavailable_downloads: HashSet::new(),
             episode_search: Vec::new(),
             visible_episodes: Vec::new(),
             episode_model: Rc::new(VecModel::default()),
@@ -118,7 +120,7 @@ impl Podcasts {
             .or_else(|| (!podcasts.is_empty()).then_some(0));
         // Publish the complete selection only after both reads succeed.
         let episodes = match selected {
-            Some(i) => self.load_episodes(&podcasts[i])?,
+            Some(i) => store.list_episodes(&podcasts[i].feed_url)?,
             None => Vec::new(),
         };
         self.podcasts = podcasts;
@@ -127,19 +129,22 @@ impl Podcasts {
         Ok(())
     }
 
-    fn load_episodes(&self, show: &Podcast) -> Result<Vec<Episode>, PodcastError> {
-        let store = self.store.as_ref().map_err(Clone::clone)?;
-        let mut episodes = store.list_episodes(&show.feed_url)?;
-        // An unavailable volume can return. Only explicit deletion should
-        // clear the persisted path. Check availability once per list load.
-        for ep in &mut episodes {
-            if let Some(path) = ep.local_path.as_ref()
-                && !path.is_file()
-            {
-                ep.local_path = None;
-            }
-        }
-        Ok(episodes)
+    fn check_downloads(&mut self) {
+        // Keep the original path so a remounted volume can be detected without
+        // rereading and decrypting the entire feed.
+        self.unavailable_downloads = self
+            .episodes
+            .iter()
+            .filter_map(|ep| ep.local_path.as_ref())
+            .filter(|path| !path.is_file())
+            .cloned()
+            .collect();
+    }
+
+    fn downloaded_path<'a>(&self, ep: &'a Episode) -> Option<&'a Path> {
+        ep.local_path
+            .as_deref()
+            .filter(|path| !self.unavailable_downloads.contains(*path))
     }
 
     fn selected_podcast(&self) -> Option<&Podcast> {
@@ -149,10 +154,16 @@ impl Podcasts {
     fn set_episodes(&mut self, episodes: Vec<Episode>) {
         self.episodes = episodes;
         self.episode_search.clear();
+        self.check_downloads();
     }
 
     fn select_podcast(&mut self, index: usize) -> Result<(), PodcastError> {
-        self.set_episodes(self.load_episodes(&self.podcasts[index])?);
+        if self.selected_index == Some(index) {
+            self.check_downloads();
+            return Ok(());
+        }
+        let store = self.store.as_ref().map_err(Clone::clone)?;
+        self.set_episodes(store.list_episodes(&self.podcasts[index].feed_url)?);
         self.selected_index = Some(index);
         Ok(())
     }
@@ -164,7 +175,7 @@ impl Podcasts {
     }
 
     fn build_episode_info(&self, ep: &Episode) -> EpisodeInfo {
-        let downloaded = ep.local_path.is_some();
+        let downloaded = self.downloaded_path(ep).is_some();
         let active_dl = self.download_for(ep);
         let downloading = active_dl.is_some();
         let download_progress = active_dl.map_or(-1.0, |dl| dl.progress);

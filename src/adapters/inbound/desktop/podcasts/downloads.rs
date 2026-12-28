@@ -50,7 +50,7 @@ impl Podcasts {
         row: i32,
     ) -> Option<Arc<Download>> {
         let ep = &self.episodes[self.episode_index_at(row)?];
-        if ep.local_path.is_some() || self.download_for(ep).is_some() {
+        if self.downloaded_path(ep).is_some() || self.download_for(ep).is_some() {
             return None;
         }
         let request = Arc::new(Download {
@@ -119,6 +119,7 @@ impl Podcasts {
                     .iter_mut()
                     .find(|ep| ep.podcast_url == *feed && ep.guid == *guid)
                 {
+                    self.unavailable_downloads.remove(&path);
                     ep.local_path = Some(path);
                 }
             }
@@ -133,7 +134,9 @@ impl Podcasts {
             return;
         };
         let ep = &self.episodes[i];
-        let Some(path) = &ep.local_path else { return };
+        let Some(path) = self.downloaded_path(ep) else {
+            return;
+        };
         if let Err(error) = fs::remove_file(path)
             && error.kind() != std::io::ErrorKind::NotFound
         {
