@@ -12,7 +12,7 @@ Se revisaron 178 archivos Rust y Slint (33.626 líneas, incluidas las pruebas).
 | [x] | Alta | 2. Conservar la privacidad de los episodios al escanear y restaurar | Medio |
 | [ ] | Alta | 3. Sacar las operaciones de almacenamiento de podcasts del hilo de Slint | Alto |
 | [ ] | Media | 4. Separar la vista de podcasts y compartir su lógica de selección | Bajo |
-| [ ] | Media | 5. Evitar la doble decodificación de portadas descargadas | Bajo |
+| [x] | Media | 5. Evitar la doble decodificación de portadas descargadas | Bajo |
 | [ ] | Media | 6. Reutilizar las agrupaciones del catálogo | Medio-alto |
 | [ ] | Baja | 7. Centralizar las frecuencias y los límites del ecualizador | Bajo |
 | [ ] | Media | 8. Evitar que renombrar una lista reescriba todas sus entradas | Medio-alto |

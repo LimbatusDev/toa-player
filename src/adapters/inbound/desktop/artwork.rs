@@ -202,8 +202,9 @@ pub(super) fn cached_pixels(
     dir: &Path,
     limit: u32,
 ) -> Option<SharedPixelBuffer<Rgba8Pixel>> {
-    let path = download::download_cover(url, dir)?;
-    Some(pixels(open_image(&path)?, limit))
+    let cover = download::cached_cover(url, dir)?;
+    let image = cover.decoded.or_else(|| open_image(&cover.path))?;
+    Some(pixels(image, limit))
 }
 
 fn decode(cover: &Cover, thumbnail: bool) -> Option<SharedPixelBuffer<Rgba8Pixel>> {

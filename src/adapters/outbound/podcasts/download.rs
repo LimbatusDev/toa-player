@@ -76,6 +76,16 @@ pub fn fetch_feed(
 }
 
 pub fn download_cover(artwork_url: &str, cache_dir: &Path) -> Option<PathBuf> {
+    Some(cached_cover(artwork_url, cache_dir)?.path)
+}
+
+pub struct CachedCover {
+    pub path: PathBuf,
+    /// A fresh download has already been decoded for validation.
+    pub decoded: Option<image::DynamicImage>,
+}
+
+pub fn cached_cover(artwork_url: &str, cache_dir: &Path) -> Option<CachedCover> {
     let url = artwork_url.trim();
     if !valid_url(url) {
         return None;
@@ -85,13 +95,19 @@ pub fn download_cover(artwork_url: &str, cache_dir: &Path) -> Option<PathBuf> {
     for ext in ["jpg", "png", "webp"] {
         let existing = cache_dir.join(format!("{hash}.{ext}"));
         if existing.is_file() {
-            return Some(existing);
+            return Some(CachedCover {
+                path: existing,
+                decoded: None,
+            });
         }
     }
     let bytes = fetch_bytes(url, COVER_BODY_LIMIT)?;
-    let format = image::guess_format(&bytes).ok()?;
-    // Verify it decodes cleanly before caching.
-    image::load_from_memory_with_format(&bytes, format).ok()?;
+    save_cover(cache_dir, &hash, &bytes)
+}
+
+fn save_cover(cache_dir: &Path, hash: &str, bytes: &[u8]) -> Option<CachedCover> {
+    let format = image::guess_format(bytes).ok()?;
+    let decoded = image::load_from_memory_with_format(bytes, format).ok()?;
     let ext = match format {
         image::ImageFormat::Png => "png",
         image::ImageFormat::WebP => "webp",
@@ -99,9 +115,12 @@ pub fn download_cover(artwork_url: &str, cache_dir: &Path) -> Option<PathBuf> {
     };
     let target = cache_dir.join(format!("{hash}.{ext}"));
     let mut tmp = tempfile::NamedTempFile::new_in(cache_dir).ok()?;
-    tmp.write_all(&bytes).ok()?;
+    tmp.write_all(bytes).ok()?;
     tmp.persist(&target).ok()?;
-    Some(target)
+    Some(CachedCover {
+        path: target,
+        decoded: Some(decoded),
+    })
 }
 
 pub fn fetch_preview_bytes(artwork_url: &str) -> Option<Vec<u8>> {
@@ -252,6 +271,26 @@ fn extension_from_url(url: &str) -> &'static str {
     } else {
         "mp3"
     }
+}
+
+#[test]
+fn cover_validation_returns_pixels_and_only_caches_complete_images() {
+    let dir = tempfile::tempdir().unwrap();
+    let url = "https://example.org/art.png";
+    let hash = format!("{:x}", md5::compute(url.as_bytes()));
+    let mut png = io::Cursor::new(Vec::new());
+    image::RgbaImage::new(20, 30)
+        .write_to(&mut png, image::ImageFormat::Png)
+        .unwrap();
+    let bytes = png.into_inner();
+    assert!(save_cover(dir.path(), &hash, &bytes[..12]).is_none());
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+    let fresh = save_cover(dir.path(), &hash, &bytes).unwrap();
+    assert_eq!(fresh.decoded.unwrap().into_rgba8().dimensions(), (20, 30));
+    let hit = cached_cover(url, dir.path()).unwrap();
+    assert!(hit.decoded.is_none());
+    assert_eq!(hit.path, fresh.path);
+    assert_eq!(fs::read(hit.path).unwrap(), bytes);
 }
 
 #[test]
