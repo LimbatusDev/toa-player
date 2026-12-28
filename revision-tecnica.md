@@ -193,7 +193,8 @@ Quedan por medir `release`, GPU y cargas de uso real.
 En una prueba temporal con 1.000 episodios, descripciones de 1 KiB y SQLite
 en memoria, procesar el resultado de una suscripción tardó **792,29 ms** y
 volver a seleccionar el podcast **382,39 ms**. Una ejecución, sin descarga
-de red ni acceso al llavero del usuario.
+de red ni acceso al llavero del usuario. La prueba manual `podcast_timings`
+repite el escenario y usa la mediana de siete selecciones.
 
 Ediciones medidas en otra prueba temporal, medianas de siete ejecuciones:
 

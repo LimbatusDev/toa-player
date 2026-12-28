@@ -28,6 +28,53 @@ fn subscribe(controller: &Controller, name: &str) {
 }
 
 #[test]
+#[ignore = "manual timing of podcast UI updates with 1,000 episodes in SQLite"]
+fn podcast_timings() {
+    use std::time::Instant;
+
+    let dir = tempfile::tempdir().unwrap();
+    let ui = test_window();
+    let (controller, _, _) = test_controller(&ui, &test_player(dir.path()));
+    let state = ui.global::<PodcastState>();
+    let mut result = feed("A");
+    let FeedFetch::Updated { feed, .. } = &mut result else {
+        unreachable!()
+    };
+    let mut sample = feed.episodes.pop().unwrap();
+    sample.description = "a".repeat(1024);
+    feed.episodes = (1..=1000)
+        .map(|i| {
+            let mut episode = sample.clone();
+            episode.guid = i.to_string();
+            episode.title = format!("Episode {i}");
+            episode.published_ts = i;
+            episode
+        })
+        .collect();
+    let start = Instant::now();
+    controller.handle_podcast_event(PodcastEvent::Subscribed {
+        feed_url: "A".into(),
+        result: Ok(result),
+        cover_path: None,
+    });
+    let subscribe = start.elapsed();
+    assert_eq!(state.get_episodes().row_count(), 1000);
+    let mut times = Vec::new();
+    for _ in 0..7 {
+        let start = Instant::now();
+        state.invoke_select_podcast(0);
+        times.push(start.elapsed());
+        assert_eq!(state.get_episodes().row_count(), 1000);
+        assert!(state.get_status_message().is_empty());
+    }
+    times.sort();
+    eprintln!(
+        "1k episodes: subscribe {subscribe:?}, reselect median {:?}",
+        times[3]
+    );
+}
+
+#[test]
 fn offline_mode_blocks_network_actions_but_keeps_local_episode_playback() {
     let dir = tempfile::tempdir().unwrap();
     let ui = test_window();
