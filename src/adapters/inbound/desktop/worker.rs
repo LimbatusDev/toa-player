@@ -64,6 +64,11 @@ pub(super) struct Update {
 impl Update {
     /// Detect committed changes, including edits made indirectly by a scan.
     fn refresh_library(&mut self, previous: &mut Arc<Library>, current: &Library) {
+        // A tick can only change the library through Library::played, which
+        // moves the new track to the front or leaves the history untouched.
+        if self.tick && previous.recent.first() == current.recent.first() {
+            return;
+        }
         self.favorites = !Arc::ptr_eq(&previous.favorites, &current.favorites);
         self.following = !Arc::ptr_eq(&previous.following, &current.following);
         self.playlists = !Arc::ptr_eq(&previous.playlists, &current.playlists);
@@ -156,7 +161,7 @@ pub(super) fn start(
             let Some(result) = job.apply(&mut player, &sender, &mut schedule, &mut update) else {
                 continue;
             };
-            if library.folders != player.library().folders {
+            if !update.tick && library.folders != player.library().folders {
                 watch(&player.library().folders);
             }
             update.refresh_library(&mut library, player.library());
@@ -309,6 +314,37 @@ impl Job {
             Job::Shutdown => return None,
         })
     }
+}
+
+#[test]
+#[ignore = "manual timing of library change detection during playback"]
+fn library_tick_timings() {
+    let current = Library {
+        recent: (0..100)
+            .map(|i| TrackId::Local(format!("Music/Artist {i}/Album {i}/track.flac").into()))
+            .collect(),
+        folders: vec!["Music".into()],
+        ..Default::default()
+    };
+    let mut previous = Arc::new(current.clone());
+    let mut times = Vec::new();
+    for _ in 0..51 {
+        let start = Instant::now();
+        for _ in 0..400 {
+            let mut update = Update {
+                tick: true,
+                ..Default::default()
+            };
+            update.refresh_library(&mut previous, std::hint::black_box(&current));
+            std::hint::black_box(update);
+        }
+        times.push(start.elapsed());
+    }
+    times.sort_unstable();
+    eprintln!(
+        "400 library checks, 100 recent tracks: median {:?}",
+        times[25]
+    );
 }
 
 #[test]

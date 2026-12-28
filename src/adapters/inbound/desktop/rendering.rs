@@ -28,14 +28,28 @@ pub(super) struct PlaybackView {
 impl Controller {
     pub(super) fn render(&self, snapshot: Snapshot, update: Update) {
         let ui = self.ui();
+        let status = snapshot.playback.status();
+        let previous = self.playback.replace(&snapshot.playback, update.tick);
+        self.podcasts.borrow_mut().playback(&status);
+        // End of queue can stop the device without changing the revision.
+        // Only uninterrupted playback can skip the transport and catalog.
+        if update.tick
+            && status.state == PlaybackState::Playing
+            && previous == Some((status.revision, PlaybackState::Playing))
+        {
+            self.lyrics
+                .borrow_mut()
+                .advance(&ui.global::<super::LyricsState>(), status.position);
+            self.playback.render_progress(&ui, &status, true);
+            return;
+        }
+        let previous = previous.map(|(revision, _)| revision);
         if let Some(settings) = update.catalogs {
             Self::show_catalogs(&ui, settings);
         }
         let music = ui.global::<Music>();
         let library = snapshot.library.as_ref();
-        let status = snapshot.playback.status();
         let queue = snapshot.playback.tracks();
-        let previous = self.playback.replace(&snapshot.playback, update.tick);
         let mut change = if previous.is_some_and(|r| r + 1 == status.revision) {
             update.change
         } else {
@@ -84,7 +98,6 @@ impl Controller {
             }
         }
         let track = status.track;
-        self.podcasts.borrow_mut().playback(&status);
         self.lyrics.borrow_mut().update(
             &ui.global::<super::LyricsState>(),
             &self.sender,
@@ -93,8 +106,7 @@ impl Controller {
         );
         let liked = track.is_some_and(|track| library.favorites.contains_key(&track.id));
         music.set_liked(liked);
-        let steady_tick = update.tick && previous == Some(status.revision);
-        self.playback.render_status(&ui, &status, steady_tick);
+        self.playback.render_status(&ui, &status);
         if rebuild || previous != Some(status.revision) {
             let catalog = self.catalog.borrow();
             self.playback
@@ -123,16 +135,16 @@ impl PlaybackView {
         !self.tick_pending.replace(true)
     }
 
-    fn replace(&self, snapshot: &PlaybackSnapshot, tick: bool) -> Option<u64> {
+    fn replace(&self, snapshot: &PlaybackSnapshot, tick: bool) -> Option<(u64, PlaybackState)> {
         if tick {
             self.tick_pending.set(false);
         }
         self.visible
             .replace(Some(snapshot.clone()))
-            .map(|p| p.status().revision)
+            .map(|p| (p.status().revision, p.status().state))
     }
 
-    fn render_status(&self, ui: &AppWindow, status: &PlaybackStatus<'_>, steady_tick: bool) {
+    fn render_status(&self, ui: &AppWindow, status: &PlaybackStatus<'_>) {
         let music = ui.global::<Music>();
         music.set_playing(status.state == PlaybackState::Playing);
         ui.set_can_stop(status.state != PlaybackState::Stopped);
@@ -143,12 +155,17 @@ impl PlaybackView {
             Repeat::Queue => RepeatMode::Queue,
             Repeat::Track => RepeatMode::Track,
         });
+        music.set_seekable(status.duration.is_some_and(|d| !d.is_zero()));
+        self.render_progress(ui, status, false);
+    }
+
+    fn render_progress(&self, ui: &AppWindow, status: &PlaybackStatus<'_>, steady_tick: bool) {
         let duration = status.duration.filter(|d| !d.is_zero());
         ui.set_near_end(
             duration
                 .is_some_and(|d| d.saturating_sub(status.position) <= Duration::from_millis(500)),
         );
-        if steady_tick && music.get_playing() && !ui.get_content_visible() {
+        if steady_tick && !ui.get_content_visible() {
             return;
         }
         let times = (status.position.as_secs(), duration.map(|d| d.as_secs()));
@@ -159,7 +176,7 @@ impl PlaybackView {
             }
             ui.set_elapsed(elapsed.into());
         }
-        music.set_seekable(duration.is_some());
+        let music = ui.global::<Music>();
         let progress = duration.map_or(0., |d| {
             (status.position.as_secs_f32() / d.as_secs_f32()).min(1.)
         });

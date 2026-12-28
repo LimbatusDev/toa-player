@@ -79,6 +79,14 @@ impl Lyrics {
         self.highlight(view);
     }
 
+    pub fn advance(&mut self, view: &LyricsState, position: Duration) {
+        // A pending lookup will use this position when it completes.
+        self.position = position;
+        if !self.times.is_empty() {
+            self.highlight(view);
+        }
+    }
+
     fn start_pending(&mut self) {
         if let (Some(worker), Some(request)) = (&self.worker, self.pending.take()) {
             self.loading = worker.send(request).is_ok();

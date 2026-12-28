@@ -188,6 +188,100 @@ fn playing_queue(names: &[&str]) -> Player<EndedOutput, Database> {
 }
 
 #[test]
+fn covered_ticks_keep_lyrics_and_end_detection_live_and_publish_the_final_stop() {
+    use std::sync::Arc;
+    use toa_core::ports::inbound::Command;
+
+    let ui = test_window();
+    let mut player = playing_queue(&["a.wav"]);
+    let (controller, _jobs, _events) = test_controller(&ui, &player);
+    let music = ui.global::<Music>();
+    let library = Arc::new(player.library().clone());
+    let tick = |player: &Player<_, _>| {
+        assert!(controller.playback.request_tick());
+        controller.render(
+            worker::Snapshot::capture(player, library.clone()),
+            worker::Update {
+                tick: true,
+                ..Default::default()
+            },
+        );
+    };
+    ui.set_window_shown(true);
+    player
+        .execute(Command::Seek(Duration::from_secs(25)))
+        .unwrap();
+    tick(&player);
+    assert_eq!(music.get_progress(), 0.25);
+    ui.set_window_occluded(true);
+    player
+        .execute(Command::Seek(Duration::from_millis(99_750)))
+        .unwrap();
+    tick(&player);
+    assert_eq!(music.get_progress(), 0.25);
+    assert!(ui.get_near_end());
+    controller.handle(Event::Lyrics(
+        "a.wav".into(),
+        vec![(Duration::from_secs(90), "Last line".into())],
+    ));
+    assert_eq!(ui.global::<LyricsState>().get_current_lyric(), 0);
+
+    player.tick().unwrap();
+    tick(&player);
+    assert!(!music.get_playing());
+    assert!(!ui.get_can_stop());
+    assert!(!ui.get_near_end());
+    assert_eq!(music.get_progress(), 0.);
+}
+
+#[test]
+#[ignore = "manual timing of steady playback updates on the UI thread"]
+fn playback_view_timings() {
+    use std::{sync::Arc, time::Instant};
+    use toa_core::ports::inbound::Command;
+
+    let ui = test_window();
+    let mut player = playing_queue(&["Music/Artist/Album/track.flac"]);
+    let (controller, _jobs, _events) = test_controller(&ui, &player);
+    let library = Arc::new(player.library().clone());
+    let samples: Vec<_> = (0..400)
+        .map(|i| {
+            player
+                .execute(Command::Seek(Duration::from_millis(i * 250)))
+                .unwrap();
+            player.playback_snapshot()
+        })
+        .collect();
+    ui.set_window_shown(true);
+    for covered in [false, true] {
+        ui.set_window_occluded(covered);
+        assert_eq!(ui.get_content_visible(), !covered);
+        let mut times = Vec::new();
+        for _ in 0..51 {
+            let start = Instant::now();
+            for playback in &samples {
+                controller.render(
+                    worker::Snapshot {
+                        playback: playback.clone(),
+                        library: library.clone(),
+                    },
+                    worker::Update {
+                        tick: true,
+                        ..Default::default()
+                    },
+                );
+            }
+            times.push(start.elapsed());
+        }
+        times.sort_unstable();
+        eprintln!(
+            "400 ticks, covered={covered}: median {:?}",
+            times[times.len() / 2]
+        );
+    }
+}
+
+#[test]
 fn favorites_and_playlist_additions_use_the_visible_track_and_queue() {
     use toa_core::{
         domain::{Track, TrackId},
