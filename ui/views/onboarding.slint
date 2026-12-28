@@ -439,9 +439,9 @@ export component OnboardingView inherits Rectangle {
             ScrollPane {
                 width: min(630px, root.available * 0.57);
                 padding-x: 12px;
-                top-padding: 18px;
-                bottom-padding: 18px;
-                Integrations {}
+                top-padding: max(8px, (self.height - services.preferred-height) / 2);
+                bottom-padding: 8px;
+                services := Integrations {}
             }
         }
     }

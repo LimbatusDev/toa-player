@@ -23,8 +23,8 @@ export global Settings {
     // an open setup form. Keep the existing translation contexts.
     pure public function integration-text(key: string) -> string {
         return key == "scrobble-profile" ? @tr("Integrations" => "Your profile can show what you play and when.")
-            : key == "listen-history" ? @tr("Integrations" => "Your listening history may be published as open data (CC0).")
-            : key == "rich-presence" ? @tr("Integrations" => "Show the current song and progress in your status.")
+            : key == "listen-history" ? @tr("Integrations" => "Your history may appear in public datasets (CC0).")
+            : key == "rich-presence" ? @tr("Integrations" => "Show what’s playing in your status.")
             : key == "api-key" ? @tr("Credentials" => "Last.fm API key")
             : key == "shared-secret" ? @tr("Credentials" => "Last.fm shared secret")
             : key == "user-token" ? @tr("Credentials" => "ListenBrainz user token")
@@ -32,7 +32,7 @@ export global Settings {
             : key == "get-api-key" ? @tr("Credentials" => "Get API key")
             : key == "get-token" ? @tr("Credentials" => "Get token")
             : key == "developer-portal" ? @tr("Credentials" => "Open developer portal")
-            : key == "waiting-for-app" ? @tr("ServiceRow" => "Waiting for Discord. Check the desktop app and application ID.")
+            : key == "waiting-for-app" ? @tr("ServiceRow" => "Waiting for Discord. Check the desktop app and ID.")
             : key;
     }
 

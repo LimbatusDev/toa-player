@@ -184,10 +184,12 @@ component ServiceRow inherits VerticalLayout {
         }
     }
     if root.editing && !Settings.offline: Credentials {
+        padding-left: 60px;
         info: root.info;
         finished => { root.editing = false; }
     }
     if root.confirming && !Settings.offline: HorizontalLayout {
+        padding-left: 60px;
         alignment: start;
         PillButton {
             primary: true;
@@ -233,7 +235,7 @@ export component Integrations inherits VerticalLayout {
         HorizontalLayout {
             padding-left: 12px;
             padding-right: 12px;
-            spacing: 12px;
+            spacing: 28px;
             VerticalLayout {
                 alignment: center;
                 OutlineIcon {
@@ -258,11 +260,11 @@ export component Integrations inherits VerticalLayout {
     }
     if root.show-privacy: VerticalLayout {
         padding-top: 12px;
-        padding-left: 44px;
+        padding-left: 60px;
         spacing: 16px;
         PrivacyNote {
             title: @tr("Song details");
-            text: @tr("Toa only shares songs tagged with a title and artist. Last.fm and ListenBrainz also receive listening times, album and duration when available.");
+            text: @tr("Toa shares the current song only if it has title and artist tags. Last.fm and ListenBrainz also receive listening times, album and duration when available.");
         }
         PrivacyNote {
             title: @tr("Discord activity");
@@ -270,7 +272,7 @@ export component Integrations inherits VerticalLayout {
         }
         PrivacyNote {
             title: @tr("Credentials and history");
-            text: @tr("Toa stores secrets in the system keyring and retries pending listens when online. Disconnecting clears pending listens for that service. The service keeps the history it already received.");
+            text: @tr("Toa keeps account secrets in the system keyring and retries pending listens when online. Disconnecting clears pending listens for that service. The service keeps the history it already received.");
         }
     }
 }

@@ -1019,8 +1019,8 @@ msgid "Offline. Saved listens will be retried."
 msgstr "Sin conexión. Se reintentará el envío de las escuchas guardadas."
 
 msgctxt "ServiceRow"
-msgid "Waiting for Discord. Check the desktop app and application ID."
-msgstr "Esperando a Discord. Revisa la aplicación de escritorio y el ID de aplicación."
+msgid "Waiting for Discord. Check the desktop app and ID."
+msgstr "Esperando a Discord. Revisa la app de escritorio y el ID."
 
 msgctxt "ServiceRow"
 msgid "Check your credentials and try again."
@@ -1076,15 +1076,15 @@ msgstr "Confirmar acceso"
 
 msgctxt "Integrations"
 msgid "Your profile can show what you play and when."
-msgstr "Tu perfil puede mostrar qué escuchas y cuándo."
+msgstr "Tu perfil puede mostrar qué oyes y cuándo."
 
 msgctxt "Integrations"
-msgid "Your listening history may be published as open data (CC0)."
-msgstr "Tu historial de escucha puede publicarse como datos abiertos (CC0)."
+msgid "Your history may appear in public datasets (CC0)."
+msgstr "Tu historial puede hacerse público (CC0)."
 
 msgctxt "Integrations"
-msgid "Show the current song and progress in your status."
-msgstr "Muestra la canción y el progreso en tu estado."
+msgid "Show what’s playing in your status."
+msgstr "Muestra en tu estado lo que suena."
 
 msgctxt "Integrations"
 msgid "Privacy and data sharing"
@@ -1095,8 +1095,8 @@ msgid "Song details"
 msgstr "Datos de las canciones"
 
 msgctxt "Integrations"
-msgid "Toa only shares songs tagged with a title and artist. Last.fm and ListenBrainz also receive listening times, album and duration when available."
-msgstr "Toa solo comparte canciones con etiquetas de título y artista. Last.fm y ListenBrainz también reciben la hora de escucha, el álbum y la duración cuando están disponibles."
+msgid "Toa shares the current song only if it has title and artist tags. Last.fm and ListenBrainz also receive listening times, album and duration when available."
+msgstr "Toa comparte la canción actual solo si tiene etiquetas de título y artista. Last.fm y ListenBrainz también reciben la hora de escucha, el álbum y la duración cuando están disponibles."
 
 msgctxt "Integrations"
 msgid "Discord activity"
@@ -1111,7 +1111,7 @@ msgid "Credentials and history"
 msgstr "Credenciales e historial"
 
 msgctxt "Integrations"
-msgid "Toa stores secrets in the system keyring and retries pending listens when online. Disconnecting clears pending listens for that service. The service keeps the history it already received."
+msgid "Toa keeps account secrets in the system keyring and retries pending listens when online. Disconnecting clears pending listens for that service. The service keeps the history it already received."
 msgstr "Toa guarda las claves en el llavero del sistema y reintenta los envíos pendientes cuando hay conexión. Al desconectar un servicio, Toa borra sus envíos pendientes. El servicio conserva el historial que ya recibió."
 
 msgctxt "SettingsView"
