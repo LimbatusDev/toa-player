@@ -1,5 +1,4 @@
 import { Music, PlaylistState, PlaylistAction } from "../music.slint";
-import { Nav } from "../navigation.slint";
 import { Theme } from "../theme.slint";
 import { Heading, IconButton, PillButton, Pressable, ListView, SectionTitle } from "../components/controls.slint";
 import { IconName } from "../components/icons.slint";
@@ -76,7 +75,7 @@ export component PlaylistsView inherits Rectangle {
         root.creating = false;
         root.renaming = false;
         root.confirming-delete = false;
-        Nav.editing = false;
+        new-playlist.focus();
     }
 
     function open-playlist-menu(index: int, abs-x: length, abs-y: length) {
@@ -113,7 +112,7 @@ export component PlaylistsView inherits Rectangle {
             }
             VerticalLayout {
                 alignment: center;
-                PillButton {
+                new-playlist := PillButton {
                     primary: true;
                     text: @tr("New playlist");
                     clicked => {

@@ -1,4 +1,3 @@
-import { Nav } from "../navigation.slint";
 import { Theme } from "../theme.slint";
 import { IconButton } from "controls.slint";
 import { IconName } from "icons.slint";
@@ -22,10 +21,7 @@ export component TextField inherits Rectangle {
     property <bool> revealed;
     property <float> raised: floating-label && (focused || text != "") ? 1 : 0;
     animate raised { duration: Motion.hover; easing: Motion.settle; }
-    changed focused => {
-        Nav.editing = root.focused;
-        if !root.focused { root.revealed = false; }
-    }
+    changed focused => { if !root.focused { root.revealed = false; } }
     changed enabled => { if !root.enabled { root.revealed = false; } }
 
     height: floating-label ? 54px : 44px;
@@ -88,16 +84,20 @@ export component TextField inherits Rectangle {
                     activated => { input.copy(); }
                 }
                 MenuItem { title: @tr("Paste"); activated => { input.paste(); } }
-                MenuItem { title: @tr("Select all"); activated => { input.select-all(); } }
+                MenuItem {
+                    title: @tr("Select all");
+                    enabled: root.text != "";
+                    activated => { input.select-all(); }
+                }
             }
             input := TextInput {
                 property <length> offset;
                 width: max(editor.width - self.text-cursor-width, self.preferred-width);
                 x: clamp(self.offset, editor.width - self.width - self.text-cursor-width, 0px);
-                y: 8px * root.raised;
+                y: 18px * root.raised;
                 height: editor.height - self.y;
                 vertical-alignment: center;
-                font-size: root.text-size;
+                font-size: root.secret && !root.revealed ? 12px : root.text-size;
                 color: Theme.ink;
                 selection-background-color: Theme.accent;
                 selection-foreground-color: Theme.bg;

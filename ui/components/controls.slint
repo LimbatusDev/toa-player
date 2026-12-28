@@ -71,6 +71,23 @@ export component Pressable inherits Rectangle {
     }
 }
 
+// Animate the path itself so the arrow also flips in the software renderer.
+export component Chevron inherits Path {
+    in property <float> progress;
+    width: 20px;
+    height: 20px;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    stroke: Theme.muted;
+    stroke-width: 1.7px;
+    stroke-line-cap: round;
+    stroke-line-join: round;
+    accessible-role: none;
+    MoveTo { x: 6; y: 9 + 6 * root.progress; }
+    LineTo { x: 12; y: 15 - 6 * root.progress; }
+    LineTo { x: 18; y: 9 + 6 * root.progress; }
+}
+
 export component Dropdown inherits Pressable {
     in property <[string]> model;
     in property <int> current-index;
@@ -107,19 +124,12 @@ export component Dropdown inherits Pressable {
         }
         VerticalLayout {
             alignment: center;
-            Path {
-                width: 14px;
-                height: 14px;
-                viewbox-width: 24;
-                viewbox-height: 24;
-                fill: transparent;
+            Chevron {
+                width: 16px;
+                height: 16px;
                 stroke: Theme.ink;
-                stroke-width: 2.2px;
-                stroke-line-cap: round;
-                stroke-line-join: round;
-                commands: "M 6 9 L 12 15 L 18 9";
-                transform-rotation: popup.is-open ? 180deg : 0deg;
-                animate transform-rotation { duration: Motion.exit; easing: Motion.settle; }
+                progress: popup.is-open ? 1 : 0;
+                animate progress { duration: Motion.exit; easing: Motion.settle; }
             }
         }
     }

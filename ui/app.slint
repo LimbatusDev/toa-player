@@ -219,7 +219,7 @@ export component AppWindow inherits Window {
                 }
                 return reject;
             }
-            if Nav.editing && !Nav.player-open && !Music.compact { return reject; }
+            if TextInputInterface.text-input-focused && !Nav.player-open && !Music.compact { return reject; }
             if event.text == Key.Space { Music.toggle-playback(); }
             else if event.text == Key.LeftArrow { Music.skip(-5); }
             else if event.text == Key.RightArrow { Music.skip(5); }

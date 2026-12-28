@@ -6,7 +6,7 @@ import { Cover } from "../components/art.slint";
 import { Heading, Pressable, IconButton, LinkButton, PillButton, ScrollPane, SectionTitle, TabButton } from "../components/controls.slint";
 import { IconName } from "../components/icons.slint";
 import { CoverList } from "../components/songs.slint";
-import { Reveal } from "../components/motion.slint";
+import { PopIn, Reveal } from "../components/motion.slint";
 
 component LyricsHint inherits Text {
     color: Theme.muted;
@@ -52,7 +52,7 @@ component LyricsInfoButton inherits IconButton {
         x: (root.width - self.width) / 2;
         y: root.height + 6px;
         close-policy: close-on-click-outside;
-        Rectangle {
+        PopIn {
             background: Theme.surface;
             border-radius: 12px;
             border-color: Theme.line;

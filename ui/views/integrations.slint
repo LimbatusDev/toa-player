@@ -1,7 +1,7 @@
 import { TextField } from "../components/text-field.slint";
 import { Theme } from "../theme.slint";
 import { Settings, LinkInfo, LinkStatus } from "../settings.slint";
-import { LinkButton, PillButton, Pressable, ScrollPane } from "../components/controls.slint";
+import { Chevron, LinkButton, PillButton, Pressable, ScrollPane } from "../components/controls.slint";
 import { Divider } from "../components/settings-controls.slint";
 import { Icon, IconName } from "../components/icons.slint";
 import { Expansion, Motion } from "../components/motion.slint";
@@ -155,7 +155,7 @@ component ServiceRow inherits VerticalLayout {
         }
         VerticalLayout {
             alignment: center;
-            PillButton {
+            setup := PillButton {
                 text: root.busy ? @tr("Connecting…") : root.linked ? @tr("Disconnect")
                     : root.editing || root.confirming ? @tr("Cancel") : @tr("Set up");
                 label: self.text + ": " + root.info.title;
@@ -169,6 +169,7 @@ component ServiceRow inherits VerticalLayout {
                     if root.linked || root.confirming {
                         Settings.disconnect(root.info.service);
                     } else {
+                        if root.editing { setup.focus(); }
                         root.editing = !root.editing;
                     }
                 }
@@ -206,7 +207,10 @@ component ServiceRow inherits VerticalLayout {
                 padding-bottom: root.spacing;
                 active: form.expanded;
                 info: root.info;
-                finished => { root.editing = false; }
+                finished => {
+                    setup.focus();
+                    root.editing = false;
+                }
             }
         }
         confirmation := Expansion {
@@ -293,10 +297,7 @@ export component Integrations inherits VerticalLayout {
             }
             VerticalLayout {
                 alignment: center;
-                OutlineIcon {
-                    commands: "M 6 9 L 12 15 L 18 9";
-                    transform-rotation: 180deg * details.progress;
-                }
+                Chevron { progress: details.progress; }
             }
         }
     }
