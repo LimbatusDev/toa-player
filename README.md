@@ -368,6 +368,12 @@ the tag. To verify a download, save `SHA256SUMS` in the same directory and
 run `sha256sum --check --ignore-missing SHA256SUMS` on Linux. Make an
 AppImage executable with `chmod +x` before running it.
 
+## Contributing
+
+See the [contributing guide](CONTRIBUTING.md) to report a bug, suggest a
+feature or open a pull request. Please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+To report a vulnerability privately, follow the [security policy](SECURITY.md).
+
 ## License
 
 Toa and `toa-core` are licensed under the [GNU General Public License,
