@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="500" viewBox="0 0 300 500">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#0CB6FF"/>
+      <stop offset=".44" stop-color="#6DDCFF"/>
+      <stop offset=".64" stop-color="#E0F5ED"/>
+    </linearGradient>
+    <linearGradient id="water" x2="0" y2="1">
+      <stop stop-color="#C3F6FF"/>
+      <stop offset=".55" stop-color="#43D7FF"/>
+      <stop offset="1" stop-color="#0CB6FF"/>
+    </linearGradient>
+    <g id="palm">
+      <path d="M-3 0Q-2-26 9-50Q2-27 2 0Z"/>
+      <path d="M9-49Q-1-51-9-41Q-7-51 5-52Q-5-55-15-50Q-8-59 6-54Q0-61-8-62Q4-64 10-54Q14-66 26-64Q17-61 13-53Q27-60 34-49Q23-55 15-51Q27-50 27-38Q21-48 13-48Q19-42 13-33Q14-42 9-49Z"/>
+    </g>
+  </defs>
+
+  <path fill="url(#sky)" d="M0 0H300V500H0Z"/>
+  <g fill="#FFF9EC" opacity=".48">
+    <path d="M0 206Q19 196 48 206L89 210H0Z"/>
+    <path d="M203 225Q226 221 248 221Q270 211 300 218V225Z"/>
+    <path d="M219 200L250 198Q273 191 282 198L300 200Z"/>
+  </g>
+  <circle cx="174" cy="279" r="34" fill="#FFF9DC"/>
+  <path fill="none" stroke="#114275" stroke-linecap="round" stroke-width="1.6"
+        d="M64 239q5-1 9 4q2-6 8-7M87 227q4 0 6 3q2-4 6-5M92 248q3-1 6 2q1-4 5-5"/>
+
+  <!-- Successive ridges frame the narrow head of the river. -->
+  <path fill="#68C5E7" d="M0 263L30 254L56 266L74 270Q91 262 98 265L130 280L149 277L166 287L185 288L205 276L227 278L241 260L274 253L300 256V339H0Z"/>
+  <path fill="#329FD7" d="M0 244Q27 245 43 261L60 266L76 279Q100 289 113 285Q127 283 143 294L170 300L190 294L212 282L228 280L254 266L300 262V345H0Z"/>
+  <path fill="#1679BC" d="M0 271Q22 268 46 285L81 292Q117 293 144 309L182 310Q205 300 214 288L228 282L236 264Q240 254 248 254L273 252Q287 242 300 243V367H0Z"/>
+  <path fill="#10599E" d="M0 282Q34 280 73 307L108 311L137 322L194 319Q220 301 242 302Q277 276 300 277V500H0Z"/>
+  <path fill="#103F85" d="M0 319Q35 311 73 328T154 348Q209 344 228 338Q253 322 300 307V500H0Z"/>
+  <path fill="#102969" d="M0 353Q28 344 76 368Q104 382 135 383L194 377Q238 357 300 359V500H0Z"/>
+
+  <!-- The widening bends echo the cutout in the play mark. -->
+  <path fill="url(#water)" d="M146 308C162 312 188 310 188 316C188 322 109 325 109 334C109 344 239 342 239 365C239 390 73 409 59 500H251C202 447 218 425 271 388C342 337 131 338 131 333C131 327 198 324 198 316C198 309 162 311 150 308Z"/>
+  <path fill="#FFF9DC" d="M165 312H183L177 313H165ZM169 315H192L187 316H170ZM172 318H188L182 319H166ZM150 323H166L159 324H145Z"/>
+  <path fill="#E2FBFF" d="M123 340Q139 344 171 345Q144 345 123 340ZM166 351Q226 356 228 364Q218 357 166 351ZM255 359Q277 372 212 403Q270 369 255 359ZM178 397Q110 429 101 454Q121 426 178 397ZM122 457Q99 478 94 500H85Q94 477 122 457Z"/>
+  <path fill="#0E4FA0" opacity=".44" d="M267 351Q311 369 233 411Q211 425 198 449Q201 427 236 402Q299 362 267 351ZM70 500Q83 464 110 437Q87 452 59 500Z"/>
+
+  <g fill="#0A1D56">
+    <use href="#palm" transform="translate(283 354) scale(-.62 .62)"/>
+    <use href="#palm" transform="translate(292 354) scale(.35)"/>
+    <path d="M300 339Q290 335 282 343Q269 342 264 347L251 347Q293 355 292 368L300 370ZM0 369Q13 359 29 370Q46 365 61 381Q98 379 124 407Q29 460 29 500H0ZM300 395Q272 397 251 422L217 436Q229 459 282 500H300Z"/>
+  </g>
+  <g fill="#070B40">
+    <use href="#palm" transform="translate(15 449) scale(1.58)"/>
+    <use href="#palm" transform="translate(63 438) scale(-.92 .92)"/>
+    <path d="M0 418Q12 407 32 424Q57 415 77 434Q94 429 102 441Q71 467 59 500H0ZM300 423Q275 419 265 439Q240 438 222 455Q253 465 271 500H300Z"/>
+  </g>
+</svg>
