@@ -4,9 +4,12 @@
 
 - [ ] Compare FemtoVG-WGPU and software rendering in release builds on the same hardware. Record the active renderer, display scale, frame times, CPU usage and memory while playing, scrolling, switching views and resizing the window.
 - [ ] Reduce redraws of the progress wave. Start with 10 FPS when only the playhead moves and 30 FPS in Now Playing. Keep dragging responsive and update the playhead immediately after a seek or track change.
-- [ ] Suspend decorative animations when the window is minimized or fully covered. Refresh the visible position when the window returns. Keep the playback timer running so tracks still advance automatically.
-- [ ] Profile cover loading during scrolling and track changes. Move slow image reads and decoding off the UI thread, and use thumbnails for small covers when available.
-- [ ] Compare development and release performance. Optimize rendering dependencies in the development profile if the improvement justifies the extra build time.
+- [x] Pause the spectrum and About animation when the window is hidden or minimized. Keep the [playback timer](ui/app.slint) running so tracks advance automatically.
+- [ ] Suspend the remaining decorative animations when the window is minimized. Handle fully covered windows and refresh the visible position when the window returns.
+- [x] [Load and decode covers in the background](src/adapters/inbound/desktop/artwork.rs). Use thumbnails for small covers and fall back to the full image when necessary.
+- [ ] Profile cover loading during scrolling and track changes with a real library.
+- [x] Compare the development and release profiles using the [manual timings](docs/development.md#check-your-changes), including Slint software rendering.
+- [ ] Measure the build time and rendering impact of optimizing rendering dependencies in the development profile.
 
 ## Animations
 
@@ -17,6 +20,7 @@
 
 ## Windows and compact player
 
-- [ ] Remember the size and position of each window mode separately. Restore the maximized state when leaving compact mode and keep the window on screen when monitors or display scales change.
-- [ ] Add a keyboard shortcut to toggle compact mode and an optional always-on-top setting where the window manager supports it.
-- [ ] Let users close the window to the system tray and use the tray menu to restore the window, control playback or quit the app.
+- [x] [Restore the main window](src/adapters/inbound/desktop/window.rs) to its previous size, maximized state or full-screen mode when leaving compact mode.
+- [ ] Remember window geometry for each mode across launches. Keep windows on screen when monitors or display scales change.
+- [x] Toggle compact mode with `Ctrl+Shift+M` (`⌘⇧M` on macOS). Offer an always-on-top setting where supported and the [compositor menu on Wayland](docs/user-guide.md#linux-desktop-tips).
+- [x] Allow closing to the system tray when a tray is available. Use the [tray menu](src/adapters/inbound/desktop/tray.rs) to restore the window, control playback or quit.

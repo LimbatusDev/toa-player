@@ -21,7 +21,7 @@ Se revisaron 178 archivos Rust y Slint (33.626 líneas, incluidas las pruebas).
 | [x] | Media | 8. Evitar que renombrar una lista reescriba todas sus entradas | Medio-alto |
 | [x] | Baja | 9. Incluir macOS en las comprobaciones de CI | Bajo |
 | [x] | Baja | 9. Comparar las seis mediciones en desarrollo y `release` | Bajo |
-| [ ] | Baja | 9. Actualizar las tareas de escritorio | Bajo |
+| [x] | Baja | 9. Actualizar las tareas de escritorio | Bajo |
 
 ## Arquitectura que conviene conservar
 
@@ -236,8 +236,10 @@ el esquema 9; para volver atrás hace falta una copia previa de la base.
   Fedora, especialmente por las integraciones específicas de plataforma.
   La matriz nativa incluye `macos-15`, la misma imagen del flujo de
   empaquetado, y ejecuta Clippy, pruebas y compilación.
-- Revisar [improvements.md](improvements.md): la carga de portadas en segundo
-  plano y varias funciones de bandeja ya estaban implementadas.
+- En [improvements.md](improvements.md) quedaron marcadas la carga de portadas
+  en segundo plano, las funciones de bandeja, los controles del minirreproductor,
+  la restauración de la ventana y la pausa de animaciones ya implementadas.
+  Las mediciones y funciones de escritorio pendientes tienen entradas propias.
 - Incorporar regresiones para los dos fallos y mediciones repetibles para
   podcasts y listas. Comparar perfiles de desarrollo y `release` en el mismo
   equipo antes de fijar objetivos.
