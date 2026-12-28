@@ -70,7 +70,7 @@ component Credentials inherits VerticalLayout {
         text <=> root.key;
         placeholder: Settings.integration-text(root.info.key-label);
         floating-label: true;
-        init => { self.focus(); }
+        auto-focus: root.active;
     }
     if root.info.secret-label != "": TextField {
         enabled: root.active;
@@ -78,7 +78,7 @@ component Credentials inherits VerticalLayout {
         secret: true;
         placeholder: Settings.integration-text(root.info.secret-label);
         floating-label: true;
-        init => { if root.info.key-label == "" { self.focus(); } }
+        auto-focus: root.active && root.info.key-label == "";
     }
     HorizontalLayout {
         spacing: 12px;

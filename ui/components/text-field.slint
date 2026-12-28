@@ -8,6 +8,7 @@ export component TextField inherits Rectangle {
     in property <string> placeholder;
     in property <string> label: placeholder;
     in property <bool> enabled: true;
+    in property <bool> auto-focus;
     in property <bool> secret;
     in property <bool> floating-label;
     in property <length> text-size: 15px;
@@ -19,10 +20,14 @@ export component TextField inherits Rectangle {
     forward-focus: input;
 
     property <bool> revealed;
+    property <bool> masked: secret && !revealed;
     property <float> raised: floating-label && (focused || text != "") ? 1 : 0;
     animate raised { duration: Motion.hover; easing: Motion.settle; }
-    changed focused => { if !root.focused { root.revealed = false; } }
-    changed enabled => { if !root.enabled { root.revealed = false; } }
+    init => { if root.auto-focus { input.focus(); } }
+    // A form can reopen before its closing animation has finished.
+    changed auto-focus => { if root.auto-focus { input.focus(); } }
+    property <bool> can-reveal: secret && enabled && focused && text != "";
+    changed can-reveal => { if !root.can-reveal { root.revealed = false; } }
 
     height: floating-label ? 54px : 44px;
     border-radius: 12px;
@@ -97,13 +102,13 @@ export component TextField inherits Rectangle {
                 y: 18px * root.raised;
                 height: editor.height - self.y;
                 vertical-alignment: center;
-                font-size: root.secret && !root.revealed ? 12px : root.text-size;
+                font-size: root.masked ? 12px : root.text-size;
                 color: Theme.ink;
                 selection-background-color: Theme.accent;
                 selection-foreground-color: Theme.bg;
                 enabled: root.enabled;
                 single-line: true;
-                input-type: root.secret && !root.revealed ? InputType.password : InputType.text;
+                input-type: root.masked ? InputType.password : InputType.text;
                 accessible-label: root.label;
                 accessible-placeholder-text: root.placeholder;
                 cursor-position-changed(pos) => {

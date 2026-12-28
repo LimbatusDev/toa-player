@@ -83,6 +83,8 @@ export global LyricsState {
     in property <bool> lyrics-synced: true;
     in property <bool> lyrics-loading: false;
     in property <string> lyrics-status;
+    // Consumed once, when the online result is first shown.
+    in-out property <bool> reveal-result;
     // Empty for tracks without a local file.
     in property <string> lyrics-file-name;
     callback seek-lyric(int);

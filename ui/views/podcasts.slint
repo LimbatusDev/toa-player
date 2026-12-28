@@ -917,7 +917,7 @@ export component PodcastDialogs inherits Rectangle {
                             height: 42px;
                             text <=> root.search-query;
                             placeholder: @tr("PodcastsView" => "Search podcasts in iTunes Store…");
-                            init => { self.focus(); }
+                            auto-focus: true;
                             accepted => {
                                 if root.search-query != "" && !PodcastState.searching {
                                     PodcastState.search-itunes(root.search-query);
@@ -992,7 +992,7 @@ export component PodcastDialogs inherits Rectangle {
                         floating-label: true;
                         text <=> root.feed-url;
                         placeholder: @tr("PodcastsView" => "RSS feed URL (https://…)");
-                        init => { self.focus(); }
+                        auto-focus: true;
                         accepted => {
                             if root.feed-url != "" && !PodcastState.subscribing {
                                 PodcastState.subscribe-feed(root.feed-url, "");

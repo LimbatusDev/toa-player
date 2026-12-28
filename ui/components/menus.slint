@@ -98,7 +98,10 @@ export component MenuOverlay inherits FocusScope {
         }
         return reject;
     }
-    if root.dim: Rectangle { background: #02041C99; }
+    if root.dim: PopIn {
+        background: #02041C99;
+        transform-scale: 1;
+    }
     TouchArea {
         clicked => { root.dismiss(); }
         pointer-event(event) => {

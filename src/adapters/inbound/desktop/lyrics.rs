@@ -57,6 +57,7 @@ impl Lyrics {
             self.times.clear();
             self.online_loading = false;
             view.set_lyrics(Default::default());
+            view.set_reveal_result(false);
             view.set_lyrics_synced(true);
             view.set_lyrics_loading(self.worker.is_some() && track.is_some());
             view.set_lyrics_status(Default::default());
@@ -142,7 +143,10 @@ impl Lyrics {
         let view = ui.global::<LyricsState>();
         view.set_lyrics_loading(false);
         match outcome {
-            Ok(lyrics) => self.display(&view, lyrics),
+            Ok(lyrics) => {
+                self.display(&view, lyrics);
+                view.set_reveal_result(true);
+            }
             Err(LookupError::MissingTags) => view.set_lyrics_status(ui.get_lyrics_missing_tags()),
             Err(LookupError::NotFound) => {
                 view.set_lyrics_status(ui.get_lyrics_not_found());

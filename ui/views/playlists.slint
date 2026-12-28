@@ -71,11 +71,11 @@ export component PlaylistsView inherits Rectangle {
     property <bool> modal-open: creating || renaming || confirming-delete;
 
     function close-overlays() {
+        if root.modal-open { new-playlist.focus(); }
         root.menu-open = false;
         root.creating = false;
         root.renaming = false;
         root.confirming-delete = false;
-        new-playlist.focus();
     }
 
     function open-playlist-menu(index: int, abs-x: length, abs-y: length) {
@@ -332,7 +332,7 @@ export component PlaylistsView inherits Rectangle {
                 TextField {
                     text <=> root.draft-name;
                     placeholder: @tr("Playlist name");
-                    init => { self.focus(); }
+                    auto-focus: true;
                     accepted => {
                         if root.draft-name != "" {
                             if root.creating {

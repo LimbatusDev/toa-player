@@ -6,7 +6,7 @@ import { Cover } from "../components/art.slint";
 import { Heading, Pressable, IconButton, LinkButton, PillButton, ScrollPane, SectionTitle, TabButton } from "../components/controls.slint";
 import { IconName } from "../components/icons.slint";
 import { CoverList } from "../components/songs.slint";
-import { PopIn, Reveal } from "../components/motion.slint";
+import { Motion, PopIn, Reveal } from "../components/motion.slint";
 
 component LyricsHint inherits Text {
     color: Theme.muted;
@@ -132,15 +132,45 @@ component EmptyLyrics inherits ScrollPane {
     }
 }
 
+// Reveal the already laid-out text without changing wrapping or seek targets.
+component LyricReveal inherits Rectangle {
+    in property <float> progress;
+    in property <length> text-width;
+    property <length> feather: 32px;
+    property <length> edge: (min(text-width, self.width) + feather) * progress;
+
+    Rectangle {
+        x: root.edge - root.feather;
+        // Overlap the solid part so fractional positions leave no hairline.
+        width: root.feather + 1px;
+        background: @linear-gradient(90deg, Theme.bg.transparentize(100%) 0%, Theme.bg 100%);
+    }
+    Rectangle {
+        x: root.edge;
+        width: max(0px, parent.width - self.x);
+        background: Theme.bg;
+    }
+}
+
 // Lyrics that scroll under soft top and bottom fades; the current line is in the accent.
 component Lyrics inherits Rectangle {
     property <length> current-offset: 0px;
+    property <int> first-line;
+    property <float> reveal: LyricsState.reveal-result ? 0 : 1;
+    animate reveal { duration: Motion.expand; easing: linear; }
+
     // Defer the initial selection until wrapped rows have their final positions.
     property <bool> ready;
     Timer {
         interval: 16ms;
         running: !root.ready;
-        triggered => { root.ready = true; }
+        triggered => {
+            root.ready = true;
+            if root.reveal == 0 {
+                root.first-line = max(0, LyricsState.current-lyric);
+                LyricsState.reveal-result = false;
+            }
+        }
     }
     property <int> current-line: ready ? LyricsState.current-lyric : -1;
     changed current-line => {
@@ -179,7 +209,7 @@ component Lyrics inherits Rectangle {
                 VerticalLayout {
                     padding-top: 8px;
                     padding-bottom: 8px;
-                    Text {
+                    phrase := Text {
                         text: line;
                         font-size: 30px;
                         font-weight: 700;
@@ -188,6 +218,11 @@ component Lyrics inherits Rectangle {
                         color: !LyricsState.lyrics-synced ? Theme.ink
                             : i == LyricsState.current-lyric ? Theme.accent : Theme.muted;
                     }
+                }
+                // Stagger nearby lines over the first half of one shared animation.
+                if abs(i - root.first-line) <= ceil(root.height / 48px) && root.reveal < 1: LyricReveal {
+                    text-width: phrase.preferred-width;
+                    progress: clamp(2 * root.reveal - min(1, abs(i - root.first-line) / 8), 0, 1);
                 }
             }
         }
