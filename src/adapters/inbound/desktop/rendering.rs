@@ -11,7 +11,7 @@ use std::{
     time::Duration,
 };
 use toa_core::{
-    application::PlaybackSnapshot,
+    application::{Library, PlaybackSnapshot},
     domain::{PlaybackState, PlaybackStatus, Repeat, TrackId},
 };
 
@@ -26,7 +26,7 @@ pub(super) struct PlaybackView {
 }
 
 impl Controller {
-    pub(super) fn render(&self, snapshot: Snapshot, update: Update) {
+    pub(super) fn render(&self, snapshot: Snapshot, mut update: Update) {
         let ui = self.ui();
         let status = snapshot.playback.status();
         let previous = self.playback.replace(&snapshot.playback, update.tick);
@@ -44,36 +44,72 @@ impl Controller {
             return;
         }
         let previous = previous.map(|(revision, _)| revision);
-        if let Some(settings) = update.catalogs {
-            Self::show_catalogs(&ui, settings);
+        // An incremental queue edit is valid only against its immediate predecessor.
+        if previous.is_none_or(|r| r + 1 != status.revision) {
+            update.change = QueueChange::Reset;
         }
+        let rebuild = self.rebuild_catalog(&ui, &snapshot, previous, &update);
+        let change = if rebuild {
+            QueueChange::Reset
+        } else {
+            std::mem::take(&mut update.change)
+        };
+        let library = snapshot.library.as_ref();
+        self.render_collections(&ui, library, update, rebuild);
+        self.lyrics.borrow_mut().update(
+            &ui.global::<super::LyricsState>(),
+            &self.sender,
+            status.track,
+            status.position,
+        );
         let music = ui.global::<Music>();
+        music.set_liked(
+            status
+                .track
+                .is_some_and(|t| library.favorites.contains_key(&t.id)),
+        );
+        self.playback.render_status(&ui, &status);
+        if rebuild || previous != Some(status.revision) {
+            let catalog = self.catalog.borrow();
+            self.playback
+                .render_queue(&ui, &snapshot.playback, &catalog, change, rebuild);
+            catalog.recent(&music, library);
+        }
+    }
+
+    fn rebuild_catalog(
+        &self,
+        ui: &AppWindow,
+        snapshot: &Snapshot,
+        previous: Option<u64>,
+        update: &Update,
+    ) -> bool {
         let library = snapshot.library.as_ref();
         let queue = snapshot.playback.tracks();
-        let mut change = if previous.is_some_and(|r| r + 1 == status.revision) {
-            update.change
-        } else {
-            QueueChange::Reset
-        };
-        let library_changed = !self.catalog.borrow().is_current(library);
+        let status = snapshot.playback.status();
+        let mut catalog = self.catalog.borrow_mut();
+        let library_changed = !catalog.is_current(library);
         let rebuild = previous.is_none()
             || library_changed
-            || (update.playlists
-                && self
-                    .playlists
-                    .borrow()
-                    .needs_rebuild(library, &self.catalog.borrow()))
+            || (update.playlists && self.playlists.borrow().needs_rebuild(library, &catalog))
             || (previous != Some(status.revision)
-                && change.needs_rebuild(&self.catalog.borrow(), queue, status.upcoming));
-        if rebuild {
-            if library_changed {
-                self.catalog
-                    .borrow_mut()
-                    .index_library(library, &self.sender);
-            }
-            self.catalog.borrow_mut().rebuild(&ui, library, queue);
-            change = QueueChange::Reset;
+                && update
+                    .change
+                    .needs_rebuild(&catalog, queue, status.upcoming));
+        if library_changed {
+            catalog.index_library(library, &self.sender);
         }
+        if rebuild {
+            catalog.rebuild(ui, library, queue);
+        }
+        rebuild
+    }
+
+    fn render_collections(&self, ui: &AppWindow, library: &Library, update: Update, rebuild: bool) {
+        if let Some(settings) = update.catalogs {
+            Self::show_catalogs(ui, settings);
+        }
+        let music = ui.global::<Music>();
         let screen = ui.global::<Nav>().get_screen();
         if update.favorites && screen == Screen::Favorites {
             ui.global::<Selection>().invoke_clear();
@@ -96,22 +132,6 @@ impl Controller {
             if changed && screen == Screen::Playlists && !ui.global::<Nav>().get_player_open() {
                 ui.global::<Selection>().invoke_clear();
             }
-        }
-        let track = status.track;
-        self.lyrics.borrow_mut().update(
-            &ui.global::<super::LyricsState>(),
-            &self.sender,
-            track,
-            status.position,
-        );
-        let liked = track.is_some_and(|track| library.favorites.contains_key(&track.id));
-        music.set_liked(liked);
-        self.playback.render_status(&ui, &status);
-        if rebuild || previous != Some(status.revision) {
-            let catalog = self.catalog.borrow();
-            self.playback
-                .render_queue(&ui, &snapshot.playback, &catalog, change, rebuild);
-            catalog.recent(&music, library);
         }
     }
 }
