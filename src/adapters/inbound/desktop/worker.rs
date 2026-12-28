@@ -7,7 +7,7 @@ use std::{
 
 use toa_core::{
     application::{CatalogOptions, Library, PlaybackSnapshot, ScanResult},
-    domain::{PlaybackState, SourceId, TrackId},
+    domain::{PlaybackOrigin, PlaybackState, SourceId, TrackId},
     ports::inbound::{Command, PlayerControls, PlayerView, PlaylistEdit, ScanError, ScanRequest},
 };
 
@@ -187,6 +187,14 @@ impl Job {
             // A newer revision already has an update on its way to the UI.
             Job::Upcoming(revision, _) if revision != player.status().revision => return None,
             Job::Execute(command) | Job::Upcoming(_, command) => {
+                // A download volume may have disappeared since the list was loaded.
+                // Check here to preserve command order without blocking Slint.
+                if let Command::PlayAt { track, .. } | Command::Enqueue { track, .. } = &command
+                    && track.origin == PlaybackOrigin::Podcast
+                    && !track.local_path().is_some_and(|path| path.is_file())
+                {
+                    return None;
+                }
                 update.change = match &command {
                     Command::Next
                     | Command::Previous

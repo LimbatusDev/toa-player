@@ -38,7 +38,7 @@ impl Podcasts {
     fn episode_track(&self, index: i32) -> Option<(Track, Duration)> {
         let show = self.selected_podcast()?;
         let ep = &self.episodes[self.episode_index_at(index)?];
-        let path = self.downloaded_path(ep).filter(|p| p.is_file())?;
+        let path = self.downloaded_path(ep)?;
         let track = Track {
             id: TrackId::Local(path.to_owned()),
             origin: PlaybackOrigin::Podcast,
