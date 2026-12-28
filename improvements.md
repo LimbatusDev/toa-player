@@ -7,7 +7,7 @@
 - [x] Pause the spectrum and About animation when the window is hidden or minimized. Keep the [playback timer](ui/app.slint) running so tracks advance automatically.
 - [ ] Suspend the remaining decorative animations when the window is minimized. Handle fully covered windows and refresh the visible position when the window returns.
 - [x] [Load and decode covers in the background](src/adapters/inbound/desktop/artwork.rs). Use thumbnails for small covers and fall back to the full image when necessary.
-- [ ] Profile cover loading during scrolling and track changes with a real library.
+- [x] Profile cover loading using [real library artwork](#cover-loading) and replayed scroll and track-change requests.
 - [x] Compare the development and release profiles using the [manual timings](docs/development.md#check-your-changes), including Slint software rendering.
 - [x] Measure the cost of optimizing the development renderer. Enable `opt-level = 2` for `i-slint-renderer-software` only.
 
@@ -62,3 +62,19 @@ logging elapsed nanoseconds for `DrawOutcome::Success` after “Starting workloa
 This measures host time including submission and surface waits; GPU completion
 can be asynchronous. Resize delivered 160 vs 298 size changes. Keep the existing
 platform selection: the faster renderer depends on workload and hardware.
+
+### Cover loading
+
+`TOA_PROFILE_DB=/path/to/music.sqlite3 cargo test --release -p toa --bin toa --locked cover_load_timings -- --ignored --nocapture`
+reads up to 96 distinct cover pairs in read-only mode. The local library had
+31 tracks and eight pairs (646 kB of thumbnails, 6.79 MB of full covers).
+Five passes through the production worker and Slint model gave:
+
+| Cold model request | Batches | p50 | p95 |
+| --- | ---: | ---: | ---: |
+| Four new thumbnails in a row | 10 | 2.22 ms | 3.45 ms |
+| One playing cover | 40 | 4.84 ms | 6.19 ms |
+
+Includes worker launch and UI delivery with a 1 ms readiness check. OS file
+caches can be warm. These samples exclude painting and GPU upload; the library
+is too small to evaluate cache eviction. Keep the existing worker and bounds.

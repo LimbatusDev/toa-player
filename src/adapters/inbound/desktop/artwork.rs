@@ -263,3 +263,64 @@ fn missing_thumbnail_uses_a_bounded_copy_of_the_full_cover() {
     assert_eq!((thumb.width(), thumb.height()), (220, 110));
     assert_eq!(decode(&cover, false).unwrap().width(), 440);
 }
+
+#[test]
+#[ignore = "manual cover load timings; set TOA_PROFILE_DB to a music.sqlite3 file"]
+fn cover_load_timings() {
+    use std::time::{Duration, Instant};
+
+    let Some(file) = std::env::var_os("TOA_PROFILE_DB") else {
+        eprintln!("Set TOA_PROFILE_DB to profile a library.");
+        return;
+    };
+    let covers = crate::Database::sample_covers(Path::new(&file)).unwrap();
+    assert!(!covers.is_empty(), "no covers to measure");
+    i_slint_backend_testing::init_integration_test_with_system_time();
+    let ui = AppWindow::new().unwrap();
+    let music = ui.global::<Music>();
+    // Replay a new grid row or a track change. Include worker startup, queueing
+    // and delivery to Slint; check readiness every millisecond, before painting.
+    for (label, target, batch) in [
+        ("scroll", Artwork::Albums, 4),
+        ("track change", Artwork::Playing, 1),
+    ] {
+        let mut times = Vec::new();
+        for _ in 0..5 {
+            for chunk in covers.chunks(batch) {
+                let model = target.model(&ui, chunk.iter().cloned().map(Some).collect());
+                if matches!(target, Artwork::Playing) {
+                    music.set_current_artwork(model.clone());
+                } else {
+                    music.set_artwork(model.clone());
+                }
+                let start = Instant::now();
+                for image in model.iter() {
+                    assert_eq!(image.size().width, 0);
+                }
+                let timer = slint::Timer::default();
+                timer.start(
+                    slint::TimerMode::Repeated,
+                    Duration::from_millis(1),
+                    move || {
+                        assert!(
+                            start.elapsed() < Duration::from_secs(5),
+                            "unreadable cover or timeout"
+                        );
+                        if model.iter().all(|image| image.size().width > 0) {
+                            slint::quit_event_loop().unwrap();
+                        }
+                    },
+                );
+                slint::run_event_loop_until_quit().unwrap();
+                times.push(start.elapsed());
+            }
+        }
+        times.sort_unstable();
+        let n = times.len();
+        eprintln!(
+            "{label}: {n} batches, p50 {:?}, p95 {:?}",
+            times[n / 2],
+            times[n * 95 / 100]
+        );
+    }
+}

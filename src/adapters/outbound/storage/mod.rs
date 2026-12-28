@@ -26,6 +26,21 @@ pub struct Database {
 }
 
 impl Database {
+    #[cfg(test)]
+    pub(crate) fn sample_covers(path: &Path) -> rusqlite::Result<Vec<toa_core::domain::Cover>> {
+        use mapping::StoredPath;
+
+        let db = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        db.prepare("SELECT DISTINCT cover, thumbnail FROM tracks WHERE cover IS NOT NULL LIMIT 96")?
+            .query_map([], |row| {
+                Ok(toa_core::domain::Cover {
+                    path: row.get::<_, StoredPath>(0)?.0,
+                    thumbnail: row.get::<_, Option<StoredPath>>(1)?.map(|p| p.0),
+                })
+            })?
+            .collect()
+    }
+
     pub fn open(path: &Path) -> Result<Self, StorageError> {
         let mut db = Connection::open(path).map_err(storage_error)?;
         db.pragma_update(None, "foreign_keys", "ON")
