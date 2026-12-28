@@ -87,12 +87,6 @@ component Title inherits Text {
     wrap: word-wrap;
 }
 
-component Lead inherits Text {
-    color: Theme.muted;
-    font-size: 18px;
-    wrap: word-wrap;
-}
-
 // Two layers of a wave. `swell` and `drift` move it like water.
 component Wave inherits Rectangle {
     in property <color> tint;
@@ -258,13 +252,6 @@ export component OnboardingView inherits Rectangle {
                 color: Theme.ink;
                 horizontal-alignment: center;
             }
-            Rectangle { height: 10px; }
-            Text {
-                text: @tr("Your music, with no noise around it.");
-                font-size: 18px;
-                color: Theme.muted;
-                horizontal-alignment: center;
-            }
             Rectangle { height: 34px; }
             HorizontalLayout {
                 alignment: center;
@@ -306,8 +293,6 @@ export component OnboardingView inherits Rectangle {
                 font-size: root.small ? 38px : 56px;
                 text: @tr("Where does your music come from?");
             }
-            Rectangle { height: 18px; }
-            Lead { text: @tr("Choose a music folder. You can add more later."); }
             Rectangle { height: 30px; }
             Pressable {
                 label: @tr("Change folder");
@@ -363,10 +348,6 @@ export component OnboardingView inherits Rectangle {
                 font-weight: 600;
                 color: Theme.ink;
             }
-            Rectangle { height: 18px; }
-            Lead {
-                text: @tr("See the wave below? When a song plays, it shows how far along it is. Drag it to move through the song.");
-            }
             Rectangle { height: 32px; }
             StepActions {
                 text: root.ready ? @tr("Continue") : @tr("Keep going while it searches");
@@ -401,10 +382,6 @@ export component OnboardingView inherits Rectangle {
             Title {
                 font-size: root.small ? 38px : 56px;
                 text: @tr("Night or day?");
-            }
-            Rectangle { height: 18px; }
-            Lead {
-                text: @tr("Choose how Toa looks. The album covers bring the rest of the colour.");
             }
             Rectangle { height: 32px; }
             StepActions {
@@ -447,14 +424,12 @@ export component OnboardingView inherits Rectangle {
                 alignment: center;
                 Title {
                     font-size: root.small ? 38px : 50px;
-                    text: @tr("Connect your services");
+                    text: @tr("Optional services");
                 }
                 Rectangle { height: 16px; }
-                Lead {
-                    text: @tr("All services are optional. You can change your choices later in Settings → Integrations.");
+                OfflineSwitch {
+                    description: @tr("Offline plays won't sync.");
                 }
-                Rectangle { height: 8px; }
-                OfflineSwitch {}
                 Rectangle { height: 24px; }
                 StepActions {
                     text: @tr("Start listening");

@@ -679,10 +679,6 @@ msgid "Welcome"
 msgstr "Bienvenida"
 
 msgctxt "OnboardingView"
-msgid "Your music, with no noise around it."
-msgstr "Tu música, sin ruido alrededor."
-
-msgctxt "OnboardingView"
 msgid "Get started"
 msgstr "Empezar"
 
@@ -693,10 +689,6 @@ msgstr "Saltar"
 msgctxt "OnboardingView"
 msgid "Where does your music come from?"
 msgstr "¿De dónde sale tu música?"
-
-msgctxt "OnboardingView"
-msgid "Choose a music folder. You can add more later."
-msgstr "Elige una carpeta de música. Podrás añadir más después."
 
 msgctxt "OnboardingView"
 msgid "This computer"
@@ -727,20 +719,12 @@ msgid "Finding your music"
 msgstr "Buscando tu música"
 
 msgctxt "OnboardingView"
-msgid "See the wave below? When a song plays, it shows how far along it is. Drag it to move through the song."
-msgstr "¿Ves la onda de abajo? Cuando suene una canción, te mostrará por dónde va. Arrástrala para moverte por ella."
-
-msgctxt "OnboardingView"
 msgid "Keep going while it searches"
 msgstr "Seguir mientras busca"
 
 msgctxt "OnboardingView"
 msgid "Night or day?"
 msgstr "¿De noche o de día?"
-
-msgctxt "OnboardingView"
-msgid "Choose how Toa looks. The album covers bring the rest of the colour."
-msgstr "Elige cómo se ve Toa. Las portadas ponen el resto del color."
 
 msgctxt "OnboardingView"
 msgid "Start listening"
@@ -783,12 +767,12 @@ msgid "Choose later"
 msgstr "Elegir más tarde"
 
 msgctxt "OnboardingView"
-msgid "Connect your services"
-msgstr "Conecta tus servicios"
+msgid "Optional services"
+msgstr "Servicios opcionales"
 
 msgctxt "OnboardingView"
-msgid "All services are optional. You can change your choices later in Settings → Integrations."
-msgstr "Todos los servicios son opcionales. Puedes cambiar tus preferencias en Ajustes → Integraciones."
+msgid "Offline plays won't sync."
+msgstr "Las escuchas sin conexión no se sincronizan."
 
 msgctxt "AboutDialog"
 msgid "About Toa"

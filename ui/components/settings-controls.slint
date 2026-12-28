@@ -71,8 +71,9 @@ export component SettingRow inherits VerticalLayout {
 }
 
 export component OfflineSwitch inherits SettingRow {
+    in property <string> description: @tr("Pause internet access and Discord. Offline plays won't be sent later.");
     title: @tr("Offline mode");
-    subtitle: @tr("Pause internet access and Discord. Offline plays won't be sent later.")
+    subtitle: root.description
         + (Settings.supports-mpris && Settings.mpris
             ? " " + @tr("Desktop apps can still see what's playing. Turn off MPRIS in Shortcuts to stop this.") : "");
     ToggleSwitch {
