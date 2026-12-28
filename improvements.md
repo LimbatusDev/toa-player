@@ -3,7 +3,7 @@
 ## Rendering and playback
 
 - [x] Compare FemtoVG-WGPU and software rendering in release builds on the same hardware. See [renderer measurements](#release-renderers).
-- [ ] Reduce redraws of the progress wave. Start with 10 FPS when only the playhead moves and 30 FPS in Now Playing. Keep dragging responsive and update the playhead immediately after a seek or track change.
+- [x] [Skip progress updates within one physical pixel](src/adapters/inbound/desktop/rendering.rs). Dragging, commands and track changes bypass the filter.
 - [x] Pause the spectrum and About animation when the window is hidden or minimized. Keep the [playback timer](ui/app.slint) running so tracks advance automatically.
 - [ ] Suspend the remaining decorative animations when the window is minimized. Handle fully covered windows and refresh the visible position when the window returns.
 - [x] [Load and decode covers in the background](src/adapters/inbound/desktop/artwork.rs). Use thumbnails for small covers and fall back to the full image when necessary.
@@ -78,3 +78,13 @@ Five passes through the production worker and Slint model gave:
 Includes worker launch and UI delivery with a 1 ms readiness check. OS file
 caches can be warm. These samples exclude painting and GPU upload; the library
 is too small to evaluate cache eviction. Keep the existing worker and bounds.
+
+### Playhead
+
+The wave already follows the 250 ms playback timer in both views (40 ms for
+the last half second). Raising the rate to 10/30 FPS would increase work.
+Replaying 14,400 quarter-second samples of a one-hour track moves the rounded
+playhead 480, 1,280 or 2,560 times at those physical window widths. The filter
+skips intermediate property writes. Exact endpoints can add one final write.
+Short tracks often move more than a pixel per tick; elapsed text and lyrics
+still update independently.

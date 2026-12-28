@@ -92,7 +92,8 @@ impl Controller {
         );
         let liked = track.is_some_and(|track| library.favorites.contains_key(&track.id));
         music.set_liked(liked);
-        self.playback.render_status(&ui, &status);
+        let steady_tick = update.tick && previous == Some(status.revision);
+        self.playback.render_status(&ui, &status, steady_tick);
         if rebuild || previous != Some(status.revision) {
             let catalog = self.catalog.borrow();
             self.playback
@@ -130,7 +131,7 @@ impl PlaybackView {
             .map(|p| p.status().revision)
     }
 
-    fn render_status(&self, ui: &AppWindow, status: &PlaybackStatus<'_>) {
+    fn render_status(&self, ui: &AppWindow, status: &PlaybackStatus<'_>, steady_tick: bool) {
         let music = ui.global::<Music>();
         music.set_playing(status.state == PlaybackState::Playing);
         ui.set_can_stop(status.state != PlaybackState::Stopped);
@@ -155,9 +156,18 @@ impl PlaybackView {
                 .is_some_and(|d| d.saturating_sub(status.position) <= Duration::from_millis(500)),
         );
         music.set_seekable(duration.is_some());
-        music.set_progress(duration.map_or(0., |d| {
+        let progress = duration.map_or(0., |d| {
             (status.position.as_secs_f32() / d.as_secs_f32()).min(1.)
-        }));
+        });
+        // SeekWave spans the window. Compare physical pixels before invalidating
+        // its paths. Commands, track changes and endpoints always publish exactly.
+        if !steady_tick
+            || progress == 0.
+            || progress == 1.
+            || moved_pixel(music.get_progress(), progress, ui.window().size().width)
+        {
+            music.set_progress(progress);
+        }
     }
 
     fn render_queue(
@@ -184,5 +194,26 @@ impl PlaybackView {
             ui.global::<Selection>().invoke_clear();
         }
         change.apply(&self.upcoming, catalog, status.upcoming);
+    }
+}
+
+fn moved_pixel(previous: f32, next: f32, width: u32) -> bool {
+    let width = width as f32;
+    (previous * width).round() != (next * width).round()
+}
+
+#[test]
+fn long_playback_only_moves_the_wave_once_per_physical_pixel() {
+    for width in [480, 1280, 2560] {
+        let mut last = 0.;
+        let mut updates = 0;
+        for tick in 1..=14_400 {
+            let progress = tick as f32 / 14_400.;
+            if moved_pixel(last, progress, width) {
+                last = progress;
+                updates += 1;
+            }
+        }
+        assert_eq!(updates, width);
     }
 }
