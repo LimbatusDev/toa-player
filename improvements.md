@@ -2,7 +2,7 @@
 
 ## Rendering and playback
 
-- [ ] Compare FemtoVG-WGPU and software rendering in release builds on the same hardware. Record the active renderer, display scale, frame times, CPU usage and memory while playing, scrolling, switching views and resizing the window.
+- [x] Compare FemtoVG-WGPU and software rendering in release builds on the same hardware. See [renderer measurements](#release-renderers).
 - [ ] Reduce redraws of the progress wave. Start with 10 FPS when only the playhead moves and 30 FPS in Now Playing. Keep dragging responsive and update the playhead immediately after a seek or track change.
 - [x] Pause the spectrum and About animation when the window is hidden or minimized. Keep the [playback timer](ui/app.slint) running so tracks advance automatically.
 - [ ] Suspend the remaining decorative animations when the window is minimized. Handle fully covered windows and refresh the visible position when the window returns.
@@ -33,3 +33,32 @@ On an Apple M4 Pro with Rust 1.101.0, `cargo test --timings` reported
 switching to Songs with 2,000 tracks and taking a 1280 × 820 software snapshot
 went from 67.20 to 24.21 ms; Genres went from 60.86 to 20.49 ms. These are
 medians of five switches. This change also applies to the test profile.
+
+### Release renderers
+
+Apple M4 Pro, macOS 27.3, scale 1, 1280 × 820 logical pixels, Slint 1.19.1.
+The [desktop example](examples/desktop-profile.rs) drives the real UI with 2,000
+synthetic tracks and simulated playback position, without audio or network I/O.
+Run `cargo build --release --locked --example desktop-profile` and then
+`SLINT_DEBUG_PERFORMANCE=refresh_lazy,console /usr/bin/time -l target/release/examples/desktop-profile femtovg-wgpu play`
+on macOS. Substitute `software` and `scroll`, `switch` or `resize` as needed.
+
+| Workload | Renderer confirmed by Slint | Frames | p50 / p95 (ms) | CPU | Peak RSS (MiB) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Playhead | FemtoVG-WGPU | 20 | 5.22 / 8.34 | 6.3% | 127.0 |
+| Playhead | Software | 20 | 18.56 / 26.56 | 10.1% | 123.4 |
+| Scroll | FemtoVG-WGPU | 298 | 4.87 / 7.07 | 32.7% | 128.0 |
+| Scroll | Software | 301 | 3.71 / 4.03 | 22.0% | 132.4 |
+| Now Playing switches | FemtoVG-WGPU | 269 | 0.58 / 0.96 | 8.2% | 125.3 |
+| Now Playing switches | Software | 270 | 4.30 / 4.71 | 20.9% | 132.3 |
+| Resize | FemtoVG-WGPU | 302 | 14.97 / 15.90 | 17.7% | 126.0 |
+| Resize | Software | 447 | 1.22 / 3.32 | 38.5% | 136.7 |
+
+One process per cell. CPU (user + system time / wall time) and peak RSS include
+the two-second warmup. Frame samples cover the next five seconds. For those
+percentiles, a temporary local copy of `i-slint-backend-winit` timed
+`renderer.render(self.window())` with `Instant` in `WinitWindowAdapter::draw`,
+logging elapsed nanoseconds for `DrawOutcome::Success` after “Starting workload”.
+This measures host time including submission and surface waits; GPU completion
+can be asynchronous. Resize delivered 160 vs 298 size changes. Keep the existing
+platform selection: the faster renderer depends on workload and hardware.
