@@ -4,4 +4,4 @@
 
 ## How did you verify it?
 
-<!-- List tests or manual checks. Include a screenshot for visible changes. -->
+<!-- List tests or manual checks. For UI changes, mention keyboard, focus and screen reader checks. -->

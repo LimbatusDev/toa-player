@@ -6,8 +6,9 @@ welcome. Please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 ## Open an issue
 
 Search [existing issues](https://github.com/LimbatusDev/toa-player/issues)
-first. If you find a match, add any new details there. Otherwise, choose a
-[bug report or feature request](https://github.com/LimbatusDev/toa-player/issues/new/choose).
+first. If you find a match, add any new details there. Otherwise, choose an
+[issue template](https://github.com/LimbatusDev/toa-player/issues/new/choose).
+You can also [report an accessibility barrier by email](ACCESSIBILITY.md#report-a-barrier).
 
 For bugs, include your Toa version, operating system and steps to reproduce.
 For feature requests, describe what you're trying to do and where you get stuck.
@@ -32,8 +33,9 @@ Choose the tests that cover your change:
 - `cargo test -p toa-core` for playback, queue and library logic.
 - `cargo test -p toa --bin toa` for desktop adapters and integration tests.
 
-For UI changes, run `cargo run` and try the affected controls in English and
-Spanish. For documentation changes, check the Markdown preview and links.
+For UI changes, run `cargo run`, try the affected controls in English and
+Spanish and follow the [accessibility checks](ACCESSIBILITY.md#checks-for-contributors).
+For documentation changes, check the Markdown preview and links.
 
 Open a pull request against `main`. Explain what changed, why and how you
-verified it. Link any related issue and include a screenshot for visible changes.
+verified it. Link any related issue. Screenshots can help explain visible changes.

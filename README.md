@@ -217,6 +217,9 @@ next to local tracks when possible, preserving any existing `.lrc` or `.LRC`.
 | Tab / Enter | Focus / activate a control |
 | Esc | Close the current view, go back or leave the search field |
 
+See the [accessibility statement](ACCESSIBILITY.md) for screen reader support,
+known limitations and ways to report a barrier.
+
 ### Change language
 
 Toa starts in English. Choose **Español** or **English** from the dropdown below
