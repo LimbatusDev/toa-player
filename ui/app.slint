@@ -67,6 +67,11 @@ export component AppWindow inherits Window {
     in property <string> version;
     in property <string> track;
     in property <bool> window-shown;
+    in property <bool> window-occluded;
+    out property <bool> content-visible: window-shown && !root.minimized && !window-occluded;
+    changed content-visible => {
+        if root.content-visible && Music.playing { root.refresh-position(); }
+    }
     in property <bool> near-end;
     property <float> restore-volume: 0.75;
     in property <bool> can-stop;
@@ -94,6 +99,7 @@ export component AppWindow inherits Window {
     callback volume-changed(float);
     callback language-changed(int);
     callback tick();
+    callback refresh-position();
     callback spectrum-frame(bool);
     callback pump();
     callback drag-window();
@@ -135,7 +141,7 @@ export component AppWindow inherits Window {
     }
 
     property <bool> output-picker-visible: Settings.supports-device-selection
-        && root.window-shown && !root.minimized && !Music.compact
+        && root.content-visible && !Music.compact
         && Nav.screen == Screen.settings && Nav.settings-tab == SettingsTab.playback
         && !Nav.player-open && !Nav.about-open && Nav.onboarding-step < 0;
     changed output-picker-visible => {
@@ -148,7 +154,7 @@ export component AppWindow inherits Window {
     }
 
     property <bool> spectrum-active: Settings.supports-spectrum && Music.playing && root.volume > 0
-        && root.window-shown && !root.minimized && !Music.compact
+        && root.content-visible && !Music.compact
         && Nav.player-open && Nav.pane == PlayerPane.spectrum
         && !Nav.about-open && Nav.onboarding-step < 0;
     changed spectrum-active => { root.spectrum-frame(root.spectrum-active); }
@@ -289,12 +295,14 @@ export component AppWindow inherits Window {
     }
 
     // Overlays come last so they paint over the app, player bar included.
-    if Nav.onboarding-step >= 0: OnboardingView { }
+    if Nav.onboarding-step >= 0: OnboardingView {
+        window-visible: root.content-visible;
+    }
     // After the welcome, the app fades in, as the design's `shellIn`.
     if Nav.onboarding-step < 0: FadeIn { }
     if Nav.about-open: AboutDialog {
         version: root.version;
-        window-visible: root.window-shown && !root.minimized && !Music.compact;
+        window-visible: root.content-visible && !Music.compact;
     }
     if Selection.menu-open: SongMenu { }
     if PodcastState.add-modal-open || PodcastState.unsubscribe-modal-open || PodcastState.detail-episode-index >= 0: PodcastDialogs { }

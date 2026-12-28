@@ -18,6 +18,7 @@ pub(super) enum Job {
     Upcoming(u64, Command),
     SelectOutput(Option<String>),
     Tick,
+    RefreshPosition,
     Playlist(String, PlaylistEdit),
     VisiblePlaylist(String, Arc<Vec<TrackId>>, PlaylistEdit),
     Favorite(TrackId),
@@ -214,6 +215,8 @@ impl Job {
                 .execute(Command::SetOutputDevice(device.clone()))
                 .map(|()| sender.send(Event::OutputSelected(device)))
                 .map_err(DesktopError::Playback),
+            // Return a fresh snapshot without polling the device for end-of-track.
+            Job::RefreshPosition => Ok(()),
             Job::Tick => {
                 update.tick = true;
                 update.change = QueueChange::Cursor;

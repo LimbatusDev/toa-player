@@ -5,7 +5,7 @@
 - [x] Compare FemtoVG-WGPU and software rendering in release builds on the same hardware. See [renderer measurements](#release-renderers).
 - [x] [Skip progress updates within one physical pixel](src/adapters/inbound/desktop/rendering.rs). Dragging, commands and track changes bypass the filter.
 - [x] Pause the spectrum and About animation when the window is hidden or minimized. Keep the [playback timer](ui/app.slint) running so tracks advance automatically.
-- [ ] Suspend the remaining decorative animations when the window is minimized. Handle fully covered windows and refresh the visible position when the window returns.
+- [x] Suspend the welcome river and About scene on hide, minimize and Winit `Occluded` events. Request a fresh playback snapshot on return. Full coverage detection depends on the window system.
 - [x] [Load and decode covers in the background](src/adapters/inbound/desktop/artwork.rs). Use thumbnails for small covers and fall back to the full image when necessary.
 - [x] Profile cover loading using [real library artwork](#cover-loading) and replayed scroll and track-change requests.
 - [x] Compare the development and release profiles using the [manual timings](docs/development.md#check-your-changes), including Slint software rendering.
@@ -88,3 +88,8 @@ playhead 480, 1,280 or 2,560 times at those physical window widths. The filter
 skips intermediate property writes. Exact endpoints can add one final write.
 Short tracks often move more than a pixel per tick; elapsed text and lyrics
 still update independently.
+
+The welcome river previously toggled every 2.8 s even while hidden. Software
+snapshots 900 ms apart now stay identical under cover and change again on return.
+The [visibility tests](src/adapters/inbound/desktop/tests/navigation.rs) also
+observe a playback tick while covered and one position refresh on exposure.

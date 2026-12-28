@@ -61,6 +61,8 @@ impl Controller {
         self.bind_audio(ui);
         let music = ui.global::<Music>();
         let c = self.clone();
+        ui.on_refresh_position(move || c.submit(Job::RefreshPosition));
+        let c = self.clone();
         ui.on_tick(move || {
             if c.playback.request_tick() {
                 c.submit(Job::Tick);

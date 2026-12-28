@@ -7,6 +7,7 @@ struct Bend { ax: float, ay: float, bx: float, by: float, x: float, y: float }
 
 // Trace the play symbol, fill it, then open the river through it.
 export component AboutMark inherits Pressable {
+    in property <bool> active;
     height: 126px;
     width: self.height * 366 / 416;
     label: @tr("Replay logo animation");
@@ -15,8 +16,8 @@ export component AboutMark inherits Pressable {
         : (self.hovered ? #D5F7FF : #85E3FF);
     animate ink { duration: Motion.hover; }
     property <bool> shown;
-    property <float> progress: shown ? 1 : 0;
-    animate progress { enabled: root.shown; delay: Motion.hover; duration: 2s; easing: linear; }
+    property <float> progress: shown && active ? 1 : 0;
+    animate progress { enabled: root.shown && root.active; delay: Motion.hover; duration: 2s; easing: linear; }
     function replay() {
         root.shown = false;
         // Read the reset value before starting a new pass.

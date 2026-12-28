@@ -122,28 +122,34 @@ component Wave inherits Rectangle {
 
 // The welcome river: water fills it as you go, and it rises and falls gently while you read.
 component River inherits Rectangle {
+    in property <bool> active;
     in property <float> progress;
     property <float> filled: progress;
-    property <bool> high;
-    property <float> swell: high ? 1 : 0;
-    property <float> drift: high ? 1 : 0;
+    property <bool> ready;
+    property <float> swell: ready && active ? 1 : 0;
+    property <float> drift: ready && active ? 1 : 0;
 
     accessible-role: progress-indicator;
 
-    animate filled { duration: Motion.flow; easing: ease; }
-    animate swell { duration: 2800ms; easing: ease-in-out-sine; }
-    animate drift { duration: 2800ms; easing: ease-in-out-quad; }
-
-    // One breath in, one out, for as long as the welcome is open.
-    Timer {
-        interval: 2800ms;
-        running: true;
-        triggered => { root.high = !root.high; }
+    animate filled { enabled: root.active; duration: Motion.flow; easing: ease; }
+    animate swell {
+        enabled: root.active;
+        duration: 2800ms;
+        easing: ease-in-out-sine;
+        direction: alternate;
+        iteration-count: -1;
+    }
+    animate drift {
+        enabled: root.active;
+        duration: 2800ms;
+        easing: ease-in-out-quad;
+        direction: alternate;
+        iteration-count: -1;
     }
 
     init => {
         if root.swell == 0 && root.drift == 0 {
-            root.high = true;
+            root.ready = true;
         }
     }
 
@@ -203,6 +209,7 @@ component StepActions inherits HorizontalLayout {
 
 // The welcome flow: hello, music sources, scan, theme and optional services.
 export component OnboardingView inherits Rectangle {
+    in property <bool> window-visible;
     property <int> step: Nav.onboarding-step;
     property <float> progress: step == 0 ? 0.10 : step == 1 ? 0.28
         : step == 2 ? 0.28 + Sources.scan-progress * 0.32 : step == 3 ? 0.78 : 1.0;
@@ -446,6 +453,7 @@ export component OnboardingView inherits Rectangle {
 
     // The river: it fills as you move through the steps.
     River {
+        active: root.window-visible;
         y: root.height - root.wave-height;
         height: root.wave-height;
         progress: root.progress;

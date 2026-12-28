@@ -143,6 +143,13 @@ impl PlaybackView {
             Repeat::Track => RepeatMode::Track,
         });
         let duration = status.duration.filter(|d| !d.is_zero());
+        ui.set_near_end(
+            duration
+                .is_some_and(|d| d.saturating_sub(status.position) <= Duration::from_millis(500)),
+        );
+        if steady_tick && music.get_playing() && !ui.get_content_visible() {
+            return;
+        }
         let times = (status.position.as_secs(), duration.map(|d| d.as_secs()));
         if self.elapsed.replace(Some(times)) != Some(times) {
             let mut elapsed = format_time(status.position);
@@ -151,10 +158,6 @@ impl PlaybackView {
             }
             ui.set_elapsed(elapsed.into());
         }
-        ui.set_near_end(
-            duration
-                .is_some_and(|d| d.saturating_sub(status.position) <= Duration::from_millis(500)),
-        );
         music.set_seekable(duration.is_some());
         let progress = duration.map_or(0., |d| {
             (status.position.as_secs_f32() / d.as_secs_f32()).min(1.)

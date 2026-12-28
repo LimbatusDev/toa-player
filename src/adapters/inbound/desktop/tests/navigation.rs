@@ -208,6 +208,28 @@ fn space_controls_playback_on_startup_and_after_closing_a_dialog() {
 }
 
 #[test]
+fn welcome_river_stops_under_cover_and_resumes_when_visible() {
+    let ui = test_window();
+    ui.global::<Nav>().set_onboarding_step(0);
+    ui.show().unwrap();
+    ui.set_window_shown(true);
+    let frame = || {
+        mock_elapsed_time(Duration::from_millis(900));
+        slint::platform::update_timers_and_animations();
+        ui.window().take_snapshot().unwrap()
+    };
+    frame();
+    frame();
+    assert!(frame().as_bytes() != frame().as_bytes());
+    ui.set_window_occluded(true);
+    frame();
+    assert!(frame().as_bytes() == frame().as_bytes());
+    ui.set_window_occluded(false);
+    frame();
+    assert!(frame().as_bytes() != frame().as_bytes());
+}
+
+#[test]
 fn spectrum_updates_only_during_visible_playback() {
     let ui = test_window();
     ui.global::<Settings>().set_supports_spectrum(true);
@@ -245,6 +267,20 @@ fn spectrum_updates_only_during_visible_playback() {
     check(false);
     ui.set_window_shown(true);
     check(true);
+    ui.set_window_occluded(true);
+    check(false);
+    let ticks = Rc::new(Cell::new(0));
+    let count = ticks.clone();
+    ui.on_tick(move || count.set(count.get() + 1));
+    let refreshes = Rc::new(Cell::new(0));
+    let count = refreshes.clone();
+    ui.on_refresh_position(move || count.set(count.get() + 1));
+    mock_elapsed_time(Duration::from_millis(250));
+    slint::platform::update_timers_and_animations();
+    assert_eq!((ticks.get(), refreshes.get()), (1, 0));
+    ui.set_window_occluded(false);
+    check(true);
+    assert_eq!(refreshes.get(), 1);
     nav.invoke_toggle_pane(PlayerPane::Queue);
     check(false);
     nav.invoke_toggle_pane(PlayerPane::Spectrum);

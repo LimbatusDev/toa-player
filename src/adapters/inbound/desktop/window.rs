@@ -23,6 +23,9 @@ fn position_traffic_lights(ui: &AppWindow) {
 
 impl Controller {
     fn show(&self, ui: &AppWindow) -> Result<(), slint::PlatformError> {
+        if !ui.get_window_shown() {
+            ui.set_window_occluded(false);
+        }
         ui.show()?;
         ui.set_window_shown(true);
         #[cfg(target_os = "linux")]
@@ -116,6 +119,7 @@ impl Controller {
         let mut cursor = winit::dpi::PhysicalPosition::default();
         ui.window().on_winit_window_event(move |window, event| {
             match event {
+                WindowEvent::Occluded(covered) => controller.ui().set_window_occluded(*covered),
                 // Only the compositor can offer "Always on Top" on Wayland.
                 // Opening its menu requires the serial of the pointer press.
                 WindowEvent::CursorMoved { position, .. } if wayland => cursor = *position,
