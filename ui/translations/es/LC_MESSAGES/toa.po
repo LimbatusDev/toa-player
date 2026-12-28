@@ -1075,24 +1075,44 @@ msgid "Confirm access"
 msgstr "Confirmar acceso"
 
 msgctxt "Integrations"
-msgid "Send the current song and listening times to Last.fm. Others may see them on your profile."
-msgstr "Envía a Last.fm la canción actual y las horas de escucha. Otras personas podrían ver estos datos en tu perfil."
+msgid "Your profile can show what you play and when."
+msgstr "Tu perfil puede mostrar qué escuchas y cuándo."
 
 msgctxt "Integrations"
-msgid "Send the current song and listening history to ListenBrainz. Your history can be published in public datasets under CC0."
-msgstr "Envía la canción actual y el historial a ListenBrainz. Tu historial puede incluirse en conjuntos de datos públicos bajo CC0."
+msgid "Your listening history may be published as open data (CC0)."
+msgstr "Tu historial de escucha puede publicarse como datos abiertos (CC0)."
 
 msgctxt "Integrations"
-msgid "People on Discord may see the song, artist, album and progress, depending on your activity settings."
-msgstr "Otras personas en Discord pueden ver la canción, el artista, el álbum y el progreso, según tus ajustes de actividad."
+msgid "Show the current song and progress in your status."
+msgstr "Muestra la canción y el progreso en tu estado."
 
 msgctxt "Integrations"
-msgid "Only tagged songs are shared. Last.fm and ListenBrainz receive title, artist, album and duration when available. Credentials stay in the system keyring."
-msgstr "Solo se comparten canciones etiquetadas. Last.fm y ListenBrainz reciben título, artista, álbum y duración si están disponibles. Las credenciales se guardan en el llavero del sistema."
+msgid "Privacy and data sharing"
+msgstr "Privacidad y datos compartidos"
 
 msgctxt "Integrations"
-msgid "Toa retries pending listens when online. Disconnecting clears pending listens for that service. Previously sent history stays with the provider."
-msgstr "Toa reintenta los envíos pendientes cuando hay conexión. Al desconectar el servicio se borran los envíos pendientes. El proveedor conserva el historial ya enviado."
+msgid "Song details"
+msgstr "Datos de las canciones"
+
+msgctxt "Integrations"
+msgid "Toa only shares songs tagged with a title and artist. Last.fm and ListenBrainz also receive listening times, album and duration when available."
+msgstr "Toa solo comparte canciones con etiquetas de título y artista. Last.fm y ListenBrainz también reciben la hora de escucha, el álbum y la duración cuando están disponibles."
+
+msgctxt "Integrations"
+msgid "Discord activity"
+msgstr "Actividad en Discord"
+
+msgctxt "Integrations"
+msgid "Your activity settings control who can see the song, artist, album and playback progress."
+msgstr "Tus ajustes de actividad determinan quién puede ver la canción, el artista, el álbum y el progreso de reproducción."
+
+msgctxt "Integrations"
+msgid "Credentials and history"
+msgstr "Credenciales e historial"
+
+msgctxt "Integrations"
+msgid "Toa stores secrets in the system keyring and retries pending listens when online. Disconnecting clears pending listens for that service. The service keeps the history it already received."
+msgstr "Toa guarda las claves en el llavero del sistema y reintenta los envíos pendientes cuando hay conexión. Al desconectar un servicio, Toa borra sus envíos pendientes. El servicio conserva el historial que ya recibió."
 
 msgctxt "SettingsView"
 msgid "Crossfade between songs"

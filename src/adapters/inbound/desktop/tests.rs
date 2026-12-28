@@ -1,4 +1,5 @@
 mod audio;
+mod integration_preview;
 mod navigation;
 mod playback;
 mod playlists;
