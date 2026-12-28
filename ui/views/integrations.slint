@@ -121,7 +121,7 @@ component ServiceRow inherits VerticalLayout {
         : status == LinkStatus.revoked ? @tr("Access expired. Disconnect and reconnect to authorize again.")
         : root.confirming ? @tr("Allow access in your browser, then confirm here.")
         : "";
-    padding-top: compact ? 10px : 20px;
+    padding-top: compact ? 8px : 20px;
     spacing: compact ? 8px : 16px;
     HorizontalLayout {
         spacing: 16px;
@@ -218,12 +218,13 @@ export component Integrations inherits VerticalLayout {
     in property <length> available-height;
     property <bool> show-privacy;
     property <length> pane-space: max(0px, available-height - gap.height - privacy.height);
+    property <length> gutter: 10px;
     alignment: start;
 
     // Only the service forms can overflow this pane. Privacy scrolls independently.
     services := ScrollPane {
         height: min(rows.preferred-height, max(0px, root.pane-space - (root.show-privacy ? 96px : 0px)));
-        padding-x: 12px;
+        padding-x: root.gutter;
         top-padding: 0px;
         bottom-padding: 0px;
         rows := VerticalLayout {
@@ -247,8 +248,8 @@ export component Integrations inherits VerticalLayout {
         background: self.hovered ? Theme.surface : transparent;
         animate background { duration: Motion.hover; easing: ease-out; }
         HorizontalLayout {
-            padding-left: 24px;
-            padding-right: 24px;
+            padding-left: root.gutter + 12px;
+            padding-right: root.gutter + 12px;
             spacing: 28px;
             VerticalLayout {
                 alignment: center;
@@ -274,7 +275,7 @@ export component Integrations inherits VerticalLayout {
     }
     if root.show-privacy: ScrollPane {
         height: min(notes.preferred-height, root.pane-space - services.height);
-        padding-x: 12px;
+        padding-x: root.gutter;
         top-padding: 0px;
         bottom-padding: 0px;
         notes := VerticalLayout {
