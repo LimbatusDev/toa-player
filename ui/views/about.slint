@@ -83,9 +83,12 @@ export component AboutDialog inherits FocusScope {
     property <bool> shown;
     property <bool> closing;
     property <[string]> document;
-    property <string> document-title;
+    property <string> document-label;
     property <bool> privacy;
     property <bool> reading: document.length > 0;
+    // Use the privacy document's own heading in the fixed header.
+    property <bool> has-title: reading && privacy && document[0].starts-with("# ");
+    property <string> document-title: has-title ? document[0].replace-all("# ", "") : document-label;
     property <float> progress: shown && !closing ? 1 : 0;
 
     animate progress {
@@ -152,6 +155,8 @@ export component AboutDialog inherits FocusScope {
 
         content := HorizontalLayout {
             visible: !root.reading;
+            opacity: root.reading ? 0 : 1;
+            animate opacity { duration: Motion.hover; easing: ease-out; }
             Rectangle {
                 width: 288px;
                 background: Theme.brand;
@@ -268,7 +273,7 @@ export component AboutDialog inherits FocusScope {
                     DocumentLink {
                         text: "GPL-3.0";
                         clicked => {
-                            root.document-title = "Toa · GPL-3.0-only";
+                            root.document-label = "Toa · GPL-3.0-only";
                             root.privacy = false;
                             root.document = Music.license-text(false);
                         }
@@ -276,7 +281,7 @@ export component AboutDialog inherits FocusScope {
                     DocumentLink {
                         text: @tr("Third-party notices");
                         clicked => {
-                            root.document-title = self.text;
+                            root.document-label = self.text;
                             root.privacy = false;
                             root.document = Music.license-text(true);
                         }
@@ -284,7 +289,7 @@ export component AboutDialog inherits FocusScope {
                     DocumentLink {
                         text: @tr("Privacy");
                         clicked => {
-                            root.document-title = self.text;
+                            root.document-label = self.text;
                             root.privacy = true;
                             root.document = Music.privacy-text();
                         }
@@ -325,10 +330,13 @@ export component AboutDialog inherits FocusScope {
                     padding-right: 12px;
                     vertical-stretch: 1;
                     lines := ListView {
-                        for line in root.document: Text {
+                        property <int> first-line: !root.has-title ? 0
+                            : root.document.length > 1 && root.document[1].replace-all(" ", "") == "" ? 2 : 1;
+                        for i in root.document.length - lines.first-line: Text {
                             width: lines.visible-width - 24px;
-                            property <bool> heading: root.privacy && line.starts-with("#");
-                            text: self.heading ? line.replace-all("#", "") : line;
+                            property <string> line: root.document[i + lines.first-line];
+                            property <bool> heading: root.privacy && line.starts-with("## ");
+                            text: self.heading ? line.replace-all("## ", "") : line;
                             font-size: self.heading ? 18px : 15px;
                             font-weight: self.heading ? 700 : 400;
                             line-height-factor: 1.2;
