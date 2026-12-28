@@ -263,21 +263,17 @@ impl PodcastStore {
         Ok(())
     }
 
-    pub fn set_episode_played(
-        &self,
-        feed_url: &str,
-        guid: &str,
-        played: bool,
-    ) -> Result<(), PodcastError> {
+    pub fn toggle_episode_played(&self, feed_url: &str, guid: &str) -> Result<bool, PodcastError> {
         self.conn
-            .execute(
-                "UPDATE podcast_episodes SET played = ?1,
-                    position_secs = CASE WHEN ?1 THEN 0 ELSE position_secs END
-                  WHERE podcast_url = seal('feed', ?2) AND guid = seal('guid', ?3)",
-                params![played, feed_url, guid],
+            .query_row(
+                "UPDATE podcast_episodes SET played = NOT played,
+                    position_secs = CASE WHEN played THEN position_secs ELSE 0 END
+                  WHERE podcast_url = seal('feed', ?1) AND guid = seal('guid', ?2)
+                  RETURNING played",
+                params![feed_url, guid],
+                |row| row.get(0),
             )
-            .map_err(store_err)?;
-        Ok(())
+            .map_err(store_err)
     }
 
     pub fn set_episode_position(
@@ -409,6 +405,12 @@ mod tests {
             Some(Path::new("/tmp/ep1.mp3"))
         );
         assert_eq!(episodes[0].position_secs, 120);
+
+        let toggle = || store.toggle_episode_played("https://localhost/feed.xml", "ep-1");
+        assert!(toggle().unwrap());
+        assert!(!toggle().unwrap());
+        let episodes = store.list_episodes("https://localhost/feed.xml").unwrap();
+        assert_eq!(episodes[0].position_secs, 0);
 
         store.mark_all_played("https://localhost/feed.xml").unwrap();
         assert_eq!(store.list_podcasts().unwrap()[0].unplayed_count, 0);

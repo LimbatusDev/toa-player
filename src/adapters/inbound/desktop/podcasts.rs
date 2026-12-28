@@ -303,11 +303,13 @@ impl Podcasts {
         };
         let show = &mut self.podcasts[index];
         let ep = &mut self.episodes[i];
-        if let Err(error) = store.set_episode_played(&show.feed_url, &ep.guid, !ep.played) {
-            show_error(error.to_string());
-            return;
-        }
-        ep.played = !ep.played;
+        ep.played = match store.toggle_episode_played(&show.feed_url, &ep.guid) {
+            Ok(played) => played,
+            Err(error) => {
+                show_error(error.to_string());
+                return;
+            }
+        };
         if ep.played {
             ep.position_secs = 0;
         }
