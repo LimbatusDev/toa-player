@@ -298,7 +298,10 @@ impl PodcastStore {
              WHERE feed_url = ?3"
         };
         self.conn
-            .execute(sql, params![now, cover.map(Path::to_string_lossy), feed_url])
+            .execute(
+                sql,
+                params![now, cover.map(Path::to_string_lossy), feed_url],
+            )
             .map_err(store_err)?;
         Ok(now)
     }
