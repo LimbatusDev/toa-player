@@ -1,0 +1,6 @@
+#!/bin/sh
+# Winit opens libxkbcommon-x11 dynamically, so ldd cannot identify it.
+set -eu
+root=$(CDPATH='' cd -P "$(dirname "$0")" && pwd)
+export LD_LIBRARY_PATH="$root/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+exec "$root/usr/bin/toa" "$@"
