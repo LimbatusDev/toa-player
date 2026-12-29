@@ -36,9 +36,9 @@ impl Controller {
         });
 
         let c = Rc::downgrade(self);
-        state.on_subscribe_feed(move |url, fallback_art| {
+        state.on_subscribe_feed(move |url, fallback_art, private| {
             let Some(c) = c.upgrade() else { return };
-            c.subscribe_feed(url.trim(), fallback_art.trim());
+            c.subscribe_feed(url.trim(), fallback_art.trim(), private);
         });
 
         let c = Rc::downgrade(self);
@@ -72,7 +72,7 @@ impl Controller {
         });
     }
 
-    fn subscribe_feed(&self, feed_url: &str, fallback_artwork: &str) {
+    fn subscribe_feed(&self, feed_url: &str, fallback_artwork: &str, private: bool) {
         let ui = self.ui();
         if feed_url.is_empty() || ui.global::<Settings>().get_offline() {
             return;
@@ -106,6 +106,7 @@ impl Controller {
                 feed_url,
                 result,
                 cover_path,
+                private,
             }));
         });
     }

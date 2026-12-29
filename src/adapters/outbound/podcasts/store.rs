@@ -17,7 +17,8 @@ CREATE TABLE IF NOT EXISTS podcasts (
     etag TEXT,
     last_modified TEXT,
     last_checked_at INTEGER NOT NULL DEFAULT 0,
-    added_at INTEGER NOT NULL DEFAULT 0
+    added_at INTEGER NOT NULL DEFAULT 0,
+    private INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS podcast_episodes (
     podcast_url TEXT NOT NULL,
@@ -80,6 +81,31 @@ impl PodcastStore {
         Ok(Self { conn })
     }
 
+    pub fn has_private(&self) -> Result<bool, PodcastError> {
+        self.conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM podcasts WHERE private = 1)",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(store_err)
+    }
+
+    pub fn is_private(&self, feed_url: &str) -> Result<bool, PodcastError> {
+        let public: bool = self
+            .conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM podcasts WHERE feed_url = ?1 AND private = 0)",
+                [feed_url],
+                |row| row.get(0),
+            )
+            .map_err(store_err)?;
+        if public {
+            return Ok(false);
+        }
+        self.has_private()
+    }
+
     pub fn list_podcasts(&self) -> Result<Vec<Podcast>, PodcastError> {
         let mut stmt = self
             .conn
@@ -117,17 +143,22 @@ impl PodcastStore {
     }
 
     pub fn list_episodes(&self, feed_url: &str) -> Result<Vec<Episode>, PodcastError> {
-        let mut stmt = self
-            .conn
-            .prepare(
-                "SELECT ?1, unseal('guid', guid), title, unseal('description', description),
-                        unseal('art', artwork_url), unseal('audio', audio_url), published_at,
-                        duration_secs, local_path, played, position_secs
-                 FROM podcast_episodes
-                 WHERE podcast_url = seal('feed', ?1)
-                 ORDER BY published_ts DESC, rowid ASC",
-            )
-            .map_err(store_err)?;
+        let sql = if self.is_private(feed_url)? {
+            "SELECT ?1, unseal('guid', guid), title, unseal('description', description),
+                    unseal('art', artwork_url), unseal('audio', audio_url), published_at,
+                    duration_secs, local_path, played, position_secs
+             FROM podcast_episodes
+             WHERE podcast_url = seal('feed', ?1)
+             ORDER BY published_ts DESC, rowid ASC"
+        } else {
+            "SELECT ?1, unseal('guid', guid), title, unseal('description', description),
+                    unseal('art', artwork_url), unseal('audio', audio_url), published_at,
+                    duration_secs, local_path, played, position_secs
+             FROM podcast_episodes
+             WHERE podcast_url = ?1
+             ORDER BY published_ts DESC, rowid ASC"
+        };
+        let mut stmt = self.conn.prepare(sql).map_err(store_err)?;
         let rows = stmt
             .query_map([feed_url], |row| {
                 let duration: Option<i64> = row.get(7)?;
@@ -157,25 +188,72 @@ impl PodcastStore {
         cover_path: Option<&Path>,
         etag: Option<&str>,
         last_modified: Option<&str>,
+        private: bool,
     ) -> Result<(), PodcastError> {
         let now = unix_seconds();
         let cover_str = cover_path.map(|p| p.to_string_lossy().into_owned());
         let tx = self.conn.transaction().map_err(store_err)?;
+        let (podcast_sql, episode_sql) = if private {
+            (
+                "INSERT INTO podcasts (
+                    feed_url, title, author, description, artwork_url, cover_path,
+                    etag, last_modified, last_checked_at, added_at, private
+                 ) VALUES (seal('feed', ?1), ?2, ?3, seal('description', ?4), seal('art', ?5),
+                           ?6, seal('etag', ?7), seal('modified', ?8), ?9, ?9, 1)
+                 ON CONFLICT(feed_url) DO UPDATE SET
+                    title = excluded.title,
+                    author = excluded.author,
+                    description = excluded.description,
+                    artwork_url = CASE WHEN ?5 != '' THEN excluded.artwork_url ELSE podcasts.artwork_url END,
+                    cover_path = COALESCE(excluded.cover_path, podcasts.cover_path),
+                    etag = excluded.etag,
+                    last_modified = excluded.last_modified,
+                    last_checked_at = excluded.last_checked_at",
+                "INSERT INTO podcast_episodes (
+                    podcast_url, guid, title, description, artwork_url, audio_url,
+                    published_at, published_ts, duration_secs
+                 ) VALUES (seal('feed', ?1), seal('guid', ?2), ?3, seal('description', ?4),
+                           seal('art', ?5), seal('audio', ?6), ?7, ?8, ?9)
+                 ON CONFLICT(podcast_url, guid) DO UPDATE SET
+                    title = excluded.title,
+                    description = excluded.description,
+                    artwork_url = CASE WHEN ?5 != '' THEN excluded.artwork_url ELSE podcast_episodes.artwork_url END,
+                    audio_url = excluded.audio_url,
+                    published_at = excluded.published_at,
+                    published_ts = excluded.published_ts,
+                    duration_secs = COALESCE(excluded.duration_secs, podcast_episodes.duration_secs)",
+            )
+        } else {
+            (
+                "INSERT INTO podcasts (
+                    feed_url, title, author, description, artwork_url, cover_path,
+                    etag, last_modified, last_checked_at, added_at, private
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9, 0)
+                 ON CONFLICT(feed_url) DO UPDATE SET
+                    title = excluded.title,
+                    author = excluded.author,
+                    description = excluded.description,
+                    artwork_url = CASE WHEN ?5 != '' THEN excluded.artwork_url ELSE podcasts.artwork_url END,
+                    cover_path = COALESCE(excluded.cover_path, podcasts.cover_path),
+                    etag = excluded.etag,
+                    last_modified = excluded.last_modified,
+                    last_checked_at = excluded.last_checked_at",
+                "INSERT INTO podcast_episodes (
+                    podcast_url, guid, title, description, artwork_url, audio_url,
+                    published_at, published_ts, duration_secs
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+                 ON CONFLICT(podcast_url, guid) DO UPDATE SET
+                    title = excluded.title,
+                    description = excluded.description,
+                    artwork_url = CASE WHEN ?5 != '' THEN excluded.artwork_url ELSE podcast_episodes.artwork_url END,
+                    audio_url = excluded.audio_url,
+                    published_at = excluded.published_at,
+                    published_ts = excluded.published_ts,
+                    duration_secs = COALESCE(excluded.duration_secs, podcast_episodes.duration_secs)",
+            )
+        };
         tx.execute(
-            "INSERT INTO podcasts (
-                feed_url, title, author, description, artwork_url, cover_path,
-                etag, last_modified, last_checked_at, added_at
-             ) VALUES (seal('feed', ?1), ?2, ?3, seal('description', ?4), seal('art', ?5),
-                       ?6, seal('etag', ?7), seal('modified', ?8), ?9, ?9)
-             ON CONFLICT(feed_url) DO UPDATE SET
-                title = excluded.title,
-                author = excluded.author,
-                description = excluded.description,
-                 artwork_url = CASE WHEN ?5 != '' THEN excluded.artwork_url ELSE podcasts.artwork_url END,
-                cover_path = COALESCE(excluded.cover_path, podcasts.cover_path),
-                etag = excluded.etag,
-                last_modified = excluded.last_modified,
-                last_checked_at = excluded.last_checked_at",
+            podcast_sql,
             params![
                 feed_url,
                 feed.title,
@@ -190,23 +268,7 @@ impl PodcastStore {
         )
         .map_err(store_err)?;
 
-        let mut upsert = tx
-            .prepare(
-                "INSERT INTO podcast_episodes (
-                    podcast_url, guid, title, description, artwork_url, audio_url,
-                    published_at, published_ts, duration_secs
-                 ) VALUES (seal('feed', ?1), seal('guid', ?2), ?3, seal('description', ?4),
-                           seal('art', ?5), seal('audio', ?6), ?7, ?8, ?9)
-                 ON CONFLICT(podcast_url, guid) DO UPDATE SET
-                    title = excluded.title,
-                    description = excluded.description,
-                     artwork_url = CASE WHEN ?5 != '' THEN excluded.artwork_url ELSE podcast_episodes.artwork_url END,
-                    audio_url = excluded.audio_url,
-                    published_at = excluded.published_at,
-                    published_ts = excluded.published_ts,
-                    duration_secs = COALESCE(excluded.duration_secs, podcast_episodes.duration_secs)",
-            )
-            .map_err(store_err)?;
+        let mut upsert = tx.prepare(episode_sql).map_err(store_err)?;
         for ep in &feed.episodes {
             upsert
                 .execute(params![
@@ -228,23 +290,26 @@ impl PodcastStore {
 
     pub fn touch_checked(&self, feed_url: &str, cover: Option<&Path>) -> Result<i64, PodcastError> {
         let now = unix_seconds();
+        let sql = if self.is_private(feed_url)? {
+            "UPDATE podcasts SET last_checked_at = ?1, cover_path = COALESCE(?2, cover_path)
+             WHERE feed_url = seal('feed', ?3)"
+        } else {
+            "UPDATE podcasts SET last_checked_at = ?1, cover_path = COALESCE(?2, cover_path)
+             WHERE feed_url = ?3"
+        };
         self.conn
-            .execute(
-                "UPDATE podcasts SET last_checked_at = ?1, cover_path = COALESCE(?2, cover_path)
-                 WHERE feed_url = seal('feed', ?3)",
-                params![now, cover.map(Path::to_string_lossy), feed_url],
-            )
+            .execute(sql, params![now, cover.map(Path::to_string_lossy), feed_url])
             .map_err(store_err)?;
         Ok(now)
     }
 
     pub fn remove_podcast(&self, feed_url: &str) -> Result<(), PodcastError> {
-        self.conn
-            .execute(
-                "DELETE FROM podcasts WHERE feed_url = seal('feed', ?1)",
-                [feed_url],
-            )
-            .map_err(store_err)?;
+        let sql = if self.is_private(feed_url)? {
+            "DELETE FROM podcasts WHERE feed_url = seal('feed', ?1)"
+        } else {
+            "DELETE FROM podcasts WHERE feed_url = ?1"
+        };
+        self.conn.execute(sql, [feed_url]).map_err(store_err)?;
         Ok(())
     }
 
@@ -255,25 +320,31 @@ impl PodcastStore {
         path: Option<&Path>,
     ) -> Result<(), PodcastError> {
         let path_str = path.map(|p| p.to_string_lossy().into_owned());
+        let sql = if self.is_private(feed_url)? {
+            "UPDATE podcast_episodes SET local_path = ?1 WHERE podcast_url = seal('feed', ?2) AND guid = seal('guid', ?3)"
+        } else {
+            "UPDATE podcast_episodes SET local_path = ?1 WHERE podcast_url = ?2 AND guid = ?3"
+        };
         self.conn
-            .execute(
-                "UPDATE podcast_episodes SET local_path = ?1 WHERE podcast_url = seal('feed', ?2) AND guid = seal('guid', ?3)",
-                params![path_str, feed_url, guid],
-            )
+            .execute(sql, params![path_str, feed_url, guid])
             .map_err(store_err)?;
         Ok(())
     }
 
     pub fn toggle_episode_played(&self, feed_url: &str, guid: &str) -> Result<bool, PodcastError> {
+        let sql = if self.is_private(feed_url)? {
+            "UPDATE podcast_episodes SET played = NOT played,
+                position_secs = CASE WHEN played THEN position_secs ELSE 0 END
+              WHERE podcast_url = seal('feed', ?1) AND guid = seal('guid', ?2)
+              RETURNING played"
+        } else {
+            "UPDATE podcast_episodes SET played = NOT played,
+                position_secs = CASE WHEN played THEN position_secs ELSE 0 END
+              WHERE podcast_url = ?1 AND guid = ?2
+              RETURNING played"
+        };
         self.conn
-            .query_row(
-                "UPDATE podcast_episodes SET played = NOT played,
-                    position_secs = CASE WHEN played THEN position_secs ELSE 0 END
-                  WHERE podcast_url = seal('feed', ?1) AND guid = seal('guid', ?2)
-                  RETURNING played",
-                params![feed_url, guid],
-                |row| row.get(0),
-            )
+            .query_row(sql, params![feed_url, guid], |row| row.get(0))
             .map_err(store_err)
     }
 
@@ -284,9 +355,14 @@ impl PodcastStore {
         position_secs: u64,
         played: bool,
     ) -> Result<(), PodcastError> {
+        let sql = if self.is_private(feed_url)? {
+            "UPDATE podcast_episodes SET position_secs = ?1, played = ?2 WHERE podcast_url = seal('feed', ?3) AND guid = seal('guid', ?4)"
+        } else {
+            "UPDATE podcast_episodes SET position_secs = ?1, played = ?2 WHERE podcast_url = ?3 AND guid = ?4"
+        };
         self.conn
             .execute(
-                "UPDATE podcast_episodes SET position_secs = ?1, played = ?2 WHERE podcast_url = seal('feed', ?3) AND guid = seal('guid', ?4)",
+                sql,
                 params![position_secs as i64, i64::from(played), feed_url, guid],
             )
             .map_err(store_err)?;
@@ -307,12 +383,12 @@ impl PodcastStore {
     }
 
     pub fn mark_all_played(&self, feed_url: &str) -> Result<(), PodcastError> {
-        self.conn
-            .execute(
-                "UPDATE podcast_episodes SET played = 1, position_secs = 0 WHERE podcast_url = seal('feed', ?1)",
-                [feed_url],
-            )
-            .map_err(store_err)?;
+        let sql = if self.is_private(feed_url)? {
+            "UPDATE podcast_episodes SET played = 1, position_secs = 0 WHERE podcast_url = seal('feed', ?1)"
+        } else {
+            "UPDATE podcast_episodes SET played = 1, position_secs = 0 WHERE podcast_url = ?1"
+        };
+        self.conn.execute(sql, [feed_url]).map_err(store_err)?;
         Ok(())
     }
 }
@@ -378,7 +454,14 @@ mod tests {
         };
 
         store
-            .upsert_feed("https://localhost/feed.xml", &feed, None, Some("e1"), None)
+            .upsert_feed(
+                "https://localhost/feed.xml",
+                &feed,
+                None,
+                Some("e1"),
+                None,
+                false,
+            )
             .unwrap();
         store
             .set_episode_local_path(
@@ -393,10 +476,18 @@ mod tests {
 
         // Refreshing the feed preserves downloaded file path and resume position.
         store
-            .upsert_feed("https://localhost/feed.xml", &feed, None, Some("e2"), None)
+            .upsert_feed(
+                "https://localhost/feed.xml",
+                &feed,
+                None,
+                Some("e2"),
+                None,
+                false,
+            )
             .unwrap();
         let podcasts = store.list_podcasts().unwrap();
         assert_eq!(podcasts.len(), 1);
+        assert!(!store.is_private("https://localhost/feed.xml").unwrap());
         assert_eq!(podcasts[0].episode_count, 1);
         assert_eq!(podcasts[0].unplayed_count, 1);
 
@@ -418,5 +509,93 @@ mod tests {
 
         store.remove_podcast("https://localhost/feed.xml").unwrap();
         assert!(store.list_podcasts().unwrap().is_empty());
+    }
+
+    #[test]
+    fn public_feeds_stay_plaintext_while_private_feeds_are_encrypted() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("podcasts.sqlite3");
+        let mut store = PodcastStore::open(&path).unwrap();
+        let public_url = "https://localhost/public-feed.xml";
+        let private_url = "https://localhost/secret-token-feed.xml";
+        let feed = |title: &str, audio: &str| ParsedFeed {
+            title: title.into(),
+            author: "Host".into(),
+            description: "Show".into(),
+            artwork_url: "https://localhost/art.jpg".into(),
+            episodes: vec![ParsedEpisode {
+                guid: format!("{title}-1"),
+                title: "First".into(),
+                description: "Intro".into(),
+                artwork_url: String::new(),
+                audio_url: audio.into(),
+                published_at: "2025-12-20".into(),
+                published_ts: 1_766_188_800,
+                duration_secs: Some(600),
+            }],
+        };
+
+        store
+            .upsert_feed(
+                public_url,
+                &feed("Public", "https://localhost/pub.mp3"),
+                None,
+                None,
+                None,
+                false,
+            )
+            .unwrap();
+        store
+            .upsert_feed(
+                private_url,
+                &feed("Private", "https://localhost/priv.mp3"),
+                None,
+                None,
+                None,
+                true,
+            )
+            .unwrap();
+        drop(store);
+
+        let db = Connection::open(&path).unwrap();
+        let public_type: String = db
+            .query_row(
+                "SELECT typeof(feed_url) FROM podcasts WHERE title = 'Public'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        let private_type: String = db
+            .query_row(
+                "SELECT typeof(feed_url) FROM podcasts WHERE title = 'Private'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(public_type, "text");
+        assert_eq!(private_type, "blob");
+        drop(db);
+
+        let bytes = std::fs::read(&path).unwrap();
+        assert!(
+            bytes
+                .windows(public_url.len())
+                .any(|w| w == public_url.as_bytes())
+        );
+        assert!(
+            !bytes
+                .windows(private_url.len())
+                .any(|w| w == private_url.as_bytes())
+        );
+
+        let store = PodcastStore::open(&path).unwrap();
+        let podcasts = store.list_podcasts().unwrap();
+        assert_eq!(podcasts.len(), 2);
+        assert!(podcasts.iter().any(|p| p.feed_url == public_url));
+        assert!(podcasts.iter().any(|p| p.feed_url == private_url));
+        assert!(!store.is_private(public_url).unwrap());
+        assert!(store.is_private(private_url).unwrap());
+        assert_eq!(store.list_episodes(public_url).unwrap().len(), 1);
+        assert_eq!(store.list_episodes(private_url).unwrap().len(), 1);
     }
 }

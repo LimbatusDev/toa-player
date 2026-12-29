@@ -47,6 +47,7 @@ pub(super) enum PodcastEvent {
         feed_url: String,
         result: Result<FeedFetch, PodcastError>,
         cover_path: Option<PathBuf>,
+        private: bool,
     },
     Refreshed {
         updates: Vec<FeedUpdate>,
@@ -77,6 +78,7 @@ pub(super) struct Podcasts {
     downloading: Vec<ActiveDownload>,
     refreshing: Option<HashSet<String>>,
     subscribing: bool,
+    deferred: bool,
     keep_selection: bool,
     search_generation: u64,
     detail_generation: u64,
@@ -110,6 +112,7 @@ impl Podcasts {
             downloading: Vec::new(),
             refreshing: None,
             subscribing: false,
+            deferred: false,
             keep_selection: false,
             search_generation: 0,
             detail_generation: 0,
@@ -133,6 +136,15 @@ fn adjust_unplayed_count(show: &mut Podcast, played: bool) {
 }
 
 impl Controller {
+    pub(in crate::adapters::inbound::desktop) fn load_podcasts_if_needed(&self) {
+        let mut pod = self.podcasts.borrow_mut();
+        if pod.deferred {
+            pod.deferred = false;
+            self.ui().global::<PodcastState>().set_loading(true);
+            pod.storage.submit(Job::Load);
+        }
+    }
+
     pub(super) fn bind_podcasts(self: &Rc<Self>, ui: &AppWindow, files: FileActions) {
         ui.global::<PodcastState>().set_loading(true);
         self.bind_episode_playback(ui);
@@ -162,12 +174,13 @@ impl Controller {
                 feed_url,
                 result,
                 cover_path,
+                private,
             } => match result {
                 Ok(fetch) => self
                     .podcasts
                     .borrow()
                     .storage
-                    .submit(Job::Subscribe(feed_url, fetch, cover_path)),
+                    .submit(Job::Subscribe(feed_url, fetch, cover_path, private)),
                 Err(error) => self.stored(&ui, Update::Subscribed(feed_url, Err(error))),
             },
             PodcastEvent::Refreshed { updates, silent } => {
@@ -190,7 +203,12 @@ impl Controller {
         let state = ui.global::<PodcastState>();
         let mut pod = self.podcasts.borrow_mut();
         match update {
+            Update::Deferred => {
+                pod.deferred = true;
+                state.set_loading(false);
+            }
             Update::Initial(result) => {
+                pod.deferred = false;
                 state.set_loading(false);
                 match result {
                     Ok(shows) => {
@@ -211,7 +229,10 @@ impl Controller {
                     state.invoke_open_episode_details(row);
                 }
             }
-            Update::Subscribed(url, result) => pod.subscribed(ui, url, result),
+            Update::Subscribed(url, result) => {
+                pod.deferred = false;
+                pod.subscribed(ui, url, result);
+            }
             Update::Refreshed(result, silent) => pod.finish_refresh(ui, result, silent),
             Update::Removed(url, result) => pod.removed(ui, url, result),
             Update::Toggled(url, guid, played) => pod.toggled(&state, &url, &guid, played),

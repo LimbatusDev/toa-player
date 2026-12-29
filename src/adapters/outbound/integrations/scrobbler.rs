@@ -13,11 +13,23 @@ use super::{
 #[cfg(test)]
 use super::credentials::Credentials;
 
+enum Session<S> {
+    None,
+    Deferred,
+    Loaded(S),
+}
+
+impl<S> Session<S> {
+    fn is_active(&self) -> bool {
+        !matches!(self, Self::None)
+    }
+}
+
 struct Scrobbler<P: Provider> {
     store: Store,
     credentials: Keyring,
     provider: P,
-    session: Option<P::Session>,
+    session: Session<P::Session>,
     current: Option<Arc<Play>>,
     joined_at: Option<(u64, Duration)>,
     announced: Option<u64>,
@@ -32,7 +44,7 @@ impl<P: Provider> Scrobbler<P> {
             store,
             credentials,
             provider,
-            session: None,
+            session: Session::None,
             current: None,
             joined_at: None,
             announced: None,
@@ -43,18 +55,48 @@ impl<P: Provider> Scrobbler<P> {
     }
 
     fn restore(&mut self) -> Result<State, State> {
-        let mut credentials = self.credentials.lock().unwrap();
-        credentials.finish_cleanup(&mut self.store)?;
+        if self.store.cleanup_pending {
+            self.credentials
+                .lock()
+                .unwrap()
+                .finish_cleanup(&mut self.store)?;
+        }
         let Some(name) = &self.store.account else {
             return Ok(State::Off);
         };
-        let session = credentials.load(&self.store)?;
-        if name != P::account(&session) {
-            return Err(State::Locked);
-        }
-        self.session = Some(session);
-        self.pending = true;
+        let has_pending = self
+            .store
+            .next()
+            .map_err(|_| State::StorageError)?
+            .is_some();
+        self.session = Session::Deferred;
+        self.pending = has_pending;
         Ok(State::Connected(name.clone()))
+    }
+
+    fn ensure_session(&mut self) -> Result<bool, State> {
+        if matches!(self.session, Session::Deferred) {
+            let loaded = self
+                .credentials
+                .lock()
+                .unwrap()
+                .load::<P::Session>(&self.store);
+            let session = match loaded {
+                Ok(session) if self.store.account.as_deref() == Some(P::account(&session)) => {
+                    session
+                }
+                Ok(_) => {
+                    self.session = Session::None;
+                    return Err(State::Locked);
+                }
+                Err(error) => {
+                    self.session = Session::None;
+                    return Err(error);
+                }
+            };
+            self.session = Session::Loaded(session);
+        }
+        Ok(matches!(self.session, Session::Loaded(_)))
     }
 
     fn action(&mut self, action: Action) -> Result<State, State> {
@@ -90,7 +132,7 @@ impl<P: Provider> Scrobbler<P> {
             .lock()
             .unwrap()
             .save(&mut self.store, name.clone(), &session)?;
-        self.session = Some(session);
+        self.session = Session::Loaded(session);
         self.joined_at = self.current.as_ref().map(|play| (play.id, play.listened));
         self.pending = true;
         self.retry = None;
@@ -103,9 +145,9 @@ impl<P: Provider> Scrobbler<P> {
         self.retry = None;
         self.pending = false;
         self.queued = None;
-        let session = self.session.take();
+        let session = std::mem::replace(&mut self.session, Session::None);
         if self.announced.take().is_some()
-            && let Some(session) = session
+            && let Session::Loaded(session) = session
         {
             self.provider.clear(&session);
         }
@@ -117,7 +159,7 @@ impl<P: Provider> Scrobbler<P> {
         let Some(play) = &self.current else {
             return Ok(());
         };
-        if self.session.is_none() || self.queued == Some(play.id) {
+        if !self.session.is_active() || self.queued == Some(play.id) {
             return Ok(());
         }
         let baseline = self
@@ -142,7 +184,9 @@ impl<P: Provider> Scrobbler<P> {
         if crate::network::offline() {
             return None;
         }
-        self.session.as_ref()?;
+        if !self.session.is_active() {
+            return None;
+        }
         let changed = self.playing().map(|p| p.id) != self.announced;
         (changed || self.pending).then(|| self.retry.unwrap_or_else(Instant::now))
     }
@@ -150,28 +194,33 @@ impl<P: Provider> Scrobbler<P> {
     // Do one request, then service input again. This coalesces obsolete
     // now-playing events and lets disconnect interrupt a long offline queue.
     fn flush(&mut self) -> Result<Option<State>, State> {
-        let Some(session) = &self.session else {
+        if !self.session.is_active() {
             return Ok(None);
-        };
+        }
         match self.store.is_current() {
             Ok(true) => (),
             Ok(false) => {
-                self.session = None;
+                self.session = Session::None;
                 return Ok(None);
             }
             Err(_) => return Err(self.pause_sharing()),
         }
-        let now = self.playing();
-        let id = now.map(|p| p.id);
-        let result = if id != self.announced {
-            let result = if let Some(play) = now {
+        let now_id = self.playing().map(|p| p.id);
+        let result = if now_id != self.announced {
+            if !self.ensure_session()? {
+                return Ok(None);
+            }
+            let Session::Loaded(session) = &self.session else {
+                return Ok(None);
+            };
+            let result = if let Some(play) = self.current.as_deref().filter(|play| !play.paused) {
                 self.provider.submit(session, &play.song, None)
             } else {
                 self.provider.clear(session);
                 Ok(())
             };
             if matches!(result, Ok(_) | Err(Error::Rejected)) {
-                self.announced = id;
+                self.announced = now_id;
             }
             result
         } else {
@@ -184,6 +233,12 @@ impl<P: Provider> Scrobbler<P> {
                 }
                 Err(_) => return Err(self.pause_sharing()),
             };
+            if !self.ensure_session()? {
+                return Ok(None);
+            }
+            let Session::Loaded(session) = &self.session else {
+                return Ok(None);
+            };
             let result = self.provider.submit(session, &song, Some(started));
             if matches!(result, Ok(_) | Err(Error::Rejected)) && self.store.remove(started).is_err()
             {
@@ -193,11 +248,15 @@ impl<P: Provider> Scrobbler<P> {
         };
         match result {
             Ok(()) | Err(Error::Rejected) => {
+                let account = match &self.session {
+                    Session::Loaded(session) => P::account(session).to_owned(),
+                    _ => return Ok(None),
+                };
                 self.retry = Some(Instant::now() + Duration::from_millis(500));
-                Ok(Some(State::Connected(P::account(session).to_owned())))
+                Ok(Some(State::Connected(account)))
             }
             Err(Error::Invalid | Error::AwaitingApproval) => {
-                self.session = None;
+                self.session = Session::None;
                 Err(State::Revoked)
             }
             Err(Error::Retry) => {
@@ -227,7 +286,7 @@ fn run_loop<P: Provider>(mut client: Scrobbler<P>, inbox: Inbox, report: &dyn Fn
             Some(Message::Shutdown) => {
                 if !crate::network::offline()
                     && client.announced.is_some()
-                    && let Some(session) = &client.session
+                    && let Session::Loaded(session) = &client.session
                 {
                     client.provider.clear(session);
                 }

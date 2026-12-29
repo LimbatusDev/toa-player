@@ -31,6 +31,7 @@ fn subscribe(controller: &Controller, events: &mpsc::Receiver<Event>, name: &str
         feed_url: name.into(),
         result: Ok(feed(name)),
         cover_path: None,
+        private: false,
     });
     stored(controller, events);
     stored(controller, events);
@@ -65,6 +66,7 @@ fn podcast_timings() {
         feed_url: "A".into(),
         result: Ok(result),
         cover_path: None,
+        private: false,
     });
     let dispatch = start.elapsed();
     stored(&controller, &events);
@@ -99,7 +101,7 @@ fn offline_mode_blocks_network_actions_but_keeps_local_episode_playback() {
     ui.global::<super::super::Settings>().set_offline(true);
     subscribe(&controller, &events, "A");
     state.invoke_search_itunes("test".into());
-    state.invoke_subscribe_feed("https://example.org".into(), "".into());
+    state.invoke_subscribe_feed("https://localhost/feed.xml".into(), "".into(), false);
     state.invoke_refresh_all();
     state.invoke_download_episode(0);
     assert!(!state.get_searching() && !state.get_subscribing() && !state.get_refreshing());
@@ -293,6 +295,7 @@ fn a_refresh_invalidates_the_menu_before_another_download_takes_its_row() {
         feed_url: "A".into(),
         result: Ok(initial),
         cover_path: None,
+        private: false,
     });
     stored(&controller, &events);
     stored(&controller, &events);

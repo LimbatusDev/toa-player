@@ -15,6 +15,7 @@ export global Nav {
     callback remember();
     callback reset-history();
     callback back();
+    callback entered(Screen);
     in-out property <string> query;
     in-out property <int> search-focus;
     in-out property <int> album: 0;
@@ -33,6 +34,7 @@ export global Nav {
         reset-history();
         player-open = false;
         visit += 1;
+        entered(target);
     }
 
     public function open-album(index: int) {

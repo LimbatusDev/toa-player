@@ -1755,3 +1755,11 @@ msgstr "Suscribiendo y descargando la lista de episodios…"
 msgctxt "PodcastsView"
 msgid "Searching iTunes Store…"
 msgstr "Buscando en iTunes Store…"
+
+msgctxt "PodcastsView"
+msgid "Private feed"
+msgstr "Feed privado"
+
+msgctxt "PodcastsView"
+msgid "Protect this link using the system keyring."
+msgstr "Protege este enlace usando el llavero del sistema."

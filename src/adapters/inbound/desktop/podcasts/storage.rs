@@ -24,8 +24,9 @@ pub(in crate::adapters::inbound::desktop) struct Selection {
 }
 
 pub(super) enum Job {
+    Load,
     Select(Weak<Selection>, Option<Vec<PathBuf>>),
-    Subscribe(String, FeedFetch, Option<PathBuf>),
+    Subscribe(String, FeedFetch, Option<PathBuf>, bool),
     Refresh(Vec<FeedUpdate>, bool),
     Remove(String),
     Toggle(String, String),
@@ -50,6 +51,7 @@ pub(in crate::adapters::inbound::desktop) struct RefreshResult {
 }
 
 pub(in crate::adapters::inbound::desktop) enum Update {
+    Deferred,
     Initial(Result<Vec<Podcast>, PodcastError>),
     Selected(Arc<Selection>, Result<Episodes, PodcastError>),
     Subscribed(String, Result<Vec<Podcast>, PodcastError>),
@@ -73,11 +75,18 @@ impl Storage {
         let thread = thread::spawn(move || {
             let send = |update| sender.send(Event::Podcast(PodcastEvent::Stored(update)));
             let mut store = PodcastStore::open(&path);
-            let initial = store
+            let defer = store
                 .as_ref()
-                .map_err(Clone::clone)
-                .and_then(PodcastStore::list_podcasts);
-            send(Update::Initial(initial));
+                .is_ok_and(|s| s.has_private().unwrap_or(false));
+            if defer {
+                send(Update::Deferred);
+            } else {
+                let initial = store
+                    .as_ref()
+                    .map_err(Clone::clone)
+                    .and_then(PodcastStore::list_podcasts);
+                send(Update::Initial(initial));
+            }
             let mut active = None;
             for job in rx {
                 if matches!(job, Job::Shutdown) {
@@ -121,6 +130,7 @@ impl Job {
         active: &mut Option<EpisodeProgress>,
     ) -> Result<Option<Update>, PodcastError> {
         Ok(Some(match self {
+            Self::Load => Update::Initial(db.and_then(|store| store.list_podcasts())),
             Self::Select(request, paths) => {
                 // Skip queued reads superseded by another click.
                 let Some(request) = request.upgrade() else {
@@ -142,9 +152,9 @@ impl Job {
                 });
                 Update::Selected(request, result)
             }
-            Self::Subscribe(url, fetch, cover) => {
+            Self::Subscribe(url, fetch, cover, private) => {
                 let result = db.and_then(|store| {
-                    apply_feed(store, &url, fetch, cover.as_deref())?;
+                    apply_feed(store, &url, fetch, cover.as_deref(), Some(private))?;
                     store.list_podcasts()
                 });
                 Update::Subscribed(url, result)
@@ -160,7 +170,9 @@ impl Job {
                 };
                 let mut reload = false;
                 for (url, fetch, cover) in updates {
-                    match fetch.and_then(|fetch| apply_feed(store, &url, fetch, cover.as_deref())) {
+                    match fetch
+                        .and_then(|fetch| apply_feed(store, &url, fetch, cover.as_deref(), None))
+                    {
                         Ok(Some(checked)) => {
                             result.checked.push((url, checked));
                             reload |= cover.is_some();
@@ -242,6 +254,7 @@ fn apply_feed(
     url: &str,
     fetch: FeedFetch,
     cover: Option<&Path>,
+    private: Option<bool>,
 ) -> Result<Option<i64>, PodcastError> {
     match fetch {
         FeedFetch::NotModified => store.touch_checked(url, cover).map(Some),
@@ -250,7 +263,18 @@ fn apply_feed(
             etag,
             last_modified,
         } => {
-            store.upsert_feed(url, &feed, cover, etag.as_deref(), last_modified.as_deref())?;
+            let private = match private {
+                Some(flag) => flag,
+                None => store.is_private(url)?,
+            };
+            store.upsert_feed(
+                url,
+                &feed,
+                cover,
+                etag.as_deref(),
+                last_modified.as_deref(),
+                private,
+            )?;
             Ok(None)
         }
     }

@@ -34,6 +34,12 @@ impl Controller {
             stack.borrow_mut().push(page);
         });
         let c = self.clone();
+        nav.on_entered(move |screen| {
+            if screen == Screen::Podcasts {
+                c.load_podcasts_if_needed();
+            }
+        });
+        let c = self.clone();
         nav.on_back(move || {
             let ui = c.ui();
             let nav = ui.global::<Nav>();
@@ -58,6 +64,9 @@ impl Controller {
             };
             nav.set_screen(screen);
             nav.set_visit(nav.get_visit() + 1);
+            if screen == Screen::Podcasts {
+                c.load_podcasts_if_needed();
+            }
         });
     }
 }
