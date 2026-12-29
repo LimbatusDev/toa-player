@@ -279,9 +279,7 @@ impl Controller {
                         let target = pod
                             .pending_episode_open
                             .as_ref()
-                            .and_then(|(url, _)| {
-                                pod.podcasts.iter().find(|p| p.feed_url == *url)
-                            })
+                            .and_then(|(url, _)| pod.podcasts.iter().find(|p| p.feed_url == *url))
                             .or_else(|| pod.podcasts.first())
                             .map(|p| p.feed_url.clone());
                         if let Some(url) = target {
@@ -328,7 +326,8 @@ impl Controller {
                     })
                     .collect();
                 pod.episode_search_matches = matches;
-                ui.global::<Music>().set_search_episodes(catalog::model(rows));
+                ui.global::<Music>()
+                    .set_search_episodes(catalog::model(rows));
             }
             Update::Subscribed(url, result) => {
                 pod.deferred = false;
