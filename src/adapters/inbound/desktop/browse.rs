@@ -156,7 +156,11 @@ fn search_extras(ui: &AppWindow, query: &str) {
         .get_playlists()
         .iter()
         .enumerate()
-        .filter_map(|(i, name)| catalog::normalize(name.as_str()).contains(&query).then_some(i as i32))
+        .filter_map(|(i, name)| {
+            catalog::normalize(name.as_str())
+                .contains(&query)
+                .then_some(i as i32)
+        })
         .collect();
     music.set_search_playlists(catalog::model(playlists));
 
