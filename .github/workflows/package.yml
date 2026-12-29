@@ -18,15 +18,16 @@ jobs:
     environment: distribution
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    # Match the Cargo environment in Desktop CI to reuse its release dependencies.
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install Linux packaging tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential pkg-config libasound2-dev libfontconfig1-dev binutils rpm
-      - run: make deb rpm
+      - uses: ./.github/actions/build-linux-packages
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Toa-${{ runner.os }}-${{ runner.arch }}
@@ -52,6 +53,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        run: rustup show active-toolchain
+      - name: Cache Windows packaging dependencies
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: package-${{ matrix.arch }}
       - name: Build release executable, installer and standalone ZIP
         shell: pwsh
         run: ./packaging/windows/package.ps1 -Arch ${{ matrix.arch }}

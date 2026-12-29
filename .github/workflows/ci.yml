@@ -31,24 +31,30 @@ env:
   CARGO_PROFILE_TEST_DEBUG: 0
 
 jobs:
-  native:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest]
-    runs-on: ${{ matrix.os }}
+  windows-lint:
+    runs-on: windows-latest
     timeout-minutes: 75
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: rustup show active-toolchain
+      - &toolchain
+        run: rustup show active-toolchain
       # The cache key includes the job, platform, Rust toolchain and dependencies.
       - &rust-cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+  windows-test:
+    runs-on: windows-latest
+    timeout-minutes: 75
+    steps:
+      - *checkout
+      - *toolchain
+      - *rust-cache
       - run: cargo test --workspace --locked
       - run: cargo build --workspace --locked
 
@@ -56,15 +62,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      - *checkout
       - name: Install Linux dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential pkg-config libasound2-dev libfontconfig1-dev
-      - name: Use the repository toolchain
-        run: rustup show active-toolchain
+      - *toolchain
       - run: cargo fmt --all --check
       - *rust-cache
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
@@ -79,9 +82,7 @@ jobs:
         run: |
           dnf install -y --setopt=install_weak_deps=False git-core gcc gcc-c++ make \
             cargo rust pkgconf-pkg-config alsa-lib-devel fontconfig-devel tar zstd
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      - *checkout
       - *rust-cache
       - run: cargo test --workspace --locked
 
@@ -89,18 +90,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Install Linux packaging tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential pkg-config \
-            libasound2-dev libfontconfig1-dev binutils file rpm desktop-file-utils
-      - run: rustup show active-toolchain
-      - *rust-cache
+      - *checkout
       - id: build
-        run: make deb rpm
+        uses: ./.github/actions/build-linux-packages
       - name: Install and verify DEB on Ubuntu
         run: |
           sudo apt-get install -y --no-install-recommends ./dist/toa_*.deb

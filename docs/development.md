@@ -151,8 +151,9 @@ Build on the oldest Linux distribution you plan to support. The AppImage
 uses the host's glibc, ALSA, Fontconfig and display libraries. `appimagetool`
 downloads its runtime during packaging.
 
-[Desktop CI](../.github/workflows/ci.yml) runs `make deb rpm` on Ubuntu 24.04
-in parallel with the Windows, Ubuntu and Fedora tests. Both packages use the
+[Desktop CI](../.github/workflows/ci.yml) builds the DEB and RPM on Ubuntu 24.04
+in parallel with the Windows, Ubuntu and Fedora tests. Windows runs Clippy
+separately from its tests and executable build. Both Linux packages use the
 same release binary and third-party notices. CI installs the DEB on Ubuntu
 and the RPM in a clean Fedora 44 container, then checks the version,
 architecture, license, executable, shared libraries, desktop entry, MIME
@@ -165,8 +166,11 @@ notarizes the DMG and staples the ticket before computing its checksum.
 ### Third-party notices
 
 After changing dependencies, run `make notices` and commit the updated
-[`THIRD-PARTY-NOTICES`](../THIRD-PARTY-NOTICES). Linux packaging regenerates
-the file before compiling and installs it alongside [`LICENSE`](../LICENSE).
+[`THIRD-PARTY-NOTICES`](../THIRD-PARTY-NOTICES). Desktop CI and manual Linux
+packaging reuse the committed file when its contents, generator inputs and
+Cargo version match a verification on `main`. Otherwise they regenerate it
+and fail if it differs from the committed copy. Local Linux builds and tagged
+releases always regenerate the notices before packaging.
 
 The generator needs Python 3.11+ and `cargo-about` 0.9.3. On Linux, the script
 can download the tool and verify its SHA-256 digest. To install it manually:

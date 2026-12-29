@@ -1,0 +1,55 @@
+name: Build Linux packages
+description: Build the DEB and RPM from one release binary and verified notices.
+
+runs:
+  using: composite
+  steps:
+    - name: Install Linux packaging tools
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends build-essential pkg-config \
+          libasound2-dev libfontconfig1-dev binutils file rpm desktop-file-utils
+    - name: Use the repository toolchain
+      id: toolchain
+      shell: bash
+      run: |
+        rustup show active-toolchain
+        echo "cargo=$(cargo --version)" >> "$GITHUB_OUTPUT"
+    # The verified output is already in Git. An exact match lets us reuse it
+    # without overwriting the checkout or accepting a partial cache match.
+    - name: Look up verified third-party notices
+      id: notices
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: THIRD-PARTY-NOTICES
+        lookup-only: true
+        key: >-
+          notices-v1-${{ steps.toolchain.outputs.cargo }}-${{ hashFiles(
+          'Cargo.lock', '**/Cargo.toml', 'rust-toolchain.toml', '.cargo/config*',
+          'about.toml', 'packaging/notices.*', '**/LICENSE*', '**/COPYRIGHT',
+          '**/NOTICE', '**/NOTICE.txt', '**/THIRDPARTYNOTICES', 'THIRD-PARTY-NOTICES') }}
+    - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      with:
+        shared-key: linux-packages
+        save-if: ${{ github.ref == 'refs/heads/main' }}
+    - name: Regenerate and verify third-party notices
+      if: steps.notices.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        make notices
+        if ! git show HEAD:THIRD-PARTY-NOTICES | cmp - THIRD-PARTY-NOTICES; then
+          echo "::error::Run make notices and commit the updated THIRD-PARTY-NOTICES."
+          exit 1
+        fi
+    - name: Save verified third-party notices
+      if: >-
+        github.ref == 'refs/heads/main' && steps.notices.outputs.cache-hit != 'true' &&
+        steps.notices.outputs.cache-primary-key != ''
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: THIRD-PARTY-NOTICES
+        key: ${{ steps.notices.outputs.cache-primary-key }}
+    - name: Build DEB and RPM with the verified notices
+      shell: bash
+      run: make --old-file=notices deb rpm
