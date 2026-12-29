@@ -1763,3 +1763,31 @@ msgstr "Feed privado"
 msgctxt "PodcastsView"
 msgid "Protect this link using the system keyring."
 msgstr "Protege este enlace usando el llavero del sistema."
+
+msgctxt "SearchView"
+msgid "All"
+msgstr "Todo"
+
+msgctxt "SearchView"
+msgid "See all"
+msgstr "Ver todos"
+
+msgctxt "SearchView"
+msgid "Songs, albums, artists, playlists or podcasts"
+msgstr "Canciones, discos, artistas, listas o podcasts"
+
+msgctxt "SearchView"
+msgid "Songs, albums, artists or playlists"
+msgstr "Canciones, discos, artistas o listas"
+
+msgctxt "SearchView"
+msgid "Search songs, albums, artists, playlists or podcasts"
+msgstr "Buscar canciones, discos, artistas, listas o podcasts"
+
+msgctxt "SearchView"
+msgid "Search songs, albums, artists or playlists"
+msgstr "Buscar canciones, discos, artistas o listas"
+
+msgctxt "SearchView"
+msgid "Episodes"
+msgstr "Episodios"

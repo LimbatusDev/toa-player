@@ -123,6 +123,14 @@ export struct PodcastSearchResult {
     subscribed: bool,
 }
 
+export struct EpisodeSearchResult {
+    title: string,
+    podcast-title: string,
+    podcast-index: int,
+    meta: string,
+    played: bool,
+}
+
 export global PodcastState {
     in property <[PodcastInfo]> podcasts;
     in property <[image]> podcast-covers;
@@ -232,6 +240,12 @@ export global Music {
     in property <[SongRef]> library-songs;
     in property <[SongRef]> album-songs;
     in property <[SongRef]> results;
+    in property <[GroupInfo]> search-artists;
+    in property <[int]> search-albums;
+    in property <[int]> search-playlists;
+    in property <[int]> search-podcasts;
+    in property <[EpisodeSearchResult]> search-episodes;
+    callback open-search-episode(int);
     in property <bool> search-pending;
     in property <[int]> recently-played;
     in property <[int]> suggestions;

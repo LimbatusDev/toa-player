@@ -50,6 +50,17 @@ pub struct EpisodeProgress {
     pub played: bool,
 }
 
+#[derive(Clone)]
+pub struct EpisodeMatch {
+    pub feed_url: String,
+    pub podcast_title: String,
+    pub guid: String,
+    pub title: String,
+    pub published_at: String,
+    pub duration_secs: Option<u64>,
+    pub played: bool,
+}
+
 pub struct PodcastStore {
     conn: Connection,
 }
@@ -393,6 +404,55 @@ impl PodcastStore {
         };
         self.conn.execute(sql, [feed_url]).map_err(store_err)?;
         Ok(())
+    }
+
+    pub fn search_episodes(
+        &self,
+        query: &str,
+        include_private: bool,
+        mut normalize: impl FnMut(&str) -> String,
+    ) -> Result<Vec<EpisodeMatch>, PodcastError> {
+        const LIMIT: usize = 50;
+        if query.is_empty() {
+            return Ok(Vec::new());
+        }
+        let sql = if include_private {
+            "SELECT unseal('feed', e.podcast_url), p.title, unseal('guid', e.guid), e.title,
+                    unseal('description', e.description), e.published_at, e.duration_secs, e.played
+             FROM podcast_episodes e
+             JOIN podcasts p ON p.feed_url = e.podcast_url
+             ORDER BY e.published_ts DESC, e.rowid ASC"
+        } else {
+            "SELECT e.podcast_url, p.title, e.guid, e.title,
+                    e.description, e.published_at, e.duration_secs, e.played
+             FROM podcast_episodes e
+             JOIN podcasts p ON p.feed_url = e.podcast_url
+             WHERE p.private = 0
+             ORDER BY e.published_ts DESC, e.rowid ASC"
+        };
+        let mut stmt = self.conn.prepare(sql).map_err(store_err)?;
+        let mut rows = stmt.query([]).map_err(store_err)?;
+        let mut matches = Vec::new();
+        while let Some(row) = rows.next().map_err(store_err)? {
+            let title: String = row.get(3).map_err(store_err)?;
+            let description: String = row.get(4).map_err(store_err)?;
+            if normalize(&title).contains(query) || normalize(&description).contains(query) {
+                let duration: Option<i64> = row.get(6).map_err(store_err)?;
+                matches.push(EpisodeMatch {
+                    feed_url: row.get(0).map_err(store_err)?,
+                    podcast_title: row.get(1).map_err(store_err)?,
+                    guid: row.get(2).map_err(store_err)?,
+                    title,
+                    published_at: row.get(5).map_err(store_err)?,
+                    duration_secs: duration.map(|d| d.max(0) as u64),
+                    played: row.get::<_, i64>(7).map_err(store_err)? != 0,
+                });
+                if matches.len() >= LIMIT {
+                    break;
+                }
+            }
+        }
+        Ok(matches)
     }
 }
 

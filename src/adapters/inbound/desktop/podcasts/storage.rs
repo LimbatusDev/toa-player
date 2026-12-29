@@ -9,8 +9,8 @@ use std::{
 
 use super::super::Sender;
 use super::{
-    Download, Episode, EpisodeProgress, Event, FeedFetch, FeedUpdate, Podcast, PodcastError,
-    PodcastEvent, PodcastStore, playback::Sample,
+    Download, Episode, EpisodeMatch, EpisodeProgress, Event, FeedFetch, FeedUpdate, Podcast,
+    PodcastError, PodcastEvent, PodcastStore, playback::Sample,
 };
 
 pub(super) struct Storage {
@@ -26,6 +26,7 @@ pub(in crate::adapters::inbound::desktop) struct Selection {
 pub(super) enum Job {
     Load,
     Select(Weak<Selection>, Option<Vec<PathBuf>>),
+    SearchEpisodes(u64, String, bool),
     Subscribe(String, FeedFetch, Option<PathBuf>, bool),
     Refresh(Vec<FeedUpdate>, bool),
     Remove(String),
@@ -54,6 +55,7 @@ pub(in crate::adapters::inbound::desktop) enum Update {
     Deferred,
     Initial(Result<Vec<Podcast>, PodcastError>),
     Selected(Arc<Selection>, Result<Episodes, PodcastError>),
+    EpisodeSearch(u64, Vec<EpisodeMatch>),
     Subscribed(String, Result<Vec<Podcast>, PodcastError>),
     Refreshed(RefreshResult, bool),
     Removed(String, Result<(), PodcastError>),
@@ -151,6 +153,18 @@ impl Job {
                     Ok(Episodes { rows, unavailable })
                 });
                 Update::Selected(request, result)
+            }
+            Self::SearchEpisodes(generation, query, include_private) => {
+                let matches = db
+                    .and_then(|store| {
+                        store.search_episodes(
+                            &query,
+                            include_private,
+                            super::super::catalog::normalize,
+                        )
+                    })
+                    .unwrap_or_default();
+                Update::EpisodeSearch(generation, matches)
             }
             Self::Subscribe(url, fetch, cover, private) => {
                 let result = db.and_then(|store| {

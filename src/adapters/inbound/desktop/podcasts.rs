@@ -18,14 +18,16 @@ use storage::{Job, Selection, Storage, Update};
 use slint::{ComponentHandle, Image, Rgba8Pixel, SharedPixelBuffer, VecModel};
 
 use super::{
-    AppWindow, Controller, EpisodeInfo, Event, PodcastState, Sender, Settings, artwork::Artwork,
+    AppWindow, Controller, EpisodeInfo, EpisodeSearchResult, Event, Music, Nav, PodcastState,
+    Screen, Sender, Settings, artwork::Artwork, catalog,
 };
 use crate::{
     adapters::{
         FileActions,
         outbound::podcasts::{
             Episode, FeedFetch, Podcast, PodcastError, PodcastStore, SearchResult, download,
-            store::EpisodeProgress,
+            format_duration,
+            store::{EpisodeMatch, EpisodeProgress},
         },
     },
     preferences,
@@ -82,6 +84,9 @@ pub(super) struct Podcasts {
     keep_selection: bool,
     search_generation: u64,
     detail_generation: u64,
+    episode_search_generation: u64,
+    episode_search_matches: Vec<EpisodeMatch>,
+    pending_episode_open: Option<(String, String)>,
     search_results: Vec<SearchResult>,
     active_episode: Option<EpisodeProgress>,
     last_sample: Option<playback::Sample>,
@@ -116,6 +121,9 @@ impl Podcasts {
             keep_selection: false,
             search_generation: 0,
             detail_generation: 0,
+            episode_search_generation: 0,
+            episode_search_matches: Vec::new(),
+            pending_episode_open: None,
             search_results: Vec::new(),
             active_episode: None,
             last_sample: None,
@@ -142,6 +150,61 @@ impl Controller {
             pod.deferred = false;
             self.ui().global::<PodcastState>().set_loading(true);
             pod.storage.submit(Job::Load);
+        }
+    }
+
+    pub(super) fn search_podcast_episodes(&self, query: &str) {
+        let ui = self.ui();
+        let mut pod = self.podcasts.borrow_mut();
+        pod.episode_search_generation = pod.episode_search_generation.wrapping_add(1);
+        let generation = pod.episode_search_generation;
+        let normalized = catalog::normalize(query.trim());
+        if !ui.global::<Settings>().get_podcasts_enabled() || normalized.is_empty() {
+            pod.episode_search_matches.clear();
+            ui.global::<Music>().set_search_episodes(Default::default());
+            return;
+        }
+        let include_private = !pod.deferred;
+        pod.storage
+            .submit(Job::SearchEpisodes(generation, normalized, include_private));
+    }
+
+    pub(super) fn open_search_episode(&self, index: i32) {
+        let ui = self.ui();
+        let Some(matched) = self
+            .podcasts
+            .borrow()
+            .episode_search_matches
+            .get(index as usize)
+            .cloned()
+        else {
+            return;
+        };
+        ui.global::<Nav>().invoke_go(Screen::Podcasts);
+        let state = ui.global::<PodcastState>();
+        let mut pod = self.podcasts.borrow_mut();
+        if pod
+            .selected_podcast()
+            .is_some_and(|show| show.feed_url == matched.feed_url)
+            && pod.pending.is_none()
+        {
+            if !state.get_episode_query().is_empty() {
+                state.set_episode_query("".into());
+                pod.sync_episodes_ui(&ui);
+            }
+            if let Some(row) = pod
+                .visible_episodes
+                .iter()
+                .position(|&i| pod.episodes[i].guid == matched.guid)
+            {
+                drop(pod);
+                state.invoke_open_episode_details(row as i32);
+            }
+            return;
+        }
+        pod.pending_episode_open = Some((matched.feed_url.clone(), matched.guid));
+        if pod.podcasts.iter().any(|p| p.feed_url == matched.feed_url) {
+            pod.select(&state, matched.feed_url, true, false);
         }
     }
 
@@ -213,8 +276,15 @@ impl Controller {
                 match result {
                     Ok(shows) => {
                         pod.replace_shows(ui, shows);
-                        if let Some(first) = pod.podcasts.first() {
-                            let url = first.feed_url.clone();
+                        let target = pod
+                            .pending_episode_open
+                            .as_ref()
+                            .and_then(|(url, _)| {
+                                pod.podcasts.iter().find(|p| p.feed_url == *url)
+                            })
+                            .or_else(|| pod.podcasts.first())
+                            .map(|p| p.feed_url.clone());
+                        if let Some(url) = target {
                             pod.select(&state, url, true, false);
                         }
                         drop(pod);
@@ -228,6 +298,37 @@ impl Controller {
                     drop(pod);
                     state.invoke_open_episode_details(row);
                 }
+            }
+            Update::EpisodeSearch(generation, matches) => {
+                if generation != pod.episode_search_generation {
+                    return;
+                }
+                let rows: Vec<EpisodeSearchResult> = matches
+                    .iter()
+                    .map(|m| {
+                        let podcast_index = pod
+                            .podcasts
+                            .iter()
+                            .position(|p| p.feed_url == m.feed_url)
+                            .map_or(-1, |i| i as i32);
+                        let duration = m.duration_secs.map(format_duration).unwrap_or_default();
+                        let meta = match (m.published_at.is_empty(), duration.is_empty()) {
+                            (false, false) => format!("{} · {}", m.published_at, duration),
+                            (false, true) => m.published_at.clone(),
+                            (true, false) => duration,
+                            (true, true) => String::new(),
+                        };
+                        EpisodeSearchResult {
+                            title: m.title.as_str().into(),
+                            podcast_title: m.podcast_title.as_str().into(),
+                            podcast_index,
+                            meta: meta.into(),
+                            played: m.played,
+                        }
+                    })
+                    .collect();
+                pod.episode_search_matches = matches;
+                ui.global::<Music>().set_search_episodes(catalog::model(rows));
             }
             Update::Subscribed(url, result) => {
                 pod.deferred = false;
