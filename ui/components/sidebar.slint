@@ -2,7 +2,47 @@ import { Theme } from "../theme.slint";
 import { Nav, Screen } from "../navigation.slint";
 import { Settings } from "../settings.slint";
 import { Logo } from "brand.slint";
-import { TabButton } from "controls.slint";
+import { Pressable } from "controls.slint";
+import { Icon, IconName } from "icons.slint";
+import { Motion } from "motion.slint";
+
+component SidebarItem inherits Pressable {
+    in property <IconName> icon;
+    in property <string> text;
+    in property <bool> selected;
+    in property <length> font-size: 17px;
+    in property <length> icon-size: 22px;
+
+    label: text;
+    height: 44px;
+    accessible-checked: selected;
+
+    HorizontalLayout {
+        spacing: 12px;
+        alignment: start;
+
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                name: root.icon;
+                size: root.icon-size;
+                weight: 1.8;
+                color: root.selected ? Theme.accent : root.hovered ? Theme.ink : Theme.muted;
+                animate color { duration: Motion.hover; easing: ease-out; }
+            }
+        }
+
+        Text {
+            text: root.text;
+            font-size: root.font-size;
+            font-weight: root.selected ? 700 : 500;
+            color: root.selected || root.hovered ? Theme.ink : Theme.muted;
+            animate color { duration: Motion.hover; easing: ease-out; }
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}
 
 export component Sidebar inherits Rectangle {
     Rectangle {
@@ -24,32 +64,38 @@ export component Sidebar inherits Rectangle {
             vertical-stretch: 0;
             accessible-role: list;
             accessible-label: @tr("Sections");
-            TabButton {
+            SidebarItem {
+                icon: IconName.listen;
                 text: @tr("Listen");
                 selected: Nav.section == Screen.listen;
                 clicked => { Nav.go(Screen.listen); }
             }
-            TabButton {
+            SidebarItem {
+                icon: IconName.search;
                 text: @tr("Search");
                 selected: Nav.section == Screen.search;
                 clicked => { Nav.go(Screen.search); }
             }
-            TabButton {
+            SidebarItem {
+                icon: IconName.library;
                 text: @tr("Library");
                 selected: Nav.section == Screen.library;
                 clicked => { Nav.go(Screen.library); }
             }
-            if Settings.podcasts-enabled: TabButton {
+            if Settings.podcasts-enabled: SidebarItem {
+                icon: IconName.podcasts;
                 text: @tr("Podcasts");
                 selected: Nav.section == Screen.podcasts;
                 clicked => { Nav.go(Screen.podcasts); }
             }
-            TabButton {
+            SidebarItem {
+                icon: IconName.heart;
                 text: @tr("Favorites");
                 selected: Nav.section == Screen.favorites;
                 clicked => { Nav.go(Screen.favorites); }
             }
-            TabButton {
+            SidebarItem {
+                icon: IconName.playlists;
                 text: @tr("Playlists");
                 selected: Nav.section == Screen.playlists;
                 clicked => { Nav.go(Screen.playlists); }
@@ -61,13 +107,17 @@ export component Sidebar inherits Rectangle {
             vertical-stretch: 1;
             alignment: end;
             spacing: 4px;
-            TabButton {
+            SidebarItem {
+                icon: IconName.settings;
+                icon-size: 20px;
                 text: @tr("Settings");
                 font-size: 15px;
                 selected: Nav.section == Screen.settings;
                 clicked => { Nav.go(Screen.settings); }
             }
-            TabButton {
+            SidebarItem {
+                icon: IconName.info;
+                icon-size: 20px;
                 text: @tr("About Toa");
                 font-size: 15px;
                 selected: Nav.about-open;
