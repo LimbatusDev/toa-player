@@ -52,6 +52,34 @@ less PKGBUILD
 makepkg -si
 ```
 
+## Install on Windows
+
+Under **Settings → System → About**, check **System type**. For a release
+with Windows downloads, choose `x64` for Intel or AMD and `arm64` for ARM
+from the [official release assets](https://github.com/LimbatusDev/toa-player/releases/latest).
+
+- Run `Toa-<version>-windows-<arch>-setup.exe` to install Toa for your
+  Windows account and add a Start menu shortcut.
+- Or extract the entire `.zip` and run `toa.exe`. The ZIP needs no installer.
+  Both versions store your library and settings in your user profile.
+
+The Windows files are unsigned. SmartScreen may warn about an unknown
+publisher. To check a download, run `Get-FileHash .\<filename> -Algorithm SHA256`
+in PowerShell, replacing `<filename>` with the file you downloaded. Compare
+the result with its entry in the release's `SHA256SUMS`. A checksum verifies
+the file against that list; it does not authenticate the publisher.
+
+Once `toa.json` is available in the [Limbatus Scoop bucket](https://github.com/LimbatusDev/scoop-bucket),
+you can install the ZIP with Scoop:
+
+```powershell
+scoop bucket add limbatus https://github.com/LimbatusDev/scoop-bucket
+scoop install limbatus/toa
+```
+
+After Microsoft accepts the package into the WinGet community repository,
+use `winget install --id Limbatus.Toa --exact --source winget` for the installer.
+
 ## Add music
 
 Choose a folder during setup or go to **Settings → Sources → Add folder**.

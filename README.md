@@ -43,7 +43,12 @@ Releases with a DMG are also distributed through the
 brew install --cask ragnarok22/tap/toa
 ```
 
-For releases without a DMG or for Windows, [build Toa from source](docs/development.md#run-from-source).
+On **Windows**, choose the x64 or ARM64 `-setup.exe` installer or extract
+the matching ZIP. Windows downloads are currently unsigned. See the
+[Windows guide](docs/user-guide.md#install-on-windows) for verification,
+Scoop and WinGet.
+
+If the release has no download for your platform, [build Toa from source](docs/development.md#run-from-source).
 
 ### Play your first song
 

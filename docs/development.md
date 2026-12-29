@@ -180,7 +180,13 @@ the corresponding source alongside release binaries.
 ### GitHub Actions and releases
 
 Run [Package Toa](../.github/workflows/package.yml) on `main` for Linux DEB/RPM
-and Windows executable artifacts. Only tagged releases use a macOS runner.
+and Windows installer and ZIP artifacts. Select `windows_only` to skip Linux.
+Only tagged releases use a macOS runner.
+
+On Windows, run `./packaging/windows/package.ps1 -Arch x64` or use `-Arch arm64`
+from PowerShell 7 with Rustup, the Windows SDK, MSVC tools for the target
+CPU and Inno Setup 6.7 installed. The per-user installer and ZIP include
+the same unsigned executable, license and third-party notices.
 
 #### Set up Apple signing
 
@@ -213,17 +219,17 @@ the builders. It uses the tag message as release notes.
 | Linux x86_64 | `.deb` (amd64), `.rpm` (x86_64), `x86_64.AppImage` |
 | Linux ARM64 | `.deb` (arm64), `.rpm` (aarch64), `aarch64.AppImage` |
 | macOS Apple Silicon | `Toa-<version>-arm64.dmg` |
+| Windows x64 and ARM64 | `Toa-<version>-windows-<arch>-setup.exe` and `Toa-<version>-windows-<arch>.zip` |
 
-All three builds must succeed before the workflow publishes the seven files
+All five builds must succeed before the workflow publishes the eleven files
 and one `SHA256SUMS` in a GitHub release. If a build fails, rerun only the
 failed jobs to reuse successful builds.
 
-After publication, [Distribute to AUR and Homebrew](../.github/workflows/distribute.yml)
-runs on Ubuntu from `main`. It verifies the downloads against `SHA256SUMS`.
+After publication, [Distribute desktop packages](../.github/workflows/distribute.yml)
+runs from `main`. It verifies the downloads against `SHA256SUMS`.
 To retry without rebuilding, run it manually on `main` for the latest release.
-Both publishers skip versions already published or superseded.
 
-Restrict both publishing environments to `main`:
+Restrict the publishing environments to `main`:
 
 - `aur`: `AUR_SSH_PRIVATE_KEY` belongs to a maintainer of
   [toa-player-bin](https://aur.archlinux.org/packages/toa-player-bin).
@@ -233,3 +239,20 @@ Restrict both publishing environments to `main`:
   [ragnarok22/homebrew-tap](https://github.com/ragnarok22/homebrew-tap).
   The first release with an ARM64 DMG creates `Casks/toa.rb` and its README
   entry. Linux-only releases skip Homebrew.
+- `scoop`: `SCOOP_BUCKET_SSH_KEY` is a write deploy key for
+  [LimbatusDev/scoop-bucket](https://github.com/LimbatusDev/scoop-bucket).
+  The publisher updates `bucket/toa.json` with the verified x64 and ARM64 ZIPs.
+- `winget`: `WINGET_CREATE_GITHUB_TOKEN` lets Microsoft's WinGetCreate open
+  a pull request for `Limbatus.Toa` in `microsoft/winget-pkgs`. Create a
+  [classic token with `public_repo` only](https://github.com/microsoft/winget-create/blob/main/doc/token.md)
+  and enter it at the prompt:
+
+  ```sh
+  gh secret set WINGET_CREATE_GITHUB_TOKEN --env winget --repo LimbatusDev/toa-player
+  ```
+
+Without the token the workflow saves the manifests in the `windows-manifests`
+artifact and skips submission. For manual review, extract the artifact and
+run `winget validate --manifest .\winget` on Windows. Check the first pull
+request for Microsoft's contributor agreement and validation results. WinGet
+review is independent of Microsoft Store certification.
