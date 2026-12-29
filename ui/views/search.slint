@@ -1,43 +1,660 @@
 import { Theme } from "../theme.slint";
-import { Music } from "../music.slint";
+import { EpisodeSearchResult, GroupInfo, Music, PlaylistState, PodcastState } from "../music.slint";
 import { Nav, Screen } from "../navigation.slint";
-import { Heading, SectionTitle } from "../components/controls.slint";
+import { Settings } from "../settings.slint";
+import { Heading, IconButton, LinkButton, Pressable, ScrollPane, SectionTitle, TabButton } from "../components/controls.slint";
+import { Cover } from "../components/art.slint";
+import { AlbumGrid } from "../components/album-grid.slint";
+import { Icon, IconName } from "../components/icons.slint";
+import { Motion } from "../components/motion.slint";
 import { SearchField } from "../components/search-field.slint";
+import { CoverRow } from "../components/songs.slint";
 import { SongTable } from "../components/song-table.slint";
 
-export component SearchView inherits Rectangle {
-    VerticalLayout {
-        padding-left: 40px;
-        padding-right: 40px;
-        padding-top: 36px;
-        padding-bottom: 24px;
-        spacing: 14px;
-        Heading { text: @tr("Search"); }
-        SearchField {
-            height: 44px;
-            prominent: true;
-            auto-focus: true;
-            query <=> Nav.query;
-            placeholder: @tr("Song, album or artist");
-            label: @tr("Search for a song, album or artist");
-            enabled: Nav.screen == Screen.search && !Nav.player-open && !Nav.about-open && !Music.compact;
-            edited => { Music.search(Nav.query); }
+component SectionHeader inherits HorizontalLayout {
+    in property <string> title;
+    in property <int> count;
+    in property <bool> show-all;
+    callback see-all();
+
+    spacing: 10px;
+    alignment: space-between;
+
+    HorizontalLayout {
+        spacing: 10px;
+        alignment: start;
+        SectionTitle {
+            text: root.title;
+            vertical-alignment: center;
         }
-        HorizontalLayout {
-            alignment: start;
-            spacing: 10px;
-            SectionTitle {
-                text: Music.search-pending ? @tr("Searching…") : Music.results.length == 0 ? @tr("No songs found") : @tr("Songs");
+        Text {
+            text: root.count;
+            color: Theme.muted;
+            vertical-alignment: center;
+        }
+    }
+
+    if root.show-all: LinkButton {
+        text: @tr("SearchView" => "See all");
+        font-size: 14px;
+        text-color: Theme.muted;
+        height: 30px;
+        clicked => { root.see-all(); }
+    }
+}
+
+component ArtistCard inherits Pressable {
+    in property <GroupInfo> artist;
+    property <length> lift: self.hovered ? -4px : 0px;
+    animate lift { duration: Motion.enter; easing: ease-out-quad; }
+
+    label: artist.name;
+    clicked => { Nav.open-artist(root.artist.name); }
+
+    Cover {
+        x: 0;
+        y: root.lift;
+        width: parent.width;
+        height: parent.width;
+        border-radius: parent.width / 2;
+        art: Music.artwork[max(0, root.artist.cover-album)];
+    }
+
+    Text {
+        x: 0;
+        y: parent.width + 10px;
+        width: parent.width;
+        text: root.artist.name;
+        font-size: 15px;
+        font-weight: 600;
+        color: Theme.ink;
+        horizontal-alignment: center;
+        overflow: elide;
+    }
+
+    Text {
+        x: 0;
+        y: parent.width + 10px + 15px * 1.35;
+        width: parent.width;
+        text: @tr("ArtistView" => "{n} album" | "{n} albums" % root.artist.albums);
+        font-size: 13px;
+        color: Theme.muted;
+        horizontal-alignment: center;
+        overflow: elide;
+    }
+}
+
+component ArtistGrid inherits Rectangle {
+    in property <[GroupInfo]> artists;
+    in property <int> limit: artists.length;
+    in property <length> available;
+    in property <length> min-cell: 132px;
+    in property <length> column-gap: 20px;
+    in property <length> row-gap: 20px;
+    property <int> count: max(0, min(artists.length, limit));
+    property <int> columns: max(1, floor((available + column-gap) / (min-cell + column-gap)));
+    property <length> cell: (available - (columns - 1) * column-gap) / columns;
+    property <length> card-height: cell + 10px + 15px * 1.35 + 20px;
+    property <int> rows: ceil(count / columns);
+
+    width: available;
+    height: rows * card-height + max(0, rows - 1) * row-gap;
+
+    for i in root.count: ArtistCard {
+        x: mod(i, root.columns) * (root.cell + root.column-gap);
+        y: floor(i / root.columns) * (root.card-height + root.row-gap);
+        width: root.cell;
+        height: root.card-height;
+        artist: root.artists[i];
+    }
+}
+
+component PlaylistCard inherits Pressable {
+    in property <int> index;
+    property <bool> valid: index >= 0 && index < PlaylistState.playlists.length;
+    property <string> name: valid ? PlaylistState.playlists[index] : "";
+    property <int> count: index >= 0 && index < PlaylistState.playlist-counts.length ? PlaylistState.playlist-counts[index] : 0;
+
+    height: 64px;
+    border-radius: 10px;
+    background: (self.hovered || play-btn.hovered) ? Theme.bed : Theme.surface;
+    animate background { duration: Motion.hover; easing: ease-out; }
+    label: name;
+    clicked => {
+        if root.valid {
+            Nav.go(Screen.playlists);
+            PlaylistState.select-playlist(root.index);
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 10px;
+        spacing: 12px;
+
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 40px;
+                height: 40px;
+                border-radius: 8px;
+                background: Theme.line;
+                Icon {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    name: IconName.playlists;
+                    size: 20px;
+                    weight: 1.8;
+                    color: Theme.accent;
+                }
             }
-            if Music.results.length > 0: Text {
-                text: Music.results.length;
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Text {
+                text: root.name;
+                font-size: 15px;
+                font-weight: 600;
+                color: Theme.ink;
+                overflow: elide;
+            }
+            Text {
+                text: @tr("ListenView" => "{n} song" | "{n} songs" % root.count);
+                font-size: 13px;
                 color: Theme.muted;
-                vertical-alignment: center;
+                overflow: elide;
             }
         }
-        SongTable {
+
+        VerticalLayout {
+            alignment: center;
+            play-btn := IconButton {
+                size: 36px;
+                icon-size: 15px;
+                icon: IconName.play;
+                label: @tr("PlaylistsView" => "Play");
+                visible: (root.hovered || self.hovered) && root.count > 0;
+                clicked => { PlaylistState.play-playlist(root.index); }
+            }
+        }
+    }
+}
+
+component PodcastCard inherits Pressable {
+    in property <int> index;
+    property <bool> valid: index >= 0 && index < PodcastState.podcasts.length;
+
+    height: 76px;
+    border-radius: 10px;
+    background: self.hovered ? Theme.bed : Theme.surface;
+    animate background { duration: Motion.hover; easing: ease-out; }
+    label: valid ? PodcastState.podcasts[index].title : "";
+    clicked => {
+        if root.valid {
+            Nav.go(Screen.podcasts);
+            PodcastState.select-podcast(root.index);
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 14px;
+        spacing: 14px;
+
+        VerticalLayout {
+            alignment: center;
+            Cover {
+                width: 54px;
+                height: 54px;
+                border-radius: 8px;
+                art: PodcastState.podcast-covers[root.index];
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Text {
+                text: root.valid ? PodcastState.podcasts[root.index].title : "";
+                font-size: 15px;
+                font-weight: 600;
+                color: Theme.ink;
+                overflow: elide;
+            }
+            if root.valid && PodcastState.podcasts[root.index].author != "": Text {
+                text: PodcastState.podcasts[root.index].author;
+                font-size: 13px;
+                color: Theme.muted;
+                overflow: elide;
+            }
+            if root.valid: Text {
+                text: @tr("PodcastRow" => "{n} episode" | "{n} episodes" % PodcastState.podcasts[root.index].episode-count);
+                font-size: 12px;
+                color: Theme.muted;
+                overflow: elide;
+            }
+        }
+    }
+}
+
+component EpisodeSearchRow inherits Pressable {
+    in property <EpisodeSearchResult> episode;
+    in property <int> index;
+
+    height: 64px;
+    background: self.hovered ? Theme.surface : transparent;
+    animate background { duration: Motion.hover; easing: ease-out; }
+    label: episode.title;
+    clicked => { Music.open-search-episode(root.index); }
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 12px;
+        spacing: 12px;
+
+        VerticalLayout {
+            alignment: center;
+            Cover {
+                width: 44px;
+                height: 44px;
+                border-radius: 6px;
+                art: PodcastState.podcast-covers[root.episode.podcast-index];
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Text {
+                text: root.episode.title;
+                font-size: 15px;
+                font-weight: 600;
+                color: root.episode.played ? Theme.muted : Theme.ink;
+                overflow: elide;
+            }
+            Text {
+                text: root.episode.podcast-title + (root.episode.meta != "" ? " · " + root.episode.meta : "");
+                font-size: 13px;
+                color: Theme.muted;
+                overflow: elide;
+            }
+        }
+    }
+
+    Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.line;
+    }
+}
+
+component CardListGrid inherits Rectangle {
+    in property <[int]> indices;
+    in property <int> limit: indices.length;
+    in property <length> available;
+    in property <length> item-height: 64px;
+    in property <bool> podcast-mode;
+    property <int> count: max(0, min(indices.length, limit));
+    property <int> columns: available >= 620px ? 2 : 1;
+    property <length> gap: 12px;
+    property <length> cell: (available - (columns - 1) * gap) / columns;
+    property <int> rows: ceil(count / columns);
+
+    width: available;
+    height: rows * item-height + max(0, rows - 1) * gap;
+
+    for i in root.count: Rectangle {
+        x: mod(i, root.columns) * (root.cell + root.gap);
+        y: floor(i / root.columns) * (root.item-height + root.gap);
+        width: root.cell;
+        height: root.item-height;
+
+        if !root.podcast-mode: PlaylistCard {
+            width: parent.width;
+            height: parent.height;
+            index: root.indices[i];
+        }
+        if root.podcast-mode: PodcastCard {
+            width: parent.width;
+            height: parent.height;
+            index: root.indices[i];
+        }
+    }
+}
+
+export component SearchView inherits Rectangle {
+    property <bool> has-query: Nav.query != "";
+    property <int> podcasts-count: Settings.podcasts-enabled ? Music.search-podcasts.length : 0;
+    property <int> episodes-count: Settings.podcasts-enabled ? Music.search-episodes.length : 0;
+    property <bool> has-any: Music.search-artists.length > 0
+        || Music.search-albums.length > 0
+        || Music.search-playlists.length > 0
+        || podcasts-count > 0
+        || episodes-count > 0
+        || Music.results.length > 0;
+    // 0: All, 1: Artists, 2: Albums, 3: Playlists, 4: Podcasts, 5: Songs, 6: Episodes
+    property <int> selected-tab: 0;
+    property <int> active-tab: selected-tab == 1 && Music.search-artists.length > 0 ? 1
+        : selected-tab == 2 && Music.search-albums.length > 0 ? 2
+        : selected-tab == 3 && Music.search-playlists.length > 0 ? 3
+        : selected-tab == 4 && podcasts-count > 0 ? 4
+        : selected-tab == 5 && Music.results.length > 0 ? 5
+        : selected-tab == 6 && episodes-count > 0 ? 6
+        : 0;
+
+    VerticalLayout {
+        padding-top: 36px;
+        spacing: 0px;
+
+        VerticalLayout {
+            padding-left: 40px;
+            padding-right: 40px;
+            spacing: 14px;
+            vertical-stretch: 0;
+
+            Heading { text: @tr("Search"); }
+            SearchField {
+                height: 44px;
+                prominent: true;
+                auto-focus: true;
+                query <=> Nav.query;
+                placeholder: Settings.podcasts-enabled
+                    ? @tr("Songs, albums, artists, playlists or podcasts")
+                    : @tr("Songs, albums, artists or playlists");
+                label: Settings.podcasts-enabled
+                    ? @tr("Search songs, albums, artists, playlists or podcasts")
+                    : @tr("Search songs, albums, artists or playlists");
+                enabled: Nav.screen == Screen.search && !Nav.player-open && !Nav.about-open && !Music.compact;
+                edited => { Music.search(Nav.query); }
+            }
+
+            if root.has-query && !Music.search-pending && root.has-any: HorizontalLayout {
+                alignment: start;
+                spacing: 20px;
+                TabButton {
+                    text: @tr("All");
+                    font-size: 15px;
+                    selected: root.active-tab == 0;
+                    clicked => { root.selected-tab = 0; }
+                }
+                if Music.search-artists.length > 0: TabButton {
+                    text: @tr("FavoritesView" => "Artists");
+                    font-size: 15px;
+                    selected: root.active-tab == 1;
+                    clicked => { root.selected-tab = 1; }
+                }
+                if Music.search-albums.length > 0: TabButton {
+                    text: @tr("LibraryView" => "Albums");
+                    font-size: 15px;
+                    selected: root.active-tab == 2;
+                    clicked => { root.selected-tab = 2; }
+                }
+                if Music.search-playlists.length > 0: TabButton {
+                    text: @tr("Sidebar" => "Playlists");
+                    font-size: 15px;
+                    selected: root.active-tab == 3;
+                    clicked => { root.selected-tab = 3; }
+                }
+                if root.podcasts-count > 0: TabButton {
+                    text: @tr("Sidebar" => "Podcasts");
+                    font-size: 15px;
+                    selected: root.active-tab == 4;
+                    clicked => { root.selected-tab = 4; }
+                }
+                if root.episodes-count > 0: TabButton {
+                    text: @tr("Episodes");
+                    font-size: 15px;
+                    selected: root.active-tab == 6;
+                    clicked => { root.selected-tab = 6; }
+                }
+                if Music.results.length > 0: TabButton {
+                    text: @tr("Songs");
+                    font-size: 15px;
+                    selected: root.active-tab == 5;
+                    clicked => { root.selected-tab = 5; }
+                }
+            }
+        }
+
+        // Empty query: show library songs table as before.
+        if !root.has-query: VerticalLayout {
             vertical-stretch: 1;
-            songs: Music.results;
+            padding-left: 40px;
+            padding-right: 40px;
+            padding-top: 14px;
+            padding-bottom: 24px;
+            spacing: 14px;
+
+            HorizontalLayout {
+                alignment: start;
+                spacing: 10px;
+                SectionTitle {
+                    text: Music.results.length == 0 ? @tr("No songs found") : @tr("Songs");
+                }
+                if Music.results.length > 0: Text {
+                    text: Music.results.length;
+                    color: Theme.muted;
+                    vertical-alignment: center;
+                }
+            }
+            SongTable {
+                vertical-stretch: 1;
+                songs: Music.results;
+            }
+        }
+
+        // Pending or empty search state.
+        if root.has-query && (Music.search-pending || !root.has-any): VerticalLayout {
+            vertical-stretch: 1;
+            padding-left: 40px;
+            padding-right: 40px;
+            padding-top: 24px;
+            SectionTitle {
+                text: Music.search-pending ? @tr("Searching…") : @tr("LibraryView" => "No results found");
+                color: Theme.muted;
+            }
+        }
+
+        // Tab 0: All — grouped global overview.
+        if root.has-query && !Music.search-pending && root.has-any && root.active-tab == 0: all-scroll := ScrollPane {
+            vertical-stretch: 1;
+            padding-x: 40px;
+            top-padding: 12px;
+            bottom-padding: 28px;
+
+            VerticalLayout {
+                spacing: 28px;
+
+                if Music.search-artists.length > 0: VerticalLayout {
+                    spacing: 14px;
+                    SectionHeader {
+                        title: @tr("FavoritesView" => "Artists");
+                        count: Music.search-artists.length;
+                        show-all: Music.search-artists.length > 6;
+                        see-all => { root.selected-tab = 1; }
+                    }
+                    ArtistGrid {
+                        artists: Music.search-artists;
+                        limit: 6;
+                        available: all-scroll.content-width;
+                    }
+                }
+
+                if Music.search-albums.length > 0: VerticalLayout {
+                    spacing: 14px;
+                    SectionHeader {
+                        title: @tr("LibraryView" => "Albums");
+                        count: Music.search-albums.length;
+                        show-all: Music.search-albums.length > 6;
+                        see-all => { root.selected-tab = 2; }
+                    }
+                    AlbumGrid {
+                        albums: Music.search-albums;
+                        limit: 6;
+                        available: all-scroll.content-width;
+                        viewport: all-scroll.viewport;
+                        min-cell: 145px;
+                    }
+                }
+
+                if Music.search-playlists.length > 0: VerticalLayout {
+                    spacing: 14px;
+                    SectionHeader {
+                        title: @tr("Sidebar" => "Playlists");
+                        count: Music.search-playlists.length;
+                        show-all: Music.search-playlists.length > 4;
+                        see-all => { root.selected-tab = 3; }
+                    }
+                    CardListGrid {
+                        indices: Music.search-playlists;
+                        limit: 4;
+                        available: all-scroll.content-width;
+                        item-height: 64px;
+                    }
+                }
+
+                if root.podcasts-count > 0: VerticalLayout {
+                    spacing: 14px;
+                    SectionHeader {
+                        title: @tr("Sidebar" => "Podcasts");
+                        count: root.podcasts-count;
+                        show-all: root.podcasts-count > 4;
+                        see-all => { root.selected-tab = 4; }
+                    }
+                    CardListGrid {
+                        indices: Music.search-podcasts;
+                        limit: 4;
+                        available: all-scroll.content-width;
+                        item-height: 76px;
+                        podcast-mode: true;
+                    }
+                }
+
+                if root.episodes-count > 0: VerticalLayout {
+                    spacing: 10px;
+                    SectionHeader {
+                        title: @tr("Episodes");
+                        count: root.episodes-count;
+                        show-all: root.episodes-count > 6;
+                        see-all => { root.selected-tab = 6; }
+                    }
+                    VerticalLayout {
+                        for i in min(Music.search-episodes.length, 6): EpisodeSearchRow {
+                            episode: Music.search-episodes[i];
+                            index: i;
+                        }
+                    }
+                }
+
+                if Music.results.length > 0: VerticalLayout {
+                    spacing: 10px;
+                    SectionHeader {
+                        title: @tr("Songs");
+                        count: Music.results.length;
+                        show-all: Music.results.length > 8;
+                        see-all => { root.selected-tab = 5; }
+                    }
+                    VerticalLayout {
+                        for i in min(Music.results.length, 8): CoverRow {
+                            songs: Music.results;
+                            order: i;
+                            show-artist: true;
+                            art-size: 44px;
+                            play => { Music.play-songs(Music.results, i); }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Tab 1: Full Artists grid.
+        if root.has-query && !Music.search-pending && root.active-tab == 1: artists-scroll := ScrollPane {
+            vertical-stretch: 1;
+            padding-x: 40px;
+            top-padding: 12px;
+            bottom-padding: 28px;
+
+            ArtistGrid {
+                artists: Music.search-artists;
+                available: artists-scroll.content-width;
+            }
+        }
+
+        // Tab 2: Full Albums grid.
+        if root.has-query && !Music.search-pending && root.active-tab == 2: albums-scroll := ScrollPane {
+            vertical-stretch: 1;
+            padding-x: 40px;
+            top-padding: 12px;
+            bottom-padding: 28px;
+
+            AlbumGrid {
+                albums: Music.search-albums;
+                available: albums-scroll.content-width;
+                viewport: albums-scroll.viewport;
+                min-cell: 150px;
+            }
+        }
+
+        // Tab 3: Full Playlists list.
+        if root.has-query && !Music.search-pending && root.active-tab == 3: playlists-scroll := ScrollPane {
+            vertical-stretch: 1;
+            padding-x: 40px;
+            top-padding: 12px;
+            bottom-padding: 28px;
+
+            CardListGrid {
+                indices: Music.search-playlists;
+                available: playlists-scroll.content-width;
+                item-height: 64px;
+            }
+        }
+
+        // Tab 4: Full Podcasts list.
+        if root.has-query && !Music.search-pending && root.active-tab == 4: podcasts-scroll := ScrollPane {
+            vertical-stretch: 1;
+            padding-x: 40px;
+            top-padding: 12px;
+            bottom-padding: 28px;
+
+            CardListGrid {
+                indices: Music.search-podcasts;
+                available: podcasts-scroll.content-width;
+                item-height: 76px;
+                podcast-mode: true;
+            }
+        }
+
+        // Tab 6: Full Episodes list.
+        if root.has-query && !Music.search-pending && root.active-tab == 6: ScrollPane {
+            vertical-stretch: 1;
+            padding-x: 40px;
+            top-padding: 12px;
+            bottom-padding: 28px;
+
+            VerticalLayout {
+                for episode[i] in Music.search-episodes: EpisodeSearchRow {
+                    episode: episode;
+                    index: i;
+                }
+            }
+        }
+
+        // Tab 5: Full virtualized Songs table.
+        if root.has-query && !Music.search-pending && root.active-tab == 5: VerticalLayout {
+            vertical-stretch: 1;
+            padding-left: 40px;
+            padding-right: 40px;
+            padding-top: 8px;
+            padding-bottom: 24px;
+            SongTable {
+                vertical-stretch: 1;
+                songs: Music.results;
+            }
         }
     }
 }

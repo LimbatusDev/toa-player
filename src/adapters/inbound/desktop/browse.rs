@@ -1,7 +1,8 @@
 use super::{
-    AppWindow, Browse, Controller, Music, Nav, Screen, Selection, show_error, worker::Job,
+    AppWindow, Browse, Controller, Music, Nav, PlaylistState, PodcastState, Screen, Selection,
+    Settings, catalog, show_error, worker::Job,
 };
-use slint::ComponentHandle;
+use slint::{ComponentHandle, Model};
 use std::{rc::Rc, time::Duration};
 use toa_core::ports::inbound::Command;
 
@@ -63,10 +64,15 @@ impl Controller {
             c.ui().global::<Selection>().invoke_clear();
             let c = c.clone();
             debounce(&search, query, move |query| {
-                c.catalog
-                    .borrow_mut()
-                    .search(&c.ui().global::<Music>(), query);
+                let ui = c.ui();
+                c.catalog.borrow_mut().search(&ui.global::<Music>(), query);
+                search_extras(&ui, query);
+                c.search_podcast_episodes(query);
             });
+        });
+        let c = self.clone();
+        music.on_open_search_episode(move |index| {
+            c.open_search_episode(index);
         });
         let c = self.clone();
         music.on_toggle_favorite(move || {
@@ -135,6 +141,40 @@ impl Controller {
             }
         });
     }
+}
+
+fn search_extras(ui: &AppWindow, query: &str) {
+    let music = ui.global::<Music>();
+    let query = catalog::normalize(query.trim());
+    if query.is_empty() {
+        music.set_search_playlists(Default::default());
+        music.set_search_podcasts(Default::default());
+        return;
+    }
+    let playlists: Vec<i32> = ui
+        .global::<PlaylistState>()
+        .get_playlists()
+        .iter()
+        .enumerate()
+        .filter_map(|(i, name)| catalog::normalize(name.as_str()).contains(&query).then_some(i as i32))
+        .collect();
+    music.set_search_playlists(catalog::model(playlists));
+
+    let podcasts: Vec<i32> = if ui.global::<Settings>().get_podcasts_enabled() {
+        ui.global::<PodcastState>()
+            .get_podcasts()
+            .iter()
+            .enumerate()
+            .filter_map(|(i, show)| {
+                let title = catalog::normalize(show.title.as_str());
+                let author = catalog::normalize(show.author.as_str());
+                (title.contains(&query) || author.contains(&query)).then_some(i as i32)
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    music.set_search_podcasts(catalog::model(podcasts));
 }
 
 fn document_lines(text: &str) -> slint::ModelRc<slint::SharedString> {

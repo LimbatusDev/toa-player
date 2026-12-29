@@ -213,7 +213,16 @@ impl Podcasts {
             .podcasts
             .iter()
             .position(|p| p.feed_url == request.feed_url)?;
-        let detail = if request.reset {
+        let pending_guid = self
+            .pending_episode_open
+            .take()
+            .filter(|(url, _)| *url == request.feed_url)
+            .map(|(_, guid)| guid);
+        let detail = if pending_guid.is_some() {
+            state.set_episode_query("".into());
+            state.set_unsubscribe_modal_open(false);
+            pending_guid
+        } else if request.reset {
             state.set_episode_query("".into());
             state.set_unsubscribe_modal_open(false);
             None

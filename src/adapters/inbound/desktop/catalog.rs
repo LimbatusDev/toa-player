@@ -352,12 +352,66 @@ impl Catalog {
     }
 
     fn filter(&self, music: &Music) {
-        music.set_search_pending(!self.query.is_empty() && self.index.search_pending());
-        music.set_results(if self.query.is_empty() {
-            music.get_library_songs()
-        } else {
-            song_model(self.index.search(&self.query))
-        });
+        let pending = !self.query.is_empty() && self.index.search_pending();
+        music.set_search_pending(pending);
+        if self.query.is_empty() {
+            music.set_results(music.get_library_songs());
+            music.set_search_artists(Default::default());
+            music.set_search_albums(Default::default());
+            return;
+        }
+        if pending {
+            music.set_results(Default::default());
+            music.set_search_artists(Default::default());
+            music.set_search_albums(Default::default());
+            return;
+        }
+        music.set_results(song_model(self.index.search(&self.query)));
+        music.set_search_artists(model(self.matching_artists(&self.query)));
+        music.set_search_albums(album_model(self.matching_albums(&self.query)));
+    }
+
+    fn matching_artists(&self, query: &str) -> Vec<GroupInfo> {
+        let mut buckets = std::collections::BTreeMap::new();
+        for (i, album) in self.index.albums[..self.index.library_albums]
+            .iter()
+            .enumerate()
+        {
+            let raw = album.first().album_key().0.trim();
+            if !raw.is_empty() && album.artist.contains(query) {
+                buckets
+                    .entry(album.artist.as_str())
+                    .or_insert_with(|| (raw.to_owned(), Vec::new()))
+                    .1
+                    .push(i);
+            }
+        }
+        buckets
+            .into_values()
+            .map(|(name, albums)| GroupInfo {
+                name: name.into(),
+                cover_album: albums[0] as i32,
+                albums: albums.len() as i32,
+                songs: albums
+                    .iter()
+                    .map(|&i| self.index.albums[i].rows.len())
+                    .sum::<usize>() as i32,
+            })
+            .collect()
+    }
+
+    fn matching_albums(&self, query: &str) -> Vec<usize> {
+        self.index.albums[..self.index.library_albums]
+            .iter()
+            .enumerate()
+            .filter_map(|(i, album)| {
+                let title_match = self
+                    .index
+                    .normalized_field(album.rows[0], Field::Album)
+                    .contains(query);
+                (title_match || album.artist.contains(query)).then_some(i)
+            })
+            .collect()
     }
 
     pub fn suggestions(&self, music: &Music, album: i32) {
@@ -432,10 +486,19 @@ fn library_renders_only_visible_artwork_and_filters_normalized_fields() {
     assert!(!music.get_search_pending());
     assert_eq!(music.get_results().row_count(), 1);
     assert_eq!(music.get_results().row_data(0).unwrap().album, 999);
+    assert_eq!(music.get_search_artists().row_count(), 0);
+    assert_eq!(music.get_search_albums().row_count(), 0);
+    catalog.search(&music, "Disco 999");
+    assert_eq!(music.get_search_albums().row_count(), 1);
+    assert_eq!(music.get_search_albums().row_data(0), Some(999));
     catalog.search(&music, "Jose\u{301}");
     assert_eq!(music.get_results().row_count(), 1000);
+    assert_eq!(music.get_search_artists().row_count(), 1);
+    assert_eq!(music.get_search_albums().row_count(), 1000);
     catalog.search(&music, "");
     assert_eq!(music.get_results(), music.get_library_songs());
+    assert_eq!(music.get_search_artists().row_count(), 0);
+    assert_eq!(music.get_search_albums().row_count(), 0);
 
     let requested = Rc::new(RefCell::new(HashSet::new()));
     let seen = requested.clone();
