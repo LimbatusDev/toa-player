@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.1.2] - 2026-12-29
+
+### Added
+
+- Search now finds artists, albums, playlists and podcasts alongside songs.
+
+### Changed
+
+- The sidebar now shows an icon next to each section.
+- If you have private podcast subscriptions, Toa waits until you open
+  **Podcasts** to load them.
+- Settings explain which features go offline and what each integration shares.
+
+### Fixed
+
+- The Linux packages now target glibc 2.35 so the AppImage can start on
+  Ubuntu 22.04 without a newer system C library.
+
 ## [0.1.1] - 2026-12-28
 
 **Upgrading from 0.1.0:** Toa updates `music.sqlite3` the first time you open
@@ -47,5 +65,6 @@ First Linux release. Play local music and downloaded podcasts without an
 account, browse your library, build playlists and follow synchronized lyrics.
 Optional integrations include Last.fm, ListenBrainz and Discord.
 
+[0.1.2]: https://github.com/LimbatusDev/toa-player/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/LimbatusDev/toa-player/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/LimbatusDev/toa-player/releases/tag/v0.1.0

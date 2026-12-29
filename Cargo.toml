@@ -3,7 +3,7 @@ members = ["crates/toa-core"]
 
 # The one place the player's version is set. Crates inherit it, and About shows it.
 [workspace.package]
-version = "0.1.1"
+version = "0.1.2"
 license = "GPL-3.0-only"
 
 [profile.dev]

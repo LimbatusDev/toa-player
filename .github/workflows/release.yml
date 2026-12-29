@@ -1,6 +1,7 @@
 name: Release
 
 on:
+  workflow_dispatch:
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
 
@@ -9,7 +10,9 @@ permissions:
 
 jobs:
   prepare:
-    if: github.event.created && !github.event.deleted
+    if: >-
+      github.ref_type == 'tag' &&
+      (github.event_name == 'workflow_dispatch' || (github.event.created && !github.event.deleted))
     environment: macos-signing
     runs-on: ubuntu-24.04
     timeout-minutes: 5
