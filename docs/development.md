@@ -155,8 +155,9 @@ Linux CI installs the DEB on Ubuntu 24.04 and the RPM on Fedora 44. It checks
 the version, architecture, license, executable, shared libraries, desktop
 entry, MIME associations and icon.
 
-The macOS bundle is signed ad hoc for local use. Public distribution requires
-Developer ID signing and notarization.
+Local `make app` and `make dmg` builds use ad hoc signing. The release
+workflow signs both `Toa.app` and its disk image with Developer ID Application,
+notarizes the DMG and staples the ticket before computing its checksum.
 
 ### Third-party notices
 
@@ -178,35 +179,57 @@ the corresponding source alongside release binaries.
 
 ### GitHub Actions and releases
 
-The packaging workflows use the `distribution` environment. Allow `main`
-and `v*` tags. To build the macOS DMG, Linux DEB/RPM and Windows executable,
-run [Package Toa](../.github/workflows/package.yml) on `main` and download
-the results from **Artifacts**.
+Run [Package Toa](../.github/workflows/package.yml) on `main` for Linux DEB/RPM
+and Windows executable artifacts. Only tagged releases use a macOS runner.
+
+#### Set up Apple signing
+
+Restrict the `macos-signing` environment to `v*` tags. In Keychain Access,
+under **My Certificates**, export the **Developer ID Application** identity
+with its private key as a password-protected `.p12` outside the repository.
+With `gh` authenticated, run this locally:
+
+```sh
+bash packaging/macos/configure.sh /path/to/Developer-ID-Application.p12
+```
+
+Enter the export password (`DEVELOPER_ID_CERTIFICATE_PASSWORD`), `APPLE_ID`,
+`APPLE_TEAM_ID` and an [app-specific password](https://account.apple.com/)
+for notarization (`APP_PASSWORD`). The script encodes and uploads the file as
+`DEVELOPER_ID_CERTIFICATE_P12`. Keep the private key and passwords out of Git.
+
+#### Publish a version
 
 Update the workspace version in `Cargo.toml`, refresh `Cargo.lock` and
 `THIRD-PARTY-NOTICES`, and add an entry to the [changelog](../CHANGELOG.md).
-Use that entry and the Linux download instructions as the message of an
+Use that entry and download instructions as the message of an
 annotated `vMAJOR.MINOR.PATCH` tag matching the workspace version. After CI
-passes, push the tag. The [Linux packages workflow](../.github/workflows/linux-packages.yml)
-uses the tag message as release notes. Native Ubuntu 24.04 runners build six packages:
+passes, push the tag. [Release](../.github/workflows/release.yml) checks the
+version and presence of all five Apple secrets on Ubuntu before starting
+the builders. It uses the tag message as release notes.
 
-| CPU | Ubuntu | Fedora | AppImage |
-| --- | --- | --- | --- |
-| Intel/AMD 64-bit | `.deb` (amd64) | `.rpm` (x86_64) | `x86_64.AppImage` |
-| ARM 64-bit | `.deb` (arm64) | `.rpm` (aarch64) | `aarch64.AppImage` |
+| Platform | Packages |
+| --- | --- |
+| Linux x86_64 | `.deb` (amd64), `.rpm` (x86_64), `x86_64.AppImage` |
+| Linux ARM64 | `.deb` (arm64), `.rpm` (aarch64), `aarch64.AppImage` |
+| macOS Apple Silicon | `Toa-<version>-arm64.dmg` |
 
-The workflow verifies pinned versions of `appimagetool` and its runtime.
-Once both builds succeed, it publishes the packages and `SHA256SUMS` in a
-GitHub release. GitHub supplies the corresponding source archives.
+All three builds must succeed before the workflow publishes the seven files
+and one `SHA256SUMS` in a GitHub release. If a build fails, rerun only the
+failed jobs to reuse successful builds.
 
-After **Linux packages** succeeds, [Publish to AUR](../.github/workflows/aur.yml)
-runs from `main`. It checks both DEBs against `SHA256SUMS`, stages each
-architecture with `makepkg` and pushes `PKGBUILD`, `.SRCINFO` and `LICENSE`
-to [toa-player-bin](https://aur.archlinux.org/packages/toa-player-bin).
-To retry with the latest public release, run **Publish to AUR** manually on
-`main`. It skips versions already published or superseded.
+After publication, [Distribute to AUR and Homebrew](../.github/workflows/distribute.yml)
+runs on Ubuntu from `main`. It verifies the downloads against `SHA256SUMS`.
+To retry without rebuilding, run it manually on `main` for the latest release.
+Both publishers skip versions already published or superseded.
 
-Keep `AUR_SSH_PRIVATE_KEY` in the `aur` environment restricted to `main`.
-The matching public key must belong to an AUR maintainer of `toa-player-bin`.
-Verify any change to `packaging/aur/known_hosts` against the
-[AUR's published SSH fingerprints](https://aur.archlinux.org/).
+Restrict both publishing environments to `main`:
+
+- `aur`: `AUR_SSH_PRIVATE_KEY` belongs to a maintainer of
+  [toa-player-bin](https://aur.archlinux.org/packages/toa-player-bin).
+  Verify changes to `packaging/aur/known_hosts` against the
+  [AUR's published SSH fingerprints](https://aur.archlinux.org/).
+- `homebrew`: `HOMEBREW_TAP_SSH_KEY` is a write deploy key for
+  [ragnarok22/homebrew-tap](https://github.com/ragnarok22/homebrew-tap).
+  The first release with an ARM64 DMG creates `Casks/toa.rb` and its README
+  entry. Linux-only releases skip Homebrew.

@@ -34,7 +34,16 @@ explains which file to pick and how to open it.
 On Arch Linux, install [**`toa-player-bin` from the AUR**](https://aur.archlinux.org/packages/toa-player-bin)
 with `yay -S toa-player-bin` or [build the package with `makepkg`](docs/user-guide.md#arch-linux).
 
-On macOS and Windows, [build Toa from source](docs/development.md#run-from-source).
+On **Apple Silicon**, look for `Toa-<version>-arm64.dmg` in the
+[latest release](https://github.com/LimbatusDev/toa-player/releases/latest).
+Releases with a DMG are also distributed through the
+[Homebrew tap](https://github.com/ragnarok22/homebrew-tap):
+
+```sh
+brew install --cask ragnarok22/tap/toa
+```
+
+For releases without a DMG or for Windows, [build Toa from source](docs/development.md#run-from-source).
 
 ### Play your first song
 

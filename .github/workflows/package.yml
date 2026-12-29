@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, ubuntu-24.04, windows-latest]
+        os: [ubuntu-24.04, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:
@@ -30,7 +30,6 @@ jobs:
         run: |
           set -eu
           case "$RUNNER_OS" in
-            macOS) make dmg ;;
             Linux) make deb rpm ;;
             Windows)
               cargo build --release --locked -p toa --bin toa
@@ -43,7 +42,6 @@ jobs:
           name: Toa-${{ runner.os }}-${{ runner.arch }}
           if-no-files-found: error
           path: |
-            dist/*.dmg
             dist/*.deb
             dist/*.rpm
             dist/*.exe

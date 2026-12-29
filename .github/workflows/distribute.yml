@@ -1,0 +1,111 @@
+name: Distribute to AUR and Homebrew
+
+on:
+  # The release uses GITHUB_TOKEN. Run the publishers from main, where the
+  # deploy keys are available. Older tags only have the Linux workflow.
+  workflow_run:
+    workflows: [Release, Linux packages]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: distribute-toa
+
+jobs:
+  resolve:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      macos: ${{ steps.release.outputs.macos }}
+    steps:
+      - name: Identify the published version
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            TAG=$(gh release view --json tagName --jq .tagName)
+          fi
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+          assets=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+          if grep -Fxq "Toa-${TAG#v}-arm64.dmg" <<< "$assets"; then
+            echo "macos=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  aur:
+    needs: resolve
+    environment: aur
+    env:
+      VERSION: ${{ needs.resolve.outputs.version }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the published Linux packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "v$VERSION" --dir dist --pattern SHA256SUMS \
+            --pattern "toa_${VERSION}_amd64.deb" --pattern "toa_${VERSION}_arm64.deb"
+      - name: Verify both architectures and generate AUR metadata
+        run: |
+          docker run --rm --network none --user "$(id -u):$(id -g)" \
+            -e HOME=/work -v "$PWD/dist:/work" -w /work -v "$PWD/packaging/aur:/aur:ro" \
+            archlinux:base-devel@sha256:b24d40a3edadc14246e3a45f250e92e4f3b64a2ba56d0ba9af91e22e3f5f9dd8 \
+            bash /aur/prepare.sh "$VERSION"
+      - name: Update toa-player-bin
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+        run: bash packaging/aur/publish.sh
+
+  homebrew:
+    needs: resolve
+    if: needs.resolve.outputs.macos == 'true'
+    environment: homebrew
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      VERSION: ${{ needs.resolve.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify the published DMG
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          dmg="Toa-$VERSION-arm64.dmg"
+          gh release download "v$VERSION" --dir dist --pattern SHA256SUMS --pattern "$dmg"
+          cd dist
+          sum=$(sha256sum "$dmg")
+          grep -Fxq "$sum" SHA256SUMS
+          echo "SHA256=${sum%% *}" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ragnarok22/homebrew-tap
+          ref: main
+          path: tap
+          ssh-key: ${{ secrets.HOMEBREW_TAP_SSH_KEY }}
+      - name: Publish the Apple Silicon cask
+        working-directory: tap
+        run: |
+          python3 ../packaging/homebrew/update.py "$VERSION" "$SHA256"
+          git add Casks/toa.rb README.md
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "Update Toa to $VERSION"
+          git push origin HEAD:main

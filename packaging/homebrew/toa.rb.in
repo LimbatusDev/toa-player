@@ -1,0 +1,16 @@
+cask "toa" do
+  version "@VERSION@"
+  sha256 "@SHA256@"
+
+  url "https://github.com/LimbatusDev/toa-player/releases/download/v#{version}/Toa-#{version}-arm64.dmg"
+  name "Toa"
+  desc "Desktop player for local music and podcasts"
+  homepage "https://github.com/LimbatusDev/toa-player"
+
+  depends_on arch: :arm64
+  depends_on :macos
+
+  app "Toa.app"
+
+  uninstall quit: "com.limbatus.toa"
+end
