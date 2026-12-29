@@ -9,7 +9,10 @@
 
 <p align="center">
   A desktop player for your local music and podcasts.<br>
-  Listen offline without an account.
+  Listen offline without an account.<br>
+  <a href="https://toa.limbatus.com/">Website</a> ·
+  <a href="https://toa.limbatus.com/#demo">Interactive demo</a> ·
+  <a href="https://toa.limbatus.com/#downloads">Downloads</a>
 </p>
 
 <p align="center">
