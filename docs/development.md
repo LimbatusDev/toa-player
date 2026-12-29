@@ -148,8 +148,11 @@ or choose a single target below. Packages use the version in
 | `make dmg` | `.dmg` with `Toa.app` and an Applications shortcut | macOS system tools |
 
 Build on the oldest Linux distribution you plan to support. The AppImage
-uses the host's glibc, ALSA, Fontconfig and display libraries. `appimagetool`
-downloads its runtime during packaging.
+uses the host's glibc, ALSA, Fontconfig and display server. Docker supplies
+the XKB and X11/XCB bridge libraries from Ubuntu 22.04 with their license
+notices. `appimagetool` downloads its runtime during packaging.
+Run `sh packaging/verify-appimage.sh "$PWD"/dist/Toa-*-$(uname -m).AppImage`
+to check that Toa opens a window on a clean Ubuntu 22.04 X11 desktop.
 
 [Desktop CI](../.github/workflows/ci.yml) builds the DEB and RPM on Ubuntu 24.04
 in parallel with the Windows, Ubuntu and Fedora tests. Windows runs Clippy

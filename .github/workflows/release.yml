@@ -95,6 +95,7 @@ jobs:
           image="dist/Toa-${GITHUB_REF_NAME#v}-$(uname -m).AppImage"
           env -u APPIMAGE_EXTRACT_AND_RUN "$image" --appimage-extract usr/bin/toa >/dev/null
           cmp target/release/toa squashfs-root/usr/bin/toa
+          sh packaging/verify-appimage.sh "$PWD/$image"
       - name: Upload Ubuntu package
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

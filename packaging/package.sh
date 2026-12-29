@@ -39,7 +39,9 @@ case "$1" in
         ;;
     appimage)
         stage_linux licenses
-        ln -s usr/bin/toa "$work/root/AppRun"
+        sh packaging/appimage-libs.sh > "$work/libs.tar"
+        tar -xf "$work/libs.tar" -C "$work/root"
+        install -m755 packaging/AppRun "$work/root/AppRun"
         ln -s usr/share/applications/toa.desktop "$work/root/toa.desktop"
         rsvg-convert -w 256 -h 256 "$icon" -o "$work/root/toa.png"
         ln -s toa.png "$work/root/.DirIcon"
