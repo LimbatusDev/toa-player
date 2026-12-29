@@ -269,7 +269,7 @@ export component Integrations inherits VerticalLayout {
     }
     gap := Rectangle { height: 10px; }
     privacy := Pressable {
-        label: @tr("Privacy and data sharing");
+        label: @tr("What these integrations share");
         accessible-expandable: true;
         accessible-expanded: root.show-privacy;
         clicked => { root.show-privacy = !root.show-privacy; }

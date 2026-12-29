@@ -47,8 +47,8 @@ msgid "Offline mode"
 msgstr "Modo sin conexión"
 
 msgctxt "OfflineSwitch"
-msgid "Pause internet access and Discord. Offline plays won't be sent later."
-msgstr "Pausa el acceso a internet y Discord. Las escuchas sin conexión no se enviarán después."
+msgid "Block internet access for podcasts, online lyrics, updates and integrations. Plays made offline won't be sent later."
+msgstr "Bloquea el acceso a internet para podcasts, letras en línea, actualizaciones e integraciones. Las escuchas sin conexión no se enviarán después."
 
 msgctxt "OfflineSwitch"
 msgid "Desktop apps can still see what's playing. Turn off MPRIS in Shortcuts to stop this."
@@ -1151,8 +1151,8 @@ msgid "Show what’s playing in your status."
 msgstr "Muestra en tu estado lo que suena."
 
 msgctxt "Integrations"
-msgid "Privacy and data sharing"
-msgstr "Privacidad y datos compartidos"
+msgid "What these integrations share"
+msgstr "Qué datos comparten estas integraciones"
 
 msgctxt "Integrations"
 msgid "Song details"
