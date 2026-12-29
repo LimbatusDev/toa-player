@@ -1,42 +1,32 @@
 name: Package Toa
 
 on:
+  workflow_call:
   workflow_dispatch:
+    inputs:
+      windows_only:
+        description: Build just the two Windows packages
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
-  package:
-    if: github.ref == 'refs/heads/main'
+  linux:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && !inputs.windows_only
     environment: distribution
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, windows-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Install Linux packaging tools
-        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential pkg-config libasound2-dev libfontconfig1-dev binutils rpm
-      - name: Build desktop packages
-        shell: bash
-        run: |
-          set -eu
-          case "$RUNNER_OS" in
-            Linux) make deb rpm ;;
-            Windows)
-              cargo build --release --locked -p toa --bin toa
-              mkdir -p dist
-              cp target/release/toa.exe LICENSE THIRD-PARTY-NOTICES dist/
-              ;;
-          esac
+      - run: make deb rpm
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Toa-${{ runner.os }}-${{ runner.arch }}
@@ -44,6 +34,36 @@ jobs:
           path: |
             dist/*.deb
             dist/*.rpm
-            dist/*.exe
-            dist/LICENSE
-            dist/THIRD-PARTY-NOTICES
+
+  windows:
+    if: github.ref == 'refs/heads/main' || github.ref_type == 'tag'
+    name: Windows / ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-2025
+          - arch: arm64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build release executable, installer and standalone ZIP
+        shell: pwsh
+        run: ./packaging/windows/package.ps1 -Arch ${{ matrix.arch }}
+      - name: Upload installer
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: dist/Toa-*-windows-${{ matrix.arch }}-setup.exe
+          archive: false
+          if-no-files-found: error
+      - name: Upload ZIP
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: dist/Toa-*-windows-${{ matrix.arch }}.zip
+          archive: false
+          if-no-files-found: error

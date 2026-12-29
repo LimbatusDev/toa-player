@@ -6611,6 +6611,8 @@ MIT License (MIT)
   windows-targets 0.53.5  https://github.com/microsoft/windows-rs
   windows-threading 0.2.1  https://github.com/microsoft/windows-rs
   windows 0.62.2  https://github.com/microsoft/windows-rs
+  windows_aarch64_msvc 0.52.6  https://github.com/microsoft/windows-rs
+  windows_aarch64_msvc 0.53.1  https://github.com/microsoft/windows-rs
   windows_x86_64_gnu 0.52.6  https://github.com/microsoft/windows-rs
   windows_x86_64_gnu 0.53.1  https://github.com/microsoft/windows-rs
   windows_x86_64_msvc 0.52.6  https://github.com/microsoft/windows-rs
