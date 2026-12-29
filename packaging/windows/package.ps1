@@ -18,7 +18,9 @@ $template.Replace('@VERSION@', $version).Replace('@VERSION_NUMBERS@', $version.R
 & $rc.FullName /nologo /fo $resource dist/toa.rc
 
 rustup target add $target
-cargo rustc --locked --release --target $target -p toa --bin toa -- -C "link-arg=$resource"
+# Include the MSVC runtime so the installer and ZIP work on a clean Windows PC.
+cargo --config "target.$target.rustflags=['-Ctarget-feature=+crt-static']" rustc `
+    --locked --release --target $target -p toa --bin toa -- -C "link-arg=$resource"
 Copy-Item "$($metadata.target_directory)\$target\release\toa.exe" dist/toa.exe
 
 $name = "Toa-$version-windows-$Arch"

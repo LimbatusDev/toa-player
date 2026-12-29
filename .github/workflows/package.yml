@@ -55,6 +55,23 @@ jobs:
       - name: Build release executable, installer and standalone ZIP
         shell: pwsh
         run: ./packaging/windows/package.ps1 -Arch ${{ matrix.arch }}
+      - name: Verify unattended installation and removal
+        if: github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        run: |
+          $setup = Get-Item dist/Toa-*-windows-${{ matrix.arch }}-setup.exe
+          $app = "$env:LOCALAPPDATA\Programs\Toa"
+          $silent = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
+          $install = Start-Process $setup.FullName -ArgumentList $silent -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Setup failed: $($install.ExitCode)" }
+          foreach ($file in 'toa.exe', 'LICENSE', 'THIRD-PARTY-NOTICES') {
+            $source = if ($file -eq 'toa.exe') { 'dist/toa.exe' } else { $file }
+            if ((Get-FileHash "$app\$file").Hash -ne (Get-FileHash $source).Hash) {
+              throw "Installed file does not match: $file"
+            }
+          }
+          $remove = Start-Process "$app\unins000.exe" -ArgumentList $silent -Wait -PassThru
+          if ($remove.ExitCode -ne 0 -or (Test-Path "$app\toa.exe")) { throw 'Uninstall failed' }
       - name: Upload installer
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
