@@ -2,8 +2,20 @@ name: Desktop CI
 
 on:
   pull_request:
+    # PRIVACY.md and PRIVACY.es.md are embedded in the desktop binary.
+    paths-ignore: &documentation
+      - 'docs/**'
+      - '.github/**/*.md'
+      - 'ACCESSIBILITY.md'
+      - 'AGENTS.md'
+      - 'CHANGELOG.md'
+      - 'CODE_OF_CONDUCT.md'
+      - 'CONTRIBUTING.md'
+      - 'README.md'
+      - 'SECURITY.md'
   push:
     branches: [main]
+    paths-ignore: *documentation
   workflow_dispatch:
 
 permissions:
@@ -13,6 +25,11 @@ concurrency:
   group: desktop-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_PROFILE_TEST_DEBUG: 0
+
 jobs:
   native:
     strategy:
@@ -21,15 +38,16 @@ jobs:
         os: [windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
-    env:
-      CARGO_TERM_COLOR: always
-      CARGO_PROFILE_DEV_DEBUG: 0
-      CARGO_PROFILE_TEST_DEBUG: 0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: rustup show active-toolchain
+      # The cache key includes the job, platform, Rust toolchain and dependencies.
+      - &rust-cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
       - run: cargo build --workspace --locked
@@ -37,10 +55,6 @@ jobs:
   linux:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
-    env:
-      CARGO_TERM_COLOR: always
-      CARGO_PROFILE_DEV_DEBUG: 0
-      CARGO_PROFILE_TEST_DEBUG: 0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -48,38 +62,53 @@ jobs:
       - name: Install Linux dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential pkg-config libasound2-dev libfontconfig1-dev binutils desktop-file-utils
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libasound2-dev libfontconfig1-dev
       - name: Use the repository toolchain
         run: rustup show active-toolchain
       - run: cargo fmt --all --check
-      - run: cargo check --workspace --locked
+      - *rust-cache
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
-      - run: make deb
-      - name: Install and verify DEB
-        run: |
-          sudo apt-get install -y --no-install-recommends ./dist/toa_*.deb
-          sh packaging/verify-linux.sh deb
 
   fedora:
     runs-on: ubuntu-24.04
     container: fedora:44
     timeout-minutes: 75
-    env:
-      CARGO_TERM_COLOR: always
-      CARGO_PROFILE_TEST_DEBUG: 0
     steps:
-      - name: Install Fedora build and packaging tools
+      - name: Install Fedora build dependencies
         run: |
           dnf install -y --setopt=install_weak_deps=False git-core gcc gcc-c++ make \
-            cargo rust pkgconf-pkg-config alsa-lib-devel fontconfig-devel \
-            rpm-build desktop-file-utils diffutils python3
+            cargo rust pkgconf-pkg-config alsa-lib-devel fontconfig-devel tar zstd
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - *rust-cache
       - run: cargo test --workspace --locked
-      - run: make rpm
-      - name: Install and verify RPM
+
+  linux-packages:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Linux packaging tools
         run: |
-          dnf install -y --setopt=install_weak_deps=False ./dist/toa-*.rpm
-          sh packaging/verify-linux.sh rpm
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config \
+            libasound2-dev libfontconfig1-dev binutils file rpm desktop-file-utils
+      - run: rustup show active-toolchain
+      - *rust-cache
+      - id: build
+        run: make deb rpm
+      - name: Install and verify DEB on Ubuntu
+        run: |
+          sudo apt-get install -y --no-install-recommends ./dist/toa_*.deb
+          sh packaging/verify-linux.sh deb
+      - name: Install and verify RPM on Fedora
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          docker run --rm -v "$PWD:/work:ro" -w /work fedora:44 sh -ec '
+            dnf install -y --setopt=install_weak_deps=False desktop-file-utils diffutils python3 ./dist/toa-*.rpm
+            sh packaging/verify-linux.sh rpm
+          '

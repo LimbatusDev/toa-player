@@ -151,9 +151,12 @@ Build on the oldest Linux distribution you plan to support. The AppImage
 uses the host's glibc, ALSA, Fontconfig and display libraries. `appimagetool`
 downloads its runtime during packaging.
 
-Linux CI installs the DEB on Ubuntu 24.04 and the RPM on Fedora 44. It checks
-the version, architecture, license, executable, shared libraries, desktop
-entry, MIME associations and icon.
+[Desktop CI](../.github/workflows/ci.yml) runs `make deb rpm` on Ubuntu 24.04
+in parallel with the Windows, Ubuntu and Fedora tests. Both packages use the
+same release binary and third-party notices. CI installs the DEB on Ubuntu
+and the RPM in a clean Fedora 44 container, then checks the version,
+architecture, license, executable, shared libraries, desktop entry, MIME
+associations and icon.
 
 Local `make app` and `make dmg` builds use ad hoc signing. The release
 workflow signs both `Toa.app` and its disk image with Developer ID Application,

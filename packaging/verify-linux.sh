@@ -2,8 +2,8 @@
 # Run after installing the freshly built package in a disposable CI environment.
 set -eu
 
-pkgid=$(cargo pkgid --locked -p toa)
-version=${pkgid##*[@#]}
+# The clean Fedora installation has no Rust toolchain.
+version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
 case "$1" in
     deb)
         test "$(dpkg-query -W -f='${Version}' toa)" = "$version"
