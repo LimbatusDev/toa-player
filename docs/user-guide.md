@@ -35,6 +35,23 @@ sha256sum --check --ignore-missing SHA256SUMS
 
 </details>
 
+### Arch Linux
+
+The [toa-player-bin package in the AUR](https://aur.archlinux.org/packages/toa-player-bin)
+uses Toa's release binaries for x86_64 and aarch64. With an AUR helper, run
+`yay -S toa-player-bin` or `paru -S toa-player-bin`. The package named `toa`
+belongs to a different player. Both install `/usr/bin/toa`, so they cannot
+be installed together.
+
+To install manually, install `base-devel` and `git`, then run as your regular user:
+
+```sh
+git clone https://aur.archlinux.org/toa-player-bin.git
+cd toa-player-bin
+less PKGBUILD
+makepkg -si
+```
+
 ## Add music
 
 Choose a folder during setup or go to **Settings → Sources → Add folder**.

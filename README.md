@@ -31,6 +31,9 @@ Choose `.deb` for Ubuntu, `.rpm` for Fedora or `.AppImage` to run Toa without
 installing it. The [Linux installation guide](docs/user-guide.md#install-on-linux)
 explains which file to pick and how to open it.
 
+On Arch Linux, install [**`toa-player-bin` from the AUR**](https://aur.archlinux.org/packages/toa-player-bin)
+with `yay -S toa-player-bin` or [build the package with `makepkg`](docs/user-guide.md#arch-linux).
+
 On macOS and Windows, [build Toa from source](docs/development.md#run-from-source).
 
 ### Play your first song

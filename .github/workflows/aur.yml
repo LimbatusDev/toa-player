@@ -1,0 +1,52 @@
+name: Publish to AUR
+
+on:
+  # Linux packages creates its release with GITHUB_TOKEN, so a release event
+  # won't trigger another workflow. Run the publisher from main after the build.
+  workflow_run:
+    workflows: [Linux packages]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: toa-player-bin
+
+jobs:
+  publish:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_repository.full_name == github.repository))
+    environment: aur
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the published Linux packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            TAG=$(gh release view --json tagName --jq .tagName)
+          fi
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh release download "$TAG" --dir dist --pattern SHA256SUMS \
+            --pattern "toa_${TAG#v}_amd64.deb" --pattern "toa_${TAG#v}_arm64.deb"
+          echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+      - name: Verify both architectures and generate AUR metadata
+        run: |
+          docker run --rm --network none --user "$(id -u):$(id -g)" \
+            -e HOME=/work -v "$PWD/dist:/work" -w /work -v "$PWD/packaging/aur:/aur:ro" \
+            archlinux:base-devel@sha256:b24d40a3edadc14246e3a45f250e92e4f3b64a2ba56d0ba9af91e22e3f5f9dd8 \
+            bash /aur/prepare.sh "$VERSION"
+      - name: Update toa-player-bin
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+        run: bash packaging/aur/publish.sh

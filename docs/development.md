@@ -198,3 +198,15 @@ uses the tag message as release notes. Native Ubuntu 24.04 runners build six pac
 The workflow verifies pinned versions of `appimagetool` and its runtime.
 Once both builds succeed, it publishes the packages and `SHA256SUMS` in a
 GitHub release. GitHub supplies the corresponding source archives.
+
+After **Linux packages** succeeds, [Publish to AUR](../.github/workflows/aur.yml)
+runs from `main`. It checks both DEBs against `SHA256SUMS`, stages each
+architecture with `makepkg` and pushes `PKGBUILD`, `.SRCINFO` and `LICENSE`
+to [toa-player-bin](https://aur.archlinux.org/packages/toa-player-bin).
+To retry with the latest public release, run **Publish to AUR** manually on
+`main`. It skips versions already published or superseded.
+
+Keep `AUR_SSH_PRIVATE_KEY` in the `aur` environment restricted to `main`.
+The matching public key must belong to an AUR maintainer of `toa-player-bin`.
+Verify any change to `packaging/aur/known_hosts` against the
+[AUR's published SSH fingerprints](https://aur.archlinux.org/).
