@@ -138,6 +138,13 @@ jobs:
           path: dist/manifests
           if-no-files-found: error
 
+  microsoft-store:
+    needs: resolve
+    if: needs.resolve.outputs.windows == 'true'
+    uses: ./.github/workflows/msix.yml
+    with:
+      version: ${{ needs.resolve.outputs.version }}
+
   scoop:
     needs: [resolve, windows]
     environment: scoop
