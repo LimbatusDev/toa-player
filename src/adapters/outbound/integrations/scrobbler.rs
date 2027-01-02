@@ -195,25 +195,27 @@ impl<P: Provider> Scrobbler<P> {
         }
 
         let now_id = self.playing().map(|p| p.id);
-        if now_id != self.announced {
+        let state = if now_id != self.announced {
             let state = self.submit(None)?;
             self.announced = now_id;
-            return Ok(Some(state));
-        }
-
-        let Some((started, song)) = self.store.next().map_err(|_| self.pause_sharing())? else {
-            self.pending = false;
-            self.retry = None;
-            return Ok(None);
+            state
+        } else {
+            let Some((started, song)) = self.store.next().map_err(|_| self.pause_sharing())? else {
+                self.pending = false;
+                self.retry = None;
+                return Ok(None);
+            };
+            let state = self.submit(Some((started, &song)))?;
+            self.store
+                .remove(started)
+                .map_err(|_| self.pause_sharing())?;
+            state
         };
-        let state = self.submit(Some((started, &song)))?;
-        self.store
-            .remove(started)
-            .map_err(|_| self.pause_sharing())?;
+        self.retry = Some(Instant::now() + Duration::from_millis(500));
         Ok(Some(state))
     }
 
-    // With no queued listen, update or clear the current playing status.
+    // None updates or clears now-playing. Only completed requests advance the queue.
     fn submit(&mut self, listen: Option<(u64, &Song)>) -> Result<State, State> {
         self.load_deferred_session()?;
         let Session::Loaded(session) = &self.session else {
@@ -228,10 +230,7 @@ impl<P: Provider> Scrobbler<P> {
             Ok(())
         };
         match result {
-            Ok(()) | Err(Error::Rejected) => {
-                self.retry = Some(Instant::now() + Duration::from_millis(500));
-                Ok(State::Connected(P::account(session).to_owned()))
-            }
+            Ok(()) | Err(Error::Rejected) => Ok(State::Connected(P::account(session).to_owned())),
             Err(Error::Invalid | Error::AwaitingApproval) => {
                 self.session = Session::None;
                 Err(State::Revoked)

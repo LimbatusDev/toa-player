@@ -177,10 +177,45 @@ fn a_restored_client_cannot_send_another_accounts_listens() {
     assert_eq!(second.store.next().unwrap().unwrap().0, 123);
 }
 
+fn eligible_play(id: u64) -> Arc<Play> {
+    Arc::new(Play {
+        id,
+        started: 123,
+        observed: std::time::UNIX_EPOCH,
+        paused: false,
+        position: Duration::from_secs(30),
+        listened: Duration::from_secs(30),
+        song: Song {
+            title: format!("Song {id}"),
+            artist: "Artist".into(),
+            album: String::new(),
+            duration: Some(Duration::from_secs(60)),
+        },
+    })
+}
+
+#[test]
+fn a_restored_client_defers_keyring_access_until_it_has_work() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(&dir.path().join("queue"), ListenBrainz::DESCRIPTOR.id).unwrap();
+    store.set_account(Some("alice".into())).unwrap();
+    let api = http::mock(|_| panic!("missing credentials must prevent submission"));
+    let mut client = Scrobbler::new(
+        store,
+        ListenBrainz(api),
+        Arc::new(Credentials::mock().into()),
+    );
+    assert_eq!(client.restore(), Ok(State::Connected("alice".into())));
+    assert_eq!(client.flush(), Ok(None));
+
+    client.playback(Some(eligible_play(1))).unwrap();
+    assert_eq!(client.flush(), Err(State::Locked));
+    assert!(client.deadline().is_none());
+    assert_eq!(client.store.next().unwrap().unwrap().0, 123);
+}
+
 #[test]
 fn a_failed_listen_write_pauses_sharing_until_restart_or_reconnection() {
-    use std::time::UNIX_EPOCH;
-
     let dir = tempfile::tempdir().unwrap();
     let db = dir.path().join("queue");
     let store = Store::open(&db, ListenBrainz::DESCRIPTOR.id).unwrap();
@@ -206,24 +241,11 @@ fn a_failed_listen_write_pauses_sharing_until_restart_or_reconnection() {
          BEGIN SELECT RAISE(ABORT,'disk full'); END;",
         )
         .unwrap();
-    let play = |id| {
-        Some(Arc::new(Play {
-            id,
-            started: 123,
-            observed: UNIX_EPOCH,
-            paused: false,
-            position: Duration::from_secs(30),
-            listened: Duration::from_secs(30),
-            song: Song {
-                title: format!("Song {id}"),
-                artist: "Artist".into(),
-                album: String::new(),
-                duration: Some(Duration::from_secs(60)),
-            },
-        }))
-    };
-    assert_eq!(client.playback(play(1)), Err(State::SharingPaused));
-    client.playback(play(2)).unwrap();
+    assert_eq!(
+        client.playback(Some(eligible_play(1))),
+        Err(State::SharingPaused)
+    );
+    client.playback(Some(eligible_play(2))).unwrap();
     assert!(client.deadline().is_none());
     assert_eq!(client.flush(), Ok(None));
     assert!(client.store.account.is_some());
