@@ -75,6 +75,98 @@ fn a_stale_remove_cannot_delete_the_next_song() {
     assert_eq!(music.get_up_next().iter().collect::<Vec<_>>(), [second]);
 }
 
+#[test]
+fn radio_appends_to_the_live_queue_without_restarting_and_allows_normal_edits() {
+    use std::sync::Arc;
+    use toa_core::{
+        domain::{PlaybackState, Track},
+        ports::{inbound::Command, outbound::MusicStore},
+    };
+
+    let tracks = [
+        ("Río", "Electrónica"),
+        ("Mar", "electronica"),
+        ("Sol", "electronica"),
+    ]
+    .map(|(title, genre)| {
+        Arc::new(Track {
+            genre: genre.into(),
+            ..Track::from_path(format!("{title}.wav").into())
+        })
+    });
+    let mut store = Database::open(std::path::Path::new(":memory:")).unwrap();
+    store
+        .update_library(&[], &tracks, &Default::default(), &Default::default())
+        .unwrap();
+    let [seed, queued, related] = tracks;
+    let mut player = Player::load(
+        EndedOutput,
+        LocalFiles(cached_tags(Default::default())),
+        store,
+    )
+    .unwrap();
+    player
+        .execute(Command::PlayAt {
+            track: seed,
+            position: Duration::from_secs(25),
+        })
+        .unwrap();
+    let play_id = player.status().play_id;
+    let ui = test_window();
+    ui.global::<Settings>().set_offline(true);
+    let (controller, work, rx) = test_controller(&ui, &player);
+    let handle = worker::start(player, work, controller.sender.clone(), |_| {});
+    let music = ui.global::<Music>();
+    let receive = || loop {
+        let event = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        let updated = matches!(event, Event::Updated(..));
+        controller.handle(event);
+        if updated {
+            break controller.playback.visible().unwrap();
+        }
+    };
+
+    // The listener's addition is still awaiting its first render when radio starts.
+    assert!(music.get_can_start_radio());
+    controller.execute(Command::Enqueue {
+        track: queued.clone(),
+        next: false,
+    });
+    music.invoke_start_radio();
+    receive();
+    let appended = receive();
+    assert_eq!(appended.status().play_id, play_id);
+    assert_eq!(appended.status().position, Duration::from_secs(25));
+    assert_eq!(appended.status().state, PlaybackState::Playing);
+    assert_eq!(appended.status().upcoming[0].id, queued.id);
+    assert_eq!(appended.status().upcoming[1].id, related.id);
+    assert_eq!(music.get_radio_added(), 1);
+    assert_eq!(music.get_up_next().row_count(), 2);
+
+    music.invoke_start_radio();
+    let unchanged = receive();
+    assert_eq!(music.get_radio_added(), 0);
+    assert_eq!(unchanged.status().revision, appended.status().revision);
+    assert_eq!(unchanged.tracks(), appended.tracks());
+    music.invoke_action(Action::MoveUp, 1);
+    assert_eq!(receive().status().upcoming[0].id, related.id);
+    assert_eq!(music.get_radio_added(), -1);
+    music.invoke_action(Action::Remove, 0);
+    assert_eq!(receive().status().upcoming, [queued]);
+
+    // The worker advances before the click from the old Now playing view arrives.
+    music.invoke_action(Action::Next, 0);
+    music.invoke_start_radio();
+    ui.invoke_stop();
+    receive();
+    let stopped = receive();
+    assert_eq!(stopped.status().state, PlaybackState::Stopped);
+    assert!(stopped.status().upcoming.is_empty());
+    assert!(!music.get_can_start_radio());
+    controller.submit(Job::Shutdown);
+    handle.join().unwrap();
+}
+
 // Hold back all worker updates until the last action has used the initial UI.
 fn before_render(
     player: impl PlayerControls + Send + 'static,

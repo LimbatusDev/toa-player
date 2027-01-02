@@ -371,13 +371,28 @@ export component NowPlayingView inherits Rectangle {
                     }
                 }
                 Rectangle { height: root.height < 570px ? 16px : 36px; }
-                SectionTitle {
-                    text: @tr("Up next");
+                HorizontalLayout {
+                    height: 32px;
+                    SectionTitle {
+                        text: @tr("Up next");
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    if Music.can-start-radio: LinkButton {
+                        height: 32px;
+                        text: @tr("Start radio");
+                        text-color: Theme.accent;
+                        clicked => { Music.start-radio(); }
+                    }
                 }
                 Rectangle { height: 6px; }
-                if Music.up-next.length == 0: Text {
-                    text: @tr("The queue is empty.");
+                if Music.radio-added >= 0 || Music.up-next.length == 0: Text {
+                    text: Music.radio-added < 0 ? @tr("The queue is empty.")
+                        : Music.radio-added == 0 ? @tr("No songs outside the queue match this artist or genre.")
+                        : @tr("Added {n} song to the queue." | "Added {n} songs to the queue." % Music.radio-added);
                     color: Theme.muted;
+                    wrap: word-wrap;
+                    accessible-role: text;
                 }
                 CoverList {
                     height: min(256px, max(128px, root.height - 408px), 64px * Music.up-next.length);

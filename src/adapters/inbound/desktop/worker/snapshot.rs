@@ -21,6 +21,7 @@ pub enum QueueChange {
 pub struct Update {
     pub catalogs: Option<Vec<(SourceId, CatalogOptions)>>,
     pub change: QueueChange,
+    pub radio_added: Option<usize>,
     pub favorites: bool,
     pub following: bool,
     pub playlists: bool,

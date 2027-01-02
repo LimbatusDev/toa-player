@@ -275,6 +275,10 @@ export global Music {
     in property <bool> has-track;
     in property <bool> has-queue;
     callback toggle-playback();
+    in property <bool> can-start-radio;
+    // -1 until a request completes, 0 when there were no new matches.
+    in property <int> radio-added: -1;
+    callback start-radio();
     in property <image> cover;
     in property <[SongRef]> up-next;
     in property <float> progress;

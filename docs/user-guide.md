@@ -150,6 +150,11 @@ Choose **Play next** to put a song first in line or **Add to queue** to put
 it last. Click the current song to open **Now playing → Queue**, where you
 can reorder or remove upcoming songs. Drag the wave to seek.
 
+Choose **Start radio** next to **Up next** to add up to 20 local songs after
+the songs already in your queue. Toa matches the current song’s genre or
+artist and favors nearby release years. It skips songs already in the queue,
+including the current song. Radio works offline and leaves playback alone.
+
 Use the heart to save the current song to **Favorites**. Choose **Follow** on
 an artist's page to find them under **Favorites → Artists**.
 

@@ -1,7 +1,8 @@
 use std::{
     cmp::Reverse,
-    collections::{BinaryHeap, HashMap},
+    collections::{BinaryHeap, HashMap, HashSet},
     hash::{DefaultHasher, Hash, Hasher},
+    sync::Arc,
 };
 
 use super::LibraryTracks;
@@ -40,12 +41,19 @@ impl<K: Ord> Section<K> {
         }
     }
 
+    fn rows(self) -> impl Iterator<Item = usize> {
+        self.0.into_sorted_vec().into_iter().map(|(_, row)| row)
+    }
+
     fn ids(self, tracks: &LibraryTracks) -> Vec<TrackId> {
-        self.0
-            .into_sorted_vec()
-            .into_iter()
-            .map(|(_, row)| tracks[row].id.clone())
-            .collect()
+        self.rows().map(|row| tracks[row].id.clone()).collect()
+    }
+}
+
+fn artist(track: &Track) -> &str {
+    match track.artist.trim() {
+        "" => track.album_artist.trim(),
+        name => name,
     }
 }
 
@@ -63,6 +71,37 @@ impl LibraryTracks {
             added.offer(Reverse(track.added_at), row);
         }
         added.ids(self)
+    }
+
+    /// Match local songs using the same text normalization as library search.
+    /// A release year breaks ties but doesn't establish a match by itself.
+    pub fn radio(
+        &self,
+        seed: &Track,
+        queue: &[Arc<Track>],
+        normalize: impl Fn(&str) -> String,
+    ) -> Vec<Arc<Track>> {
+        let genre = normalize(seed.genre.trim());
+        let name = normalize(artist(seed));
+        if seed.origin != PlaybackOrigin::Music || (genre.is_empty() && name.is_empty()) {
+            return Vec::new();
+        }
+        let mut seen: HashSet<_> = queue.iter().map(|track| &track.id).collect();
+        seen.insert(&seed.id);
+        let mut picks = Section::default();
+        for (row, track) in self.local_songs() {
+            let same_genre = !genre.is_empty() && genre == normalize(track.genre.trim());
+            let same_artist = !name.is_empty() && name == normalize(artist(track));
+            if !(same_genre || same_artist) || !seen.insert(&track.id) {
+                continue;
+            }
+            let years = seed
+                .year
+                .zip(track.year)
+                .map_or(u32::MAX, |(a, b)| a.abs_diff(b));
+            picks.offer((!same_genre, !same_artist, years), row);
+        }
+        picks.rows().map(|row| self.shared(row)).collect()
     }
 
     pub(super) fn history_picks(
@@ -100,6 +139,73 @@ impl LibraryTracks {
 mod tests {
     use super::*;
     use crate::domain::SourceId;
+
+    #[test]
+    fn radio_ranks_unique_local_matches_by_genre_artist_and_year() {
+        let song = |name: &str, artist: &str, genre: &str, year| Track {
+            artist: artist.into(),
+            genre: genre.into(),
+            year,
+            ..Track::from_path(name.into())
+        };
+        let seed = song("seed", " Ana ", "Jazz", Some(2000));
+        let queued = song("queued", "Ana", "Jazz", Some(2000));
+        let tracks = LibraryTracks::from(vec![
+            seed.clone(),
+            queued.clone(),
+            Track {
+                origin: PlaybackOrigin::Podcast,
+                ..song("episode", "Ana", "Jazz", Some(2000))
+            },
+            Track {
+                id: TrackId::Remote {
+                    source: SourceId("server".into()),
+                    item: "remote".into(),
+                },
+                ..seed.clone()
+            },
+            song("year only", "Other", "Rock", Some(2000)),
+            song("genre only", "", "jazz", None),
+            song("near", "Other", " JAZZ ", Some(1999)),
+            song("near", "Other", " JAZZ ", Some(1999)),
+            song("both", "ana", "Jazz", Some(1980)),
+            Track {
+                album_artist: "Ana".into(),
+                ..song("artist only", "", "", Some(2000))
+            },
+        ]);
+        let picks = tracks.radio(&seed, &[queued.into()], str::to_lowercase);
+        assert_eq!(
+            picks
+                .iter()
+                .map(|track| track.title.as_str())
+                .collect::<Vec<_>>(),
+            ["both", "near", "genre only", "artist only"]
+        );
+        let untagged = song("untagged", " ", "", Some(2000));
+        assert!(tracks.radio(&untagged, &[], str::to_lowercase).is_empty());
+    }
+
+    #[test]
+    fn radio_fills_the_next_batch_without_repeating_queued_songs() {
+        let tracks = LibraryTracks::from(
+            (0..24)
+                .map(|i| Track {
+                    genre: "Blues".into(),
+                    ..Track::from_path(format!("{i}.wav").into())
+                })
+                .collect::<Vec<_>>(),
+        );
+        let mut queue = vec![tracks.shared(0)];
+        let radio = |queue: &[Arc<Track>]| tracks.radio(&tracks[0], queue, str::to_lowercase);
+        let first = radio(&queue);
+        assert_eq!(first.len(), 20);
+        queue.extend(first);
+        assert_eq!(
+            radio(&queue),
+            [tracks.shared(21), tracks.shared(22), tracks.shared(23)]
+        );
+    }
 
     #[test]
     fn additions_use_first_seen_dates_and_only_local_music() {
