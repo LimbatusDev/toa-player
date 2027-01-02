@@ -58,6 +58,16 @@ impl Controller {
         };
         let library = snapshot.library.as_ref();
         let refresh_recent = update.history_recording.is_some();
+        let music = ui.global::<Music>();
+        music.set_can_start_radio(status.current_song().is_some());
+        if let Some(count) = update.radio_added {
+            music.set_radio_added(count as i32);
+        } else if previous != Some(status.revision)
+            || update.tracks_changed
+            || !music.get_can_start_radio()
+        {
+            music.set_radio_added(-1);
+        }
         self.render_collections(&ui, library, update, rebuild);
         self.lyrics.borrow_mut().update(
             &ui.global::<super::LyricsState>(),
@@ -65,7 +75,6 @@ impl Controller {
             status.track,
             status.position,
         );
-        let music = ui.global::<Music>();
         music.set_liked(
             status
                 .track

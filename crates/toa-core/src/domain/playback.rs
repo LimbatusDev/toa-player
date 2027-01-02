@@ -1,6 +1,6 @@
 use std::{fmt, sync::Arc, time::Duration};
 
-use super::Track;
+use super::{PlaybackOrigin, Track};
 
 #[derive(Debug)]
 pub enum PlaybackError {
@@ -84,4 +84,13 @@ pub struct PlaybackStatus<'a> {
     pub repeat: Repeat,
     pub upcoming: &'a [Arc<Track>],
     pub revision: u64,
+}
+
+impl<'a> PlaybackStatus<'a> {
+    /// A playing or paused song, excluding episodes and the selection kept after Stop.
+    pub fn current_song(&self) -> Option<&'a Track> {
+        self.track.filter(|track| {
+            self.state != PlaybackState::Stopped && track.origin == PlaybackOrigin::Music
+        })
+    }
 }

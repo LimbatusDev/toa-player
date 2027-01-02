@@ -20,6 +20,7 @@ use super::{DesktopError, Event, Sender, scan::Scan};
 pub(super) enum Job {
     Execute(Command),
     Upcoming(u64, Command),
+    StartRadio(u64),
     SelectOutput(Option<String>),
     Tick,
     RefreshPosition,
@@ -149,6 +150,26 @@ impl Job {
             // Upcoming indices are relative to the selection the user saw.
             // A newer revision already has an update on its way to the UI.
             Job::Upcoming(revision, _) if revision != player.status().revision => return None,
+            Job::StartRadio(play_id) => {
+                // Target the song the listener saw, but honor any intervening queue edits.
+                let status = player.status();
+                if status.play_id != play_id {
+                    return None;
+                }
+                let tracks = player.library().tracks.radio(
+                    status.current_song()?,
+                    player.queue(),
+                    crate::adapters::normalize,
+                );
+                update.radio_added = Some(tracks.len());
+                if tracks.is_empty() {
+                    return Some(Ok(()));
+                }
+                update.change = QueueChange::Append(tracks.len());
+                let result = player.execute(Command::AppendQueue(tracks));
+                schedule.after_playback(player);
+                result.map_err(DesktopError::Playback)
+            }
             Job::Execute(command) | Job::Upcoming(_, command) => {
                 // A download volume may have disappeared since the list was loaded.
                 // Check here to preserve command order without blocking Slint.

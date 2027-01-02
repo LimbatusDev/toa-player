@@ -71,6 +71,12 @@ impl Controller {
         let c = self.clone();
         music.on_toggle_playback(move || c.execute(Command::Toggle));
         let c = self.clone();
+        music.on_start_radio(move || {
+            if let Some(playback) = c.playback.visible() {
+                c.submit(Job::StartRadio(playback.status().play_id));
+            }
+        });
+        let c = self.clone();
         ui.on_stop(move || c.execute(Command::Stop));
         let c = self.clone();
         ui.on_volume_changed(move |volume| c.execute(Command::SetVolume(volume)));

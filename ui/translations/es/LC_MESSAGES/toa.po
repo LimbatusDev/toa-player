@@ -795,6 +795,20 @@ msgid "Up next"
 msgstr "Después suena"
 
 msgctxt "NowPlayingView"
+msgid "Start radio"
+msgstr "Iniciar radio"
+
+msgctxt "NowPlayingView"
+msgid "No songs outside the queue match this artist or genre."
+msgstr "No hay canciones fuera de la cola con este artista o género."
+
+msgctxt "NowPlayingView"
+msgid "Added {n} song to the queue."
+msgid_plural "Added {n} songs to the queue."
+msgstr[0] "Se añadió {n} canción a la cola."
+msgstr[1] "Se añadieron {n} canciones a la cola."
+
+msgctxt "NowPlayingView"
 msgid "Queue"
 msgstr "Cola"
 
