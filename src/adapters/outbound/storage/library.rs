@@ -25,6 +25,7 @@ pub(super) fn read(db: &Connection) -> Result<Library> {
     let mut library = Library {
         tracks: tracks(db)?.into(),
         playlists: playlists::read(db)?.into(),
+        smart_playlists: playlists::read_smart(db)?.into(),
         folders: db
             .prepare("SELECT path FROM folders ORDER BY rowid")?
             .query_map([], |row| Ok(row.get::<_, StoredPath>(0)?.0))?

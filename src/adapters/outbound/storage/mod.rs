@@ -15,7 +15,7 @@ use std::{
 
 use rusqlite::{Connection, Transaction};
 use toa_core::{
-    application::{CatalogOptions, Checkpoint, Library, Session},
+    application::{CatalogOptions, Checkpoint, Library, Session, SmartRules},
     domain::{SourceId, StorageError, Track, TrackId},
     ports::outbound::{HistorySave, MusicStore, PlaylistStore, PreferenceStore, SessionStore},
 };
@@ -164,6 +164,14 @@ impl MusicStore for Database {
 }
 
 impl PlaylistStore for Database {
+    fn write_smart_playlist(
+        &mut self,
+        previous: Option<(&str, &SmartRules)>,
+        replacement: Option<(&str, &SmartRules)>,
+    ) -> Result<(), StorageError> {
+        self.write(|tx| playlists::write_smart(tx, previous, replacement))
+    }
+
     fn write_playlist(
         &mut self,
         previous: Option<(&str, &[TrackId])>,

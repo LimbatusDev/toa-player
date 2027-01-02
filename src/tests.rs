@@ -25,7 +25,8 @@ use super::{
 // introduced after the version under test.
 pub(crate) fn use_name_based_playlists(db: &rusqlite::Connection) {
     db.execute_batch(
-        "CREATE TABLE legacy_playlists(name TEXT PRIMARY KEY);
+        "DROP TABLE smart_playlists;
+         CREATE TABLE legacy_playlists(name TEXT PRIMARY KEY);
          CREATE TABLE legacy_entries(playlist TEXT, ordinal INTEGER, path BLOB NOT NULL,
                                      PRIMARY KEY(playlist, ordinal));
          INSERT INTO legacy_playlists SELECT name FROM playlists;

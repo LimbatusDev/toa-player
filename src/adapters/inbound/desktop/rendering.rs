@@ -35,6 +35,7 @@ impl Controller {
         // End of queue can stop the device without changing the revision.
         // Only uninterrupted playback can skip the transport and catalog.
         if update.tick
+            && !update.playlists
             && update.history_recording.is_none()
             && status.state == PlaybackState::Playing
             && previous == Some((status.revision, PlaybackState::Playing))
@@ -144,6 +145,7 @@ impl Controller {
                 &self.catalog.borrow(),
                 update.select_playlist,
                 rebuild,
+                update.smart_rows,
             );
             super::browse::refresh_search_extras(ui);
             if changed && screen == Screen::Playlists && !ui.global::<Nav>().get_player_open() {

@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
 
 use toa_core::{
     application::{CatalogOptions, Library, PlaybackSnapshot},
@@ -24,6 +24,8 @@ pub struct Update {
     pub favorites: bool,
     pub following: bool,
     pub playlists: bool,
+    pub refresh_smart: bool,
+    pub smart_rows: BTreeMap<String, Vec<usize>>,
     pub select_playlist: Option<String>,
     pub tick: bool,
     pub history_recording: Option<bool>,
@@ -46,7 +48,9 @@ impl Update {
         self.tracks_changed = !previous.tracks.same_snapshot(&current.tracks);
         self.favorites = !Arc::ptr_eq(&previous.favorites, &current.favorites);
         self.following = !Arc::ptr_eq(&previous.following, &current.following);
-        self.playlists = !Arc::ptr_eq(&previous.playlists, &current.playlists);
+        self.refresh_smart |= !Arc::ptr_eq(&previous.smart_playlists, &current.smart_playlists);
+        self.playlists =
+            self.refresh_smart || !Arc::ptr_eq(&previous.playlists, &current.playlists);
         if self.favorites
             || self.following
             || self.playlists

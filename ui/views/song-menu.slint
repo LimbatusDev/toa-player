@@ -33,7 +33,7 @@ export component SongMenu inherits MenuOverlay {
     property <TrackInfo> track: album.tracks[Selection.songs[0].track];
     property <bool> single: Selection.songs.length == 1;
     property <bool> local-file: single && track.path != "";
-    property <bool> in-playlist: !Nav.player-open && Nav.screen == Screen.playlists && single
+    property <bool> in-playlist: !Nav.player-open && Nav.screen == Screen.playlists && !PlaylistState.smart-selected && single
         && Selection.menu-row >= 0 && Selection.menu-row < PlaylistState.playlist-songs.length;
     property <bool> in-queue: Nav.player-open && Nav.pane == PlayerPane.queue && single
         && Selection.menu-row >= 0 && Selection.menu-row < Music.up-next.length;
@@ -51,7 +51,7 @@ export component SongMenu inherits MenuOverlay {
     MenuPanel {
         width: root.properties ? 540px : root.confirming-delete ? 500px : root.playlists ? 328px : 286px;
         height: root.properties ? 400px : root.confirming-delete ? 236px
-            : root.playlists ? 136px + min(6, PlaylistState.playlists.length) * 38px
+            : root.playlists ? 136px + min(6, PlaylistState.manual-playlists.length) * 38px
             : 262px + root.extra-items * 40px;
         x: root.modal ? (parent.width - self.width) / 2 : clamp(Selection.menu-x, 10px, parent.width - self.width - 10px);
         y: root.modal ? (parent.height - self.height) / 2 : clamp(Selection.menu-y, 32px, parent.height - self.height - 10px);
@@ -130,12 +130,12 @@ export component SongMenu inherits MenuOverlay {
                     clicked => { root.playlists = false; }
                 }
             }
-            if PlaylistState.playlists.length > 0: Rectangle {
+            if PlaylistState.manual-playlists.length > 0: Rectangle {
                 vertical-stretch: 1;
                 lists := ListView {
                     width: parent.width;
                     height: parent.height;
-                    for playlist in PlaylistState.playlists: MenuItem {
+                    for playlist in PlaylistState.manual-playlists: MenuItem {
                         width: lists.visible-width;
                         label: playlist;
                         clicked => { Selection.add-to-list(playlist, false); Selection.menu-open = false; }

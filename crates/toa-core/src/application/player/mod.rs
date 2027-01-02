@@ -10,7 +10,7 @@ use std::{
 
 use super::{
     CatalogOptions, HistoryPage, HistoryPicks, HistoryQuery, Library, Playback, PlaybackSnapshot,
-    SourceRegistry, history::History,
+    SmartRules, SourceRegistry, history::History,
 };
 use crate::{
     domain::{
@@ -303,6 +303,19 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
             &mut self.library,
         );
         Ok(())
+    }
+
+    fn smart_playlist_rows(
+        &mut self,
+        rules: &SmartRules,
+        last_month: &std::ops::Range<i64>,
+        normalize: fn(&str) -> String,
+    ) -> Result<Vec<usize>, StorageError> {
+        let plays = rules
+            .never_played
+            .then(|| self.history.song_plays(&self.store))
+            .transpose()?;
+        Ok(rules.rows(&self.library, plays, last_month, normalize))
     }
 
     fn edit_playlist(

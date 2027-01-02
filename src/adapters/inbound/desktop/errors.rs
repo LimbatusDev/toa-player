@@ -19,6 +19,7 @@ impl DesktopError {
         match self {
             Self::Playback(e) | Self::Scan(ScanError::Playback(e)) => describe(ui, e),
             Self::Playlist(PlaylistError::InvalidName) => ui.get_invalid_playlist_name().into(),
+            Self::Playlist(PlaylistError::InvalidRules) => ui.get_invalid_playlist_rules().into(),
             Self::Playlist(PlaylistError::AlreadyExists) => ui.get_duplicate_playlist_name().into(),
             Self::Playlist(PlaylistError::NotFound) => ui.get_missing_playlist().into(),
             Self::Storage(e)

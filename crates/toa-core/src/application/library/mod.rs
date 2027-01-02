@@ -1,5 +1,7 @@
 mod playlists;
 mod preferences;
+mod smart;
+pub use smart::SmartRules;
 #[cfg(test)]
 mod tests;
 
@@ -68,6 +70,7 @@ pub struct Library {
     pub tracks: LibraryTracks,
     pub recent: Vec<TrackId>,
     pub playlists: Arc<BTreeMap<String, Arc<Vec<TrackId>>>>,
+    pub smart_playlists: Arc<BTreeMap<String, SmartRules>>,
     /// Unix seconds when marked as a favorite. Older favorites have no known date.
     pub favorites: Arc<HashMap<TrackId, Option<i64>>>,
     pub following: Arc<HashSet<String>>,

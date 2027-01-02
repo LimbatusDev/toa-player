@@ -6,7 +6,7 @@ use super::{
     storage_error,
 };
 
-const VERSION: i32 = 11;
+const VERSION: i32 = 12;
 
 fn version(db: &Connection) -> Result<i32, StorageError> {
     db.pragma_query_value(None, "user_version", |row| row.get(0))
@@ -24,7 +24,7 @@ pub(super) fn migrate(db: &mut Connection) -> Result<(), StorageError> {
     let prior = version(&tx)?;
     match prior {
         0 => upgrade_unversioned(&tx).map_err(storage_error)?,
-        1..=10 => {}
+        1..=11 => {}
         VERSION => return Ok(()),
         other => {
             return Err(StorageError(format!(
@@ -57,6 +57,16 @@ pub(super) fn migrate(db: &mut Connection) -> Result<(), StorageError> {
     if prior < 9 {
         assign_playlist_ids(&tx).map_err(storage_error)?;
     }
+    // Share the unique name and deletion lifecycle with regular playlists.
+    // Matching songs are derived from the current library, never stored here.
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS smart_playlists(
+             playlist_id INTEGER PRIMARY KEY REFERENCES playlists(id) ON DELETE CASCADE,
+             genre TEXT NOT NULL, first_year INTEGER, last_year INTEGER,
+             never_played INTEGER NOT NULL, favorites_only INTEGER NOT NULL,
+             last_month INTEGER NOT NULL);",
+    )
+    .map_err(storage_error)?;
     if prior < 7 {
         compact_playlists(&tx).map_err(storage_error)?;
     }

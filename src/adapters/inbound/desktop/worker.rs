@@ -10,7 +10,7 @@ use std::{
 };
 
 use toa_core::{
-    application::{HistoryQuery, ScanResult},
+    application::{HistoryQuery, Library, ScanResult, SmartRules},
     domain::{PlaybackOrigin, PlaybackState, SourceId, TrackId},
     ports::inbound::{Command, PlayerControls, PlayerView, PlaylistEdit, ScanError, ScanRequest},
 };
@@ -29,6 +29,8 @@ pub(super) enum Job {
     ClearHistory,
     Playlist(String, PlaylistEdit),
     VisiblePlaylist(String, Arc<Vec<TrackId>>, PlaylistEdit),
+    VisibleSmartPlaylist(String, SmartRules, PlaylistEdit),
+    RefreshSmart,
     Favorite(TrackId),
     Favorites(Vec<TrackId>, bool),
     Follow(String),
@@ -122,6 +124,7 @@ pub(super) fn start(
                 watch(&player.library().folders);
             }
             update.refresh_library(&mut library, player.library());
+            update.refresh_matches(&mut player, &library, &sender);
             sender.send(Event::Updated(
                 Snapshot::capture(&player, library.clone()),
                 update,
@@ -134,6 +137,34 @@ pub(super) fn start(
             eprintln!("Could not save session: {error}");
         }
     })
+}
+
+impl Update {
+    fn refresh_matches(
+        &mut self,
+        player: &mut impl PlayerControls,
+        library: &Library,
+        sender: &Sender,
+    ) {
+        let history = self.play_changed || self.history_cleared || self.history_recording.is_some();
+        let all = self.refresh_smart || self.tracks_changed;
+        if library.smart_playlists.is_empty() || !(all || self.favorites || history) {
+            return;
+        }
+        let month = super::history::previous_month(chrono::Local::now().date_naive());
+        for (name, rules) in library.smart_playlists.iter() {
+            if all || (self.favorites && rules.favorites_only) || (history && rules.never_played) {
+                let rows = player
+                    .smart_playlist_rows(rules, &month, crate::adapters::normalize)
+                    .unwrap_or_else(|error| {
+                        sender.send(Event::Error(DesktopError::Storage(error)));
+                        Vec::new()
+                    });
+                self.smart_rows.insert(name.clone(), rows);
+                self.playlists = true;
+            }
+        }
+    }
 }
 
 impl Job {
@@ -219,7 +250,18 @@ impl Job {
             {
                 return None;
             }
-            Job::Playlist(name, edit) | Job::VisiblePlaylist(name, _, edit) => player
+            Job::RefreshSmart => {
+                update.refresh_smart = true;
+                Ok(())
+            }
+            Job::VisibleSmartPlaylist(name, rules, _)
+                if player.library().smart_playlists.get(&name) != Some(&rules) =>
+            {
+                return None;
+            }
+            Job::Playlist(name, edit)
+            | Job::VisiblePlaylist(name, _, edit)
+            | Job::VisibleSmartPlaylist(name, _, edit) => player
                 .edit_playlist(&name, edit)
                 .map(|selection| update.select_playlist = selection)
                 .map_err(DesktopError::Playlist),

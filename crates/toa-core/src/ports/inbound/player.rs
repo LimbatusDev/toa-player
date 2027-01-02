@@ -7,7 +7,7 @@ use std::{
 use crate::{
     application::{
         CatalogOptions, HistoryPage, HistoryPicks, HistoryQuery, Library, PlaybackSnapshot,
-        ScanJob, ScanResult,
+        ScanJob, ScanResult, SmartRules,
     },
     domain::{
         Equalizer, PlaybackError, PlaybackStatus, PlaylistError, ProviderError, SourceId,
@@ -64,6 +64,8 @@ pub enum Command {
 
 pub enum PlaylistEdit {
     Create(String, Vec<TrackId>),
+    CreateSmart(String, SmartRules),
+    UpdateSmart(String, SmartRules),
     Import(String, Vec<TrackId>),
     Rename(String),
     Append(Vec<TrackId>),
@@ -105,6 +107,12 @@ pub trait PlayerControls: PlayerView {
     fn history_picks(&mut self, day: i32) -> Result<HistoryPicks, StorageError>;
     fn set_history_recording(&mut self, enabled: bool) -> Result<(), StorageError>;
     fn clear_history(&mut self) -> Result<(), StorageError>;
+    fn smart_playlist_rows(
+        &mut self,
+        rules: &SmartRules,
+        last_month: &std::ops::Range<i64>,
+        normalize: fn(&str) -> String,
+    ) -> Result<Vec<usize>, StorageError>;
     fn edit_playlist(
         &mut self,
         name: &str,

@@ -2,6 +2,227 @@ use super::super::{DesktopError, PlaylistAction, Selection};
 use super::*;
 
 #[test]
+fn smart_playlist_dialog() {
+    use slint::platform::PointerEventButton::Left;
+    let ui = test_window();
+    let dir = tempfile::tempdir().unwrap();
+    let player = test_player(dir.path());
+    let (controller, work, rx) = test_controller(&ui, &player);
+    let handle = worker::start(player, work, controller.sender.clone(), |_| {});
+    let nav = ui.global::<Nav>();
+    nav.set_onboarding_step(-1);
+    nav.invoke_go(Screen::Playlists);
+    slint::select_bundled_translation("es").unwrap();
+    ui.global::<super::super::MotionSettings>()
+        .set_reduced(true);
+    ui.show().unwrap();
+    ui.window().set_size(slint::LogicalSize::new(960., 640.));
+    ui.window()
+        .dispatch_event(WindowEvent::WindowActiveChanged(true));
+    let snapshot = |name: &str| {
+        ui.window().take_snapshot().unwrap();
+        mock_elapsed_time(Duration::from_millis(500));
+        slint::platform::update_timers_and_animations();
+        let frame = ui.window().take_snapshot().unwrap();
+        image::save_buffer(
+            std::env::temp_dir()
+                .join("opencode")
+                .join(format!("toa-ui-{name}.png")),
+            frame.as_bytes(),
+            frame.width(),
+            frame.height(),
+            image::ColorType::Rgba8,
+        )
+        .unwrap();
+    };
+    let click = |x, y| {
+        let position = slint::LogicalPosition::new(x, y);
+        ui.window()
+            .dispatch_event(WindowEvent::PointerMoved { position });
+        ui.window().dispatch_event(WindowEvent::PointerPressed {
+            position,
+            button: Left,
+        });
+        ui.window().dispatch_event(WindowEvent::PointerReleased {
+            position,
+            button: Left,
+        });
+    };
+    snapshot("empty");
+    click(661., 58.);
+    snapshot("dialog");
+    for c in "Favoritas".chars() {
+        let text: SharedString = c.to_string().into();
+        ui.window()
+            .dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+        ui.window()
+            .dispatch_event(WindowEvent::KeyReleased { text });
+    }
+    click(790., 342.);
+    snapshot("toggled");
+    click(755., 422.);
+    controller.submit(Job::Shutdown);
+    handle.join().unwrap();
+    for event in rx.try_iter() {
+        controller.handle(event);
+    }
+    snapshot("saved");
+    let draft = ui.global::<PlaylistState>().invoke_smart_draft();
+    assert_eq!(draft.name, "Favoritas");
+    assert!(draft.favorites_only && draft.last_month);
+}
+
+#[test]
+fn smart_playlist_edits_refresh_matches_and_leave_queued_tracks_and_manual_lists_alone() {
+    use super::super::{SmartDraft, history::previous_month};
+    use std::sync::Arc;
+    use toa_core::{
+        application::SmartRules,
+        domain::Track,
+        ports::{
+            inbound::PlaylistEdit,
+            outbound::{MusicStore, PreferenceStore},
+        },
+    };
+
+    let ui = test_window();
+    let mut store = Database::open(std::path::Path::new(":memory:")).unwrap();
+    let tracks = [("Róck", 1990), ("Rock", 2000), ("Jazz", 1997)].map(|(genre, year)| {
+        Arc::new(Track {
+            genre: genre.into(),
+            year: Some(year),
+            ..Track::from_path(format!("{year}.wav").into())
+        })
+    });
+    store
+        .update_library(&[], &tracks, &Default::default(), &Default::default())
+        .unwrap();
+    let month = previous_month(chrono::Local::now().date_naive());
+    store
+        .set_favorites(&[tracks[0].id.clone()], Some(month.start))
+        .unwrap();
+    let mut player = Player::load(
+        playback::EndedOutput,
+        LocalFiles(cached_tags(Default::default())),
+        store,
+    )
+    .unwrap();
+    let manual = vec![tracks[1].id.clone(); 2];
+    player
+        .edit_playlist("", PlaylistEdit::Create("Mix".into(), manual.clone()))
+        .unwrap();
+    player
+        .edit_playlist(
+            "",
+            PlaylistEdit::CreateSmart(
+                "Never played".into(),
+                SmartRules {
+                    never_played: true,
+                    ..SmartRules::default()
+                },
+            ),
+        )
+        .unwrap();
+
+    let (controller, work, rx) = test_controller(&ui, &player);
+    let handle = worker::start(player, work, controller.sender.clone(), |_| {});
+    let receive = || loop {
+        let event = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        if let Event::Error(error) = event {
+            panic!("{}", error.message(&ui));
+        }
+        let updated = matches!(event, Event::Updated(..));
+        controller.handle(event);
+        if updated {
+            break;
+        }
+    };
+    let view = ui.global::<PlaylistState>();
+    receive();
+    assert_eq!(view.get_manual_playlists().row_count(), 1);
+    view.invoke_select_playlist(1);
+    assert!(view.get_smart_selected());
+    assert_eq!(view.get_playlist_songs().row_count(), 3);
+    view.invoke_play_playlist(1);
+    receive();
+    assert_eq!(view.get_playlist_songs().row_count(), 2);
+    assert_eq!(controller.playback.visible().unwrap().tracks().len(), 3);
+    controller.submit(Job::ClearHistory);
+    receive();
+    assert_eq!(view.get_playlist_songs().row_count(), 3);
+
+    let mut draft = SmartDraft {
+        name: "90s Rock".into(),
+        genre: "rock".into(),
+        first_year: "1990".into(),
+        ..Default::default()
+    };
+    assert_eq!(
+        view.invoke_save_smart("".into(), draft.clone()),
+        ui.get_invalid_playlist_years()
+    );
+    draft.last_year = "1999".into();
+    assert_eq!(view.invoke_save_smart("".into(), draft.clone()), "");
+    receive();
+    assert_eq!(view.invoke_smart_draft(), draft);
+    assert_eq!(view.get_playlist_songs().row_count(), 1);
+    view.invoke_queue_playlist();
+    receive();
+    let queue = controller.playback.visible().unwrap();
+    assert_eq!(queue.tracks().len(), 4);
+    assert_eq!(queue.tracks()[3].id, tracks[0].id);
+
+    let favorites = SmartDraft {
+        name: "Favorites from last month".into(),
+        favorites_only: true,
+        last_month: true,
+        ..Default::default()
+    };
+    assert_eq!(view.invoke_save_smart(draft.name, favorites.clone()), "");
+    receive();
+    assert_eq!(view.invoke_smart_draft(), favorites);
+    assert!(view.get_uses_calendar());
+    assert_eq!(view.get_playlist_songs().row_count(), 1);
+    controller.submit(Job::Favorite(tracks[0].id.clone()));
+    receive();
+    assert_eq!(view.get_playlist_songs().row_count(), 0);
+    view.invoke_edit_playlist(PlaylistAction::DeleteList, "".into(), 0);
+    receive();
+    assert!(!view.get_uses_calendar());
+    assert_eq!(
+        controller.playback.visible().unwrap().tracks(),
+        queue.tracks()
+    );
+    view.invoke_select_playlist(0);
+    let rows = view.get_playlist_songs();
+    assert_eq!(rows.row_count(), manual.len());
+    assert!(
+        controller
+            .catalog
+            .borrow()
+            .tracks(rows)
+            .iter()
+            .all(|track| track.id == tracks[1].id)
+    );
+    controller.submit(Job::Shutdown);
+    handle.join().unwrap();
+}
+
+#[test]
+fn smart_playlist_month_boundaries_include_leap_day_and_cross_the_new_year() {
+    use super::super::history::previous_month;
+    use chrono::{Local, NaiveDate, TimeZone};
+    let local_date = |seconds| Local.timestamp_opt(seconds, 0).unwrap().date_naive();
+    let date = |y, m, d| NaiveDate::from_ymd_opt(y, m, d).unwrap();
+    let february = previous_month(date(2024, 3, 31));
+    assert_eq!(local_date(february.start), date(2024, 2, 1));
+    assert_eq!(local_date(february.end - 1), date(2024, 2, 29));
+    let december = previous_month(date(2027, 1, 1));
+    assert_eq!(local_date(december.start), date(2026, 12, 1));
+    assert_eq!(local_date(december.end), date(2027, 1, 1));
+}
+
+#[test]
 fn context_menu_targets_the_selected_occurrence_after_a_toggle() {
     use toa_core::ports::inbound::PlaylistEdit;
     let ui = test_window();

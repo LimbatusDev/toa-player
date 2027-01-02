@@ -9,7 +9,9 @@ use std::{
 };
 
 use crate::{
-    application::{CatalogOptions, Checkpoint, HistoryQuery, Library, Listen, Session, SongPlays},
+    application::{
+        CatalogOptions, Checkpoint, HistoryQuery, Library, Listen, Session, SmartRules, SongPlays,
+    },
     domain::{FileStamp, PlaybackError, ProviderError, SourceId, StorageError, Track, TrackId},
 };
 
@@ -223,11 +225,17 @@ pub trait HistoryStore {
     fn clear_history(&mut self) -> Result<bool, StorageError>;
     /// Newest first, including one extra row to detect another page.
     fn listens(&self, query: &HistoryQuery) -> Result<Vec<Listen>, StorageError>;
-    /// All recorded local music starts, grouped by file across history pages.
+    /// All recorded music starts, grouped by track across history pages.
     fn song_plays(&self) -> Result<HashMap<TrackId, SongPlays>, StorageError>;
 }
 
 pub trait PlaylistStore {
+    fn write_smart_playlist(
+        &mut self,
+        previous: Option<(&str, &SmartRules)>,
+        replacement: Option<(&str, &SmartRules)>,
+    ) -> Result<(), StorageError>;
+
     /// Commit one edit atomically. The previous entries let stores skip unchanged
     /// positions. A missing previous list creates a new one. Return the committed
     /// entries if an append was rebased on a newer version.

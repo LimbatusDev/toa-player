@@ -1,0 +1,137 @@
+import { PlaylistState, SmartDraft } from "../music.slint";
+import { Theme } from "../theme.slint";
+import { IconButton, PillButton, SectionTitle } from "../components/controls.slint";
+import { IconName } from "../components/icons.slint";
+import { MenuOverlay, MenuPanel } from "../components/menus.slint";
+import { ToggleSwitch } from "../components/settings-controls.slint";
+import { TextField } from "../components/text-field.slint";
+
+component RuleSwitch inherits HorizontalLayout {
+    in property <string> title;
+    in-out property <bool> checked <=> toggle.checked;
+    callback toggled(bool);
+    height: 32px;
+    Text {
+        text: root.title;
+        color: Theme.ink;
+        horizontal-stretch: 1;
+        vertical-alignment: center;
+    }
+    VerticalLayout {
+        alignment: center;
+        toggle := ToggleSwitch {
+            label: root.title;
+            toggled(value) => { root.toggled(value); }
+        }
+    }
+}
+
+export component SmartPlaylistEditor inherits MenuOverlay {
+    in property <SmartDraft> initial;
+    property <bool> editing: initial.name != "";
+    property <string> error;
+    dim: true;
+
+    function save() {
+        root.error = PlaylistState.save-smart(root.initial.name, {
+            name: title.text, genre: genre.text, first-year: first.text, last-year: last.text,
+            never-played: unplayed.checked, favorites-only: favorites.checked, last-month: month.checked,
+        });
+        if root.error == "" { root.dismiss(); }
+    }
+
+    MenuPanel {
+        width: 520px;
+        height: 428px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        VerticalLayout {
+            padding: 24px;
+            spacing: 10px;
+            HorizontalLayout {
+                height: 34px;
+                SectionTitle {
+                    text: root.editing ? @tr("Edit smart playlist") : @tr("PlaylistsView" => "New smart playlist");
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+                IconButton {
+                    size: 34px;
+                    label: @tr("SongMenu" => "Close");
+                    icon: IconName.close;
+                    clicked => { root.dismiss(); }
+                }
+            }
+            title := TextField {
+                auto-focus: true;
+                text: root.initial.name;
+                placeholder: @tr("PlaylistsView" => "Playlist name");
+                accepted => { root.save(); }
+            }
+            Text {
+                text: @tr("Songs must match all the rules you set.");
+                color: Theme.muted;
+                font-size: 14px;
+                vertical-alignment: center;
+            }
+            HorizontalLayout {
+                spacing: 10px;
+                genre := TextField {
+                    placeholder: @tr("Genre is");
+                    floating-label: true;
+                    text: root.initial.genre;
+                    horizontal-stretch: 2;
+                    accepted => { root.save(); }
+                }
+                first := TextField {
+                    width: 126px;
+                    placeholder: @tr("From year");
+                    floating-label: true;
+                    text: root.initial.first-year;
+                    accepted => { root.save(); }
+                }
+                last := TextField {
+                    width: 126px;
+                    placeholder: @tr("To year");
+                    floating-label: true;
+                    text: root.initial.last-year;
+                    accepted => { root.save(); }
+                }
+            }
+            unplayed := RuleSwitch {
+                title: @tr("Never played");
+                checked: root.initial.never-played;
+            }
+            favorites := RuleSwitch {
+                title: @tr("In favorites");
+                checked: root.initial.favorites-only;
+                toggled(value) => { if !value { month.checked = false; } }
+            }
+            month := RuleSwitch {
+                title: @tr("Added to favorites last month");
+                checked: root.initial.last-month;
+                toggled(value) => { if value { favorites.checked = true; } }
+            }
+            Text {
+                text: root.error;
+                color: Theme.light ? #C62828 : #FF8585;
+                font-size: 14px;
+                vertical-alignment: center;
+            }
+            HorizontalLayout {
+                alignment: end;
+                spacing: 10px;
+                PillButton {
+                    ghost: true;
+                    text: @tr("SettingsView" => "Cancel");
+                    clicked => { root.dismiss(); }
+                }
+                PillButton {
+                    primary: true;
+                    text: root.editing ? @tr("Save") : @tr("PlaylistsView" => "Create");
+                    clicked => { root.save(); }
+                }
+            }
+        }
+    }
+}

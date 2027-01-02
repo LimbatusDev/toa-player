@@ -99,6 +99,14 @@ msgid "Enter a playlist name."
 msgstr "Introduce un nombre para la lista."
 
 msgctxt "AppWindow"
+msgid "Choose at least one rule."
+msgstr "Elige al menos una regla."
+
+msgctxt "AppWindow"
+msgid "Enter both years from 1 to 9999, earliest first."
+msgstr "Introduce ambos años del 1 al 9999, del más antiguo al más reciente."
+
+msgctxt "AppWindow"
 msgid "A playlist with this name already exists."
 msgstr "Ya existe una lista con este nombre."
 
@@ -1603,6 +1611,58 @@ msgstr "La última importación omitió {} entradas no disponibles o incompatibl
 msgctxt "PlaylistsView"
 msgid "New playlist"
 msgstr "Nueva lista"
+
+msgctxt "PlaylistsView"
+msgid "New smart playlist"
+msgstr "Nueva lista inteligente"
+
+msgctxt "PlaylistsView"
+msgid "Edit rules"
+msgstr "Editar reglas"
+
+msgctxt "PlaylistsView"
+msgid "No songs match these rules."
+msgstr "Ninguna canción cumple estas reglas."
+
+msgctxt "PlaylistRow"
+msgid "Smart playlist"
+msgstr "Lista inteligente"
+
+msgctxt "SmartPlaylistEditor"
+msgid "Edit smart playlist"
+msgstr "Editar lista inteligente"
+
+msgctxt "SmartPlaylistEditor"
+msgid "Songs must match all the rules you set."
+msgstr "Las canciones deben cumplir todas las reglas que elijas."
+
+msgctxt "SmartPlaylistEditor"
+msgid "Genre is"
+msgstr "El género es"
+
+msgctxt "SmartPlaylistEditor"
+msgid "From year"
+msgstr "Desde el año"
+
+msgctxt "SmartPlaylistEditor"
+msgid "To year"
+msgstr "Hasta el año"
+
+msgctxt "SmartPlaylistEditor"
+msgid "Never played"
+msgstr "Nunca reproducida"
+
+msgctxt "SmartPlaylistEditor"
+msgid "In favorites"
+msgstr "En favoritos"
+
+msgctxt "SmartPlaylistEditor"
+msgid "Added to favorites last month"
+msgstr "Añadida a favoritos el mes pasado"
+
+msgctxt "SmartPlaylistEditor"
+msgid "Save"
+msgstr "Guardar"
 
 msgctxt "PlaylistsView"
 msgid "Rename…"

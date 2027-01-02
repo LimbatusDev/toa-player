@@ -20,7 +20,7 @@ pub struct Listen {
 
 impl Listen {
     fn count_song(&self, songs: &mut HashMap<TrackId, SongPlays>) {
-        if self.origin == PlaybackOrigin::Music && self.track.local_path().is_some() {
+        if self.origin == PlaybackOrigin::Music {
             let song = songs.entry(self.track.clone()).or_default();
             song.count += 1;
             song.last_played = song.last_played.max(self.started_at);

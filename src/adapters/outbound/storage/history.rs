@@ -93,12 +93,11 @@ impl HistoryStore for Database {
     }
 
     fn song_plays(&self) -> Result<HashMap<TrackId, SongPlays>, StorageError> {
-        // Local keys are blobs; remote catalog keys are text. The same local
-        // file can have separate music and podcast plays.
+        // The same file can have separate music and podcast plays.
         self.connection
             .prepare(
                 "SELECT path, count(*), max(started_at) FROM listening_history
-                 WHERE from_podcasts = 0 AND typeof(path) = 'blob' GROUP BY path",
+                 WHERE from_podcasts = 0 GROUP BY path",
             )
             .map_err(storage_error)?
             .query_map([], |row| {

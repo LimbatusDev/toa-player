@@ -1,44 +1,54 @@
-use std::{rc::Rc, sync::Arc};
+use std::{cell::RefCell, collections::BTreeMap, rc::Rc, sync::Arc};
 
 use slint::{ComponentHandle, SharedString};
 use toa_core::{
-    application::Library,
+    application::{Library, LibraryTracks, SmartRules},
     domain::TrackId,
     ports::inbound::{Command, PlaylistEdit, ScanRequest},
 };
 
 use super::{
-    AppWindow, Catalog, Controller, Event, Job, PlaylistAction, PlaylistState, catalog::model,
+    AppWindow, Catalog, Controller, Event, Job, PlaylistAction, PlaylistState, SmartDraft,
+    catalog::model,
 };
 use crate::adapters::{FileActions, ImportedPlaylist};
 
 #[derive(Default)]
 pub(super) struct Playlists {
-    lists: Vec<(String, Arc<Vec<TrackId>>)>,
+    names: Vec<String>,
+    manual: Arc<BTreeMap<String, Arc<Vec<TrackId>>>>,
+    smart: Arc<BTreeMap<String, SmartRules>>,
+    matches: BTreeMap<String, Vec<usize>>,
+    tracks: LibraryTracks,
     selected: String,
 }
 
 impl Playlists {
     pub fn needs_rebuild(&self, library: &Library, catalog: &Catalog) -> bool {
-        // Both lists are in BTreeMap order. A rename keeps the same rows
-        // under a new name, even when it moves in the sidebar.
-        library.playlists.iter().any(|(name, ids)| {
-            let unchanged = self
-                .lists
-                .binary_search_by(|(old, _)| old.cmp(name))
-                .map_or_else(
-                    |_| self.lists.iter().any(|(_, old)| Arc::ptr_eq(old, ids)),
-                    |i| Arc::ptr_eq(&self.lists[i].1, ids),
+        // A rename keeps the same rows under a new name. Smart playlists
+        // contain only library tracks and never require placeholders.
+        !Arc::ptr_eq(&self.manual, &library.playlists)
+            && library.playlists.iter().any(|(name, ids)| {
+                let unchanged = self.manual.get(name).map_or_else(
+                    || self.manual.values().any(|old| Arc::ptr_eq(old, ids)),
+                    |old| Arc::ptr_eq(old, ids),
                 );
-            !unchanged && ids.iter().any(|id| catalog.playlist_song(id).is_none())
-        })
+                !unchanged && ids.iter().any(|id| catalog.playlist_song(id).is_none())
+            })
     }
 
-    fn selected(&self) -> Option<(String, Arc<Vec<TrackId>>)> {
-        self.lists
-            .iter()
-            .find(|(name, _)| *name == self.selected)
-            .cloned()
+    fn selected_ids(&self) -> impl Iterator<Item = &TrackId> {
+        self.manual
+            .get(&self.selected)
+            .into_iter()
+            .flat_map(|ids| ids.iter())
+            .chain(
+                self.matches
+                    .get(&self.selected)
+                    .into_iter()
+                    .flatten()
+                    .map(|&row| &self.tracks[row].id),
+            )
     }
 
     pub fn refresh(
@@ -48,38 +58,56 @@ impl Playlists {
         catalog: &Catalog,
         confirmed_selection: Option<String>,
         rebuilt: bool,
+        smart_rows: BTreeMap<String, Vec<usize>>,
     ) -> bool {
-        let previous = self.selected();
-        self.lists = library
-            .playlists
-            .iter()
-            .map(|(name, songs)| (name.clone(), songs.clone()))
-            .collect();
-        let target = confirmed_selection
-            .filter(|name| library.playlists.contains_key(name))
-            .unwrap_or_else(|| self.selected.clone());
-        let index = self
-            .lists
-            .iter()
-            .position(|(name, _)| *name == target)
-            .unwrap_or_default();
-        view.set_playlists(model(
-            self.lists
-                .iter()
-                .map(|(name, _)| SharedString::from(name))
-                .collect(),
-        ));
+        let previous = self.manual.get(&self.selected).cloned();
+        let changed = smart_rows
+            .get(&self.selected)
+            .is_some_and(|rows| self.matches.get(&self.selected) != Some(rows));
+        if !Arc::ptr_eq(&self.manual, &library.playlists)
+            || !Arc::ptr_eq(&self.smart, &library.smart_playlists)
+        {
+            self.manual = library.playlists.clone();
+            self.smart = library.smart_playlists.clone();
+            self.matches.retain(|name, _| self.smart.contains_key(name));
+            self.names = self
+                .manual
+                .keys()
+                .chain(self.smart.keys())
+                .cloned()
+                .collect();
+            self.names.sort();
+            view.set_playlists(model(self.names.iter().map(SharedString::from).collect()));
+            view.set_manual_playlists(model(self.manual.keys().map(SharedString::from).collect()));
+            view.set_smart_flags(model(
+                self.names
+                    .iter()
+                    .map(|n| self.smart.contains_key(n))
+                    .collect(),
+            ));
+            view.set_uses_calendar(self.smart.values().any(|rules| rules.last_month));
+        }
+        self.tracks = library.tracks.clone();
+        self.matches.extend(smart_rows);
+        let target = confirmed_selection.as_ref().unwrap_or(&self.selected);
+        let index = self.names.binary_search(target).unwrap_or_default();
         view.set_playlist_counts(model(
-            self.lists
+            self.names
                 .iter()
-                // The index supplies placeholders even for unavailable tracks.
-                .map(|(_, paths)| paths.len() as i32)
+                .map(|name| {
+                    self.manual.get(name).map_or_else(
+                        || self.matches.get(name).map_or(0, Vec::len),
+                        |paths| paths.len(),
+                    ) as i32
+                })
                 .collect(),
         ));
         if !rebuilt
-            && let Some((_, rows)) = previous
-            && let Some((next, current)) = self.lists.get(index)
-            && Arc::ptr_eq(&rows, current)
+            && let Some(next) = self.names.get(index)
+            && (previous
+                .zip(self.manual.get(next))
+                .is_some_and(|(old, new)| Arc::ptr_eq(&old, new))
+                || (!changed && *next == self.selected && self.smart.contains_key(next)))
         {
             self.selected.clone_from(next);
             view.set_playlist_index(index as i32);
@@ -90,7 +118,7 @@ impl Playlists {
     }
 
     fn select(&mut self, index: usize, view: &PlaylistState, catalog: &Catalog) {
-        let Some((name, paths)) = self.lists.get(index) else {
+        let Some(name) = self.names.get(index) else {
             self.selected.clear();
             view.set_playlist_index(-1);
             view.set_playlist_songs(Default::default());
@@ -99,17 +127,125 @@ impl Playlists {
         self.selected = name.clone();
         view.set_playlist_index(index as i32);
         view.set_playlist_songs(model(
-            paths
-                .iter()
+            self.selected_ids()
                 .filter_map(|path| catalog.playlist_song(path))
                 .collect(),
         ));
+    }
+
+    fn draft(&self) -> SmartDraft {
+        let Some(rules) = self.smart.get(&self.selected) else {
+            return SmartDraft::default();
+        };
+        let (first, last) = rules.years.unzip();
+        SmartDraft {
+            name: self.selected.as_str().into(),
+            genre: rules.genre.as_str().into(),
+            first_year: first.map(|y| y.to_string()).unwrap_or_default().into(),
+            last_year: last.map(|y| y.to_string()).unwrap_or_default().into(),
+            never_played: rules.never_played,
+            favorites_only: rules.favorites_only,
+            last_month: rules.last_month,
+        }
+    }
+
+    fn smart_edit(
+        &self,
+        ui: &AppWindow,
+        original: &str,
+        draft: SmartDraft,
+    ) -> Result<Job, SharedString> {
+        let name = draft.name.trim();
+        if name.is_empty() || name.chars().any(char::is_control) {
+            return Err(ui.get_invalid_playlist_name());
+        }
+        if name != original && self.names.iter().any(|n| n == name) {
+            return Err(ui.get_duplicate_playlist_name());
+        }
+        let years = match (draft.first_year.trim(), draft.last_year.trim()) {
+            ("", "") => None,
+            (a, b) => {
+                let from = a
+                    .parse::<u32>()
+                    .map_err(|_| ui.get_invalid_playlist_years())?;
+                let to = b
+                    .parse::<u32>()
+                    .map_err(|_| ui.get_invalid_playlist_years())?;
+                if from == 0 || from > to || to > 9999 {
+                    return Err(ui.get_invalid_playlist_years());
+                }
+                Some((from, to))
+            }
+        };
+        let rules = SmartRules {
+            genre: draft.genre.trim().into(),
+            years,
+            never_played: draft.never_played,
+            favorites_only: draft.favorites_only,
+            last_month: draft.last_month,
+        };
+        if !rules.valid() {
+            return Err(ui.get_invalid_playlist_rules());
+        }
+        if original.is_empty() {
+            Ok(Job::Playlist(
+                String::new(),
+                PlaylistEdit::CreateSmart(name.into(), rules),
+            ))
+        } else {
+            let before = self
+                .smart
+                .get(original)
+                .ok_or_else(|| ui.get_missing_playlist())?;
+            Ok(Job::VisibleSmartPlaylist(
+                original.into(),
+                before.clone(),
+                PlaylistEdit::UpdateSmart(name.into(), rules),
+            ))
+        }
     }
 }
 
 impl Controller {
     pub(super) fn bind_playlists(self: &Rc<Self>, ui: &AppWindow, files: FileActions) {
         let view = ui.global::<PlaylistState>();
+        if !self.playlists.borrow().smart.is_empty() {
+            self.submit(Job::RefreshSmart);
+        }
+        let c = self.clone();
+        let month = || super::history::previous_month(chrono::Local::now().date_naive());
+        let previous = RefCell::new(month());
+        view.on_check_month(move || {
+            let current = month();
+            if *previous.borrow() != current {
+                previous.replace(current);
+                c.submit(Job::RefreshSmart);
+            }
+        });
+        let c = self.clone();
+        view.on_smart_draft(move || c.playlists.borrow().draft());
+        let c = self.clone();
+        view.on_save_smart(move |original, draft| {
+            match c
+                .playlists
+                .borrow()
+                .smart_edit(&c.ui(), original.as_str(), draft)
+            {
+                Ok(job) => {
+                    c.submit(job);
+                    SharedString::default()
+                }
+                Err(message) => message,
+            }
+        });
+        let c = self.clone();
+        view.on_queue_playlist(move || {
+            let songs = c.ui().global::<PlaylistState>().get_playlist_songs();
+            let tracks = c.catalog.borrow().tracks(songs);
+            if !tracks.is_empty() {
+                c.execute(Command::AppendQueue(tracks));
+            }
+        });
         let c = self.clone();
         view.on_import_playlist(move || {
             if let Some(file) = playlist_dialog(files).pick_file() {
@@ -122,15 +258,17 @@ impl Controller {
         });
         let c = self.clone();
         view.on_export_playlist(move || {
-            let Some((name, paths)) = c.playlists.borrow().selected() else {
+            let lists = c.playlists.borrow();
+            if lists.selected.is_empty() {
                 return;
-            };
-            let filename = name.replace(['/', '\\'], "_");
-            let Some(paths) = paths
-                .iter()
+            }
+            let filename = lists.selected.replace(['/', '\\'], "_");
+            let paths = lists
+                .selected_ids()
                 .map(|id| id.local_path().map(ToOwned::to_owned))
-                .collect::<Option<Vec<_>>>()
-            else {
+                .collect::<Option<Vec<_>>>();
+            drop(lists);
+            let Some(paths) = paths else {
                 super::show_error(c.ui().get_local_playlist_error().to_string());
                 return;
             };
@@ -198,10 +336,24 @@ impl Controller {
                 PlaylistAction::Remove => PlaylistEdit::Remove(from),
             };
             // Appending songs and creating lists do not depend on existing rows.
-            if matches!(edit, PlaylistEdit::Create(..) | PlaylistEdit::Append(_)) {
+            if matches!(edit, PlaylistEdit::Create(..)) {
                 c.submit(Job::Playlist(lists.selected.clone(), edit));
-            } else if let Some((name, rows)) = lists.selected() {
-                c.submit(Job::VisiblePlaylist(name, rows, edit));
+            } else if let Some(rules) = lists.smart.get(&lists.selected) {
+                if matches!(edit, PlaylistEdit::Rename(_) | PlaylistEdit::Delete) {
+                    c.submit(Job::VisibleSmartPlaylist(
+                        lists.selected.clone(),
+                        rules.clone(),
+                        edit,
+                    ));
+                }
+            } else if matches!(edit, PlaylistEdit::Append(_)) {
+                c.submit(Job::Playlist(lists.selected.clone(), edit));
+            } else if let Some(rows) = lists.manual.get(&lists.selected) {
+                c.submit(Job::VisiblePlaylist(
+                    lists.selected.clone(),
+                    rows.clone(),
+                    edit,
+                ));
             }
         });
     }

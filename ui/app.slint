@@ -1,6 +1,7 @@
 import { Theme } from "theme.slint";
 export { Theme, ThemeMode, ThemePalette, AccentColor } from "theme.slint";
-import { Action, Browse, Music, PodcastState, Sources, Selection, SourceAction } from "music.slint";
+import { Action, Browse, Music, PlaylistState, PodcastState, Sources, Selection, SourceAction } from "music.slint";
+export { SmartDraft } from "music.slint";
 export { Music, LyricsState, PlaylistState, PodcastState, Sources, Browse, Selection, Action, PlaylistAction, SourceAction, SongRef, Album, TrackInfo, FolderInfo, GroupInfo, GroupRow, CatalogInfo, RepeatMode, PodcastInfo, EpisodeInfo, PodcastSearchResult, EpisodeSearchResult } from "music.slint";
 export { Nav, Screen, SettingsTab, LibraryTab, PlayerPane } from "navigation.slint";
 import { Nav, PlayerPane, Screen, SettingsTab, LibraryTab } from "navigation.slint";
@@ -86,6 +87,8 @@ export component AppWindow inherits Window {
     out property <string> audio-filter: @tr("Audio files");
     out property <string> local-playlist-error: @tr("Only local songs can be exported to a file playlist.");
     out property <string> invalid-playlist-name: @tr("Enter a playlist name.");
+    out property <string> invalid-playlist-rules: @tr("Choose at least one rule.");
+    out property <string> invalid-playlist-years: @tr("Enter both years from 1 to 9999, earliest first.");
     out property <string> duplicate-playlist-name: @tr("A playlist with this name already exists.");
     out property <string> missing-playlist: @tr("Playlist no longer exists.");
     out property <string> source-unavailable: @tr("This music source is unavailable.");
@@ -153,6 +156,16 @@ export component AppWindow inherits Window {
         interval: 60s;
         running: root.listen-visible;
         triggered => { root.refresh-discovery(); }
+    }
+    // Calendar rules must roll over even when playback is paused.
+    property <bool> check-calendar: root.content-visible && PlaylistState.uses-calendar;
+    changed check-calendar => {
+        if root.check-calendar { PlaylistState.check-month(); }
+    }
+    Timer {
+        interval: 60s;
+        running: root.check-calendar;
+        triggered => { PlaylistState.check-month(); }
     }
 
     property <bool> output-picker-visible: Settings.supports-device-selection

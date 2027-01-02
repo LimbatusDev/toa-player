@@ -1,6 +1,6 @@
 use std::{rc::Rc, sync::Arc, time::Duration};
 
-use chrono::{Datelike, Local, NaiveDate, TimeZone};
+use chrono::{Datelike, Local, Months, NaiveDate, TimeZone};
 use slint::{ComponentHandle, Model};
 use toa_core::{
     application::{HistoryCursor, HistoryPage, HistoryQuery, Listen},
@@ -34,14 +34,29 @@ fn day_boundary(value: &str, after: bool) -> Result<Option<i64>, ()> {
     if after {
         date = date.succ_opt().ok_or(())?;
     }
+    local_midnight(date).map(Some).ok_or(())
+}
+
+fn local_midnight(date: NaiveDate) -> Option<i64> {
     (0..24 * 60)
         .find_map(|minute| {
             Local
                 .from_local_datetime(&date.and_hms_opt(minute / 60, minute % 60, 0)?)
                 .earliest()
         })
-        .map(|time| Some(time.timestamp()))
-        .ok_or(())
+        .map(|time| time.timestamp())
+}
+
+pub(super) fn previous_month(today: NaiveDate) -> std::ops::Range<i64> {
+    let end = today.with_day(1).unwrap();
+    let start = end - Months::new(1);
+    // A zone can skip a whole date when crossing the international date line.
+    let boundary = |day: NaiveDate| {
+        local_midnight(day)
+            .or_else(|| local_midnight(day.succ_opt()?))
+            .unwrap()
+    };
+    boundary(start)..boundary(end)
 }
 
 fn query(state: &HistoryState, before: Option<HistoryCursor>) -> Result<HistoryQuery, ()> {

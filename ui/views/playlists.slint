@@ -1,4 +1,5 @@
-import { Music, PlaylistState, PlaylistAction } from "../music.slint";
+import { Music, PlaylistState, PlaylistAction, SmartDraft } from "../music.slint";
+import { SmartPlaylistEditor } from "smart-playlist.slint";
 import { Theme } from "../theme.slint";
 import { Heading, IconButton, PillButton, Pressable, ListView, SectionTitle } from "../components/controls.slint";
 import { IconName } from "../components/icons.slint";
@@ -10,12 +11,13 @@ import { DangerPill, DeleteConfirmation, MenuHeader, MenuItem, MenuOverlay, Menu
 component PlaylistRow inherits Pressable {
     in property <string> name;
     in property <int> count;
+    in property <bool> smart;
     in property <bool> selected;
     callback open-menu(length, length);
 
     height: 56px;
     border-radius: 8px;
-    label: name;
+    label: smart ? name + ", " + @tr("Smart playlist") : name;
     background: selected ? Theme.bed : (self.hovered || more-btn.hovered) ? Theme.surface : transparent;
     pointer-clicked(toggle, range, menu, x, y) => {
         if menu {
@@ -40,7 +42,8 @@ component PlaylistRow inherits Pressable {
                 overflow: elide;
             }
             Text {
-                text: @tr("ListenView" => "{n} song" | "{n} songs" % root.count);
+                text: (root.smart ? @tr("Smart playlist") + " · " : "")
+                    + @tr("ListenView" => "{n} song" | "{n} songs" % root.count);
                 font-size: 12px;
                 color: Theme.muted;
                 overflow: elide;
@@ -65,17 +68,27 @@ export component PlaylistsView inherits Rectangle {
     property <length> menu-x;
     property <length> menu-y;
     property <bool> creating;
+    property <bool> smart-editor;
+    property <SmartDraft> smart-draft;
+    property <SmartDraft> empty-draft;
     property <bool> renaming;
     property <bool> confirming-delete;
     property <string> draft-name;
     property <bool> modal-open: creating || renaming || confirming-delete;
 
     function close-overlays() {
-        if root.modal-open { new-playlist.focus(); }
+        if root.modal-open || root.smart-editor { new-playlist.focus(); }
         root.menu-open = false;
+        root.smart-editor = false;
         root.creating = false;
         root.renaming = false;
         root.confirming-delete = false;
+    }
+
+    function edit-smart(create: bool) {
+        root.close-overlays();
+        root.smart-draft = create ? root.empty-draft : PlaylistState.smart-draft();
+        root.smart-editor = true;
     }
 
     function open-playlist-menu(index: int, abs-x: length, abs-y: length) {
@@ -108,6 +121,13 @@ export component PlaylistsView inherits Rectangle {
                         root.close-overlays();
                         PlaylistState.import-playlist();
                     }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                PillButton {
+                    text: @tr("New smart playlist");
+                    clicked => { root.edit-smart(true); }
                 }
             }
             VerticalLayout {
@@ -174,6 +194,7 @@ export component PlaylistsView inherits Rectangle {
                     for playlist[i] in PlaylistState.playlists: PlaylistRow {
                         width: list.visible-width;
                         name: playlist;
+                        smart: i < PlaylistState.smart-flags.length && PlaylistState.smart-flags[i];
                         count: i < PlaylistState.playlist-counts.length ? PlaylistState.playlist-counts[i] : 0;
                         selected: i == PlaylistState.playlist-index;
                         clicked => { PlaylistState.select-playlist(i); }
@@ -228,12 +249,21 @@ export component PlaylistsView inherits Rectangle {
                         with-play-icon: true;
                         clicked => { Music.play-songs(PlaylistState.playlist-songs, 0); }
                     }
-                    PillButton {
+                    if PlaylistState.smart-selected: PillButton {
+                        text: @tr("QueueButtons" => "Add to queue");
+                        enabled: PlaylistState.playlist-songs.length > 0;
+                        clicked => { PlaylistState.queue-playlist(); }
+                    }
+                    if PlaylistState.smart-selected: PillButton {
+                        text: @tr("Edit rules");
+                        clicked => { root.edit-smart(false); }
+                    }
+                    if !PlaylistState.smart-selected: PillButton {
                         text: @tr("Add song");
                         enabled: Music.has-track;
                         clicked => { PlaylistState.edit-playlist(PlaylistAction.add-current, "", 0); }
                     }
-                    PillButton {
+                    if !PlaylistState.smart-selected: PillButton {
                         text: @tr("Add queue");
                         enabled: Music.has-queue;
                         clicked => { PlaylistState.edit-playlist(PlaylistAction.add-queue, "", 0); }
@@ -241,7 +271,8 @@ export component PlaylistsView inherits Rectangle {
                 }
                 if root.has-list && PlaylistState.playlist-songs.length == 0: Text {
                     vertical-stretch: 1;
-                    text: @tr("Add the current song or the entire queue.");
+                    text: PlaylistState.smart-selected ? @tr("No songs match these rules.")
+                        : @tr("Add the current song or the entire queue.");
                     color: Theme.muted;
                     vertical-alignment: top;
                     wrap: word-wrap;
@@ -276,7 +307,11 @@ export component PlaylistsView inherits Rectangle {
                         Music.play-songs(PlaylistState.playlist-songs, 0);
                     }
                 }
-                MenuItem {
+                if PlaylistState.smart-selected: MenuItem {
+                    label: @tr("Edit rules");
+                    clicked => { root.edit-smart(false); }
+                }
+                if !PlaylistState.smart-selected: MenuItem {
                     label: @tr("Rename…");
                     clicked => {
                         root.menu-open = false;
@@ -302,6 +337,11 @@ export component PlaylistsView inherits Rectangle {
                 }
             }
         }
+    }
+
+    if root.smart-editor: SmartPlaylistEditor {
+        initial: root.smart-draft;
+        dismiss => { root.close-overlays(); }
     }
 
     // Modals: New playlist, Rename playlist, Delete playlist confirmation

@@ -1,6 +1,77 @@
 use super::*;
 
 #[test]
+fn smart_playlists_upgrade_persist_and_share_names_without_changing_manual_entries() {
+    use toa_core::{
+        application::SmartRules, domain::PlaylistError, ports::inbound::PlaylistEdit::*,
+    };
+
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("music.sqlite3");
+    let load = || local_player(Output::default(), dir.path().join("covers"), &file);
+    let mut player = load();
+    let manual = vec!["a".into(), "b".into(), "a".into()];
+    player
+        .edit_playlist("", Create("Mix".into(), manual.clone()))
+        .unwrap();
+    drop(player);
+    let db = rusqlite::Connection::open(&file).unwrap();
+    db.execute_batch("DROP TABLE smart_playlists; PRAGMA user_version = 11;")
+        .unwrap();
+    let mut player = load();
+    let rock = SmartRules {
+        genre: "Rock".into(),
+        years: Some((1990, 1999)),
+        ..SmartRules::default()
+    };
+    assert_eq!(
+        player.edit_playlist("", CreateSmart("Mix".into(), rock.clone())),
+        Err(PlaylistError::AlreadyExists)
+    );
+    assert_eq!(
+        player.edit_playlist("", CreateSmart("Empty".into(), SmartRules::default())),
+        Err(PlaylistError::InvalidRules)
+    );
+    player
+        .edit_playlist("", CreateSmart(" 90s ".into(), rock.clone()))
+        .unwrap();
+    assert!(
+        player
+            .edit_playlist("90s", Append(vec!["c".into()]))
+            .is_err()
+    );
+    assert!(player.edit_playlist("Mix", Rename("90s".into())).is_err());
+    assert_eq!(
+        player
+            .edit_playlist("", Import("90s".into(), vec![]))
+            .unwrap()
+            .as_deref(),
+        Some("90s (2)")
+    );
+    let mut reopened = load();
+    assert_eq!(reopened.library().smart_playlists["90s"], rock);
+    assert!(!reopened.library().playlists.contains_key("90s"));
+    let updated = SmartRules {
+        never_played: true,
+        favorites_only: true,
+        last_month: true,
+        ..SmartRules::default()
+    };
+    reopened
+        .edit_playlist("90s", UpdateSmart("Favorites".into(), updated.clone()))
+        .unwrap();
+    assert!(player.edit_playlist("90s", Delete).is_err());
+    let mut saved = load();
+    assert_eq!(saved.library().smart_playlists["Favorites"], updated);
+    assert!(!saved.library().smart_playlists.contains_key("90s"));
+    saved.edit_playlist("Favorites", Delete).unwrap();
+    let final_state = load();
+    assert!(final_state.library().smart_playlists.is_empty());
+    assert_eq!(final_state.library().playlists["Mix"].as_slice(), manual);
+    assert_eq!(final_state.library().playlists.len(), 2);
+}
+
+#[test]
 #[ignore = "manual SQLite timings for edits to long playlists"]
 fn playlist_timings() {
     use std::time::Instant;

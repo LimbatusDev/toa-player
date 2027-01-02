@@ -14,6 +14,7 @@ impl std::error::Error for StorageError {}
 #[derive(Debug, PartialEq, Eq)]
 pub enum PlaylistError {
     InvalidName,
+    InvalidRules,
     AlreadyExists,
     NotFound,
     Storage(StorageError),
