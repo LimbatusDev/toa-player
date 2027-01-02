@@ -70,11 +70,11 @@ impl HistoryStore for Database {
             .connection
             .prepare_cached(
                 "SELECT id, path, from_podcasts, title, artist, started_at, listened_ms
-             FROM listening_history
-             WHERE started_at >= ?1 AND started_at < ?2
-               AND (?3 = '' OR instr(title_search, ?3))
-               AND (?4 = '' OR instr(artist_search, ?4))
-             ORDER BY started_at DESC, id DESC LIMIT ?5 OFFSET ?6",
+                 FROM listening_history
+                 WHERE started_at >= ?1 AND started_at < ?2
+                   AND (?3 = '' OR instr(title_search, ?3))
+                   AND (?4 = '' OR instr(artist_search, ?4))
+                 ORDER BY started_at DESC, id DESC LIMIT ?5 OFFSET ?6",
             )
             .map_err(storage_error)?;
         let rows = select

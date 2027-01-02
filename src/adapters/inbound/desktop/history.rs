@@ -31,10 +31,10 @@ fn day_boundary(value: &str, after: bool) -> Result<Option<i64>, ()> {
     if after {
         date = date.succ_opt().ok_or(())?;
     }
-    (0..24)
-        .find_map(|hour| {
+    (0..24 * 60)
+        .find_map(|minute| {
             Local
-                .from_local_datetime(&date.and_hms_opt(hour, 0, 0)?)
+                .from_local_datetime(&date.and_hms_opt(minute / 60, minute % 60, 0)?)
                 .earliest()
         })
         .map(|time| Some(time.timestamp()))
@@ -65,7 +65,14 @@ impl Controller {
         let c = self.clone();
         state.on_filter(move || {
             let weak = Rc::downgrade(&c);
-            c.history.borrow().filter_timer.start(
+            let ui = c.ui();
+            let state = ui.global::<HistoryState>();
+            state.set_page(0);
+            state.set_loading(true);
+            // Invalidate an earlier result even during the debounce interval.
+            let mut history = c.history.borrow_mut();
+            history.request += 1;
+            history.filter_timer.start(
                 slint::TimerMode::SingleShot,
                 Duration::from_millis(180),
                 move || {
@@ -150,6 +157,9 @@ impl Controller {
         let page = match result {
             Ok(page) => page,
             Err(error) => {
+                history.plays.clear();
+                state.set_rows(Default::default());
+                state.set_more(false);
                 drop(history);
                 show_error(error.to_string());
                 return;
@@ -198,7 +208,13 @@ impl Controller {
         if update.history_cleared {
             let mut history = self.history.borrow_mut();
             history.request += 1;
+            history.filter_timer.stop();
             history.plays.clear();
+            state.set_title(Default::default());
+            state.set_artist(Default::default());
+            state.set_from_date(Default::default());
+            state.set_to_date(Default::default());
+            state.set_invalid_dates(false);
             state.set_active_row(-1);
             state.set_loading(false);
             state.set_rows(Default::default());
