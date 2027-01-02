@@ -11,6 +11,10 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
 msgctxt "AppWindow"
+msgid "Window"
+msgstr "Ventana"
+
+msgctxt "AppWindow"
 msgid "Open audio file"
 msgstr "Abrir archivo de audio"
 

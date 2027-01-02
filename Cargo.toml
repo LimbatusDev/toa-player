@@ -74,6 +74,8 @@ objc2-app-kit = { version = "0.3.2", features = [
     "NSButton",
     "NSControl",
     "NSImage",
+    "NSMenu",
+    "NSMenuItem",
     "NSResponder",
     "NSRunningApplication",
     "NSView",

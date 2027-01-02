@@ -32,6 +32,8 @@ pub(super) fn setup(ui: &AppWindow, config_dir: Option<PathBuf>) {
         let language = select(index as usize);
         if let Some(ui) = weak.upgrade() {
             super::settings::refresh_labels(&ui);
+            #[cfg(target_os = "macos")]
+            super::window::sync_window_menu(&ui);
         }
         preferences::save_language(config_dir.as_deref(), language);
     });

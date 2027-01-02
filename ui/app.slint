@@ -87,6 +87,7 @@ export component AppWindow inherits Window {
     in-out property <float> volume;
     in property <[string]> languages;
     in-out property <int> language-index;
+    out property <string> window-menu-title: @tr("Window");
     out property <string> file-dialog-title: @tr("Open audio file");
     out property <string> audio-filter: @tr("Audio files");
     out property <string> local-playlist-error: @tr("Only local songs can be exported to a file playlist.");

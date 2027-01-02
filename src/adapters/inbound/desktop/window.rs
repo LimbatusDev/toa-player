@@ -11,6 +11,44 @@ use std::{
 
 mod geometry;
 
+// AppKit supplies the window management commands and their Fn+Control shortcuts.
+#[cfg(target_os = "macos")]
+pub(super) fn sync_window_menu(ui: &AppWindow) {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::{NSApplication, NSMenu, NSMenuItem};
+    use objc2_foundation::NSString;
+
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
+    };
+    let app = NSApplication::sharedApplication(mtm);
+    let Some(bar) = app.mainMenu() else {
+        return;
+    };
+    let title = NSString::from_str(&ui.get_window_menu_title());
+    // Slint may replace the menu bar when reopening a hidden window.
+    if let Some(menu) = app.windowsMenu() {
+        let index = bar.indexOfItemWithSubmenu(Some(&menu));
+        if index >= 0
+            && let Some(item) = bar.itemAtIndex(index)
+        {
+            if menu.title() != title {
+                item.setTitle(&title);
+                menu.setTitle(&title);
+            }
+            return;
+        }
+    }
+
+    let menu = NSMenu::new(mtm);
+    menu.setTitle(&title);
+    let item = NSMenuItem::new(mtm);
+    item.setTitle(&title);
+    item.setSubmenu(Some(&menu));
+    bar.addItem(&item);
+    app.setWindowsMenu(Some(&menu));
+}
+
 fn position_traffic_lights(ui: &AppWindow) {
     let logical = ui.window().size().to_logical(ui.window().scale_factor());
     tray::position_traffic_lights(logical.width, ui.global::<Music>().get_compact());
@@ -121,7 +159,14 @@ impl Controller {
         ui.window().on_winit_window_event(move |window, event| {
             match event {
                 #[cfg(target_os = "macos")]
-                WindowEvent::Focused(true) => super::appearance::system_motion(&controller.ui()),
+                WindowEvent::Focused(true) => {
+                    super::appearance::system_motion(&controller.ui());
+                    // Slint installs its menu bar after this event filter returns.
+                    let _ = controller
+                        .sender
+                        .ui
+                        .upgrade_in_event_loop(|ui| sync_window_menu(&ui));
+                }
                 WindowEvent::Occluded(covered) => controller.ui().set_window_occluded(*covered),
                 WindowEvent::ScaleFactorChanged { .. } => {
                     // Winit applies the new scale after dispatching this event.
