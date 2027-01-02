@@ -53,6 +53,33 @@ pub struct HistoryPage {
     pub active_row: Option<usize>,
 }
 
+pub struct RankedArtist {
+    pub name: String,
+    pub plays: u64,
+}
+
+pub struct RankedSong {
+    pub title: String,
+    pub artist: String,
+    pub plays: u64,
+}
+
+pub struct ListeningStats {
+    pub plays: u64,
+    pub artists: Vec<RankedArtist>,
+    pub songs: Vec<RankedSong>,
+    /// Keep the live clock separate so it can advance without another query.
+    pub completed: Duration,
+    /// Present only if the current play belongs to this period and is recorded.
+    pub active: Option<Duration>,
+}
+
+impl ListeningStats {
+    pub fn listened(&self) -> Duration {
+        self.completed + self.active.unwrap_or_default()
+    }
+}
+
 #[derive(Default)]
 pub(super) struct History {
     pub enabled: bool,
@@ -148,7 +175,7 @@ impl History {
         }
     }
 
-    fn current(&self) -> Option<&Listen> {
+    pub(super) fn current(&self) -> Option<&Listen> {
         self.pending.last().filter(|_| self.active)
     }
 

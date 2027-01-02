@@ -156,10 +156,26 @@ both dates are included. Use **Play** or **+** to listen again or add a result
 to the queue. Listening time excludes pauses and sections skipped by seeking.
 
 Recording is on by default and works offline. Turn off **Record listening
-history** to keep new plays out of history, **Played recently** and discovery.
-Turning it back on starts with the next play. **Clear history** asks for
-confirmation and removes recorded plays and the selections based on them.
-It keeps **Recently Added**, your music files, favorites and playlists.
+history** to keep new plays out of history, statistics, **Played recently**
+and discovery. Turning it back on starts with the next play. **Clear history**
+asks for confirmation and removes recorded plays and the selections based on
+them. It keeps **Recently Added**, your music files, favorites and playlists.
+
+## See your listening statistics
+
+Open **Listen → Statistics** to see your listening time in minutes, total
+plays, top ten artists and top ten songs. Scroll or press Page Down and Page
+Up to see the full rankings. Choose **Yearly recap** and use the arrows beside
+the year to browse earlier years. **All time** includes your entire recorded
+history, even songs you’ve removed from the library.
+
+Each recorded song start counts as one play, including repeats. A play belongs
+to the year it started in local time. Toa adds up actual listening time before
+showing whole minutes. Pauses, skipped sections and podcast episodes don’t add
+time. Songs without an artist tag still count toward the total and song ranking.
+
+Toa calculates statistics on this device, even offline. **Clear history**
+also clears your statistics.
 
 ## Manage the queue and favorites
 

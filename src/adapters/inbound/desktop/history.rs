@@ -47,16 +47,17 @@ fn local_midnight(date: NaiveDate) -> Option<i64> {
         .map(|time| time.timestamp())
 }
 
+pub(super) fn calendar_boundary(day: NaiveDate) -> i64 {
+    // A zone can skip a whole date when crossing the international date line.
+    local_midnight(day)
+        .or_else(|| local_midnight(day.succ_opt()?))
+        .unwrap()
+}
+
 pub(super) fn previous_month(today: NaiveDate) -> std::ops::Range<i64> {
     let end = today.with_day(1).unwrap();
     let start = end - Months::new(1);
-    // A zone can skip a whole date when crossing the international date line.
-    let boundary = |day: NaiveDate| {
-        local_midnight(day)
-            .or_else(|| local_midnight(day.succ_opt()?))
-            .unwrap()
-    };
-    boundary(start)..boundary(end)
+    calendar_boundary(start)..calendar_boundary(end)
 }
 
 fn query(state: &HistoryState, before: Option<HistoryCursor>) -> Result<HistoryQuery, ()> {

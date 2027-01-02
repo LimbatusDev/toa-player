@@ -10,9 +10,9 @@ Toa does not queue offline listening for later submission. If you go online duri
 
 ## Local listening history
 
-By default, Toa saves each play in `music.sqlite3`, including the track identifier or path, title, artist, start time and time listened. This works offline. Toa never uploads this log.
+By default, Toa saves each play in `music.sqlite3`, including the track identifier or path, title, artist, start time and time listened. Toa calculates statistics and yearly recaps from this log on your device, even offline. It never uploads the log or your statistics.
 
-Go to **Listen → Listening history** to turn recording off or clear the log and recently played albums. Turning recording off keeps earlier plays. Turning it back on starts with the next play. These controls leave your queue, episode progress and optional sharing settings unchanged.
+Go to **Listen → Listening history** to turn recording off or clear the log, statistics and recently played albums. Turning recording off keeps earlier plays. Turning it back on starts with the next play. These controls leave your queue, episode progress and optional sharing settings unchanged.
 
 ## Optional sharing
 

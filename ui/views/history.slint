@@ -58,7 +58,7 @@ export component ClearHistoryDialog inherits MenuOverlay {
         y: (parent.height - self.height) / 2;
         DeleteConfirmation {
             title: @tr("Clear listening history?");
-            subject: @tr("All plays and recently played albums");
+            subject: @tr("All plays, statistics and recently played albums");
             message: @tr("This cannot be undone. Your files, favorites and playlists will stay as they are.");
             cancel => { HistoryState.confirming = false; }
             DangerPill {

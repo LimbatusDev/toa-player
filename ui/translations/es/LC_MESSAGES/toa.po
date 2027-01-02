@@ -702,6 +702,76 @@ msgctxt "DiscoverySection"
 msgid "Show less"
 msgstr "Ver menos"
 
+msgctxt "StatisticsView"
+msgid "Statistics"
+msgstr "Estadísticas"
+
+msgctxt "StatisticsView"
+msgid "Previous year"
+msgstr "Año anterior"
+
+msgctxt "StatisticsView"
+msgid "Next year"
+msgstr "Año siguiente"
+
+msgctxt "StatisticsView"
+msgid "All time"
+msgstr "Todo el historial"
+
+msgctxt "StatisticsView"
+msgid "Yearly recap"
+msgstr "Resumen anual"
+
+msgctxt "StatisticsView"
+msgid "Listening history is off. Only earlier plays are shown."
+msgstr "El historial de escucha está desactivado. Solo se muestran las reproducciones anteriores."
+
+msgctxt "StatisticsView"
+msgid "Minutes listened"
+msgstr "Minutos de escucha"
+
+msgctxt "StatisticsView"
+msgid "Total plays"
+msgstr "Reproducciones totales"
+
+msgctxt "StatisticsView"
+msgid "Top artists"
+msgstr "Artistas más escuchados"
+
+msgctxt "StatisticsView"
+msgid "Most-played songs"
+msgstr "Canciones más escuchadas"
+
+msgctxt "StatisticsView"
+msgid "Loading statistics…"
+msgstr "Cargando estadísticas…"
+
+msgctxt "StatisticsView"
+msgid "Could not load statistics."
+msgstr "No se pudieron cargar las estadísticas."
+
+msgctxt "StatisticsView"
+msgid "No music plays recorded in {}."
+msgstr "No hay reproducciones de música registradas en {}."
+
+msgctxt "StatisticsView"
+msgid "No music plays recorded yet."
+msgstr "Aún no hay reproducciones de música registradas."
+
+msgctxt "StatisticsView"
+msgid "Try again"
+msgstr "Volver a intentar"
+
+msgctxt "Ranking"
+msgid "No artist tags found."
+msgstr "No se encontraron etiquetas de artista."
+
+msgctxt "Ranking"
+msgid "{n} play"
+msgid_plural "{n} plays"
+msgstr[0] "{n} reproducción"
+msgstr[1] "{n} reproducciones"
+
 msgctxt "HistoryView"
 msgid "Listening history"
 msgstr "Historial de escucha"
@@ -731,8 +801,8 @@ msgid "Clear listening history?"
 msgstr "¿Borrar el historial de escucha?"
 
 msgctxt "ClearHistoryDialog"
-msgid "All plays and recently played albums"
-msgstr "Todas las reproducciones y los discos recientes"
+msgid "All plays, statistics and recently played albums"
+msgstr "Las reproducciones, estadísticas y discos recientes"
 
 msgctxt "ClearHistoryDialog"
 msgid "This cannot be undone. Your files, favorites and playlists will stay as they are."

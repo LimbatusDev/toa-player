@@ -1,0 +1,228 @@
+import { Theme } from "../theme.slint";
+import { Nav } from "../navigation.slint";
+import { Heading, IconButton, PillButton, ScrollPane, SectionTitle, TabButton } from "../components/controls.slint";
+import { IconName } from "../components/icons.slint";
+import { HistoryState } from "history.slint";
+
+export struct RankingRow {
+    name: string,
+    artist: string,
+    plays: int,
+}
+
+export global StatisticsState {
+    // Zero selects the entire history.
+    in property <int> year;
+    in property <int> current-year;
+    in property <int> minutes;
+    in property <int> plays;
+    in property <[RankingRow]> artists;
+    in property <[RankingRow]> songs;
+    in property <bool> loading;
+    in property <bool> failed;
+    in-out property <int> page-step;
+    callback select-year(int);
+}
+
+component Metric inherits VerticalLayout {
+    in property <int> value;
+    in property <string> caption;
+    spacing: 2px;
+    Text {
+        text: root.value;
+        color: Theme.accent;
+        font-weight: 700;
+        font-size: 54px;
+        letter-spacing: -1.5px;
+    }
+    Text {
+        text: root.caption;
+        color: Theme.muted;
+        font-size: 16px;
+        font-weight: 600;
+    }
+}
+
+component Ranking inherits VerticalLayout {
+    in property <string> title;
+    in property <[RankingRow]> rows;
+    in property <bool> songs;
+    alignment: start;
+    accessible-role: list;
+    accessible-label: title;
+    SectionTitle { text: root.title; height: 40px; }
+    if root.rows.length == 0: Text {
+        text: @tr("No artist tags found.");
+        color: Theme.muted;
+    }
+    for row[i] in root.rows: HorizontalLayout {
+        spacing: 12px;
+        height: 62px;
+        Text {
+            width: 24px;
+            text: i + 1;
+            color: Theme.muted;
+            vertical-alignment: center;
+            font-weight: 600;
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 3px;
+            Text {
+                text: row.name;
+                font-size: 16px;
+                font-weight: 600;
+                color: Theme.ink;
+                overflow: elide;
+            }
+            if root.songs: Text {
+                text: row.artist == "" ? @tr("PlayRow" => "Unknown artist") : row.artist;
+                color: Theme.muted;
+                overflow: elide;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 5px;
+            Text {
+                text: @tr("{n} play" | "{n} plays" % row.plays);
+                color: Theme.ink;
+                font-size: 14px;
+                horizontal-alignment: right;
+            }
+            HorizontalLayout {
+                alignment: end;
+                Rectangle {
+                    height: 3px;
+                    width: 64px;
+                    border-radius: 2px;
+                    background: Theme.line;
+                    Rectangle {
+                        x: 0;
+                        width: max(3px, parent.width * row.plays / max(1, root.rows[0].plays));
+                        border-radius: 2px;
+                        background: Theme.accent;
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component StatisticsView inherits Rectangle {
+    property <int> year: StatisticsState.year;
+    property <length> gap: root.width < 900px ? 32px : 64px;
+    property <length> column: (pane.content-width - root.gap) / 2;
+    property <int> page-step: StatisticsState.page-step;
+    changed year => { pane.content-y = 0px; }
+    changed page-step => {
+        if root.page-step != 0 {
+            pane.content-y = clamp(pane.content-y - root.page-step * pane.height, min(0px, pane.height - pane.content-height), 0px);
+            StatisticsState.page-step = 0;
+        }
+    }
+    VerticalLayout {
+        HorizontalLayout {
+            padding-left: 40px;
+            padding-right: 40px;
+            padding-top: 36px;
+            padding-bottom: 12px;
+            spacing: 16px;
+            vertical-stretch: 0;
+            IconButton {
+                icon: IconName.back;
+                label: @tr("AlbumView" => "Back");
+                clicked => { Nav.back(); }
+            }
+            Heading {
+                text: @tr("Statistics");
+                vertical-alignment: center;
+            }
+            if root.year > 0: HorizontalLayout {
+                horizontal-stretch: 0;
+                IconButton {
+                    icon: IconName.back;
+                    label: @tr("Previous year");
+                    enabled: root.year > 1;
+                    clicked => { StatisticsState.select-year(root.year - 1); }
+                }
+                SectionTitle {
+                    width: 54px;
+                    text: root.year;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                IconButton {
+                    icon: IconName.forward;
+                    label: @tr("Next year");
+                    enabled: root.year < StatisticsState.current-year;
+                    clicked => { StatisticsState.select-year(root.year + 1); }
+                }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            TabButton {
+                text: @tr("All time");
+                selected: root.year == 0;
+                clicked => { StatisticsState.select-year(0); }
+            }
+            TabButton {
+                text: @tr("Yearly recap");
+                selected: root.year > 0;
+                clicked => { StatisticsState.select-year(StatisticsState.current-year); }
+            }
+        }
+
+        pane := ScrollPane {
+            vertical-stretch: 1;
+            top-padding: 16px;
+            if !HistoryState.recording: Text {
+                text: @tr("Listening history is off. Only earlier plays are shown.");
+                color: Theme.muted;
+                wrap: word-wrap;
+            }
+            if !StatisticsState.failed && (!StatisticsState.loading || StatisticsState.plays > 0): HorizontalLayout {
+                spacing: root.gap;
+                padding-bottom: 24px;
+                Metric {
+                    width: root.column;
+                    value: StatisticsState.minutes;
+                    caption: @tr("Minutes listened");
+                }
+                Metric {
+                    width: root.column;
+                    value: StatisticsState.plays;
+                    caption: @tr("Total plays");
+                }
+            }
+            if StatisticsState.plays > 0: HorizontalLayout {
+                spacing: root.gap;
+                Ranking {
+                    width: root.column;
+                    title: @tr("Top artists");
+                    rows: StatisticsState.artists;
+                }
+                Ranking {
+                    width: root.column;
+                    title: @tr("Most-played songs");
+                    rows: StatisticsState.songs;
+                    songs: true;
+                }
+            }
+            if StatisticsState.plays == 0: Text {
+                text: StatisticsState.loading ? @tr("Loading statistics…")
+                    : StatisticsState.failed ? @tr("Could not load statistics.")
+                    : root.year > 0 ? @tr("No music plays recorded in {}.", root.year)
+                    : @tr("No music plays recorded yet.");
+                color: Theme.muted;
+                font-size: 17px;
+                height: 80px;
+                vertical-alignment: center;
+            }
+            if StatisticsState.failed: PillButton {
+                text: @tr("Try again");
+                clicked => { StatisticsState.select-year(root.year); }
+            }
+        }
+    }
+}

@@ -1,6 +1,6 @@
 use std::{cell::RefCell, rc::Rc};
 
-use super::{AppWindow, Controller, Music, Nav, Screen, catalog::AlbumSelection};
+use super::{AppWindow, Controller, Music, Nav, Screen, StatisticsState, catalog::AlbumSelection};
 use slint::{ComponentHandle, SharedString};
 
 enum Page {
@@ -34,11 +34,16 @@ impl Controller {
             stack.borrow_mut().push(page);
         });
         let c = self.clone();
+        ui.global::<StatisticsState>()
+            .on_select_year(move |year| c.load_statistics(year));
+        let c = self.clone();
         nav.on_entered(move |screen| {
             if screen == Screen::Podcasts {
                 c.load_podcasts_if_needed();
             } else if screen == Screen::History {
                 c.load_history(0);
+            } else if screen == Screen::Statistics {
+                c.load_statistics(0);
             }
         });
         let c = self.clone();

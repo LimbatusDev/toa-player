@@ -1,8 +1,11 @@
-use std::{collections::HashMap, time::Duration};
+use std::{collections::HashMap, ops::Range, time::Duration};
 
 use rusqlite::{Connection, Transaction, params};
 use toa_core::{
-    application::{HISTORY_PAGE_SIZE, HistoryQuery, Listen, SongPlays},
+    application::{
+        HISTORY_PAGE_SIZE, HistoryQuery, Listen, ListeningStats, RankedArtist, RankedSong,
+        SongPlays,
+    },
     domain::{PlaybackOrigin, StorageError, TrackId},
     ports::outbound::HistoryStore,
 };
@@ -51,6 +54,71 @@ pub(super) fn write(tx: &Transaction<'_>, plays: &[Listen]) -> rusqlite::Result<
         last = Some(id);
     }
     Ok(last)
+}
+
+fn statistics(
+    db: &Connection,
+    period: Range<i64>,
+    active_id: Option<i64>,
+) -> rusqlite::Result<ListeningStats> {
+    let tx = db.unchecked_transaction()?;
+    let (plays, completed, active) = tx.query_row(
+        "SELECT count(*),
+                coalesce(sum(listened_ms) FILTER (WHERE id IS NOT ?3), 0),
+                max(listened_ms) FILTER (WHERE id = ?3)
+         FROM listening_history
+         WHERE from_podcasts = 0 AND started_at >= ?1 AND started_at < ?2",
+        params![period.start, period.end, active_id],
+        |row| {
+            Ok((
+                row.get::<_, i64>(0)? as u64,
+                Duration::from_millis(row.get::<_, i64>(1)? as u64),
+                row.get::<_, Option<i64>>(2)?
+                    .map(|ms| Duration::from_millis(ms as u64)),
+            ))
+        },
+    )?;
+    // With one max() on the unique ID, SQLite takes the display fields from
+    // the last recorded row in each group, even for songs no longer indexed.
+    let bounds = [period.start, period.end];
+    let artists = tx
+        .prepare(
+            "SELECT trim(artist), count(*), max(id) FROM listening_history
+             WHERE from_podcasts = 0 AND started_at >= ?1 AND started_at < ?2
+               AND trim(artist_search) <> ''
+             GROUP BY trim(artist_search)
+             ORDER BY count(*) DESC, trim(artist_search) LIMIT 10",
+        )?
+        .query_map(bounds, |row| {
+            Ok(RankedArtist {
+                name: row.get(0)?,
+                plays: row.get::<_, i64>(1)? as u64,
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    let songs = tx
+        .prepare(
+            "SELECT title, artist, count(*), max(id) FROM listening_history
+             WHERE from_podcasts = 0 AND started_at >= ?1 AND started_at < ?2
+             GROUP BY path
+             ORDER BY count(*) DESC, title_search, artist_search, path LIMIT 10",
+        )?
+        .query_map(bounds, |row| {
+            Ok(RankedSong {
+                title: row.get(0)?,
+                artist: row.get(1)?,
+                plays: row.get::<_, i64>(2)? as u64,
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    tx.commit()?;
+    Ok(ListeningStats {
+        plays,
+        completed,
+        active,
+        artists,
+        songs,
+    })
 }
 
 impl HistoryStore for Database {
@@ -112,6 +180,14 @@ impl HistoryStore for Database {
             .map_err(storage_error)?
             .collect::<rusqlite::Result<_>>()
             .map_err(storage_error)
+    }
+
+    fn listening_stats(
+        &self,
+        period: Range<i64>,
+        active_id: Option<i64>,
+    ) -> Result<ListeningStats, StorageError> {
+        statistics(&self.connection, period, active_id).map_err(storage_error)
     }
 
     fn listens(&self, query: &HistoryQuery) -> Result<Vec<Listen>, StorageError> {

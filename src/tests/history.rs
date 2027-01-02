@@ -136,6 +136,13 @@ fn repeats_keep_independent_clocks_across_checkpoints_and_restarts() {
     player.execute(Command::Play).unwrap();
     clock.set(ms(42_750));
     player.execute(Command::Seek(ms(500))).unwrap();
+    // The first history read saved 1250 ms. The live clock replaces that
+    // checkpoint, and neither the seek nor the pause adds another play.
+    let stats = player.listening_stats(i64::MIN..i64::MAX).unwrap();
+    assert_eq!(stats.plays, 1);
+    assert_eq!(stats.listened(), ms(4000));
+    assert_eq!(stats.active, Some(ms(4000)));
+    assert_eq!(player.listening_stats(0..1).unwrap().active, None);
     player.save_session().unwrap();
     let offline = TrackId::Remote {
         source: SourceId("offline".into()),
@@ -151,11 +158,18 @@ fn repeats_keep_independent_clocks_across_checkpoints_and_restarts() {
     );
     clock.set(ms(875));
     player.execute(play("one.mp3")).unwrap();
+    let stats = player.listening_stats(i64::MIN..i64::MAX).unwrap();
+    assert_eq!(stats.songs[0].plays, 2);
+    assert_eq!(stats.listened(), ms(4375));
     clock.set(ms(1100));
     player.shutdown().unwrap();
     drop(player);
 
     let mut player = load(Output::default());
+    let stats = player.listening_stats(i64::MIN..i64::MAX).unwrap();
+    assert_eq!(stats.plays, 2);
+    assert_eq!(stats.active, None);
+    assert_eq!(stats.listened(), ms(5475));
     let page = player.listening_history(&HistoryQuery::default()).unwrap();
     assert_eq!(page.active_row, None);
     assert_eq!(page.plays.len(), 2);
@@ -195,6 +209,11 @@ fn history_outlives_the_recent_list_and_filters_before_paging() {
     drop(player);
     let mut player = local_player(Output::default(), dir.path().into(), &file);
     assert_eq!(player.library().recent.len(), 100);
+    let stats = player.listening_stats(i64::MIN..i64::MAX).unwrap();
+    assert_eq!(stats.plays, HISTORY_PAGE_SIZE as u64 + 2);
+    assert_eq!(stats.songs.len(), 10);
+    assert_eq!(stats.artists.len(), 1);
+    assert_eq!(stats.artists[0].name, "Björk");
     let first = player.listening_history(&HistoryQuery::default()).unwrap();
     assert_eq!(first.plays.len(), HISTORY_PAGE_SIZE);
     assert!(first.next.is_some());
@@ -254,6 +273,10 @@ fn private_and_cleared_plays_stay_out_of_both_lists() {
     assert_eq!(page.plays.len(), 1);
     assert_eq!(page.plays[0].listened, Duration::from_secs(7));
     assert_eq!(page.active_row, None);
+    let stats = player.listening_stats(i64::MIN..i64::MAX).unwrap();
+    assert_eq!(stats.plays, 1);
+    assert_eq!(stats.listened(), Duration::from_secs(7));
+    assert_eq!(stats.active, None);
     player.execute(play("another")).unwrap();
     let id = TrackId::from("another");
     player.set_favorites(vec![id.clone()], true).unwrap();
@@ -261,6 +284,9 @@ fn private_and_cleared_plays_stay_out_of_both_lists() {
         .edit_playlist("", PlaylistEdit::Create("mix".into(), vec![id.clone()]))
         .unwrap();
     player.clear_history().unwrap();
+    let stats = player.listening_stats(i64::MIN..i64::MAX).unwrap();
+    assert_eq!(stats.plays, 0);
+    assert!(stats.listened().is_zero() && stats.artists.is_empty() && stats.songs.is_empty());
     player
         .execute(Command::Seek(Duration::from_secs(3)))
         .unwrap();

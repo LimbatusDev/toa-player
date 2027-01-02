@@ -157,6 +157,10 @@ fn backup_round_trip_reconnects_offline_tracks_and_repeated_entries_after_restar
         assert_eq!(page.plays.len(), 2);
         assert_eq!(page.plays[1].listened, Duration::from_secs(17));
         assert!(page.plays.iter().all(|p| p.track == moved));
+        let stats = player.listening_stats(i64::MIN..i64::MAX).unwrap();
+        assert_eq!(stats.listened(), Duration::from_secs(17));
+        assert_eq!(stats.songs.len(), 1);
+        assert_eq!(stats.songs[0].plays, 2);
     }
     assert_eq!(fs::read(new.join(song)).unwrap(), b"original audio bytes");
 }

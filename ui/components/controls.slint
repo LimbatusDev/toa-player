@@ -475,6 +475,8 @@ export component ListView inherits Rectangle {
 
 // Vertical scrolling area with the design's padding and a theme-aligned scrollbar.
 export component ScrollPane inherits Rectangle {
+    in-out property <length> content-y <=> flick.content-y;
+    out property <length> content-height: flick.content-height;
     out property <{top: length, bottom: length}> viewport: {
         top: self.absolute-position.y,
         bottom: self.absolute-position.y + self.height,

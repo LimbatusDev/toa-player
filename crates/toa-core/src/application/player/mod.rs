@@ -9,8 +9,8 @@ use std::{
 };
 
 use super::{
-    BackupSummary, CatalogOptions, HistoryPage, HistoryPicks, HistoryQuery, Library, Playback,
-    PlaybackSnapshot, SmartRules, SourceRegistry, history::History,
+    BackupSummary, CatalogOptions, HistoryPage, HistoryPicks, HistoryQuery, Library,
+    ListeningStats, Playback, PlaybackSnapshot, SmartRules, SourceRegistry, history::History,
 };
 use crate::{
     domain::{
@@ -150,6 +150,15 @@ impl<A: AudioOutput, S: MusicStore> Player<A, S> {
             .save_session(self.playback.checkpoint(recent, &self.history.pending))?;
         self.history.saved(result, &mut self.library);
         self.playback.saved();
+        Ok(())
+    }
+
+    fn prepare_history_read(&mut self) -> Result<(), StorageError> {
+        // Flush new and completed plays once. Subsequent reads can use the
+        // live clock without writing a checkpoint for every filter change.
+        if self.history.needs_checkpoint() || self.store.history_settings_changed()? {
+            self.save()?;
+        }
         Ok(())
     }
 }
@@ -311,12 +320,23 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
     }
 
     fn listening_history(&mut self, query: &HistoryQuery) -> Result<HistoryPage, StorageError> {
-        // Flush new and completed plays once. Subsequent searches can use
-        // the live clock without writing a checkpoint for each keystroke.
-        if self.history.needs_checkpoint() || self.store.history_settings_changed()? {
-            self.save()?;
-        }
+        self.prepare_history_read()?;
         Ok(self.history.page(self.store.listens(query)?))
+    }
+
+    fn listening_stats(
+        &mut self,
+        period: std::ops::Range<i64>,
+    ) -> Result<ListeningStats, StorageError> {
+        self.prepare_history_read()?;
+        let current = self.history.current();
+        let mut stats = self
+            .store
+            .listening_stats(period, current.and_then(|p| p.id))?;
+        if let (Some(active), Some(play)) = (&mut stats.active, current) {
+            *active = play.listened;
+        }
+        Ok(stats)
     }
 
     fn history_picks(&mut self, day: i32) -> Result<HistoryPicks, StorageError> {

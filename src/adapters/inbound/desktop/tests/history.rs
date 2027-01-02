@@ -1,6 +1,88 @@
-use super::super::HistoryState;
+use super::super::{HistoryState, StatisticsState};
 use super::{playback::playing_queue, *};
 use toa_core::{application::HISTORY_PAGE_SIZE, ports::inbound::Command};
+
+#[test]
+fn statistics_rank_music_by_local_start_year_and_discard_stale_results() {
+    use chrono::{Local, TimeZone};
+    let ui = test_window();
+    let dir = tempfile::tempdir().unwrap();
+    let player = test_player(dir.path());
+    let jan_1 = |year| {
+        Local
+            .with_ymd_and_hms(year, 1, 1, 0, 0, 0)
+            .earliest()
+            .unwrap()
+            .timestamp()
+    };
+    // A podcast shares the path of a song. The two songs played in 2024
+    // share a title, and the first was retagged between plays.
+    let db = rusqlite::Connection::open(dir.path().join("music.sqlite3")).unwrap();
+    db.execute(
+        "INSERT INTO listening_history
+         (path, from_podcasts, title, artist, title_search, artist_search, started_at, listened_ms)
+         VALUES
+           (x'01', 0, 'Snow',  'Luz', 'snow',  'luz', ?1 - 1, 20000),
+           (x'01', 0, 'Light', 'Ana', 'light', 'ana', ?1,     30100),
+           (x'01', 0, 'Dawn',  'ANA', 'dawn',  'ana', ?1 + 1, 29900),
+           (x'01', 1, 'Talk',  'Dan', 'talk',  'dan', ?1 + 2, 600000),
+           (x'02', 0, 'Dawn',  'Luz', 'dawn',  'luz', ?2 - 1, 60000),
+           (x'03', 0, 'Rain',  'Luz', 'rain',  'luz', ?2,     40000)",
+        [jan_1(2024), jan_1(2025)],
+    )
+    .unwrap();
+    let (controller, work, rx) = test_controller(&ui, &player);
+    let handle = worker::start(player, work, controller.sender.clone(), |_| {});
+    let receive = || controller.handle(rx.recv_timeout(Duration::from_secs(5)).unwrap());
+    let nav = ui.global::<Nav>();
+    nav.set_onboarding_step(-1);
+    nav.invoke_open_statistics();
+    let state = ui.global::<StatisticsState>();
+    receive();
+    assert_eq!(state.get_plays(), 5);
+    assert_eq!(state.get_minutes(), 3);
+    assert_eq!(state.get_artists().row_data(0).unwrap().name, "Luz");
+    state.invoke_select_year(2025);
+    state.invoke_select_year(2024);
+    receive();
+    assert!(state.get_loading());
+    receive();
+    assert_eq!(state.get_year(), 2024);
+    assert_eq!(state.get_plays(), 3);
+    assert_eq!(state.get_minutes(), 2);
+    let artists = state.get_artists();
+    assert_eq!(artists.row_count(), 2);
+    assert_eq!(artists.row_data(0).unwrap().name, "ANA");
+    assert_eq!(artists.row_data(0).unwrap().plays, 2);
+    let songs = state.get_songs();
+    assert_eq!(songs.row_count(), 2);
+    assert_eq!(songs.row_data(0).unwrap().name, "Dawn");
+    assert_eq!(songs.row_data(0).unwrap().plays, 2);
+    assert_eq!(songs.row_data(1).unwrap().artist, "Luz");
+
+    state.invoke_select_year(2023);
+    receive();
+    assert_eq!(state.get_plays(), 1);
+    assert_eq!(state.get_songs().row_data(0).unwrap().name, "Snow");
+    state.invoke_select_year(2022);
+    receive();
+    assert_eq!(state.get_plays(), 0);
+    assert_eq!(state.get_minutes(), 0);
+    assert_eq!(state.get_songs().row_count(), 0);
+    assert_eq!(state.get_artists().row_count(), 0);
+    assert!(!state.get_loading() && !state.get_failed());
+    state.invoke_select_year(0);
+    receive();
+    assert_eq!(state.get_plays(), 5);
+    nav.invoke_back();
+    assert_eq!(nav.get_screen(), Screen::Listen);
+    ui.global::<HistoryState>().invoke_clear();
+    receive();
+    assert_eq!(state.get_plays(), 0);
+    assert_eq!(state.get_artists().row_count(), 0);
+    controller.submit(Job::Shutdown);
+    handle.join().unwrap();
+}
 
 #[test]
 fn discovery_uses_library_rows_and_refreshes_after_play_remove_and_clear() {
