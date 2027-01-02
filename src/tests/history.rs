@@ -13,6 +13,49 @@ fn play(name: &str) -> Command {
 }
 
 #[test]
+fn discovery_tracks_pending_plays_but_never_private_or_cleared_plays() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("music.sqlite3");
+    let load = || local_player(Output::default(), dir.path().join("covers"), &file);
+    let mut player = load();
+    let songs = ["one.wav", "two.wav", "three.wav"].map(|name| dir.path().join(name));
+    for path in &songs {
+        fs::write(path, []).unwrap();
+    }
+    player.request_scan(ScanRequest::Add(songs.to_vec()));
+    let result = player.take_scan().unwrap().run(|_, _, _| {});
+    player.finish_scan(result).unwrap();
+    assert_eq!(player.library().tracks.recently_added().len(), 3);
+    let [one, two, three] = songs.map(TrackId::Local);
+    let play_id = |id: &TrackId| Command::PlayAt {
+        track: Track::from_id(id.clone()).into(),
+        position: Duration::ZERO,
+    };
+    player.execute(play_id(&one)).unwrap();
+    let picks = player.history_picks(1).unwrap();
+    assert_eq!(picks.longest_unplayed, std::slice::from_ref(&one));
+    assert!(picks.rediscover.is_empty());
+    player.set_history_recording(false).unwrap();
+    player.execute(play_id(&two)).unwrap();
+    player.set_history_recording(true).unwrap();
+    player.save_session().unwrap();
+    assert_eq!(
+        load().history_picks(1).unwrap().longest_unplayed,
+        std::slice::from_ref(&one)
+    );
+    player.execute(play_id(&three)).unwrap();
+    let picks = player.history_picks(1).unwrap();
+    assert_eq!(picks.longest_unplayed.len(), 2);
+    assert!(picks.longest_unplayed.contains(&one));
+    assert!(picks.longest_unplayed.contains(&three));
+
+    // An external clear must invalidate both cached counts and unsaved starts.
+    load().clear_history().unwrap();
+    assert!(player.history_picks(1).unwrap().longest_unplayed.is_empty());
+    assert_eq!(player.library().tracks.recently_added().len(), 3);
+}
+
+#[test]
 fn clearing_history_also_covers_an_already_audible_gapless_successor() {
     let output = Output::default();
     let boundary = output.boundary.clone();

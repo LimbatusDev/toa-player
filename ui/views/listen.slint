@@ -1,9 +1,60 @@
 import { Theme } from "../theme.slint";
 import { Nav } from "../navigation.slint";
-import { Album, Music, Sources, Action, SourceAction } from "../music.slint";
+import { Album, Music, SongRef, Sources, Action, SourceAction } from "../music.slint";
 import { Cover } from "../components/art.slint";
-import { Heading, PillButton, Pressable, ScrollPane, SectionTitle } from "../components/controls.slint";
+import { Heading, LinkButton, PillButton, Pressable, ScrollPane, SectionTitle } from "../components/controls.slint";
 import { AlbumGrid } from "../components/album-grid.slint";
+import { CoverRow } from "../components/songs.slint";
+
+component DiscoverySection inherits VerticalLayout {
+    in property <string> title;
+    in property <[SongRef]> songs;
+    in property <length> available;
+    property <bool> expanded;
+    property <int> count: expanded ? songs.length : min(6, songs.length);
+    property <int> columns: available >= 1080px ? 3 : available >= 660px ? 2 : 1;
+    property <length> gap: 28px;
+    property <length> cell: (available - (columns - 1) * gap) / columns;
+
+    padding-top: 30px;
+    spacing: 6px;
+    HorizontalLayout {
+        spacing: 10px;
+        height: 32px;
+        SectionTitle {
+            text: root.title;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.songs.length;
+            color: Theme.muted;
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+        }
+        if root.songs.length > 6: LinkButton {
+            height: 32px;
+            text: root.expanded ? @tr("Show less") : @tr("SearchView" => "See all");
+            text-color: Theme.muted;
+            accessible-expandable: true;
+            accessible-expanded: root.expanded;
+            clicked => { root.expanded = !root.expanded; }
+        }
+    }
+    Rectangle {
+        height: ceil(root.count / root.columns) * 64px;
+        for i in root.count: CoverRow {
+            x: mod(i, root.columns) * (root.cell + root.gap);
+            y: floor(i / root.columns) * self.height;
+            width: root.cell;
+            songs: root.songs;
+            order: i;
+            standalone-album: true;
+            show-artist: true;
+            quick-queue: true;
+            play => { Music.play-songs(root.songs, i); }
+        }
+    }
+}
 
 export component ListenView inherits Rectangle {
     property <int> index: Music.recently-played.length > 0 ? Music.recently-played[0] : 0;
@@ -95,6 +146,21 @@ export component ListenView inherits Rectangle {
             }
         }
 
+        if Music.rediscover.length > 0: DiscoverySection {
+            title: @tr("Rediscover");
+            songs: Music.rediscover;
+            available: pane.content-width;
+        }
+        if Music.recently-added.length > 0: DiscoverySection {
+            title: @tr("Recently Added");
+            songs: Music.recently-added;
+            available: pane.content-width;
+        }
+        if Music.longest-unplayed.length > 0: DiscoverySection {
+            title: @tr("Haven’t Played in a While");
+            songs: Music.longest-unplayed;
+            available: pane.content-width;
+        }
         Rectangle { height: 40px; }
         if Music.library-albums.length > 0: SectionTitle {
             text: Music.recently-played.length > 0 ? @tr("Played recently") : @tr("Albums");

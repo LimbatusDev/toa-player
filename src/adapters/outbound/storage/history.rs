@@ -1,9 +1,9 @@
-use std::time::Duration;
+use std::{collections::HashMap, time::Duration};
 
 use rusqlite::{Connection, Transaction, params};
 use toa_core::{
-    application::{HISTORY_PAGE_SIZE, HistoryQuery, Listen},
-    domain::{PlaybackOrigin, StorageError},
+    application::{HISTORY_PAGE_SIZE, HistoryQuery, Listen, SongPlays},
+    domain::{PlaybackOrigin, StorageError, TrackId},
     ports::outbound::HistoryStore,
 };
 
@@ -90,6 +90,29 @@ impl HistoryStore for Database {
         })?;
         self.history_revision = revision;
         Ok(enabled)
+    }
+
+    fn song_plays(&self) -> Result<HashMap<TrackId, SongPlays>, StorageError> {
+        // Local keys are blobs; remote catalog keys are text. The same local
+        // file can have separate music and podcast plays.
+        self.connection
+            .prepare(
+                "SELECT path, count(*), max(started_at) FROM listening_history
+                 WHERE from_podcasts = 0 AND typeof(path) = 'blob' GROUP BY path",
+            )
+            .map_err(storage_error)?
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, Key>(0)?.0,
+                    SongPlays {
+                        count: row.get::<_, i64>(1)? as u64,
+                        last_played: row.get(2)?,
+                    },
+                ))
+            })
+            .map_err(storage_error)?
+            .collect::<rusqlite::Result<_>>()
+            .map_err(storage_error)
     }
 
     fn listens(&self, query: &HistoryQuery) -> Result<Vec<Listen>, StorageError> {

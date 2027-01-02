@@ -5,7 +5,7 @@ use std::{cell::LazyCell, path::PathBuf, rc::Rc, sync::Arc};
 
 use slint::{ComponentHandle, Model, ModelExt, ModelRc, VecModel};
 use toa_core::{
-    application::Library,
+    application::{HistoryPicks, Library},
     domain::{Track, TrackId},
 };
 
@@ -219,6 +219,9 @@ impl Catalog {
             self.browser.invalidate();
             music.set_library_albums(ModelRc::new(self.index.library_albums));
             music.set_library_songs(song_model(self.index.songs()));
+            music.set_recently_added(self.library_songs(&library.tracks.recently_added()));
+            // Discovery rows, like search results, belong to this catalog only.
+            self.history_picks(&music, HistoryPicks::default());
             ui.global::<super::Sources>()
                 .set_folders(folder_model(&self.index.folders));
             self.update_browse(ui);
@@ -308,6 +311,19 @@ impl Catalog {
 
     pub fn recent(&self, music: &Music, library: &Library) {
         music.set_recently_played(album_model(self.index.recent(library)));
+    }
+
+    fn library_songs(&self, ids: &[TrackId]) -> ModelRc<SongRef> {
+        song_model(
+            ids.iter()
+                .filter_map(|id| self.index.song(id))
+                .filter(|song| song.album < self.index.library_albums),
+        )
+    }
+
+    pub fn history_picks(&self, music: &Music, picks: HistoryPicks) {
+        music.set_rediscover(self.library_songs(&picks.rediscover));
+        music.set_longest_unplayed(self.library_songs(&picks.longest_unplayed));
     }
 
     pub fn liked(&self, song: &SongRef) -> bool {

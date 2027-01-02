@@ -249,6 +249,9 @@ export global Music {
     callback open-search-episode(int);
     in property <bool> search-pending;
     in property <[int]> recently-played;
+    in property <[SongRef]> recently-added;
+    in property <[SongRef]> rediscover;
+    in property <[SongRef]> longest-unplayed;
     in property <[int]> suggestions;
     in property <[int]> artist-releases;
     in property <int> artist-cover: -1;

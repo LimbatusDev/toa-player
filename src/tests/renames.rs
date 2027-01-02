@@ -56,6 +56,10 @@ fn renaming_a_song_preserves_references_across_restarts() {
     )
     .unwrap();
     let mut player = load();
+    assert_eq!(
+        player.history_picks(1).unwrap().longest_unplayed,
+        std::slice::from_ref(&player.queue()[0].id)
+    );
     player.request_scan(ScanRequest::Rescan);
     let result = player.take_scan().unwrap().run(|_, _, _| {});
     assert!(player.finish_scan(result).is_err());
@@ -67,6 +71,10 @@ fn renaming_a_song_preserves_references_across_restarts() {
     let result = player.take_scan().unwrap().run(|_, _, _| {});
     player.finish_scan(result).unwrap();
     let id = TrackId::Local(new.clone());
+    assert_eq!(
+        player.history_picks(1).unwrap().longest_unplayed,
+        std::slice::from_ref(&id)
+    );
     for player in [&player, &load()] {
         let library = player.library();
         assert_eq!(library.tracks[0].added_at, Some(123));

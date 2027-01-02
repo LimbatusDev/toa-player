@@ -1,3 +1,4 @@
+mod discovery;
 mod history;
 mod library;
 mod playback;
@@ -6,6 +7,7 @@ mod queue;
 mod session;
 mod sources;
 
+pub use discovery::{HistoryPicks, SongPlays};
 pub use history::{HISTORY_PAGE_SIZE, HistoryCursor, HistoryPage, HistoryQuery, Listen};
 pub use library::{Library, LibraryTracks};
 pub use playback::{Playback, PlaybackSnapshot};

@@ -196,6 +196,7 @@ export component TrackRow inherits SelectableRow {
 export component CoverRow inherits SelectableRow {
     in property <bool> show-artist;
     in property <bool> show-filename;
+    in property <bool> quick-queue;
     in property <length> art-size: 42px;
     callback play();
 
@@ -235,10 +236,21 @@ export component CoverRow inherits SelectableRow {
                 overflow: elide;
             }
         }
-        Text {
+        if !root.quick-queue: Text {
             text: root.info.duration;
             color: Theme.muted;
             vertical-alignment: center;
+        }
+        if root.quick-queue: VerticalLayout {
+            alignment: center;
+            IconButton {
+                icon: IconName.add;
+                size: 32px;
+                icon-size: 18px;
+                hover-fill: Theme.line;
+                label: @tr("PlayRow" => "Add {} to queue", root.info.title);
+                clicked => { Music.enqueue(root.song, false); }
+            }
         }
         VerticalLayout {
             alignment: center;

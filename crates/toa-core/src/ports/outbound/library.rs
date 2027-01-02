@@ -9,7 +9,7 @@ use std::{
 };
 
 use crate::{
-    application::{CatalogOptions, Checkpoint, HistoryQuery, Library, Listen, Session},
+    application::{CatalogOptions, Checkpoint, HistoryQuery, Library, Listen, Session, SongPlays},
     domain::{FileStamp, PlaybackError, ProviderError, SourceId, StorageError, Track, TrackId},
 };
 
@@ -223,6 +223,8 @@ pub trait HistoryStore {
     fn clear_history(&mut self) -> Result<bool, StorageError>;
     /// Newest first, including one extra row to detect another page.
     fn listens(&self, query: &HistoryQuery) -> Result<Vec<Listen>, StorageError>;
+    /// All recorded local music starts, grouped by file across history pages.
+    fn song_plays(&self) -> Result<HashMap<TrackId, SongPlays>, StorageError>;
 }
 
 pub trait PlaylistStore {

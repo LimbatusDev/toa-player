@@ -68,6 +68,7 @@ enum Event {
         u64,
         Result<toa_core::application::HistoryPage, toa_core::domain::StorageError>,
     ),
+    HistoryPicks(Result<toa_core::application::HistoryPicks, toa_core::domain::StorageError>),
     Indexed(SearchIndex),
     Podcast(podcasts::PodcastEvent),
     Error(DesktopError),
@@ -94,6 +95,7 @@ struct Controller {
     drops: linux::Drops,
     catalog: RefCell<Catalog>,
     history: RefCell<history::HistoryView>,
+    discovery_day: Cell<Option<i32>>,
     playlists: RefCell<playlists::Playlists>,
     podcasts: RefCell<podcasts::Podcasts>,
     lyrics: RefCell<lyrics::Lyrics>,
@@ -120,6 +122,7 @@ impl Controller {
             drops: linux::Drops::default(),
             catalog: RefCell::new(Catalog::default()),
             history: RefCell::default(),
+            discovery_day: Cell::default(),
             playlists: RefCell::default(),
             podcasts: RefCell::new(podcasts),
             lyrics: RefCell::new(lyrics),
@@ -175,6 +178,16 @@ impl Controller {
             Event::Scan(scan) => self.scanned(scan),
             Event::Updated(snapshot, update) => self.render(snapshot, update),
             Event::History(request, result) => self.show_history(request, result),
+            Event::HistoryPicks(result) => {
+                let picks = result.unwrap_or_else(|error| {
+                    eprintln!("Could not load music discovery: {error}");
+                    self.discovery_day.set(None);
+                    Default::default()
+                });
+                self.catalog
+                    .borrow()
+                    .history_picks(&self.ui().global::<Music>(), picks);
+            }
             Event::Indexed(index) => self.catalog.borrow_mut().indexed(&self.ui(), index),
             Event::Podcast(event) => self.handle_podcast_event(event),
             Event::Error(error) => show_error(error.message(&self.ui())),

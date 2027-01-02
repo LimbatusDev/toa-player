@@ -107,6 +107,17 @@ impl Controller {
         if rebuild {
             catalog.rebuild(ui, library, queue);
         }
+        if update.history_recording.is_some() || update.history_cleared {
+            catalog.history_picks(&ui.global::<Music>(), Default::default());
+        }
+        if library_changed
+            || update.play_changed
+            || update.history_recording.is_some()
+            || update.history_cleared
+        {
+            self.discovery_day.set(None);
+            self.refresh_discovery(ui);
+        }
         rebuild
     }
 

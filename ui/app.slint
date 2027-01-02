@@ -103,6 +103,7 @@ export component AppWindow inherits Window {
     callback language-changed(int);
     callback tick();
     callback refresh-position();
+    callback refresh-discovery();
     callback spectrum-frame(bool);
     callback pump();
     callback drag-window();
@@ -141,6 +142,17 @@ export component AppWindow inherits Window {
         interval: root.near-end ? 40ms : 250ms;
         running: Music.playing;
         triggered => { root.tick(); }
+    }
+
+    out property <bool> listen-visible: root.content-visible && !Music.compact
+        && Nav.screen == Screen.listen && !Nav.player-open && Nav.onboarding-step < 0;
+    changed listen-visible => {
+        if root.listen-visible { root.refresh-discovery(); }
+    }
+    Timer {
+        interval: 60s;
+        running: root.listen-visible;
+        triggered => { root.refresh-discovery(); }
     }
 
     property <bool> output-picker-visible: Settings.supports-device-selection

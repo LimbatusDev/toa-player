@@ -24,6 +24,7 @@ pub(super) enum Job {
     Tick,
     RefreshPosition,
     History(u64, HistoryQuery),
+    HistoryPicks(i32),
     RecordHistory(bool),
     ClearHistory,
     Playlist(String, PlaylistEdit),
@@ -180,6 +181,10 @@ impl Job {
             Job::RefreshPosition => Ok(()),
             Job::History(request, query) => {
                 sender.send(Event::History(request, player.listening_history(&query)));
+                return None;
+            }
+            Job::HistoryPicks(day) => {
+                sender.send(Event::HistoryPicks(player.history_picks(day)));
                 return None;
             }
             Job::RecordHistory(enabled) => {

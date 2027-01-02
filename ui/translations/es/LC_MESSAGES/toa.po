@@ -678,6 +678,22 @@ msgctxt "ListenView"
 msgid "Played recently"
 msgstr "Sonó hace poco"
 
+msgctxt "ListenView"
+msgid "Rediscover"
+msgstr "Redescubre"
+
+msgctxt "ListenView"
+msgid "Recently Added"
+msgstr "Añadidas recientemente"
+
+msgctxt "ListenView"
+msgid "Haven’t Played in a While"
+msgstr "Hace tiempo que no las escuchas"
+
+msgctxt "DiscoverySection"
+msgid "Show less"
+msgstr "Ver menos"
+
 msgctxt "HistoryView"
 msgid "Listening history"
 msgstr "Historial de escucha"

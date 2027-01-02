@@ -3,6 +3,114 @@ use super::{playback::playing_queue, *};
 use toa_core::{application::HISTORY_PAGE_SIZE, ports::inbound::Command};
 
 #[test]
+fn discovery_uses_library_rows_and_refreshes_after_play_remove_and_clear() {
+    use slint::platform::PointerEventButton::Left;
+    use std::sync::Arc;
+    use toa_core::{domain::Track, ports::outbound::MusicStore};
+
+    let ui = test_window();
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("music.sqlite3");
+    let mut store = Database::open(&file).unwrap();
+    let tracks: Vec<_> = [
+        "Dawn", "Dusk", "Rain", "Fog", "Snow", "Wind", "Sun", "Clouds",
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(i, title)| {
+        Arc::new(Track {
+            title: title.into(),
+            artist: "Ana".into(),
+            album: "Sky".into(),
+            added_at: Some(i as i64),
+            number: Some(i as u32 + 1),
+            ..Track::from_path(format!("{title}.wav").into())
+        })
+    })
+    .collect();
+    store
+        .update_library(&[], &tracks, &Default::default(), &Default::default())
+        .unwrap();
+    // Dawn has three old music starts and one recent podcast start using the
+    // same file. Dusk was played once, before Dawn's last music start.
+    rusqlite::Connection::open(&file).unwrap().execute_batch(
+        "WITH plays(title, podcast, started) AS (VALUES
+            ('Dawn', 0, 1), ('Dawn', 0, 2), ('Dawn', 0, 3),
+            ('Dawn', 1, unixepoch()), ('Dusk', 0, 2))
+         INSERT INTO listening_history
+            (path, from_podcasts, title, artist, title_search, artist_search, started_at, listened_ms)
+         SELECT path, podcast, title, artist, lower(title), lower(artist), started, 1000
+         FROM tracks JOIN plays USING (title);"
+    ).unwrap();
+    let player = Player::load(
+        playback::EndedOutput,
+        LocalFiles(cached_tags(dir.path().into())),
+        store,
+    )
+    .unwrap();
+    let (controller, work, rx) = test_controller(&ui, &player);
+    let handle = worker::start(player, work, controller.sender.clone(), |_| {});
+    let music = ui.global::<Music>();
+    let receive_until = |done: fn(&Event) -> bool| loop {
+        let event = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        let received = done(&event);
+        controller.handle(event);
+        if received {
+            break;
+        }
+    };
+    let receive_picks = || receive_until(|event| matches!(event, Event::HistoryPicks(Ok(_))));
+    ui.global::<Nav>().set_onboarding_step(-1);
+    ui.show().unwrap();
+    ui.set_window_shown(true);
+    ui.window().set_size(slint::LogicalSize::new(960., 980.));
+    slint::platform::update_timers_and_animations();
+    receive_picks();
+    let first = |songs: slint::ModelRc<super::super::SongRef>| songs.row_data(0).unwrap();
+    assert_eq!(first(music.get_recently_added()).track, 7);
+    assert_eq!(first(music.get_rediscover()).track, 0);
+    assert_eq!(first(music.get_longest_unplayed()).track, 1);
+    ui.window().take_snapshot().unwrap();
+    mock_elapsed_time(Duration::from_millis(500));
+    slint::platform::update_timers_and_animations();
+    let click = |x, y| {
+        ui.window().take_snapshot().unwrap();
+        let position = slint::LogicalPosition::new(x, y);
+        ui.window()
+            .dispatch_event(WindowEvent::PointerMoved { position });
+        ui.window().dispatch_event(WindowEvent::PointerPressed {
+            position,
+            button: Left,
+        });
+        ui.window().dispatch_event(WindowEvent::PointerReleased {
+            position,
+            button: Left,
+        });
+    };
+    click(900., 544.); // See all
+    click(497., 789.); // Queue the seventh addition, Dusk
+    receive_until(|event| matches!(event, Event::Updated(..)));
+    assert_eq!(first(music.get_up_next()).track, 1);
+    click(250., 465.); // Play Dawn from Rediscover
+    receive_picks();
+    assert_eq!(ui.get_track(), "Dawn");
+    assert_eq!(music.get_rediscover().row_count(), 0);
+    controller.submit(Job::RemoveTracks {
+        tracks: vec![tracks[1].id.clone()],
+        exclude: true,
+    });
+    receive_picks();
+    assert_eq!(music.get_longest_unplayed().row_count(), 1);
+    assert_eq!(music.get_recently_added().row_count(), 7);
+    ui.global::<HistoryState>().invoke_clear();
+    receive_picks();
+    assert_eq!(music.get_longest_unplayed().row_count(), 0);
+    assert_eq!(music.get_recently_added().row_count(), 7);
+    controller.submit(Job::Shutdown);
+    handle.join().unwrap();
+}
+
+#[test]
 fn listening_history_filters_and_replays_the_selected_occurrence() {
     let ui = test_window();
     let mut player = playing_queue(&["Río.wav", "Cielo.wav", "Río.wav"]);

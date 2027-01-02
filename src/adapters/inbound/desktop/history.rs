@@ -1,7 +1,7 @@
 use std::{rc::Rc, sync::Arc, time::Duration};
 
-use chrono::{Local, NaiveDate, TimeZone};
-use slint::ComponentHandle;
+use chrono::{Datelike, Local, NaiveDate, TimeZone};
+use slint::{ComponentHandle, Model};
 use toa_core::{
     application::{HistoryCursor, HistoryPage, HistoryQuery, Listen},
     domain::{PlaybackStatus, StorageError, Track},
@@ -9,8 +9,8 @@ use toa_core::{
 };
 
 use super::{
-    AppWindow, Controller, HistoryRow, HistoryState, Job, Nav, Screen, Update, catalog::model,
-    format_time, show_error,
+    AppWindow, Controller, HistoryRow, HistoryState, Job, Music, Nav, Screen, Update,
+    catalog::model, format_time, show_error,
 };
 
 #[derive(Default)]
@@ -60,7 +60,19 @@ fn query(state: &HistoryState, before: Option<HistoryCursor>) -> Result<HistoryQ
 }
 
 impl Controller {
+    pub(super) fn refresh_discovery(&self, ui: &AppWindow) {
+        if !ui.get_listen_visible() || ui.global::<Music>().get_recently_added().row_count() == 0 {
+            return;
+        }
+        let day = Local::now().num_days_from_ce();
+        if self.discovery_day.replace(Some(day)) != Some(day) {
+            self.submit(Job::HistoryPicks(day));
+        }
+    }
+
     pub(super) fn bind_history(self: &Rc<Self>, ui: &AppWindow, recording: bool) {
+        let c = self.clone();
+        ui.on_refresh_discovery(move || c.refresh_discovery(&c.ui()));
         let state = ui.global::<HistoryState>();
         state.set_recording(recording);
         let c = self.clone();

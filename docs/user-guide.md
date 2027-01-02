@@ -115,6 +115,22 @@ individual songs or Shift-click to select a range. Right-click the selection
 to play it, queue it, add it to a playlist or update favorites. For one song,
 **Properties** shows its tags and path. **Show in folder** opens its location.
 
+## Discover music in your library
+
+**Listen** shows up to 20 local songs in each section. Select **See all** to
+expand a section. Click a song’s cover to start playing the section from that
+song, or choose **+** to add just that song to the queue.
+
+- **Recently Added** lists the newest additions first, even before your first
+  play. Rescanning a folder keeps the original dates.
+- **Rediscover** rotates daily among songs you’ve played at least three times
+  and haven’t played in the last 14 days.
+- **Haven’t Played in a While** lists songs by their last play, oldest first.
+  A single recorded play is enough.
+
+These selections work offline. The last two sections appear when there are
+matching plays in your listening history. Podcast plays don’t count.
+
 ## Find something you played
 
 Open **Listen → Listening history** to see each play, including repeats, grouped
@@ -123,9 +139,10 @@ both dates are included. Use **Play** or **+** to listen again or add a result
 to the queue. Listening time excludes pauses and sections skipped by seeking.
 
 Recording is on by default and works offline. Turn off **Record listening
-history** to pause updates to history and **Played recently**. Turning it back
-on starts with the next play. **Clear history** asks for confirmation and
-removes both lists. It keeps your music files, favorites and playlists.
+history** to keep new plays out of history, **Played recently** and discovery.
+Turning it back on starts with the next play. **Clear history** asks for
+confirmation and removes recorded plays and the selections based on them.
+It keeps **Recently Added**, your music files, favorites and playlists.
 
 ## Manage the queue and favorites
 
