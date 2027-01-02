@@ -136,6 +136,20 @@ impl Podcasts {
         }
     }
 
+    fn search_episodes(&mut self, ui: &AppWindow, query: &str) {
+        self.episode_search_generation = self.episode_search_generation.wrapping_add(1);
+        let generation = self.episode_search_generation;
+        let normalized = catalog::normalize(query.trim());
+        self.episode_search_matches.clear();
+        ui.global::<Music>().set_search_episodes(Default::default());
+        if !ui.global::<Settings>().get_podcasts_enabled() || normalized.is_empty() {
+            return;
+        }
+        let include_private = matches!(self.feed_load, FeedLoad::Loaded);
+        self.storage
+            .submit(Job::SearchEpisodes(generation, normalized, include_private));
+    }
+
     fn selected_podcast(&self) -> Option<&Podcast> {
         self.selected_index.and_then(|i| self.podcasts.get(i))
     }
@@ -160,19 +174,9 @@ impl Controller {
     }
 
     pub(super) fn search_podcast_episodes(&self, query: &str) {
-        let ui = self.ui();
-        let mut pod = self.podcasts.borrow_mut();
-        pod.episode_search_generation = pod.episode_search_generation.wrapping_add(1);
-        let generation = pod.episode_search_generation;
-        let normalized = catalog::normalize(query.trim());
-        if !ui.global::<Settings>().get_podcasts_enabled() || normalized.is_empty() {
-            pod.episode_search_matches.clear();
-            ui.global::<Music>().set_search_episodes(Default::default());
-            return;
-        }
-        let include_private = matches!(pod.feed_load, FeedLoad::Loaded);
-        pod.storage
-            .submit(Job::SearchEpisodes(generation, normalized, include_private));
+        self.podcasts
+            .borrow_mut()
+            .search_episodes(&self.ui(), query);
     }
 
     pub(super) fn open_search_episode(&self, index: i32) {

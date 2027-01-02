@@ -17,6 +17,12 @@ impl<A: AudioOutput> Playback<A> {
         self.prepared = None;
         self.cancelled = None;
         self.queue.current = Some(index);
+        // Consume only the occurrence that opened successfully, including
+        // the first item of a multi-selection started from the queue menu.
+        if !self.queue.tracks[index].queue_start.is_zero() {
+            let tracks = Arc::make_mut(&mut self.queue.tracks);
+            Arc::make_mut(&mut tracks[index]).queue_start = Duration::ZERO;
+        }
         self.info.duration = self.output.duration().or(self.queue.tracks[index].duration);
         self.info.play_id += 1;
         self.fade_failed = false;
@@ -107,11 +113,6 @@ impl<A: AudioOutput> Playback<A> {
                 self.output.play(&path, self.info.volume, position)?;
             } else {
                 self.output.crossfade(&path, self.info.volume, fade)?;
-            }
-            // A failed open can be retried. A repeat starts at the beginning.
-            if !track.queue_start.is_zero() {
-                let tracks = Arc::make_mut(&mut self.queue.tracks);
-                Arc::make_mut(&mut tracks[index]).queue_start = Duration::ZERO;
             }
             self.begin_play(index, position);
             self.info.state = PlaybackState::Playing;

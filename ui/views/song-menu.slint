@@ -63,7 +63,7 @@ export component SongMenu inherits MenuOverlay {
             Rectangle { height: 1px; background: Theme.line; }
             MenuItem {
                 label: @tr("PlaylistsView" => "Play");
-                clicked => { Music.play-songs(Selection.songs, 0); Selection.menu-open = false; }
+                clicked => { Selection.play(); Selection.menu-open = false; }
             }
             if root.single && !root.in-queue: MenuItem {
                 label: @tr("QueueButtons" => "Play next");

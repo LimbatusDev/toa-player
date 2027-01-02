@@ -493,3 +493,36 @@ fn metadata_cache_tracks_reader_order_and_configuration_across_restarts() {
         assert_eq!(player.library().tracks[0].title, a);
     }
 }
+
+#[test]
+fn an_explicit_open_plays_an_excluded_file_without_restoring_it_to_the_library() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("music.sqlite3");
+    let load = || local_player(Output::default(), dir.path().join("covers"), &db);
+    let file = dir.path().join("show.opus");
+    fs::write(&file, include_bytes!("fixtures/tone.opus")).unwrap();
+    let scan = |player: &mut dyn PlayerControls, request| {
+        player.request_scan(request);
+        let result = player.take_scan().unwrap().run(|_, _, _| {});
+        player.finish_scan(result).unwrap();
+    };
+    let mut player = load();
+    scan(&mut player, ScanRequest::Add(vec![dir.path().into()]));
+    let id = TrackId::Local(file.clone());
+    player.remove_tracks(vec![id.clone()], true).unwrap();
+    drop(player);
+
+    let mut player = load();
+    scan(&mut player, ScanRequest::Open(vec![dir.path().into()]));
+    assert_eq!(player.status().state, PlaybackState::Stopped);
+    scan(&mut player, ScanRequest::Open(vec![file]));
+    assert_eq!(player.status().state, PlaybackState::Playing);
+    let track = player.status().track.unwrap();
+    assert_eq!(track.id, id);
+    assert_eq!(track.title, "Pulse");
+    scan(&mut player, ScanRequest::Refresh);
+    assert!(player.library().tracks.is_empty());
+    let restored = load();
+    assert!(restored.library().excluded.contains(&id));
+    assert!(restored.library().tracks.is_empty());
+}

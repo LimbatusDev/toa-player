@@ -188,3 +188,29 @@ fn a_stalled_observer_does_not_block_controls_or_other_observers() {
     }
     player.shutdown().unwrap();
 }
+
+#[test]
+fn a_scanned_adts_track_fades_only_in_its_last_second() {
+    let dir = tempfile::tempdir().unwrap();
+    let output = Output::default();
+    let clock = output.position.clone();
+    let mut player = local_player(output, dir.path().join("covers"), Path::new(":memory:"));
+    let file = dir.path().join("first.aac");
+    fs::write(&file, include_bytes!("fixtures/vbr.aac")).unwrap();
+    player
+        .execute(Command::SetCrossfade(Duration::from_secs(1)))
+        .unwrap();
+    player.request_scan(ScanRequest::Open(vec![file]));
+    let result = player.take_scan().unwrap().run(|_, _, _| {});
+    player.finish_scan(result).unwrap();
+    let track = player.queue()[0].clone();
+    player.execute(Command::AppendQueue(vec![track])).unwrap();
+    let first = player.status().play_id;
+    // 95 AAC frames at 24 kHz end at 4.053 s, so the fade starts at 3.053 s.
+    clock.set(Duration::from_millis(2900));
+    player.tick().unwrap();
+    assert_eq!(player.status().play_id, first);
+    clock.set(Duration::from_millis(3100));
+    player.tick().unwrap();
+    assert_eq!(player.status().play_id, first + 1);
+}

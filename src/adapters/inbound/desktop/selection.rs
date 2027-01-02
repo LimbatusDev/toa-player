@@ -6,7 +6,9 @@ use toa_core::{
     ports::inbound::{Command, PlaylistEdit},
 };
 
-use super::{AppWindow, Catalog, Controller, Event, Job, Selection, SongRef, catalog::model};
+use super::{
+    AppWindow, Catalog, Controller, Event, Job, Nav, PlayerPane, Selection, SongRef, catalog::model,
+};
 
 pub(super) fn refresh_liked(selection: &Selection, catalog: &Catalog) {
     let songs = selection.get_songs();
@@ -63,14 +65,6 @@ impl Controller {
             c.submit(Job::Playlist(name.to_string(), edit));
         });
         let c = self.clone();
-        selection.on_enqueue(move || {
-            let tracks = c
-                .catalog
-                .borrow()
-                .tracks(c.ui().global::<Selection>().get_songs());
-            c.execute(Command::AppendQueue(tracks));
-        });
-        let c = self.clone();
         selection.on_reveal(move |song| {
             let catalog = c.catalog.borrow();
             let Some(path) = catalog.track(song).and_then(|track| track.local_path()) else {
@@ -125,6 +119,52 @@ impl Controller {
                 }
             });
         });
+    }
+
+    pub(super) fn play_selection(&self, enqueue: bool) {
+        let ui = self.ui();
+        let selection = ui.global::<Selection>();
+        let nav = ui.global::<Nav>();
+        let command = |tracks| {
+            if enqueue {
+                Command::AppendQueue(tracks)
+            } else {
+                Command::PlayTracks { tracks, start: 0 }
+            }
+        };
+        if !nav.get_player_open() || nav.get_pane() != PlayerPane::Queue {
+            self.execute(command(self.catalog.borrow().tracks(selection.get_songs())));
+            return;
+        }
+
+        // A song reference identifies a file, not its particular queue entry.
+        // Only the visible queue knows which occurrences are podcast downloads.
+        let Some(playback) = self.playback.visible() else {
+            return;
+        };
+        let status = playback.status();
+        let rows = selection.get_rows();
+        if rows.row_count() != status.upcoming.len() {
+            return;
+        }
+        let selected: Vec<_> = rows
+            .iter()
+            .enumerate()
+            .filter_map(|(i, selected)| selected.then_some(i))
+            .collect();
+        if selected.is_empty() {
+            return;
+        }
+        let action = match selected.as_slice() {
+            [row] if !enqueue => Command::PlayUpcoming(*row),
+            _ => command(
+                selected
+                    .into_iter()
+                    .map(|i| status.upcoming[i].clone())
+                    .collect(),
+            ),
+        };
+        self.submit(Job::Upcoming(status.revision, action));
     }
 
     fn select_song_list(&self, songs: Vec<SongRef>) {

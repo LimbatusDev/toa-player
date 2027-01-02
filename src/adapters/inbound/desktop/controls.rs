@@ -1,4 +1,4 @@
-use super::{Action, AppWindow, Controller, Music, worker::Job};
+use super::{Action, AppWindow, Controller, Music, Selection, worker::Job};
 use slint::ComponentHandle;
 use std::{rc::Rc, time::Duration};
 use toa_core::ports::inbound::Command;
@@ -129,6 +129,11 @@ impl Controller {
                 start: song.track as usize,
             });
         });
+        let selection = ui.global::<Selection>();
+        let c = self.clone();
+        selection.on_play(move || c.play_selection(false));
+        let c = self.clone();
+        selection.on_enqueue(move || c.play_selection(true));
         let c = self.clone();
         music.on_play_songs(move |songs, index| {
             let tracks = c.catalog.borrow().tracks(songs);

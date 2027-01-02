@@ -145,6 +145,9 @@ impl Podcasts {
         state.set_subscribing(self.subscribing);
         self.sync_search_results_ui(&state);
         super::super::browse::refresh_search_extras(ui);
+        // Episode matches also hold indices into this list. Invalidate pending
+        // replies and re-run the query even when Search is off screen.
+        self.search_episodes(ui, &ui.global::<super::Nav>().get_query());
     }
 
     pub(super) fn sync_podcast_rows(&self, state: &PodcastState<'_>) {
