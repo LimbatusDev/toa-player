@@ -177,6 +177,26 @@ with the same name stays intact.
 paths. Other files use absolute paths, which may include your username.
 Check the file before sharing it.
 
+### Smart playlists
+
+Choose **Playlists → New smart playlist**, enter a name and set one or more
+rules. A song must match every rule you set. Leave unused fields blank.
+
+- **90s Rock:** Enter `Rock` under **Genre is**, `1990` under **From year**
+  and `1999` under **To year**. Both years are included. Genre matches the
+  whole tag, ignoring case and accents.
+- **Never Played:** Turn on **Never played**. Only recorded music plays
+  count. Clearing history makes these songs eligible again.
+- **Favorites from Last Month:** Turn on **Added to favorites last month**.
+  This includes only current favorites marked during the previous calendar
+  month in your local time. Older favorites without a saved date qualify for
+  **In favorites** alone.
+
+Choose **Edit rules** to rename the list or change its rules. Toa updates
+matches as your library, favorites, listening history and calendar change.
+**Play**, **Add to queue** and **Export M3U…** use the current matches.
+Later changes leave the queue, exported files and manual playlists intact.
+
 ## Follow synchronized lyrics
 
 Open **Now playing → Lyrics**. Toa highlights the current line. Select a line
