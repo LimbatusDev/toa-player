@@ -88,6 +88,7 @@ fn another_instance_cannot_restore_cleared_plays_or_overwrite_new_durations() {
     let mut first = load(output);
     first.execute(play("old")).unwrap();
     first.save_session().unwrap();
+    let pending_stats = first.prepare_statistics(i64::MIN..i64::MAX).unwrap();
     clock.set(Duration::from_secs(18));
     first.execute(play("pending")).unwrap();
 
@@ -95,6 +96,10 @@ fn another_instance_cannot_restore_cleared_plays_or_overwrite_new_durations() {
     other.clear_history().unwrap();
     other.execute(play("new")).unwrap();
     other.save_session().unwrap();
+    // The new play can reuse the old row ID before the background read starts.
+    let stats = pending_stats().unwrap();
+    assert_eq!(stats.songs[0].title, "new");
+    assert_eq!(stats.active, None);
     first.save_session().unwrap();
     let mut restored = load(Output::default());
     let page = restored.listening_history(&Default::default()).unwrap();

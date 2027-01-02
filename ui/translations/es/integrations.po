@@ -1,0 +1,159 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Toa\n"
+"PO-Revision-Date: 2026-12-22 15:34-0300\n"
+"Last-Translator: OpenAI\n"
+"Language-Team: Spanish\n"
+"Language: es\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgctxt "Integrations"
+msgid "Offline mode is on. Turn it off to connect or resume sharing."
+msgstr "El modo sin conexión está activo. Desactívalo para conectar o reanudar el envío de actividad."
+
+msgctxt "Integrations"
+msgid "Your profile can show what you play and when."
+msgstr "Tu perfil puede mostrar qué oyes y cuándo."
+
+msgctxt "Integrations"
+msgid "Your history may appear in public datasets (CC0)."
+msgstr "Tu historial puede hacerse público (CC0)."
+
+msgctxt "Integrations"
+msgid "Show what’s playing in your status."
+msgstr "Muestra en tu estado lo que suena."
+
+msgctxt "Integrations"
+msgid "What these integrations share"
+msgstr "Qué datos comparten estas integraciones"
+
+msgctxt "Integrations"
+msgid "Song details"
+msgstr "Datos de las canciones"
+
+msgctxt "Integrations"
+msgid "Toa shares the current song only if it has title and artist tags. Last.fm and ListenBrainz also receive listening times, album and duration when available."
+msgstr "Toa comparte la canción actual solo si tiene etiquetas de título y artista. Last.fm y ListenBrainz también reciben la hora de escucha, el álbum y la duración cuando están disponibles."
+
+msgctxt "Integrations"
+msgid "Discord activity"
+msgstr "Actividad en Discord"
+
+msgctxt "Integrations"
+msgid "Your activity settings control who can see the song, artist, album and playback progress."
+msgstr "Tus ajustes de actividad determinan quién puede ver la canción, el artista, el álbum y el progreso de reproducción."
+
+msgctxt "Integrations"
+msgid "Credentials and history"
+msgstr "Credenciales e historial"
+
+msgctxt "Integrations"
+msgid "Toa keeps account secrets in the system keyring and retries pending listens when online. Disconnecting clears pending listens for that service. The service keeps the history it already received."
+msgstr "Toa guarda las claves en el llavero del sistema y reintenta los envíos pendientes cuando hay conexión. Al desconectar un servicio, Toa borra sus envíos pendientes. El servicio conserva el historial que ya recibió."
+
+msgctxt "ServiceRow"
+msgid "Sharing paused in offline mode."
+msgstr "Envío de actividad en pausa por el modo sin conexión."
+
+msgctxt "ServiceRow"
+msgid "Connected"
+msgstr "Conectado"
+
+msgctxt "ServiceRow"
+msgid "Connected as {}"
+msgstr "Sesión de {}"
+
+msgctxt "ServiceRow"
+msgid "Offline. Saved listens will be retried."
+msgstr "Sin conexión. Se reintentará el envío de las escuchas guardadas."
+
+msgctxt "ServiceRow"
+msgid "Waiting for Discord. Check the desktop app and ID."
+msgstr "Esperando a Discord. Revisa la app de escritorio y el ID."
+
+msgctxt "ServiceRow"
+msgid "Check your credentials and try again."
+msgstr "Revisa tus credenciales y vuelve a intentarlo."
+
+msgctxt "ServiceRow"
+msgid "Could not connect. Check your network and try again."
+msgstr "No se pudo conectar. Revisa la red y vuelve a intentarlo."
+
+msgctxt "ServiceRow"
+msgid "Cannot access the system keyring. Unlock it and restart Toa."
+msgstr "No se pudo acceder al llavero del sistema. Desbloquéalo y reinicia Toa."
+
+msgctxt "ServiceRow"
+msgid "Cannot access integration settings."
+msgstr "No se pudo acceder a los ajustes de integración."
+
+msgctxt "ServiceRow"
+msgid "Storage error. Sharing paused until you restart Toa or reconnect."
+msgstr "Error de almacenamiento. Toa dejará de compartir tu actividad hasta que reinicies la aplicación o vuelvas a conectar el servicio."
+
+msgctxt "ServiceRow"
+msgid "Sharing stopped, but Toa could not save the change. Retry Disconnect before restarting Toa."
+msgstr "Toa dejó de compartir tu actividad, pero no pudo guardar el cambio. Vuelve a pulsar Desconectar antes de reiniciar Toa."
+
+msgctxt "ServiceRow"
+msgid "Access expired. Disconnect and reconnect to authorize again."
+msgstr "El acceso caducó. Desconecta el servicio y vuelve a conectarlo."
+
+msgctxt "ServiceRow"
+msgid "Allow access in your browser, then confirm here."
+msgstr "Autoriza el acceso en el navegador y confírmalo aquí."
+
+msgctxt "ServiceRow"
+msgid "Connecting…"
+msgstr "Conectando…"
+
+msgctxt "ServiceRow"
+msgid "Disconnect"
+msgstr "Desconectar"
+
+msgctxt "ServiceRow"
+msgid "Cancel"
+msgstr "Cancelar"
+
+msgctxt "ServiceRow"
+msgid "Set up"
+msgstr "Configurar"
+
+msgctxt "ServiceRow"
+msgid "Confirm access"
+msgstr "Confirmar acceso"
+
+msgctxt "Credentials"
+msgid "Discord application ID"
+msgstr "ID de aplicación de Discord"
+
+msgctxt "Credentials"
+msgid "Last.fm API key"
+msgstr "Clave de API de Last.fm"
+
+msgctxt "Credentials"
+msgid "ListenBrainz user token"
+msgstr "Token de usuario de ListenBrainz"
+
+msgctxt "Credentials"
+msgid "Last.fm shared secret"
+msgstr "Secreto compartido de Last.fm"
+
+msgctxt "Credentials"
+msgid "Open developer portal"
+msgstr "Portal de desarrolladores"
+
+msgctxt "Credentials"
+msgid "Get token"
+msgstr "Obtener token"
+
+msgctxt "Credentials"
+msgid "Get API key"
+msgstr "Obtener clave de API"
+
+msgctxt "Credentials"
+msgid "Connect"
+msgstr "Conectar"

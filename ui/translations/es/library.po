@@ -1,0 +1,329 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Toa\n"
+"PO-Revision-Date: 2026-12-22 15:34-0300\n"
+"Last-Translator: OpenAI\n"
+"Language-Team: Spanish\n"
+"Language: es\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgctxt "LibraryView"
+msgid "Add folder…"
+msgstr "Añadir carpeta…"
+
+msgctxt "LibraryView"
+msgid "Rescan"
+msgstr "Volver a escanear"
+
+msgctxt "LibraryView"
+msgid "Scanning… {} songs"
+msgstr "Buscando… {} canciones"
+
+msgctxt "LibraryView"
+msgid "Add a folder or drop music here."
+msgstr "Añade una carpeta o arrastra música aquí."
+
+msgctxt "LibraryView"
+msgid "Library"
+msgstr "Biblioteca"
+
+msgctxt "LibraryView"
+msgid "Albums"
+msgstr "Discos"
+
+msgctxt "LibraryView"
+msgid "Songs"
+msgstr "Canciones"
+
+msgctxt "LibraryView"
+msgid "Folders"
+msgstr "Carpetas"
+
+msgctxt "LibraryView"
+msgid "{} selected"
+msgstr "{} seleccionadas"
+
+msgctxt "LibraryView"
+msgid "No results found"
+msgstr "No se encontraron resultados"
+
+msgctxt "LibraryView"
+msgid "Genres"
+msgstr "Géneros"
+
+msgctxt "LibraryView"
+msgid "No artists found"
+msgstr "No se encontraron artistas"
+
+msgctxt "LibraryView"
+msgid "No genres found"
+msgstr "No se encontraron géneros"
+
+msgctxt "FolderPane"
+msgid "Up"
+msgstr "Subir"
+
+msgctxt "FolderPane"
+msgid "No music in this folder."
+msgstr "No hay música en esta carpeta."
+
+msgctxt "AlbumView"
+msgid "Album cover"
+msgstr "Portada del disco"
+
+msgctxt "AlbumView"
+msgid "Play"
+msgstr "Reproducir"
+
+msgctxt "AlbumView"
+msgid "Shuffle"
+msgstr "Aleatorio"
+
+msgctxt "AlbumView"
+msgid "Back"
+msgstr "Volver"
+
+msgctxt "AlbumView"
+msgid "Keep listening"
+msgstr "Para seguir escuchando"
+
+msgctxt "AlbumView"
+msgid "Search in album…"
+msgstr "Buscar en el disco…"
+
+msgctxt "ArtistView"
+msgid "{n} album"
+msgid_plural "{n} albums"
+msgstr[0] "{n} álbum"
+msgstr[1] "{n} álbumes"
+
+msgctxt "ArtistView"
+msgid "Songs"
+msgstr "Canciones"
+
+msgctxt "ArtistView"
+msgid "Artist image"
+msgstr "Imagen del artista"
+
+msgctxt "ArtistView"
+msgid "Play"
+msgstr "Reproducir"
+
+msgctxt "ArtistView"
+msgid "Following"
+msgstr "Siguiendo"
+
+msgctxt "ArtistView"
+msgid "Follow"
+msgstr "Seguir"
+
+msgctxt "ArtistView"
+msgid "Back"
+msgstr "Volver"
+
+msgctxt "ArtistView"
+msgid "Most played"
+msgstr "Lo más escuchado"
+
+msgctxt "ArtistView"
+msgid "Discography"
+msgstr "Discografía"
+
+msgctxt "ArtistView"
+msgid "Search in artist…"
+msgstr "Buscar en el artista…"
+
+msgctxt "FavoritesView"
+msgid "Artists"
+msgstr "Artistas"
+
+msgctxt "FavoritesView"
+msgid "Artists you follow will appear here."
+msgstr "Aquí aparecerán los artistas que sigas."
+
+msgctxt "FavoritesView"
+msgid "Use the heart in the player to save songs here."
+msgstr "Pulsa el corazón del reproductor para guardar canciones aquí."
+
+msgctxt "SearchView"
+msgid "Searching…"
+msgstr "Buscando…"
+
+msgctxt "SearchView"
+msgid "No songs found"
+msgstr "No se encontraron canciones"
+
+msgctxt "SearchView"
+msgid "Songs"
+msgstr "Canciones"
+
+msgctxt "SearchView"
+msgid "Search"
+msgstr "Buscar"
+
+msgctxt "SearchView"
+msgid "Search for a song, album or artist"
+msgstr "Buscar canción, disco o artista"
+
+msgctxt "SearchView"
+msgid "Song, album or artist"
+msgstr "Canción, disco o artista"
+
+msgctxt "SearchView"
+msgid "All"
+msgstr "Todo"
+
+msgctxt "SearchView"
+msgid "See all"
+msgstr "Ver todos"
+
+msgctxt "SearchView"
+msgid "Songs, albums, artists, playlists or podcasts"
+msgstr "Canciones, discos, artistas, listas o podcasts"
+
+msgctxt "SearchView"
+msgid "Songs, albums, artists or playlists"
+msgstr "Canciones, discos, artistas o listas"
+
+msgctxt "SearchView"
+msgid "Search songs, albums, artists, playlists or podcasts"
+msgstr "Buscar canciones, discos, artistas, listas o podcasts"
+
+msgctxt "SearchView"
+msgid "Search songs, albums, artists or playlists"
+msgstr "Buscar canciones, discos, artistas o listas"
+
+msgctxt "SearchView"
+msgid "Episodes"
+msgstr "Episodios"
+
+msgctxt "SongTable"
+msgid "Song"
+msgstr "Canción"
+
+msgctxt "SongTable"
+msgid "Artist"
+msgstr "Artista"
+
+msgctxt "SongTable"
+msgid "Album"
+msgstr "Disco"
+
+msgctxt "SongTable"
+msgid "Duration"
+msgstr "Duración"
+
+msgctxt "SongFilters"
+msgid "Sort by"
+msgstr "Ordenar por"
+
+msgctxt "SongFilters"
+msgid "Default"
+msgstr "Inicial"
+
+msgctxt "SongFilters"
+msgid "Title"
+msgstr "Título"
+
+msgctxt "SongFilters"
+msgid "Year"
+msgstr "Año"
+
+msgctxt "SongFilters"
+msgid "Genre"
+msgstr "Género"
+
+msgctxt "SongFilters"
+msgid "Sort ascending"
+msgstr "Orden ascendente"
+
+msgctxt "SongFilters"
+msgid "Sort descending"
+msgstr "Orden descendente"
+
+msgctxt "SongFilters"
+msgid "Filter by"
+msgstr "Filtrar por"
+
+msgctxt "SongFilters"
+msgid "All fields"
+msgstr "Todos los campos"
+
+msgctxt "SongFilters"
+msgid "Search…"
+msgstr "Buscar…"
+
+msgctxt "SongFilters"
+msgid "Clear search"
+msgstr "Borrar búsqueda"
+
+msgctxt "SongMenu"
+msgid "Add to playlist…"
+msgstr "Añadir a una lista…"
+
+msgctxt "SongMenu"
+msgid "Add to favorites"
+msgstr "Añadir a favoritos"
+
+msgctxt "SongMenu"
+msgid "Remove from favorites"
+msgstr "Quitar de favoritos"
+
+msgctxt "SongMenu"
+msgid "Properties"
+msgstr "Propiedades"
+
+msgctxt "SongMenu"
+msgid "Show in folder"
+msgstr "Mostrar en carpeta"
+
+msgctxt "SongMenu"
+msgid "Close"
+msgstr "Cerrar"
+
+msgctxt "SongMenu"
+msgid "Track number"
+msgstr "N.º de pista"
+
+msgctxt "SongMenu"
+msgid "Location"
+msgstr "Ubicación"
+
+msgctxt "SongMenu"
+msgid "Remove from library…"
+msgstr "Eliminar de la biblioteca…"
+
+msgctxt "SongMenu"
+msgid "Remove from library"
+msgstr "Eliminar de la biblioteca"
+
+msgctxt "SongMenu"
+msgid "You can remove it from your Toa library only, or also move the audio files to the Trash."
+msgstr "Puedes quitarla solo de tu biblioteca de Toa o también mover los archivos de audio a la Papelera."
+
+msgctxt "SongMenu"
+msgid "This will hide it from your Toa library."
+msgstr "Esto la ocultará de tu biblioteca de Toa."
+
+msgctxt "SongMenu"
+msgid "Library only"
+msgstr "Solo biblioteca"
+
+msgctxt "SongMenu"
+msgid "Move to Trash"
+msgstr "Mover a la Papelera"
+
+msgctxt "MoreButton"
+msgid "More options"
+msgstr "Más opciones"
+
+msgctxt "QueueButtons"
+msgid "Play next"
+msgstr "Reproducir a continuación"
+
+msgctxt "QueueButtons"
+msgid "Add to queue"
+msgstr "Añadir a la cola"

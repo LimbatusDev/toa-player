@@ -1,0 +1,139 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Toa\n"
+"PO-Revision-Date: 2026-12-22 15:34-0300\n"
+"Last-Translator: OpenAI\n"
+"Language-Team: Spanish\n"
+"Language: es\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgctxt "PlaylistsView"
+msgid "Playlist name"
+msgstr "Nombre de la lista"
+
+msgctxt "PlaylistsView"
+msgid "Create"
+msgstr "Crear"
+
+msgctxt "PlaylistsView"
+msgid "Rename"
+msgstr "Renombrar"
+
+msgctxt "PlaylistsView"
+msgid "Delete"
+msgstr "Eliminar"
+
+msgctxt "PlaylistsView"
+msgid "Confirm deletion"
+msgstr "Confirmar eliminación"
+
+msgctxt "PlaylistsView"
+msgid "Add song"
+msgstr "Añadir canción"
+
+msgctxt "PlaylistsView"
+msgid "Add queue"
+msgstr "Añadir cola"
+
+msgctxt "PlaylistsView"
+msgid "Play"
+msgstr "Reproducir"
+
+msgctxt "PlaylistsView"
+msgid "Remove from playlist"
+msgstr "Quitar de la lista"
+
+msgctxt "PlaylistsView"
+msgid "Create a playlist to save songs here."
+msgstr "Crea una lista para guardar canciones aquí."
+
+msgctxt "PlaylistsView"
+msgid "Add the current song or the entire queue."
+msgstr "Añade la canción actual o la cola completa."
+
+msgctxt "PlaylistsView"
+msgid "Import M3U…"
+msgstr "Importar M3U…"
+
+msgctxt "PlaylistsView"
+msgid "Export M3U…"
+msgstr "Exportar M3U…"
+
+msgctxt "PlaylistsView"
+msgid "Last import skipped {} unavailable or unsupported entries."
+msgstr "La última importación omitió {} entradas no disponibles o incompatibles."
+
+msgctxt "PlaylistsView"
+msgid "New playlist"
+msgstr "Nueva lista"
+
+msgctxt "PlaylistsView"
+msgid "New smart playlist"
+msgstr "Nueva lista inteligente"
+
+msgctxt "PlaylistsView"
+msgid "Edit rules"
+msgstr "Editar reglas"
+
+msgctxt "PlaylistsView"
+msgid "No songs match these rules."
+msgstr "Ninguna canción cumple estas reglas."
+
+msgctxt "PlaylistsView"
+msgid "Rename…"
+msgstr "Renombrar…"
+
+msgctxt "PlaylistsView"
+msgid "Delete…"
+msgstr "Eliminar…"
+
+msgctxt "PlaylistsView"
+msgid "Delete playlist"
+msgstr "Eliminar lista"
+
+msgctxt "PlaylistsView"
+msgid "This removes the playlist only; your songs stay in the library."
+msgstr "Esto solo elimina la lista; tus canciones siguen en la biblioteca."
+
+msgctxt "PlaylistRow"
+msgid "Smart playlist"
+msgstr "Lista inteligente"
+
+msgctxt "SmartPlaylistEditor"
+msgid "Edit smart playlist"
+msgstr "Editar lista inteligente"
+
+msgctxt "SmartPlaylistEditor"
+msgid "Songs must match all the rules you set."
+msgstr "Las canciones deben cumplir todas las reglas que elijas."
+
+msgctxt "SmartPlaylistEditor"
+msgid "Genre is"
+msgstr "El género es"
+
+msgctxt "SmartPlaylistEditor"
+msgid "From year"
+msgstr "Desde el año"
+
+msgctxt "SmartPlaylistEditor"
+msgid "To year"
+msgstr "Hasta el año"
+
+msgctxt "SmartPlaylistEditor"
+msgid "Never played"
+msgstr "Nunca reproducida"
+
+msgctxt "SmartPlaylistEditor"
+msgid "In favorites"
+msgstr "En favoritos"
+
+msgctxt "SmartPlaylistEditor"
+msgid "Added to favorites last month"
+msgstr "Añadida a favoritos el mes pasado"
+
+msgctxt "SmartPlaylistEditor"
+msgid "Save"
+msgstr "Guardar"

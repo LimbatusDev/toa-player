@@ -1,0 +1,111 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Toa\n"
+"PO-Revision-Date: 2026-12-22 15:34-0300\n"
+"Last-Translator: OpenAI\n"
+"Language-Team: Spanish\n"
+"Language: es\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgctxt "SourceSettings"
+msgid "Reconnect {}"
+msgstr "Reconectar {}"
+
+msgctxt "SourceSettings"
+msgid "Library backup"
+msgstr "Copia de seguridad de la biblioteca"
+
+msgctxt "SourceSettings"
+msgid "Save your catalog, folder paths, playlists, favorites, followed artists and listening history. Back up your audio files separately. Account credentials are excluded."
+msgstr "Guarda el catálogo, las rutas de las carpetas, las listas, los favoritos, los artistas seguidos y el historial de reproducción. Haz una copia de los archivos de audio por separado. Se excluyen las credenciales de tus cuentas."
+
+msgctxt "SourceSettings"
+msgid "Backup saved."
+msgstr "Copia de seguridad guardada."
+
+msgctxt "SourceSettings"
+msgid "Library restored. Reconnect any folders that have moved, then rescan to refresh artwork."
+msgstr "Biblioteca restaurada. Reconecta las carpetas que hayas movido y vuelve a buscar para actualizar las portadas."
+
+msgctxt "SourceSettings"
+msgid "Folder reconnected."
+msgstr "Carpeta reconectada."
+
+msgctxt "BackupDialog"
+msgid "Reconnect this folder?"
+msgstr "¿Reconectar esta carpeta?"
+
+msgctxt "BackupDialog"
+msgid "Update all library references to the new location? Keep the same filenames and subfolders. No files will be moved."
+msgstr "¿Actualizar todas las referencias de la biblioteca a la nueva ubicación? Conserva los nombres de archivo y las subcarpetas. No se moverá ningún archivo."
+
+msgctxt "BackupDialog"
+msgid "Saving backup…"
+msgstr "Guardando la copia de seguridad…"
+
+msgctxt "BackupDialog"
+msgid "Checking backup…"
+msgstr "Comprobando la copia de seguridad…"
+
+msgctxt "BackupDialog"
+msgid "Restoring library…"
+msgstr "Restaurando la biblioteca…"
+
+msgctxt "BackupDialog"
+msgid "Reconnecting folder…"
+msgstr "Reconectando la carpeta…"
+
+msgctxt "BackupDialog"
+msgid "Replace your library?"
+msgstr "¿Reemplazar tu biblioteca?"
+
+msgctxt "BackupDialog"
+msgid "Backup contents"
+msgstr "Contenido de la copia de seguridad"
+
+msgctxt "BackupDialog"
+msgid "Songs: {}   Folders: {}   Playlists: {}"
+msgstr "Canciones: {}   Carpetas: {}   Listas: {}"
+
+msgctxt "BackupDialog"
+msgid "Favorites: {}   Followed artists: {}   Plays: {}"
+msgstr "Favoritos: {}   Artistas seguidos: {}   Reproducciones: {}"
+
+msgctxt "BackupDialog"
+msgid "This replaces your catalog, music folders, playlists, favorites, followed artists and listening history. Playback will stop and the queue will be cleared. Your music files and accounts stay unchanged."
+msgstr "Se reemplazarán el catálogo, las carpetas de música, las listas, los favoritos, los artistas seguidos y el historial de reproducción. Se detendrá la reproducción y se vaciará la cola. Se conservarán tus archivos de música y tus cuentas."
+
+msgctxt "BackupDialog"
+msgid "Replace library"
+msgstr "Reemplazar biblioteca"
+
+msgctxt "Backup"
+msgid "Back up library"
+msgstr "Crear copia de seguridad"
+
+msgctxt "Backup"
+msgid "Restore library"
+msgstr "Restaurar biblioteca"
+
+msgctxt "Backup"
+msgid "Reconnect"
+msgstr "Reconectar"
+
+msgctxt "Backup"
+msgid "Toa could not read this backup. Check that it is a complete, compatible Toa backup. Your library is unchanged."
+msgstr "Toa no pudo leer esta copia de seguridad. Comprueba que sea una copia de Toa completa y compatible. Tu biblioteca sigue intacta."
+
+msgctxt "Backup"
+msgid "Could not reconnect the folder. Choose an accessible folder that does not conflict with another music folder."
+msgstr "No se pudo reconectar la carpeta. Elige una carpeta accesible que no entre en conflicto con otra carpeta de música."
+
+msgctxt "Backup"
+msgid "Could not save the backup: {}"
+msgstr "No se pudo guardar la copia de seguridad: {}"
+
+msgctxt "Backup"
+msgid "Could not restore the backup. Your library is unchanged: {}"
+msgstr "No se pudo restaurar la copia de seguridad. Tu biblioteca sigue intacta: {}"

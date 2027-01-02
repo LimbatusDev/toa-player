@@ -1,0 +1,223 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Toa\n"
+"PO-Revision-Date: 2026-12-22 15:34-0300\n"
+"Last-Translator: OpenAI\n"
+"Language-Team: Spanish\n"
+"Language: es\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgctxt "ListenView"
+msgid "Scanning… {} songs"
+msgstr "Buscando… {} canciones"
+
+msgctxt "ListenView"
+msgid "Add a folder or drop music here."
+msgstr "Añade una carpeta o arrastra música aquí."
+
+msgctxt "ListenView"
+msgid "Add folder…"
+msgstr "Añadir carpeta…"
+
+msgctxt "ListenView"
+msgid "{n} song"
+msgid_plural "{n} songs"
+msgstr[0] "{n} canción"
+msgstr[1] "{n} canciones"
+
+msgctxt "ListenView"
+msgid "Albums"
+msgstr "Álbumes"
+
+msgctxt "ListenView"
+msgid "Listen"
+msgstr "Escuchar"
+
+msgctxt "ListenView"
+msgid "Open the album {}"
+msgstr "Abrir el disco {}"
+
+msgctxt "ListenView"
+msgid "Play"
+msgstr "Reproducir"
+
+msgctxt "ListenView"
+msgid "View album"
+msgstr "Ver el disco"
+
+msgctxt "ListenView"
+msgid "Played recently"
+msgstr "Sonó hace poco"
+
+msgctxt "ListenView"
+msgid "Rediscover"
+msgstr "Redescubre"
+
+msgctxt "ListenView"
+msgid "Recently Added"
+msgstr "Añadidas recientemente"
+
+msgctxt "ListenView"
+msgid "Haven’t Played in a While"
+msgstr "Hace tiempo que no las escuchas"
+
+msgctxt "DiscoverySection"
+msgid "Show less"
+msgstr "Ver menos"
+
+msgctxt "HistoryView"
+msgid "Listening history"
+msgstr "Historial de escucha"
+
+msgctxt "HistoryView"
+msgid "Record listening history"
+msgstr "Guardar historial de escucha"
+
+msgctxt "HistoryView"
+msgid "Saved on this device."
+msgstr "Se guarda en este equipo."
+
+msgctxt "HistoryView"
+msgid "Off. Turn on to record the next play."
+msgstr "Desactivado. Actívalo para guardar la próxima reproducción."
+
+msgctxt "HistoryView"
+msgid "Clear history"
+msgstr "Borrar historial"
+
+msgctxt "HistoryView"
+msgid "Reset filters"
+msgstr "Quitar filtros"
+
+msgctxt "HistoryView"
+msgid "From (YYYY-MM-DD)"
+msgstr "Desde (AAAA-MM-DD)"
+
+msgctxt "HistoryView"
+msgid "To (YYYY-MM-DD)"
+msgstr "Hasta (AAAA-MM-DD)"
+
+msgctxt "HistoryView"
+msgid "Enter valid dates in YYYY-MM-DD order, with the start on or before the end."
+msgstr "Usa el formato AAAA-MM-DD. La fecha de inicio debe ser anterior o igual a la fecha final."
+
+msgctxt "HistoryView"
+msgid "No plays match these filters."
+msgstr "Ninguna reproducción coincide con estos filtros."
+
+msgctxt "HistoryView"
+msgid "No listening history yet."
+msgstr "Aún no hay reproducciones en el historial."
+
+msgctxt "HistoryView"
+msgid "Newer"
+msgstr "Más recientes"
+
+msgctxt "HistoryView"
+msgid "Older"
+msgstr "Anteriores"
+
+msgctxt "HistoryView"
+msgid "Page {}"
+msgstr "Página {}"
+
+msgctxt "ClearHistoryDialog"
+msgid "Clear listening history?"
+msgstr "¿Borrar el historial de escucha?"
+
+msgctxt "ClearHistoryDialog"
+msgid "All plays, statistics and recently played albums"
+msgstr "Las reproducciones, estadísticas y discos recientes"
+
+msgctxt "ClearHistoryDialog"
+msgid "This cannot be undone. Your files, favorites and playlists will stay as they are."
+msgstr "Esta acción no se puede deshacer. Se conservarán tus archivos, favoritos y listas."
+
+msgctxt "PlayRow"
+msgid "Unknown artist"
+msgstr "Artista desconocido"
+
+msgctxt "PlayRow"
+msgid "Listened: {}"
+msgstr "Tiempo de escucha: {}"
+
+msgctxt "PlayRow"
+msgid "Play {}"
+msgstr "Reproducir {}"
+
+msgctxt "PlayRow"
+msgid "Add {} to queue"
+msgstr "Añadir {} a la cola"
+
+msgctxt "StatisticsView"
+msgid "Statistics"
+msgstr "Estadísticas"
+
+msgctxt "StatisticsView"
+msgid "Previous year"
+msgstr "Año anterior"
+
+msgctxt "StatisticsView"
+msgid "Next year"
+msgstr "Año siguiente"
+
+msgctxt "StatisticsView"
+msgid "All time"
+msgstr "Todo el historial"
+
+msgctxt "StatisticsView"
+msgid "Yearly recap"
+msgstr "Resumen anual"
+
+msgctxt "StatisticsView"
+msgid "Listening history is off. Only earlier plays are shown."
+msgstr "El historial de escucha está desactivado. Solo se muestran las reproducciones anteriores."
+
+msgctxt "StatisticsView"
+msgid "Minutes listened"
+msgstr "Minutos de escucha"
+
+msgctxt "StatisticsView"
+msgid "Total plays"
+msgstr "Reproducciones totales"
+
+msgctxt "StatisticsView"
+msgid "Top artists"
+msgstr "Artistas más escuchados"
+
+msgctxt "StatisticsView"
+msgid "Most-played songs"
+msgstr "Canciones más escuchadas"
+
+msgctxt "StatisticsView"
+msgid "Loading statistics…"
+msgstr "Cargando estadísticas…"
+
+msgctxt "StatisticsView"
+msgid "Could not load statistics."
+msgstr "No se pudieron cargar las estadísticas."
+
+msgctxt "StatisticsView"
+msgid "No music plays recorded in {}."
+msgstr "No hay reproducciones de música registradas en {}."
+
+msgctxt "StatisticsView"
+msgid "No music plays recorded yet."
+msgstr "Aún no hay reproducciones de música registradas."
+
+msgctxt "StatisticsView"
+msgid "Try again"
+msgstr "Volver a intentar"
+
+msgctxt "Ranking"
+msgid "No artist tags found."
+msgstr "No se encontraron etiquetas de artista."
+
+msgctxt "Ranking"
+msgid "{n} play"
+msgid_plural "{n} plays"
+msgstr[0] "{n} reproducción"
+msgstr[1] "{n} reproducciones"
