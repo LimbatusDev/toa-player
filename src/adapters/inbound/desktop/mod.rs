@@ -1,6 +1,7 @@
 mod appearance;
 mod artwork;
 mod audio_settings;
+mod backup;
 mod browse;
 mod catalog;
 mod controls;
@@ -56,6 +57,7 @@ enum Event {
     #[cfg(target_os = "linux")]
     PollDrops,
     Scan(Scan),
+    Backup(Result<backup::Outcome, toa_core::domain::StorageError>),
     Lyrics(TrackId, Lyrics),
     OnlineLyrics(u64, Result<LyricsText, LookupError>),
     Imported(ImportedPlaylist),
@@ -151,6 +153,7 @@ impl Controller {
         );
         Self::show_catalogs(ui, player.catalog_settings());
         controller.bind_catalogs(ui);
+        controller.bind_backup(ui);
         controller.bind_navigation(ui);
         controller.bind_history(ui, player.history_recording());
         controller
@@ -176,7 +179,15 @@ impl Controller {
             }
             Event::Imported(list) => self.imported(list),
             Event::Scan(scan) => self.scanned(scan),
-            Event::Updated(snapshot, update) => self.render(snapshot, update),
+            Event::Backup(result) => self.backup_result(result),
+            Event::Updated(snapshot, mut update) => {
+                // Keep the dialog up until actions will target the new library.
+                let backup = update.backup.take();
+                self.render(snapshot, update);
+                if let Some(outcome) = backup {
+                    self.backup_result(Ok(outcome));
+                }
+            }
             Event::History(request, result) => self.show_history(request, result),
             Event::HistoryPicks(result) => {
                 let picks = result.unwrap_or_else(|error| {

@@ -15,7 +15,7 @@ use toa_core::{
     ports::inbound::{Command, PlayerControls, PlayerView, PlaylistEdit, ScanError, ScanRequest},
 };
 
-use super::{DesktopError, Event, Sender, scan::Scan};
+use super::{DesktopError, Event, Sender, backup::Outcome, scan::Scan};
 
 pub(super) enum Job {
     Execute(Command),
@@ -35,6 +35,10 @@ pub(super) enum Job {
     Favorite(TrackId),
     Favorites(Vec<TrackId>, bool),
     Follow(String),
+    BackUp(PathBuf),
+    PreviewRestore(PathBuf),
+    ConfirmRestore(bool),
+    Reconnect(PathBuf, PathBuf),
     RemoveFolder(PathBuf),
     RemoveTracks { tracks: Vec<TrackId>, exclude: bool },
     Catalog(SourceId, CatalogChange),
@@ -298,6 +302,41 @@ impl Job {
             Job::Follow(artist) => player
                 .toggle_following(&artist)
                 .map_err(DesktopError::Storage),
+            Job::BackUp(path) => {
+                sender.send(Event::Backup(
+                    player.back_up_library(&path).map(|()| Outcome::Saved),
+                ));
+                return None;
+            }
+            Job::PreviewRestore(path) => {
+                sender.send(Event::Backup(
+                    player.preview_restore(&path).map(Outcome::Preview),
+                ));
+                return None;
+            }
+            Job::ConfirmRestore(false) => {
+                player.cancel_restore();
+                return None;
+            }
+            Job::ConfirmRestore(true) => {
+                if let Err(error) = player.restore_library() {
+                    sender.send(Event::Backup(Err(error)));
+                    return None;
+                }
+                update.catalogs = Some(player.catalog_settings());
+                update.history_cleared = true;
+                update.backup = Some(Outcome::Restored);
+                schedule.after_playback(player);
+                Ok(())
+            }
+            Job::Reconnect(old, new) => {
+                if let Err(error) = player.reconnect_folder(&old, &new) {
+                    sender.send(Event::Backup(Err(error)));
+                    return None;
+                }
+                update.backup = Some(Outcome::Reconnected);
+                Ok(())
+            }
             Job::RemoveFolder(folder) => {
                 player.remove_folder(&folder).map_err(DesktopError::Storage)
             }

@@ -1,6 +1,7 @@
 import { Theme, ThemeMode } from "../theme.slint";
 import { Nav } from "../navigation.slint";
 import { Sources, SourceAction } from "../music.slint";
+import { Backup } from "settings-sources.slint";
 import { Waves } from "../components/waves.slint";
 import { Cover } from "../components/art.slint";
 import { Logo, BrandMark, Wordmark } from "../components/brand.slint";
@@ -262,11 +263,18 @@ export component OnboardingView inherits Rectangle {
             Rectangle { height: 34px; }
             HorizontalLayout {
                 alignment: center;
+                spacing: 12px;
                 PillButton {
                     text: @tr("Get started");
                     primary: true;
                     large: true;
                     clicked => { Nav.onboarding-step = 1; }
+                }
+                PillButton {
+                    text: Backup.restore-label;
+                    large: true;
+                    enabled: !Backup.busy;
+                    clicked => { Backup.open(); }
                 }
             }
         }

@@ -6,14 +6,30 @@ use std::{
 
 use rusqlite::{Connection, Result, Transaction, params};
 use toa_core::{
-    application::Library,
-    domain::{Track, TrackId},
+    application::{CatalogOptions, Library},
+    domain::{SourceId, Track, TrackId},
 };
 
 use super::{
     mapping::{Key, StoredPath, encode, local_key, tracks},
     playlists,
 };
+
+pub(super) fn catalogs(db: &Connection) -> Result<HashMap<SourceId, Option<CatalogOptions>>> {
+    db.prepare("SELECT source, name, enabled, timeout_seconds FROM catalogs")?
+        .query_map([], |row| {
+            let options = match row.get(1)? {
+                Some(name) => Some(CatalogOptions {
+                    name,
+                    enabled: row.get(2)?,
+                    timeout: std::time::Duration::from_secs(u64::from(row.get::<_, u32>(3)?)),
+                }),
+                None => None,
+            };
+            Ok((SourceId(row.get(0)?), options))
+        })?
+        .collect()
+}
 
 pub(super) fn recent(db: &Connection) -> Result<Vec<TrackId>> {
     db.prepare("SELECT path FROM recent ORDER BY rowid")?
@@ -51,6 +67,60 @@ pub(super) fn read(db: &Connection) -> Result<Library> {
     Ok(library)
 }
 
+fn remap(
+    tx: &Transaction<'_>,
+    renamed: &HashMap<TrackId, TrackId>,
+    reconnect_to: Option<&Path>,
+) -> Result<()> {
+    if renamed.is_empty() {
+        return Ok(());
+    }
+    // A directory rename may affect thousands of entries. Scan each
+    // playlist and queue once, preserving row order and repetitions.
+    tx.execute_batch("CREATE TEMP TABLE renames(old BLOB PRIMARY KEY, new BLOB NOT NULL)")?;
+    {
+        let mut insert = tx.prepare("INSERT INTO renames VALUES (?,?)")?;
+        for (old, new) in renamed {
+            insert.execute(params![Key(old), Key(new)])?;
+        }
+    }
+    if let Some(destination) = reconnect_to {
+        // Do not merge independent records or carry over disk-specific identities.
+        if tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM renames WHERE new IN (SELECT path FROM tracks)
+                OR new IN (SELECT path FROM excluded) OR new IN (SELECT path FROM favorites))",
+            [],
+            |row| row.get::<_, bool>(0),
+        )? {
+            return Err(rusqlite::Error::InvalidPath(destination.into()));
+        }
+        tx.execute_batch(
+            "UPDATE tracks SET bytes=NULL, modified_ns=NULL, file_id=NULL WHERE path IN (SELECT old FROM renames);
+             UPDATE excluded SET path=renames.new FROM renames WHERE excluded.path=renames.old;"
+        )?;
+    }
+    for table in [
+        "tracks",
+        "favorites",
+        "playlist_entries",
+        "queue",
+        "recent",
+        "listening_history",
+    ] {
+        tx.execute(
+            &format!(
+                "UPDATE OR REPLACE {table} SET path = renames.new
+                 FROM renames WHERE {table}.path = renames.old"
+            ),
+            [],
+        )?;
+    }
+    tx.execute_batch(
+        "DELETE FROM recent WHERE rowid NOT IN (SELECT min(rowid) FROM recent GROUP BY path);
+         DROP TABLE renames;",
+    )
+}
+
 pub(super) fn update(
     tx: &Transaction<'_>,
     folders: &[PathBuf],
@@ -64,37 +134,7 @@ pub(super) fn update(
             [local_key(folder)],
         )?;
     }
-    if !renamed.is_empty() {
-        // A directory rename may affect thousands of entries. Scan each
-        // playlist and queue once, preserving row order and repetitions.
-        tx.execute_batch("CREATE TEMP TABLE renames(old BLOB PRIMARY KEY, new BLOB NOT NULL)")?;
-        {
-            let mut insert = tx.prepare("INSERT INTO renames VALUES (?,?)")?;
-            for (old, new) in renamed {
-                insert.execute(params![Key(old), Key(new)])?;
-            }
-        }
-        for table in [
-            "tracks",
-            "favorites",
-            "playlist_entries",
-            "queue",
-            "recent",
-            "listening_history",
-        ] {
-            tx.execute(
-                &format!(
-                    "UPDATE OR REPLACE {table} SET path = renames.new
-                     FROM renames WHERE {table}.path = renames.old"
-                ),
-                [],
-            )?;
-        }
-        tx.execute_batch(
-            "DELETE FROM recent WHERE rowid NOT IN (SELECT min(rowid) FROM recent GROUP BY path);
-             DROP TABLE renames;",
-        )?;
-    }
+    remap(tx, renamed, None)?;
     remove_tracks(tx, removed)?;
     let mut add = tx.prepare(
         "INSERT INTO tracks (path, title, artist, album, album_artist,
@@ -147,6 +187,60 @@ pub(super) fn remove_folder(
         [local_key(folder)],
     )?;
     remove_tracks(tx, removed)
+}
+
+/// A move across disks cannot rely on file identities. Build the map from
+/// persisted references, including offline songs and history-only entries.
+pub(super) fn reconnect(
+    tx: &Transaction<'_>,
+    old: &Path,
+    new: &Path,
+) -> Result<HashMap<TrackId, TrackId>> {
+    let folders = tx
+        .prepare("SELECT path FROM folders")?
+        .query_map([], |row| Ok(row.get::<_, StoredPath>(0)?.0))?
+        .collect::<Result<Vec<_>>>()?;
+    if !folders.iter().any(|folder| folder == old) {
+        return Err(rusqlite::Error::QueryReturnedNoRows);
+    }
+    for folder in folders {
+        if let Ok(relative) = folder.strip_prefix(old) {
+            if relative
+                .components()
+                .any(|part| !matches!(part, std::path::Component::Normal(_)))
+            {
+                return Err(rusqlite::Error::InvalidPath(folder));
+            }
+            tx.execute(
+                "UPDATE folders SET path=? WHERE CAST(path AS BLOB)=?",
+                params![local_key(&new.join(relative)), local_key(&folder)],
+            )?;
+        }
+    }
+    let mut renamed = HashMap::new();
+    let mut paths = tx.prepare(
+        "SELECT path FROM tracks UNION SELECT path FROM favorites
+         UNION SELECT path FROM playlist_entries UNION SELECT path FROM queue
+         UNION SELECT path FROM recent UNION SELECT path FROM listening_history
+         UNION SELECT path FROM excluded",
+    )?;
+    for id in paths.query_map([], |row| Ok(row.get::<_, Key>(0)?.0))? {
+        let id = id?;
+        if let Some(path) = id.local_path()
+            && let Ok(relative) = path.strip_prefix(old)
+        {
+            if relative
+                .components()
+                .any(|c| !matches!(c, std::path::Component::Normal(_)))
+            {
+                return Err(rusqlite::Error::InvalidPath(path.into()));
+            }
+            let target = TrackId::Local(new.join(relative));
+            renamed.insert(id, target);
+        }
+    }
+    remap(tx, &renamed, Some(new))?;
+    Ok(renamed)
 }
 
 pub(super) fn remove_tracks(tx: &Transaction<'_>, removed: &HashSet<TrackId>) -> Result<()> {

@@ -10,7 +10,8 @@ use std::{
 
 use crate::{
     application::{
-        CatalogOptions, Checkpoint, HistoryQuery, Library, Listen, Session, SmartRules, SongPlays,
+        BackupSummary, CatalogOptions, Checkpoint, HistoryQuery, Library, Listen, RestoredLibrary,
+        Session, SmartRules, SongPlays,
     },
     domain::{FileStamp, PlaybackError, ProviderError, SourceId, StorageError, Track, TrackId},
 };
@@ -176,6 +177,17 @@ impl PlaybackResolver for LocalResolver {
 /// Implementations load a consistent library and playback session together.
 pub trait MusicStore: PlaylistStore + PreferenceStore + SessionStore + HistoryStore {
     fn load(&self) -> Result<(Library, Session), StorageError>;
+    fn back_up_library(&self, path: &Path) -> Result<(), StorageError>;
+    fn preview_restore(&mut self, path: &Path) -> Result<BackupSummary, StorageError>;
+    fn cancel_restore(&mut self);
+    /// Consume the validated snapshot and replace the library atomically.
+    fn restore_library(&mut self) -> Result<RestoredLibrary, StorageError>;
+    /// Include references to tracks that aren't currently indexed.
+    fn reconnect_folder(
+        &mut self,
+        old: &Path,
+        new: &Path,
+    ) -> Result<HashMap<TrackId, TrackId>, StorageError>;
     /// None marks an explicitly removed instance, including after a restart.
     fn catalog_settings(&self) -> Result<HashMap<SourceId, Option<CatalogOptions>>, StorageError>;
     fn save_catalog(

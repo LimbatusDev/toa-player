@@ -8,6 +8,44 @@ use toa_core::domain::{Cover, FileStamp, Repeat, SourceId};
 use super::*;
 
 #[test]
+fn backup_validates_playlist_positions_even_when_the_checksum_is_correct() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive = dir.path().join("invalid.toa-backup");
+    let mut db = Database::open(Path::new(":memory:")).unwrap();
+    db.connection
+        .execute_batch(
+            "INSERT INTO playlists VALUES (1, 'Mix');
+         INSERT INTO playlist_entries VALUES (1, 2, x'61');",
+        )
+        .unwrap();
+    db.back_up_library(&archive).unwrap();
+    assert!(db.preview_restore(&archive).is_err());
+    assert!(db.restore_library().is_err());
+    assert_eq!(*db.load().unwrap().0.playlists["Mix"], [TrackId::from("a")]);
+}
+
+#[cfg(unix)]
+#[test]
+fn backup_keeps_non_unicode_paths_and_legacy_folder_names_losslessly() {
+    use std::{ffi::OsString, os::unix::ffi::OsStringExt};
+    let dir = tempfile::tempdir().unwrap();
+    let archive = dir.path().join("paths.toa-backup");
+    let mut db = Database::open(Path::new(":memory:")).unwrap();
+    db.connection
+        .execute("INSERT INTO folders VALUES ('/music')", [])
+        .unwrap();
+    let path = PathBuf::from(OsString::from_vec(b"/music/\xff.wav".to_vec()));
+    let track = Arc::new(Track::from_path(path.clone()));
+    db.update_library(&[], &[track], &Default::default(), &Default::default())
+        .unwrap();
+    db.back_up_library(&archive).unwrap();
+    db.preview_restore(&archive).unwrap();
+    let restored = db.restore_library().unwrap();
+    assert_eq!(restored.library.folders, [Path::new("/music")]);
+    assert_eq!(restored.library.tracks[0].id, TrackId::Local(path));
+}
+
+#[test]
 fn removing_library_tracks_preserves_remaining_playlist_occurrences_after_append() {
     use crate::{LocalFiles, RodioOutput, adapters::outbound::metadata::cached_tags};
     use toa_core::{

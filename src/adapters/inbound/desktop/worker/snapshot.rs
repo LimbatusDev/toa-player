@@ -19,6 +19,7 @@ pub enum QueueChange {
 
 #[derive(Default)]
 pub struct Update {
+    pub backup: Option<super::Outcome>,
     pub catalogs: Option<Vec<(SourceId, CatalogOptions)>>,
     pub change: QueueChange,
     pub radio_added: Option<usize>,

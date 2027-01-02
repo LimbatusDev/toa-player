@@ -100,6 +100,23 @@ deleted songs. It checks saved folders again at startup.
 Toa plays MP3, FLAC, WAV, M4A/AAC, Ogg Vorbis and Opus. Ogg Opus files work
 with either the `.opus` or `.ogg` extension.
 
+## Back up or move your library
+
+In **Settings → Sources**, choose **Back up library** and save the
+`.toa-backup` file. It includes the catalog, folder paths, playlists, favorites,
+followed artists and listening history. **Copy your audio files separately**,
+keeping filenames and subfolders intact. The backup is unencrypted. Keep it
+private and only restore files you trust.
+
+Choose **Restore library** on the welcome screen or in **Settings → Sources**.
+Review the counts before choosing **Replace library**. This replaces the
+current library and clears the playback queue. Your accounts, podcast
+subscriptions and history recording preference stay on this computer.
+
+If music has moved, choose **Reconnect** beside the old folder and select its
+new location. Do this before adding the new folder as a separate source.
+Choose **Rescan** to refresh tags and artwork.
+
 ## Find and select songs
 
 Use **Search** to find a song, album or artist as you type. In **Library**:
