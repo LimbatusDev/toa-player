@@ -202,17 +202,25 @@ pub trait MusicStore: PlaylistStore + PreferenceStore + SessionStore + HistorySt
     ) -> Result<(), StorageError>;
 }
 
+pub enum HistorySave {
+    /// Last persistent ID, or None for an empty batch.
+    Saved(Option<i64>),
+    /// Another instance cleared history or changed recording. Discard the
+    /// stale batch and use the recent list from the same transaction.
+    Reload { enabled: bool, recent: Vec<TrackId> },
+}
+
 pub trait SessionStore {
     /// Session, recent tracks, listens and queue changes commit together.
-    /// Return the last listen's persistent ID, or None for an empty batch.
-    fn save_session(&mut self, checkpoint: Checkpoint<'_>) -> Result<Option<i64>, StorageError>;
+    fn save_session(&mut self, checkpoint: Checkpoint<'_>) -> Result<HistorySave, StorageError>;
 }
 
 pub trait HistoryStore {
     fn history_recording(&self) -> Result<bool, StorageError>;
+    fn history_settings_changed(&self) -> Result<bool, StorageError>;
     fn set_history_recording(&mut self, enabled: bool) -> Result<(), StorageError>;
-    /// Delete both the per-play log and the distinct recent list atomically.
-    fn clear_history(&mut self) -> Result<(), StorageError>;
+    /// Delete both lists atomically and return the current recording preference.
+    fn clear_history(&mut self) -> Result<bool, StorageError>;
     /// Newest first, including one extra row to detect another page.
     fn listens(&self, query: &HistoryQuery) -> Result<Vec<Listen>, StorageError>;
 }

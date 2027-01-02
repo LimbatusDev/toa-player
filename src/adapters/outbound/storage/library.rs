@@ -15,6 +15,12 @@ use super::{
     playlists,
 };
 
+pub(super) fn recent(db: &Connection) -> Result<Vec<TrackId>> {
+    db.prepare("SELECT path FROM recent ORDER BY rowid")?
+        .query_map([], |row| Ok(row.get::<_, Key>(0)?.0))?
+        .collect()
+}
+
 pub(super) fn read(db: &Connection) -> Result<Library> {
     let mut library = Library {
         tracks: tracks(db)?.into(),
@@ -23,10 +29,7 @@ pub(super) fn read(db: &Connection) -> Result<Library> {
             .prepare("SELECT path FROM folders ORDER BY rowid")?
             .query_map([], |row| Ok(row.get::<_, StoredPath>(0)?.0))?
             .collect::<Result<_>>()?,
-        recent: db
-            .prepare("SELECT path FROM recent ORDER BY rowid")?
-            .query_map([], |row| Ok(row.get::<_, Key>(0)?.0))?
-            .collect::<Result<_>>()?,
+        recent: recent(db)?,
         favorites: db
             .prepare("SELECT path, favorited_at FROM favorites")?
             .query_map([], |row| Ok((row.get::<_, Key>(0)?.0, row.get(1)?)))?

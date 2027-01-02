@@ -3,7 +3,7 @@ use std::{rc::Rc, sync::Arc, time::Duration};
 use chrono::{Local, NaiveDate, TimeZone};
 use slint::ComponentHandle;
 use toa_core::{
-    application::{HISTORY_PAGE_SIZE, HistoryPage, HistoryQuery, Listen},
+    application::{HistoryCursor, HistoryPage, HistoryQuery, Listen},
     domain::{PlaybackStatus, StorageError, Track},
     ports::inbound::Command,
 };
@@ -16,7 +16,10 @@ use super::{
 #[derive(Default)]
 pub(super) struct HistoryView {
     request: u64,
+    // One boundary per visited page. Only the visible page keeps its plays.
+    cursors: Vec<HistoryCursor>,
     plays: Vec<Listen>,
+    live_seconds: u64,
     filter_timer: slint::Timer,
 }
 
@@ -41,7 +44,7 @@ fn day_boundary(value: &str, after: bool) -> Result<Option<i64>, ()> {
         .ok_or(())
 }
 
-fn query(state: &HistoryState, page: i32) -> Result<HistoryQuery, ()> {
+fn query(state: &HistoryState, before: Option<HistoryCursor>) -> Result<HistoryQuery, ()> {
     let start = day_boundary(&state.get_from_date(), false)?;
     let end = day_boundary(&state.get_to_date(), true)?;
     if matches!((start, end), (Some(a), Some(b)) if a >= b) {
@@ -52,7 +55,7 @@ fn query(state: &HistoryState, page: i32) -> Result<HistoryQuery, ()> {
         artist: state.get_artist().into(),
         start,
         end,
-        offset: page as usize * HISTORY_PAGE_SIZE,
+        before,
     })
 }
 
@@ -131,10 +134,11 @@ impl Controller {
         let mut history = self.history.borrow_mut();
         history.filter_timer.stop();
         history.request += 1;
-        let page = page.max(0);
+        let page = page.clamp(0, history.cursors.len() as i32);
+        history.cursors.truncate(page as usize);
         state.set_page(page);
         state.set_active_row(-1);
-        let result = query(&state, page);
+        let result = query(&state, history.cursors.last().copied());
         state.set_invalid_dates(result.is_err());
         state.set_loading(result.is_ok());
         if let Ok(query) = result {
@@ -191,12 +195,16 @@ impl Controller {
             })
             .collect();
         if let Some(index) = page.active_row {
+            history.live_seconds = page.plays[index].listened.as_secs();
             state.set_live_duration(format_time(page.plays[index].listened).into());
+        }
+        if let Some(cursor) = page.next {
+            history.cursors.push(cursor);
         }
         history.plays = page.plays;
         state.set_rows(model(rows));
         state.set_active_row(page.active_row.map_or(-1, |i| i as i32));
-        state.set_more(page.more);
+        state.set_more(page.next.is_some());
     }
 
     pub(super) fn update_history(&self, ui: &AppWindow, status: &PlaybackStatus, update: &Update) {
@@ -210,6 +218,7 @@ impl Controller {
             history.request += 1;
             history.filter_timer.stop();
             history.plays.clear();
+            history.cursors.clear();
             state.set_title(Default::default());
             state.set_artist(Default::default());
             state.set_from_date(Default::default());
@@ -220,14 +229,23 @@ impl Controller {
             state.set_rows(Default::default());
             state.set_page(0);
             state.set_more(false);
+            return;
         }
         if ui.global::<Nav>().get_screen() != Screen::History {
             return;
         }
-        if update.history_changed || update.history_recording.is_some() {
+        if update.history_recording.is_some() {
+            self.load_history(0);
+        } else if update.tracks_changed
+            || (update.play_changed && (state.get_page() == 0 || state.get_active_row() >= 0))
+        {
             self.load_history(state.get_page());
         } else if state.get_active_row() >= 0 {
-            state.set_live_duration(format_time(status.listened).into());
+            let mut history = self.history.borrow_mut();
+            if history.live_seconds != status.listened.as_secs() {
+                history.live_seconds = status.listened.as_secs();
+                state.set_live_duration(format_time(status.listened).into());
+            }
         }
     }
 }

@@ -64,24 +64,29 @@ pub(super) struct Update {
     pub tick: bool,
     pub history_recording: Option<bool>,
     pub history_cleared: bool,
-    pub history_changed: bool,
+    pub play_changed: bool,
+    pub tracks_changed: bool,
 }
 
 impl Update {
     /// Detect committed changes, including edits made indirectly by a scan.
     fn refresh_library(&mut self, previous: &mut Arc<Library>, current: &Library) {
-        // A tick can only change the library through Library::played, which
-        // moves the new track to the front or leaves the history untouched.
-        if self.tick && previous.recent.first() == current.recent.first() {
+        // Except for a reset detected at checkpoint, a tick can only move
+        // a track to the front of the recent list.
+        if self.tick
+            && self.history_recording.is_none()
+            && previous.recent.first() == current.recent.first()
+        {
             return;
         }
+        self.tracks_changed = !previous.tracks.same_snapshot(&current.tracks);
         self.favorites = !Arc::ptr_eq(&previous.favorites, &current.favorites);
         self.following = !Arc::ptr_eq(&previous.following, &current.following);
         self.playlists = !Arc::ptr_eq(&previous.playlists, &current.playlists);
         if self.favorites
             || self.following
             || self.playlists
-            || !previous.tracks.same_snapshot(&current.tracks)
+            || self.tracks_changed
             || !Arc::ptr_eq(&previous.excluded, &current.excluded)
             || previous.recent != current.recent
             || previous.folders != current.folders
@@ -157,6 +162,7 @@ pub(super) fn start(
 ) -> thread::JoinHandle<()> {
     thread::spawn(move || {
         let mut library = Arc::new(player.library().clone());
+        let mut history_revision = player.history_revision();
         let mut schedule = Schedule::default();
         watch(&library.folders);
         while let Some(job) = schedule.receive(&jobs, &mut player) {
@@ -166,12 +172,17 @@ pub(super) fn start(
             let mut update = Update::default();
             let play = player.status().play_id;
             let was_stopped = player.status().state == PlaybackState::Stopped;
-            let Some(result) = job.apply(&mut player, &sender, &mut schedule, &mut update) else {
+            let result = job.apply(&mut player, &sender, &mut schedule, &mut update);
+            // Even a read or a delayed save can discover an external clear.
+            if history_revision != player.history_revision() {
+                history_revision = player.history_revision();
+                update.history_recording = Some(player.history_recording());
+            } else if result.is_none() {
                 continue;
-            };
-            update.history_changed = play != player.status().play_id
-                || (!was_stopped && player.status().state == PlaybackState::Stopped)
-                || !library.tracks.same_snapshot(&player.library().tracks);
+            }
+            update.play_changed = player.history_recording()
+                && (play != player.status().play_id
+                    || (!was_stopped && player.status().state == PlaybackState::Stopped));
             if !update.tick && library.folders != player.library().folders {
                 watch(&player.library().folders);
             }
@@ -180,7 +191,7 @@ pub(super) fn start(
                 Snapshot::capture(&player, library.clone()),
                 update,
             ));
-            if let Err(error) = result {
+            if let Some(Err(error)) = result {
                 sender.send(Event::Error(error));
             }
         }

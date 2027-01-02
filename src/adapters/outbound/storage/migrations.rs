@@ -6,7 +6,7 @@ use super::{
     storage_error,
 };
 
-const VERSION: i32 = 10;
+const VERSION: i32 = 11;
 
 fn version(db: &Connection) -> Result<i32, StorageError> {
     db.pragma_query_value(None, "user_version", |row| row.get(0))
@@ -24,7 +24,7 @@ pub(super) fn migrate(db: &mut Connection) -> Result<(), StorageError> {
     let prior = version(&tx)?;
     match prior {
         0 => upgrade_unversioned(&tx).map_err(storage_error)?,
-        1..=9 => {}
+        1..=10 => {}
         VERSION => return Ok(()),
         other => {
             return Err(StorageError(format!(
@@ -68,19 +68,28 @@ pub(super) fn migrate(db: &mut Connection) -> Result<(), StorageError> {
         )
         .map_err(storage_error)?;
     }
-    // `recent` has no timestamps or play counts. Keep it intact without
-    // inventing plays from the library's addition or favorite dates.
+    if prior == 10 {
+        tx.execute_batch(
+            "ALTER TABLE history_settings ADD COLUMN revision INTEGER NOT NULL DEFAULT 0;
+             DROP INDEX IF EXISTS listening_history_start;",
+        )
+        .map_err(storage_error)?;
+    }
+    // Keep undated `recent` entries separate. Including the normalized fields
+    // in the time index avoids fetching every row for a rare substring.
     tx.execute_batch(
         "CREATE TABLE IF NOT EXISTS listening_history(
              id INTEGER PRIMARY KEY, path BLOB NOT NULL, from_podcasts INTEGER NOT NULL,
              title TEXT NOT NULL, artist TEXT NOT NULL, title_search TEXT NOT NULL,
              artist_search TEXT NOT NULL, started_at INTEGER NOT NULL,
              listened_ms INTEGER NOT NULL CHECK(listened_ms >= 0));
-         CREATE INDEX IF NOT EXISTS listening_history_start ON listening_history(started_at, id);
+         CREATE INDEX IF NOT EXISTS listening_history_start
+             ON listening_history(started_at, id, title_search, artist_search);
          CREATE INDEX IF NOT EXISTS listening_history_path ON listening_history(path);
          CREATE TABLE IF NOT EXISTS history_settings(
-             id INTEGER PRIMARY KEY CHECK(id = 1), enabled INTEGER NOT NULL);
-         INSERT OR IGNORE INTO history_settings VALUES (1, 1);",
+             id INTEGER PRIMARY KEY CHECK(id = 1), enabled INTEGER NOT NULL,
+             revision INTEGER NOT NULL DEFAULT 0);
+         INSERT OR IGNORE INTO history_settings(id, enabled) VALUES (1, 1);",
     )
     .map_err(storage_error)?;
     tx.pragma_update(None, "user_version", VERSION)

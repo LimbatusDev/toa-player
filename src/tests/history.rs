@@ -13,6 +13,68 @@ fn play(name: &str) -> Command {
 }
 
 #[test]
+fn clearing_history_also_covers_an_already_audible_gapless_successor() {
+    let output = Output::default();
+    let boundary = output.boundary.clone();
+    let mut player = local_player(output, Default::default(), Path::new(":memory:"));
+    player
+        .execute(Command::PlayTracks {
+            tracks: ["a", "b", "c"]
+                .map(|name| Track::from_path(name.into()).into())
+                .into(),
+            start: 0,
+        })
+        .unwrap();
+    boundary.set(Some(Path::new("b")));
+    player.clear_history().unwrap();
+    player.tick().unwrap();
+    assert_eq!(player.status().track.unwrap().id, TrackId::from("b"));
+    player.execute(Command::Next).unwrap();
+    let page = player.listening_history(&Default::default()).unwrap();
+    assert_eq!(page.plays.len(), 1);
+    assert_eq!(player.library().recent, [TrackId::from("c")]);
+}
+
+#[test]
+fn another_instance_cannot_restore_cleared_plays_or_overwrite_new_durations() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("music.sqlite3");
+    let load = |output| local_player(output, dir.path().into(), &file);
+    let output = Output::default();
+    let clock = output.position.clone();
+    let mut first = load(output);
+    first.execute(play("old")).unwrap();
+    first.save_session().unwrap();
+    clock.set(Duration::from_secs(18));
+    first.execute(play("pending")).unwrap();
+
+    let mut other = load(Output::default());
+    other.clear_history().unwrap();
+    other.execute(play("new")).unwrap();
+    other.save_session().unwrap();
+    first.save_session().unwrap();
+    let mut restored = load(Output::default());
+    let page = restored.listening_history(&Default::default()).unwrap();
+    assert_eq!(page.plays.len(), 1);
+    assert_eq!(page.plays[0].listened, Duration::ZERO);
+    assert_eq!(restored.library().recent, [TrackId::from("new")]);
+    assert_eq!(first.library().recent, restored.library().recent);
+
+    other.set_history_recording(false).unwrap();
+    first.execute(play("private")).unwrap();
+    first.save_session().unwrap();
+    assert!(!first.history_recording());
+    assert_eq!(
+        restored
+            .listening_history(&Default::default())
+            .unwrap()
+            .plays
+            .len(),
+        1
+    );
+}
+
+#[test]
 fn repeats_keep_independent_clocks_across_checkpoints_and_restarts() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("music.sqlite3");
@@ -92,14 +154,15 @@ fn history_outlives_the_recent_list_and_filters_before_paging() {
     assert_eq!(player.library().recent.len(), 100);
     let first = player.listening_history(&HistoryQuery::default()).unwrap();
     assert_eq!(first.plays.len(), HISTORY_PAGE_SIZE);
-    assert!(first.more);
+    assert!(first.next.is_some());
+    player.execute(play("new.mp3")).unwrap();
     let second = player
         .listening_history(&HistoryQuery {
-            offset: HISTORY_PAGE_SIZE,
+            before: first.next,
             ..Default::default()
         })
         .unwrap();
-    assert!(!second.more);
+    assert!(second.next.is_none());
     assert_eq!(second.plays.len(), 2);
     let start = second.plays[1].started_at;
     let mut query = HistoryQuery {
@@ -107,7 +170,7 @@ fn history_outlives_the_recent_list_and_filters_before_paging() {
         artist: "BJORK".into(),
         start: Some(start),
         end: Some(start + 1),
-        offset: 0,
+        before: None,
     };
     let filtered = player.listening_history(&query).unwrap();
     assert_eq!(filtered.plays.len(), 1);

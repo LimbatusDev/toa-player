@@ -59,6 +59,38 @@ fn crossfade_publishes_the_last_listened_time_before_the_next_play() {
 }
 
 #[test]
+fn natural_end_keeps_the_last_sample_even_if_a_gapless_play_fits_between_ticks() {
+    use toa_core::domain::Track;
+
+    for gapless in [false, true] {
+        let output = Output::default();
+        let clock = output.position.clone();
+        let device = output.state.clone();
+        let boundary = output.boundary.clone();
+        let mut player = local_player(output, Default::default(), Path::new(":memory:"));
+        player
+            .execute(Command::PlayTracks {
+                tracks: ["a", "b", "c"]
+                    .map(|name| Track::from_path(name.into()).into())
+                    .into(),
+                start: 0,
+            })
+            .unwrap();
+        if gapless {
+            boundary.set(Some(Path::new("b")));
+        }
+        clock.set(Duration::from_millis(35));
+        device.set(PlaybackState::Stopped);
+        player.tick().unwrap();
+        let page = player.listening_history(&Default::default()).unwrap();
+        assert_eq!(page.plays.len(), if gapless { 3 } else { 2 });
+        assert_eq!(page.plays[1].listened, Duration::from_millis(35));
+        assert_eq!(page.plays[0].listened, Duration::ZERO);
+        assert_eq!(page.plays[1].title, if gapless { "b" } else { "a" });
+    }
+}
+
+#[test]
 fn ending_a_play_flushes_progress_measured_within_the_last_second() {
     use toa_core::domain::Track;
 

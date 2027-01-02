@@ -17,7 +17,7 @@ use rusqlite::{Connection, Transaction};
 use toa_core::{
     application::{CatalogOptions, Checkpoint, Library, Session},
     domain::{SourceId, StorageError, Track, TrackId},
-    ports::outbound::{MusicStore, PlaylistStore, PreferenceStore, SessionStore},
+    ports::outbound::{HistorySave, MusicStore, PlaylistStore, PreferenceStore, SessionStore},
 };
 
 pub struct Database {
@@ -25,6 +25,7 @@ pub struct Database {
     podcast_db: PathBuf,
     opened_version: i64,
     queue_version: i64,
+    history_revision: i64,
 }
 
 impl Database {
@@ -53,6 +54,7 @@ impl Database {
             .pragma_query_value(None, "data_version", |row| row.get(0))
             .map_err(storage_error)?;
         Ok(Self {
+            history_revision: history::settings(&db).map_err(storage_error)?.0,
             connection: db,
             podcast_db: path.with_file_name("podcasts.sqlite3"),
             opened_version: version,
@@ -64,7 +66,11 @@ impl Database {
         &mut self,
         apply: impl FnOnce(&Transaction<'_>) -> rusqlite::Result<T>,
     ) -> Result<T, StorageError> {
-        let tx = self.connection.transaction().map_err(storage_error)?;
+        // Take the writer lock before reading the history revision.
+        let tx = self
+            .connection
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(storage_error)?;
         let result = apply(&tx).map_err(storage_error)?;
         tx.commit().map_err(storage_error)?;
         Ok(result)
@@ -212,13 +218,29 @@ impl PreferenceStore for Database {
 }
 
 impl SessionStore for Database {
-    fn save_session(&mut self, checkpoint: Checkpoint<'_>) -> Result<Option<i64>, StorageError> {
+    fn save_session(
+        &mut self,
+        mut checkpoint: Checkpoint<'_>,
+    ) -> Result<HistorySave, StorageError> {
         let version = self.queue_version;
-        let (version, last_id) = self.write(|tx| {
-            let last_id = history::write(tx, checkpoint.listens)?;
-            Ok((session::write(tx, checkpoint, version)?, last_id))
+        let previous = self.history_revision;
+        let (version, revision, result) = self.write(|tx| {
+            let (revision, enabled) = history::settings(tx)?;
+            let result = if revision == previous {
+                HistorySave::Saved(history::write(tx, checkpoint.listens)?)
+            } else {
+                // Clearing can also recycle SQLite row IDs. Ignore both
+                // pending inserts and progress updates from before the clear.
+                checkpoint.recent = None;
+                HistorySave::Reload {
+                    enabled,
+                    recent: library::recent(tx)?,
+                }
+            };
+            Ok((session::write(tx, checkpoint, version)?, revision, result))
         })?;
         self.queue_version = version;
-        Ok(last_id)
+        self.history_revision = revision;
+        Ok(result)
     }
 }

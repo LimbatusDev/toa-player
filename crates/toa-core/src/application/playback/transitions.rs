@@ -216,24 +216,28 @@ impl<A: AudioOutput> Playback<A> {
         Ok(())
     }
 
-    /// Return the outgoing play's last progress if this tick starts a crossfade.
+    /// Preserve the final sample before advancing or starting a crossfade.
     pub(in crate::application) fn tick_with_outgoing(&mut self) -> Option<PlaybackSnapshot> {
         if self.info.state == PlaybackState::Stopped {
             return None;
         }
+        let previous = self.info.play_id;
         let position = self.active_position();
-        self.info.state = self.output.poll_state();
-        if let Some(position) = position
-            && self.info.state != PlaybackState::Stopped
-        {
-            self.record_progress(position);
-        } else {
+        let state = self.output.poll_state();
+        let adopted = self.info.play_id != previous;
+        let progressed = (self.info.state == PlaybackState::Playing || adopted)
+            && position.is_some_and(|p| self.record_progress(p));
+        if position.is_none() || state == PlaybackState::Stopped {
+            // A gapless successor can start and drain between timer ticks.
+            // Keep the actual sample, even if the device has since reset.
+            let last = (adopted || progressed).then(|| self.snapshot());
             self.info.position = Duration::ZERO;
             if self.advance(true).is_err() {
                 self.stop();
             }
-            return None;
+            return last;
         }
+        self.info.state = state;
         let mut outgoing = None;
         if self.info.state == PlaybackState::Playing
             && !self.fade_failed

@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use rusqlite::{Transaction, params};
+use rusqlite::{Connection, Transaction, params};
 use toa_core::{
     application::{HISTORY_PAGE_SIZE, HistoryQuery, Listen},
     domain::{PlaybackOrigin, StorageError},
@@ -10,25 +10,30 @@ use toa_core::{
 use super::{Database, mapping::Key, storage_error};
 use crate::adapters::normalize;
 
+pub(super) fn settings(db: &Connection) -> rusqlite::Result<(i64, bool)> {
+    db.prepare_cached("SELECT revision, enabled FROM history_settings WHERE id = 1")?
+        .query_row([], |row| Ok((row.get(0)?, row.get(1)?)))
+}
+
 pub(super) fn write(tx: &Transaction<'_>, plays: &[Listen]) -> rusqlite::Result<Option<i64>> {
     let mut last = None;
     for play in plays {
         let ms = play.listened.as_millis() as i64;
         let id = match play.id {
             Some(id) => {
-                tx.execute(
+                tx.prepare_cached(
                     "UPDATE listening_history SET listened_ms = ?1
                      WHERE id = ?2 AND listened_ms < ?1",
-                    params![ms, id],
-                )?;
+                )?
+                .execute(params![ms, id])?;
                 id
             }
             None => {
-                tx.execute(
+                tx.prepare_cached(
                     "INSERT INTO listening_history
                      (path, from_podcasts, title, artist, title_search, artist_search, started_at, listened_ms)
                      VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                    params![
+                )?.execute(params![
                         Key(&play.track),
                         play.origin == PlaybackOrigin::Podcast,
                         play.title,
@@ -37,8 +42,7 @@ pub(super) fn write(tx: &Transaction<'_>, plays: &[Listen]) -> rusqlite::Result<
                         normalize(&play.artist),
                         play.started_at,
                         ms,
-                    ],
-                )?;
+                    ])?;
                 tx.last_insert_rowid()
             }
         };
@@ -49,43 +53,67 @@ pub(super) fn write(tx: &Transaction<'_>, plays: &[Listen]) -> rusqlite::Result<
 
 impl HistoryStore for Database {
     fn history_recording(&self) -> Result<bool, StorageError> {
-        self.connection
-            .query_row("SELECT enabled FROM history_settings", [], |row| row.get(0))
+        settings(&self.connection)
+            .map(|(_, enabled)| enabled)
+            .map_err(storage_error)
+    }
+
+    fn history_settings_changed(&self) -> Result<bool, StorageError> {
+        settings(&self.connection)
+            .map(|(revision, _)| revision != self.history_revision)
             .map_err(storage_error)
     }
 
     fn set_history_recording(&mut self, enabled: bool) -> Result<(), StorageError> {
         self.connection
-            .execute("UPDATE history_settings SET enabled = ?", [enabled])
-            .map(|_| ())
-            .map_err(storage_error)
+            .execute(
+                "UPDATE history_settings SET enabled = ?, revision = revision + 1",
+                [enabled],
+            )
+            .map_err(storage_error)?;
+        // Only acknowledge our own change. Any unseen clear must still
+        // invalidate pending plays at the next checkpoint.
+        self.history_revision += 1;
+        Ok(())
     }
 
-    fn clear_history(&mut self) -> Result<(), StorageError> {
-        self.write(|tx| tx.execute_batch("DELETE FROM listening_history; DELETE FROM recent;"))
+    fn clear_history(&mut self) -> Result<bool, StorageError> {
+        let (revision, enabled) = self.write(|tx| {
+            tx.execute_batch(
+                "DELETE FROM listening_history; DELETE FROM recent;
+                              UPDATE history_settings SET revision = revision + 1;",
+            )?;
+            settings(tx)
+        })?;
+        self.history_revision = revision;
+        Ok(enabled)
     }
 
     fn listens(&self, query: &HistoryQuery) -> Result<Vec<Listen>, StorageError> {
+        // Use the same pair as the ordering index. A concurrent insert at
+        // the top cannot displace rows on an older page.
+        let end = (query.end.unwrap_or(i64::MAX), i64::MIN);
+        let (before, id) = query.before.map_or(end, |c| end.min((c.started_at, c.id)));
         let mut select = self
             .connection
             .prepare_cached(
                 "SELECT id, path, from_podcasts, title, artist, started_at, listened_ms
                  FROM listening_history
-                 WHERE started_at >= ?1 AND started_at < ?2
-                   AND (?3 = '' OR instr(title_search, ?3))
-                   AND (?4 = '' OR instr(artist_search, ?4))
-                 ORDER BY started_at DESC, id DESC LIMIT ?5 OFFSET ?6",
+                 WHERE started_at >= ?1 AND (started_at, id) < (?2, ?3)
+                   AND (?4 = '' OR instr(title_search, ?4))
+                   AND (?5 = '' OR instr(artist_search, ?5))
+                 ORDER BY started_at DESC, id DESC LIMIT ?6",
             )
             .map_err(storage_error)?;
         let rows = select
             .query_map(
                 params![
                     query.start.unwrap_or(i64::MIN),
-                    query.end.unwrap_or(i64::MAX),
+                    before,
+                    id,
                     normalize(query.title.trim()),
                     normalize(query.artist.trim()),
                     (HISTORY_PAGE_SIZE + 1) as i64,
-                    query.offset as i64,
                 ],
                 |row| {
                     Ok(Listen {

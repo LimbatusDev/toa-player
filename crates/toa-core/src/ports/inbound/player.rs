@@ -83,6 +83,8 @@ pub enum ScanRequest {
 pub trait PlayerView {
     fn status(&self) -> PlaybackStatus<'_>;
     fn history_recording(&self) -> bool;
+    /// Changes on clear or recording changes, including those detected on save.
+    fn history_revision(&self) -> u64;
     fn library(&self) -> &Library;
     fn catalog_settings(&self) -> Vec<(SourceId, CatalogOptions)>;
     fn catalogs(&self) -> Vec<(SourceId, String)> {

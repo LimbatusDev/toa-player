@@ -1,6 +1,8 @@
 use std::{collections::HashMap, time::Duration};
 
+use super::Library;
 use crate::domain::{PlaybackOrigin, PlaybackState, PlaybackStatus, TrackId};
+use crate::ports::outbound::HistorySave;
 
 /// A play keeps its display metadata even if the source later disappears.
 #[derive(Clone, Debug)]
@@ -23,20 +25,29 @@ pub struct HistoryQuery {
     /// Inclusive lower and exclusive upper bounds in Unix seconds.
     pub start: Option<i64>,
     pub end: Option<i64>,
-    pub offset: usize,
+    /// Exclusive boundary returned by the preceding page.
+    pub before: Option<HistoryCursor>,
+}
+
+#[derive(Clone, Copy)]
+pub struct HistoryCursor {
+    pub started_at: i64,
+    pub id: i64,
 }
 
 pub const HISTORY_PAGE_SIZE: usize = 100;
 
 pub struct HistoryPage {
     pub plays: Vec<Listen>,
-    pub more: bool,
+    pub next: Option<HistoryCursor>,
     pub active_row: Option<usize>,
 }
 
 #[derive(Default)]
 pub(super) struct History {
     pub enabled: bool,
+    pub revision: u64,
+    pub recent_dirty: bool,
     // Playback IDs reset on launch. Never use one as a persistent row key.
     seen: u64,
     active: bool,
@@ -51,18 +62,19 @@ impl History {
         }
     }
 
-    /// Return the track for the recent list once per recorded start.
-    pub fn observe<'a>(&mut self, status: &PlaybackStatus<'a>) -> Option<&'a TrackId> {
+    pub fn observe(&mut self, status: &PlaybackStatus<'_>, library: &mut Library) {
         if self.seen == status.play_id {
             self.progress(status);
             if status.state == PlaybackState::Stopped {
                 self.active = false;
             }
-            return None;
+            return;
         }
         self.seen = status.play_id;
         self.active = false;
-        let track = status.track.filter(|_| self.enabled)?;
+        let Some(track) = status.track.filter(|_| self.enabled) else {
+            return;
+        };
         self.active = status.state != PlaybackState::Stopped;
         self.pending.push(Listen {
             id: None,
@@ -73,7 +85,7 @@ impl History {
             started_at: super::player::unix_seconds(),
             listened: status.listened,
         });
-        Some(&track.id)
+        self.recent_dirty |= library.played(&track.id);
     }
 
     pub fn progress(&mut self, status: &PlaybackStatus<'_>) {
@@ -85,17 +97,52 @@ impl History {
         }
     }
 
-    pub fn saved(&mut self, last_id: Option<i64>) {
-        let active = self.pending.pop().filter(|_| self.active);
-        self.pending.clear();
-        if let Some(mut play) = active {
-            play.id = last_id;
-            self.pending.push(play);
+    pub fn saved(&mut self, result: HistorySave, library: &mut Library) {
+        self.recent_dirty = false;
+        match result {
+            HistorySave::Saved(last_id) => {
+                let active = self.pending.pop().filter(|_| self.active);
+                self.pending.clear();
+                if let Some(mut play) = active {
+                    play.id = last_id;
+                    self.pending.push(play);
+                }
+            }
+            HistorySave::Reload { enabled, recent } => {
+                self.pending.clear();
+                self.set_enabled(enabled);
+                library.recent = recent;
+            }
         }
     }
 
-    pub fn current(&self) -> Option<&Listen> {
+    fn current(&self) -> Option<&Listen> {
         self.pending.last().filter(|_| self.active)
+    }
+
+    pub fn needs_checkpoint(&self) -> bool {
+        !self.pending.is_empty() && self.current().and_then(|play| play.id).is_none()
+    }
+
+    pub fn page(&self, mut plays: Vec<Listen>) -> HistoryPage {
+        let more = plays.len() > HISTORY_PAGE_SIZE;
+        plays.truncate(HISTORY_PAGE_SIZE);
+        let next = plays.last().filter(|_| more).and_then(|last| {
+            Some(HistoryCursor {
+                started_at: last.started_at,
+                id: last.id?,
+            })
+        });
+        let active_row = self.current().and_then(|current| {
+            let index = plays.iter().position(|play| play.id == current.id)?;
+            plays[index].listened = current.listened;
+            Some(index)
+        });
+        HistoryPage {
+            plays,
+            next,
+            active_row,
+        }
     }
 
     pub fn rename(&mut self, renamed: &HashMap<TrackId, TrackId>) {
@@ -109,12 +156,8 @@ impl History {
     // Keep `seen` so that unpausing, seeking, or re-enabling recording
     // cannot recreate a cleared play or backfill a private one.
     pub fn set_enabled(&mut self, enabled: bool) {
+        self.revision += 1;
         self.enabled = enabled;
-        self.active = false;
-    }
-
-    pub fn clear(&mut self) {
-        self.pending.clear();
         self.active = false;
     }
 }

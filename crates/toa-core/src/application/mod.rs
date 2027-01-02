@@ -6,7 +6,7 @@ mod queue;
 mod session;
 mod sources;
 
-pub use history::{HISTORY_PAGE_SIZE, HistoryPage, HistoryQuery, Listen};
+pub use history::{HISTORY_PAGE_SIZE, HistoryCursor, HistoryPage, HistoryQuery, Listen};
 pub use library::{Library, LibraryTracks};
 pub use playback::{Playback, PlaybackSnapshot};
 pub use player::{Player, ScanJob, ScanResult};
