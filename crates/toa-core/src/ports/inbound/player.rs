@@ -6,8 +6,8 @@ use std::{
 
 use crate::{
     application::{
-        CatalogOptions, HistoryPage, HistoryPicks, HistoryQuery, Library, PlaybackSnapshot,
-        ScanJob, ScanResult, SmartRules,
+        BackupSummary, CatalogOptions, HistoryPage, HistoryPicks, HistoryQuery, Library,
+        PlaybackSnapshot, ScanJob, ScanResult, SmartRules,
     },
     domain::{
         Equalizer, PlaybackError, PlaybackStatus, PlaylistError, ProviderError, SourceId,
@@ -102,6 +102,11 @@ pub trait PlayerView {
 
 pub trait PlayerControls: PlayerView {
     fn execute(&mut self, command: Command) -> Result<(), PlaybackError>;
+    fn back_up_library(&mut self, path: &Path) -> Result<(), StorageError>;
+    fn preview_restore(&mut self, path: &Path) -> Result<BackupSummary, StorageError>;
+    fn cancel_restore(&mut self);
+    fn restore_library(&mut self) -> Result<(), StorageError>;
+    fn reconnect_folder(&mut self, old: &Path, new: &Path) -> Result<(), StorageError>;
     fn listening_history(&mut self, query: &HistoryQuery) -> Result<HistoryPage, StorageError>;
     /// Use the listener's local calendar day to rotate Rediscover.
     fn history_picks(&mut self, day: i32) -> Result<HistoryPicks, StorageError>;

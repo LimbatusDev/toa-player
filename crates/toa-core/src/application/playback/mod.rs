@@ -55,7 +55,7 @@ impl<A: AudioOutput> Playback<A> {
         changed: &[Arc<Track>],
         renamed: &HashMap<TrackId, TrackId>,
     ) {
-        if changed.is_empty() || self.queue.tracks.is_empty() {
+        if (changed.is_empty() && renamed.is_empty()) || self.queue.tracks.is_empty() {
             return;
         }
         for (old, new) in renamed {
@@ -87,6 +87,13 @@ impl<A: AudioOutput> Playback<A> {
                     };
                     self.info.revision += 1;
                 }
+            } else if let Some(new) = renamed.get(id) {
+                // A folder reconnect can remap queued files without a metadata
+                // read. Keep each occurrence's origin and resume position.
+                let entry = Arc::make_mut(&mut Arc::make_mut(&mut self.queue.tracks)[i]);
+                entry.id.clone_from(new);
+                entry.stamp = None;
+                self.info.revision += 1;
             }
         }
     }

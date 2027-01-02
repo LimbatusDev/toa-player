@@ -9,8 +9,8 @@ use std::{
 };
 
 use super::{
-    CatalogOptions, HistoryPage, HistoryPicks, HistoryQuery, Library, Playback, PlaybackSnapshot,
-    SmartRules, SourceRegistry, history::History,
+    BackupSummary, CatalogOptions, HistoryPage, HistoryPicks, HistoryQuery, Library, Playback,
+    PlaybackSnapshot, SmartRules, SourceRegistry, history::History,
 };
 use crate::{
     domain::{
@@ -185,6 +185,59 @@ impl<A: AudioOutput, S: MusicStore> PlayerView for Player<A, S> {
 }
 
 impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
+    fn back_up_library(&mut self, path: &Path) -> Result<(), StorageError> {
+        // Include starts and progress since the last periodic checkpoint.
+        self.save()?;
+        self.store.back_up_library(path)
+    }
+
+    fn preview_restore(&mut self, path: &Path) -> Result<BackupSummary, StorageError> {
+        self.store.preview_restore(path)
+    }
+
+    fn cancel_restore(&mut self) {
+        self.store.cancel_restore();
+    }
+
+    fn restore_library(&mut self) -> Result<(), StorageError> {
+        let restored = self.store.restore_library()?;
+        // Nothing from the old session may be written over the committed snapshot.
+        self.cancel_scans();
+        self.playback.stop();
+        self.playback.clear_restored_session();
+        self.library = restored.library;
+        let mut sources = self.scans.sources.as_ref().clone();
+        for (id, settings) in restored.catalogs {
+            if sources.configure(&id, settings).is_err() {
+                self.library.hide_catalog(&id);
+            }
+        }
+        self.scans.sources = Arc::new(sources);
+        self.playback.set_resolver(self.scans.sources.clone());
+        let recent = std::mem::take(&mut self.library.recent);
+        self.history.saved(
+            HistorySave::Reload {
+                enabled: restored.recording,
+                recent,
+            },
+            &mut self.library,
+        );
+        self.playback_updated();
+        Ok(())
+    }
+
+    fn reconnect_folder(&mut self, old: &Path, new: &Path) -> Result<(), StorageError> {
+        // The store also needs the current queue and active listen for its path map.
+        self.save()?;
+        let renamed = self.store.reconnect_folder(old, new)?;
+        self.cancel_scans();
+        self.library.reconnect_folder(old, new, &renamed);
+        self.history.rename(&renamed);
+        self.playback.refresh_metadata(&[], &renamed);
+        self.playback_updated();
+        Ok(())
+    }
+
     fn execute(&mut self, command: Command) -> Result<(), PlaybackError> {
         if matches!(
             command,

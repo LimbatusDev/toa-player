@@ -2,6 +2,99 @@ import { Theme } from "../theme.slint";
 import { Sources, SourceAction } from "../music.slint";
 import { Dropdown, PillButton } from "../components/controls.slint";
 import { Divider, SettingRow } from "../components/settings-controls.slint";
+import { DangerPill, DeleteConfirmation, MenuOverlay, MenuPanel } from "../components/menus.slint";
+
+export enum BackupStep { idle, saving, saved, checking, confirming, restoring, restored, confirm-reconnect, reconnecting, reconnected, failed }
+export struct BackupInfo { tracks: int, folders: int, playlists: int, favorites: int, following: int, listens: int }
+
+export global Backup {
+    in property <BackupStep> step;
+    in property <BackupInfo> info;
+    in property <string> old-folder;
+    in property <string> new-folder;
+    in property <string> error;
+    out property <bool> busy: step == BackupStep.saving || step == BackupStep.checking
+        || step == BackupStep.confirming || step == BackupStep.restoring || step == BackupStep.reconnecting
+        || step == BackupStep.confirm-reconnect || step == BackupStep.failed;
+    out property <string> save-label: @tr("Back up library");
+    out property <string> restore-label: @tr("Restore library");
+    out property <string> reconnect-label: @tr("Reconnect");
+    out property <string> invalid: @tr("Toa could not read this backup. Check that it is a complete, compatible Toa backup. Your library is unchanged.");
+    out property <string> reconnect-error: @tr("Could not reconnect the folder. Choose an accessible folder that does not conflict with another music folder.");
+    pure public function save-error(reason: string) -> string {
+        return @tr("Could not save the backup: {}", reason);
+    }
+    pure public function restore-error(reason: string) -> string {
+        return @tr("Could not restore the backup. Your library is unchanged: {}", reason);
+    }
+    callback save();
+    callback open();
+    callback confirm(bool);
+    callback reconnect(int);
+}
+
+export component BackupDialog inherits MenuOverlay {
+    dim: true;
+    property <bool> confirming: Backup.step == BackupStep.confirming || Backup.step == BackupStep.confirm-reconnect;
+    property <bool> failed: Backup.step == BackupStep.failed;
+    dismiss => { if root.confirming || root.failed { Backup.confirm(false); } }
+    MenuPanel {
+        width: 516px;
+        height: root.confirming ? 330px : root.failed ? 204px : 100px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        if !root.confirming && !root.failed: Text {
+            text: Backup.step == BackupStep.saving ? @tr("Saving backup…")
+                : Backup.step == BackupStep.checking ? @tr("Checking backup…")
+                : Backup.step == BackupStep.restoring ? @tr("Restoring library…") : @tr("Reconnecting folder…");
+            color: Theme.ink;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        if root.failed: VerticalLayout {
+            padding: 24px;
+            spacing: 16px;
+            Text {
+                text: Backup.error;
+                color: Theme.ink;
+                font-size: 15px;
+                wrap: word-wrap;
+                overflow: elide;
+            }
+            HorizontalLayout {
+                alignment: end;
+                PillButton {
+                    text: @tr("SongMenu" => "Close");
+                    clicked => { Backup.confirm(false); }
+                }
+            }
+        }
+        if Backup.step == BackupStep.confirm-reconnect: DeleteConfirmation {
+            title: @tr("Reconnect this folder?");
+            subject: Backup.old-folder;
+            message: @tr("Update all library references to the new location? Keep the same filenames and subfolders. No files will be moved.")
+                + "\n\n" + Backup.new-folder;
+            cancel => { Backup.confirm(false); }
+            PillButton {
+                text: Backup.reconnect-label;
+                primary: true;
+                clicked => { Backup.confirm(true); }
+            }
+        }
+        if Backup.step == BackupStep.confirming: DeleteConfirmation {
+            title: @tr("Replace your library?");
+            subject: @tr("Backup contents");
+            message: @tr("Songs: {}   Folders: {}   Playlists: {}", Backup.info.tracks, Backup.info.folders, Backup.info.playlists)
+                + "\n" + @tr("Favorites: {}   Followed artists: {}   Plays: {}", Backup.info.favorites, Backup.info.following, Backup.info.listens)
+                + "\n\n" + @tr("This replaces your catalog, music folders, playlists, favorites, followed artists and listening history. Playback will stop and the queue will be cleared. Your music files and accounts stay unchanged.");
+            cancel => { Backup.confirm(false); }
+            DangerPill {
+                text: @tr("Replace library");
+                clicked => { Backup.confirm(true); }
+            }
+        }
+    }
+}
 
 export component SourceSettings inherits VerticalLayout {
     alignment: start;
@@ -17,12 +110,22 @@ export component SourceSettings inherits VerticalLayout {
 
     for folder[i] in Sources.folders: SettingRow {
         title: folder.name;
-        subtitle: @tr("SettingsView" => "{n} song" | "{n} songs" % folder.songs);
+        subtitle: @tr("SettingsView" => "{n} song" | "{n} songs" % folder.songs) + "\n" + folder.path;
 
-        PillButton {
-            text: @tr("SettingsView" => "Remove");
-            height: 38px;
-            clicked => { Sources.remove-folder(i); }
+        HorizontalLayout {
+            spacing: 8px;
+            PillButton {
+                text: Backup.reconnect-label;
+                label: @tr("Reconnect {}", folder.path);
+                height: 38px;
+                enabled: !Sources.scanning && !Backup.busy;
+                clicked => { Backup.reconnect(i); }
+            }
+            PillButton {
+                text: @tr("SettingsView" => "Remove");
+                height: 38px;
+                clicked => { Sources.remove-folder(i); }
+            }
         }
     }
 
@@ -94,6 +197,45 @@ export component SourceSettings inherits VerticalLayout {
                     clicked => { Sources.enable-catalog(catalog.source, !catalog.active); }
                 }
             }
+        }
+    }
+
+    VerticalLayout {
+        padding-top: 32px;
+        spacing: 12px;
+        Text {
+            text: @tr("Library backup");
+            color: Theme.ink;
+            font-size: 18px;
+            font-weight: 700;
+        }
+        Text {
+            text: @tr("Save your catalog, folder paths, playlists, favorites, followed artists and listening history. Back up your audio files separately. Account credentials are excluded.");
+            color: Theme.muted;
+            font-size: 14px;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            spacing: 12px;
+            alignment: start;
+            PillButton {
+                text: Backup.save-label;
+                enabled: !Sources.scanning && !Backup.busy;
+                clicked => { Backup.save(); }
+            }
+            PillButton {
+                text: Backup.restore-label;
+                enabled: !Sources.scanning && !Backup.busy;
+                clicked => { Backup.open(); }
+            }
+        }
+        if !Backup.busy && Backup.step != BackupStep.idle: Text {
+            text: Backup.step == BackupStep.saved ? @tr("Backup saved.")
+                : Backup.step == BackupStep.restored ? @tr("Library restored. Reconnect any folders that have moved, then rescan to refresh artwork.")
+                : @tr("Folder reconnected.");
+            color: Theme.ink;
+            font-size: 14px;
+            wrap: word-wrap;
         }
     }
 }

@@ -1,3 +1,4 @@
+mod backup;
 mod history;
 mod library;
 mod mapping;
@@ -15,13 +16,16 @@ use std::{
 
 use rusqlite::{Connection, Transaction};
 use toa_core::{
-    application::{CatalogOptions, Checkpoint, Library, Session, SmartRules},
+    application::{
+        BackupSummary, CatalogOptions, Checkpoint, Library, RestoredLibrary, Session, SmartRules,
+    },
     domain::{SourceId, StorageError, Track, TrackId},
     ports::outbound::{HistorySave, MusicStore, PlaylistStore, PreferenceStore, SessionStore},
 };
 
 pub struct Database {
     connection: Connection,
+    pending_restore: Option<Connection>,
     podcast_db: PathBuf,
     opened_version: i64,
     queue_version: i64,
@@ -56,6 +60,7 @@ impl Database {
         Ok(Self {
             history_revision: history::settings(&db).map_err(storage_error)?.0,
             connection: db,
+            pending_restore: None,
             podcast_db: path.with_file_name("podcasts.sqlite3"),
             opened_version: version,
             queue_version: version,
@@ -82,26 +87,44 @@ fn storage_error(error: rusqlite::Error) -> StorageError {
 }
 
 impl MusicStore for Database {
+    fn back_up_library(&self, path: &Path) -> Result<(), StorageError> {
+        backup::export(&self.connection, path)
+    }
+
+    fn preview_restore(&mut self, path: &Path) -> Result<BackupSummary, StorageError> {
+        self.cancel_restore();
+        let (staged, summary) = backup::preview(path)?;
+        self.pending_restore = Some(staged);
+        Ok(summary)
+    }
+
+    fn cancel_restore(&mut self) {
+        self.pending_restore = None;
+    }
+
+    fn restore_library(&mut self) -> Result<RestoredLibrary, StorageError> {
+        let staged = self
+            .pending_restore
+            .take()
+            .ok_or_else(|| StorageError("No backup selected".into()))?;
+        let (restored, revision) = self.write(|tx| backup::replace(tx, &staged))?;
+        self.history_revision = revision;
+        Ok(restored)
+    }
+
+    fn reconnect_folder(
+        &mut self,
+        old: &Path,
+        new: &Path,
+    ) -> Result<HashMap<TrackId, TrackId>, StorageError> {
+        if !new.is_dir() || old == new {
+            return Err(StorageError("Choose a different, accessible folder".into()));
+        }
+        self.write(|tx| library::reconnect(tx, old, new))
+    }
+
     fn catalog_settings(&self) -> Result<HashMap<SourceId, Option<CatalogOptions>>, StorageError> {
-        let mut query = self
-            .connection
-            .prepare("SELECT source, name, enabled, timeout_seconds FROM catalogs")
-            .map_err(storage_error)?;
-        query
-            .query_map([], |row| {
-                let options = match row.get(1)? {
-                    Some(name) => Some(CatalogOptions {
-                        name,
-                        enabled: row.get(2)?,
-                        timeout: std::time::Duration::from_secs(u64::from(row.get::<_, u32>(3)?)),
-                    }),
-                    None => None,
-                };
-                Ok((SourceId(row.get(0)?), options))
-            })
-            .map_err(storage_error)?
-            .collect::<rusqlite::Result<_>>()
-            .map_err(storage_error)
+        library::catalogs(&self.connection).map_err(storage_error)
     }
 
     fn save_catalog(

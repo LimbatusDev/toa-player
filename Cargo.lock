@@ -5907,6 +5907,7 @@ version = "0.1.2"
 dependencies = [
  "aes-siv",
  "chrono",
+ "crc32fast",
  "crossbeam-queue",
  "dirs",
  "discord-rich-presence",

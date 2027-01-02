@@ -1,6 +1,56 @@
 use super::*;
 
 #[test]
+fn backup_preview_can_be_dismissed_and_restored_from_welcome() {
+    use super::super::{Backup, BackupStep, SettingsTab};
+
+    let ui = test_window();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("test.toa-backup");
+    let mut player = test_player(dir.path());
+    let folder = dir.path().join("Music");
+    std::fs::create_dir(&folder).unwrap();
+    player.request_scan(ScanRequest::Add(vec![folder.clone()]));
+    let result = player.take_scan().unwrap().run(|_, _, _| {});
+    player.finish_scan(result).unwrap();
+    player.back_up_library(&path).unwrap();
+    player.remove_folder(&folder).unwrap();
+    let (controller, work, events) = test_controller(&ui, &player);
+    let handle = worker::start(player, work, controller.sender.clone(), |_| {});
+    let backup = ui.global::<Backup>();
+    let nav = ui.global::<Nav>();
+    nav.set_onboarding_step(0);
+    ui.show().unwrap();
+    ui.window()
+        .dispatch_event(WindowEvent::WindowActiveChanged(true));
+    let receive = || controller.handle(events.recv_timeout(Duration::from_secs(5)).unwrap());
+    let preview = || {
+        backup.set_step(BackupStep::Checking);
+        controller.submit(Job::PreviewRestore(path.clone()));
+        receive();
+        assert_eq!(backup.get_step(), BackupStep::Confirming);
+        assert_eq!(backup.get_info().folders, 1);
+    };
+    preview();
+    ui.window().take_snapshot().unwrap();
+    ui.window().dispatch_event(WindowEvent::KeyPressed {
+        text: Key::Escape.into(),
+    });
+    assert_eq!(backup.get_step(), BackupStep::Idle);
+    assert_eq!(nav.get_onboarding_step(), 0);
+    assert_eq!(ui.global::<Sources>().get_folders().row_count(), 0);
+    preview();
+    backup.invoke_confirm(true);
+    receive();
+    assert_eq!(backup.get_step(), BackupStep::Restored);
+    assert_eq!(nav.get_onboarding_step(), -1);
+    assert_eq!(nav.get_settings_tab(), SettingsTab::Sources);
+    assert_eq!(ui.global::<Sources>().get_folders().row_count(), 1);
+    controller.submit(Job::Shutdown);
+    handle.join().unwrap();
+}
+
+#[test]
 fn a_rescan_queued_after_removing_the_last_folder_finishes_without_a_job() {
     use super::super::Scan;
     use toa_core::ports::outbound::MusicStore;

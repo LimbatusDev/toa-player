@@ -34,6 +34,8 @@ Only use trusted HTTPS links. Private subscription URLs can grant access to paid
 
 ## Local data and Linux desktop controls
 
+**Settings → Sources → Back up library** saves an unencrypted file with your catalog, file paths, playlists, favorites, followed artists and listening history, including podcast plays. It excludes audio files, subscriptions and account credentials. Keep backups private and restore only files you trust.
+
 The library, file paths, playlists, playback history, preferences, episode progress and caches stay on your device. These files and downloaded media are not encrypted by Toa. On Linux, Toa uses the XDG data and configuration directories (normally ~/.local/share/toa and ~/.config/toa). Downloads default to Podcasts in your music or home folder. To reset Toa, disconnect accounts, quit the app and remove its profile directories. Remove any downloads and saved lyrics separately.
 
 Linux desktop controls (MPRIS) are on by default. Apps on your desktop session can read titles, artists, albums, playback position, duration and the local cover path, and control playback. To stop publishing, turn off Desktop controls (MPRIS) in Settings → Shortcuts. Disabling media keys alone only ignores playback commands.

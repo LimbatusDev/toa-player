@@ -7,11 +7,28 @@ mod tests;
 
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::Arc,
 };
 
 use crate::domain::{SourceId, Track, TrackId};
+
+/// Counts from the validated snapshot held by the store until confirmation.
+#[derive(Debug, PartialEq, Eq)]
+pub struct BackupSummary {
+    pub tracks: usize,
+    pub folders: usize,
+    pub playlists: usize,
+    pub favorites: usize,
+    pub following: usize,
+    pub listens: usize,
+}
+
+pub struct RestoredLibrary {
+    pub library: Library,
+    pub catalogs: HashMap<SourceId, Option<super::CatalogOptions>>,
+    pub recording: bool,
+}
 
 /// Snapshots share the row order. A small rescan can replace that order while
 /// keeping the strings, paths and artwork of every unchanged track shared.
@@ -160,6 +177,37 @@ impl Library {
             replace(id);
             seen.insert(id.clone())
         });
+    }
+
+    pub(super) fn reconnect_folder(
+        &mut self,
+        old: &Path,
+        new: &Path,
+        renamed: &HashMap<TrackId, TrackId>,
+    ) {
+        for folder in &mut self.folders {
+            if let Ok(relative) = folder.strip_prefix(old) {
+                *folder = new.join(relative);
+            }
+        }
+        if renamed.is_empty() {
+            return;
+        }
+        for track in Arc::make_mut(&mut self.tracks.0) {
+            if let Some(id) = renamed.get(&track.id) {
+                let track = Arc::make_mut(track);
+                track.id.clone_from(id);
+                track.stamp = None;
+            }
+        }
+        self.sort();
+        self.rename_references(renamed);
+        let excluded = Arc::make_mut(&mut self.excluded);
+        for (old, new) in renamed {
+            if excluded.remove(old) {
+                excluded.insert(new.clone());
+            }
+        }
     }
 
     pub fn sort(&mut self) {

@@ -1,3 +1,4 @@
+mod backup;
 mod catalogs;
 mod history;
 mod imports;

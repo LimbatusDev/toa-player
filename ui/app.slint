@@ -21,6 +21,8 @@ import { FavoritesView } from "views/favorites.slint";
 import { AlbumView } from "views/album.slint";
 import { ArtistView } from "views/artist.slint";
 import { SettingsView } from "views/settings.slint";
+import { Backup, BackupDialog } from "views/settings-sources.slint";
+export { Backup, BackupStep, BackupInfo } from "views/settings-sources.slint";
 import { NowPlayingView } from "views/now-playing.slint";
 import { OnboardingView } from "views/onboarding.slint";
 import { AboutDialog } from "views/about.slint";
@@ -194,7 +196,7 @@ export component AppWindow inherits Window {
 
     forward-focus: keys;
     keys := FocusScope {
-        enabled: Nav.onboarding-step < 0 && !Nav.about-open && !Selection.menu-open && !HistoryState.confirming && !PodcastState.add-modal-open && !PodcastState.unsubscribe-modal-open && PodcastState.detail-episode-index < 0;
+        enabled: Nav.onboarding-step < 0 && !Nav.about-open && !Backup.busy && !Selection.menu-open && !HistoryState.confirming && !PodcastState.add-modal-open && !PodcastState.unsubscribe-modal-open && PodcastState.detail-episode-index < 0;
         visible: Nav.onboarding-step < 0;
         changed enabled => {
             if self.enabled { self.focus(); }
@@ -336,6 +338,7 @@ export component AppWindow inherits Window {
     }
     if Selection.menu-open: SongMenu { }
     if HistoryState.confirming: ClearHistoryDialog { }
+    if Backup.busy: BackupDialog { }
     if PodcastState.add-modal-open || PodcastState.unsubscribe-modal-open || PodcastState.detail-episode-index >= 0: PodcastDialogs { }
 
     // Integrated macOS titlebar drag area (leaves space for the traffic-light buttons).

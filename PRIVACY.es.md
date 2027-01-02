@@ -34,6 +34,8 @@ Usa solo enlaces HTTPS de confianza. Un enlace privado puede dar acceso a conten
 
 ## Datos locales y controles de Linux
 
+**Ajustes → Fuentes → Crear copia de seguridad** guarda un archivo sin cifrar con el catálogo, las rutas, las listas, los favoritos, los artistas seguidos y el historial de reproducción, incluidos los podcasts reproducidos. Se excluyen el audio, las suscripciones y las credenciales de tus cuentas. Protege las copias y restaura solo archivos de confianza.
+
 La biblioteca, las rutas, las listas, el historial, los ajustes, el progreso de los episodios y las cachés se guardan en tu equipo. Toa no cifra estos datos ni el audio descargado. En Linux se usan las carpetas de datos y configuración de XDG (normalmente ~/.local/share/toa y ~/.config/toa). Las descargas van por defecto a Podcasts en tu carpeta de música o personal. Para restablecer Toa, desconecta tus cuentas, cierra la aplicación y elimina las carpetas del perfil. Borra las descargas y las letras por separado.
 
 Los controles de escritorio de Linux (MPRIS) están activos por defecto. Las aplicaciones de tu sesión pueden leer títulos, artistas, álbumes, posición, duración y la ruta local de la portada, y controlar la reproducción. Para dejar de publicar estos datos, desactiva Controles del escritorio (MPRIS) en Ajustes → Atajos. Desactivar solo las teclas multimedia hace que Toa ignore los comandos de reproducción.
