@@ -29,20 +29,22 @@ pub(super) fn write(tx: &Transaction<'_>, plays: &[Listen]) -> rusqlite::Result<
                 id
             }
             None => {
-                tx.prepare_cached(
+                let mut insert = tx.prepare_cached(
                     "INSERT INTO listening_history
-                     (path, from_podcasts, title, artist, title_search, artist_search, started_at, listened_ms)
+                     (path, from_podcasts, title, artist, title_search,
+                      artist_search, started_at, listened_ms)
                      VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                )?.execute(params![
-                        Key(&play.track),
-                        play.origin == PlaybackOrigin::Podcast,
-                        play.title,
-                        play.artist,
-                        normalize(&play.title),
-                        normalize(&play.artist),
-                        play.started_at,
-                        ms,
-                    ])?;
+                )?;
+                insert.execute(params![
+                    Key(&play.track),
+                    play.origin == PlaybackOrigin::Podcast,
+                    play.title,
+                    play.artist,
+                    normalize(&play.title),
+                    normalize(&play.artist),
+                    play.started_at,
+                    ms,
+                ])?;
                 tx.last_insert_rowid()
             }
         };
@@ -80,8 +82,9 @@ impl HistoryStore for Database {
     fn clear_history(&mut self) -> Result<bool, StorageError> {
         let (revision, enabled) = self.write(|tx| {
             tx.execute_batch(
-                "DELETE FROM listening_history; DELETE FROM recent;
-                              UPDATE history_settings SET revision = revision + 1;",
+                "DELETE FROM listening_history;
+                 DELETE FROM recent;
+                 UPDATE history_settings SET revision = revision + 1;",
             )?;
             settings(tx)
         })?;

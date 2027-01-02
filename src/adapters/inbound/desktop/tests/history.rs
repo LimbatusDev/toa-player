@@ -61,6 +61,47 @@ fn listening_history_filters_and_replays_the_selected_occurrence() {
 }
 
 #[test]
+fn history_replay_does_not_inherit_a_queued_episodes_offset_for_the_same_file() {
+    use toa_core::domain::{PlaybackOrigin, Track};
+
+    let ui = test_window();
+    let mut player = playing_queue(&["shared.mp3"]);
+    let checkpoint = Duration::from_secs(30);
+    let episode = Track {
+        origin: PlaybackOrigin::Podcast,
+        queue_start: checkpoint,
+        ..Track::from_path("shared.mp3".into())
+    };
+    player
+        .execute(Command::PlayTracks {
+            tracks: vec![Track::from_path("other.mp3".into()).into(), episode.into()],
+            start: 0,
+        })
+        .unwrap();
+    let (controller, work, rx) = test_controller(&ui, &player);
+    let handle = worker::start(player, work, controller.sender.clone(), |_| {});
+    let receive = || controller.handle(rx.recv_timeout(Duration::from_secs(5)).unwrap());
+    let history = ui.global::<HistoryState>();
+    ui.global::<Nav>().invoke_open_history();
+    receive();
+    history.invoke_enqueue(1);
+    receive();
+    let queue = controller.playback.visible().unwrap();
+    let upcoming = queue.status().upcoming;
+    assert_eq!(upcoming[0].queue_start, checkpoint);
+    assert_eq!(upcoming[1].origin, PlaybackOrigin::Music);
+    assert_eq!(upcoming[1].queue_start, Duration::ZERO);
+    history.invoke_play(1);
+    receive();
+    assert_eq!(
+        controller.playback.visible().unwrap().status().position,
+        Duration::ZERO
+    );
+    controller.submit(Job::Shutdown);
+    handle.join().unwrap();
+}
+
+#[test]
 fn older_history_stays_in_place_until_returning_to_the_latest_page() {
     let ui = test_window();
     let mut player = playing_queue(&["first.wav", "second.wav"]);
