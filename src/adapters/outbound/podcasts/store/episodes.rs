@@ -46,11 +46,11 @@ impl PodcastStore {
             .conn
             .prepare(
                 "SELECT ?2, unseal('guid', guid), title, unseal('description', description),
-                    unseal('art', artwork_url), unseal('audio', audio_url), published_at,
-                    duration_secs, local_path, played, position_secs
-             FROM podcast_episodes
-             WHERE podcast_url = iif(?1, seal('feed', ?2), ?2)
-             ORDER BY published_ts DESC, rowid ASC",
+                        unseal('art', artwork_url), unseal('audio', audio_url), published_at,
+                        duration_secs, local_path, played, position_secs
+                 FROM podcast_episodes
+                 WHERE podcast_url = iif(?1, seal('feed', ?2), ?2)
+                 ORDER BY published_ts DESC, rowid ASC",
             )
             .map_err(store_err)?;
         let rows = stmt
@@ -84,8 +84,8 @@ impl PodcastStore {
         self.conn
             .execute(
                 "UPDATE podcast_episodes SET local_path = ?4
-             WHERE podcast_url = iif(?1, seal('feed', ?2), ?2)
-               AND guid = iif(?1, seal('guid', ?3), ?3)",
+                 WHERE podcast_url = iif(?1, seal('feed', ?2), ?2)
+                   AND guid = iif(?1, seal('guid', ?3), ?3)",
                 params![
                     self.is_private(feed_url)?,
                     feed_url,
@@ -101,10 +101,10 @@ impl PodcastStore {
         self.conn
             .query_row(
                 "UPDATE podcast_episodes SET played = NOT played,
-                position_secs = CASE WHEN played THEN position_secs ELSE 0 END
-             WHERE podcast_url = iif(?1, seal('feed', ?2), ?2)
-               AND guid = iif(?1, seal('guid', ?3), ?3)
-             RETURNING played",
+                    position_secs = CASE WHEN played THEN position_secs ELSE 0 END
+                 WHERE podcast_url = iif(?1, seal('feed', ?2), ?2)
+                   AND guid = iif(?1, seal('guid', ?3), ?3)
+                 RETURNING played",
                 params![self.is_private(feed_url)?, feed_url, guid],
                 |row| row.get(0),
             )
@@ -121,8 +121,8 @@ impl PodcastStore {
         self.conn
             .execute(
                 "UPDATE podcast_episodes SET position_secs = ?4, played = ?5
-             WHERE podcast_url = iif(?1, seal('feed', ?2), ?2)
-               AND guid = iif(?1, seal('guid', ?3), ?3)",
+                 WHERE podcast_url = iif(?1, seal('feed', ?2), ?2)
+                   AND guid = iif(?1, seal('guid', ?3), ?3)",
                 params![
                     self.is_private(feed_url)?,
                     feed_url,
@@ -139,7 +139,7 @@ impl PodcastStore {
         self.conn
             .query_row(
                 "SELECT unseal('feed', podcast_url), unseal('guid', guid), position_secs, played
-             FROM podcast_episodes WHERE local_path = ?1",
+                 FROM podcast_episodes WHERE local_path = ?1",
                 [path.to_string_lossy()],
                 |row| {
                     Ok(EpisodeProgress {
@@ -158,7 +158,7 @@ impl PodcastStore {
         self.conn
             .execute(
                 "UPDATE podcast_episodes SET played = 1, position_secs = 0
-             WHERE podcast_url = iif(?1, seal('feed', ?2), ?2)",
+                 WHERE podcast_url = iif(?1, seal('feed', ?2), ?2)",
                 params![self.is_private(feed_url)?, feed_url],
             )
             .map_err(store_err)?;
