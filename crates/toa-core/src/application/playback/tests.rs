@@ -264,3 +264,38 @@ fn missing_prepared_media_is_retried_only_when_playing() {
     assert_eq!(cache.lookups.load(Ordering::Relaxed), 3);
     assert_eq!(playback.output.playing.as_deref(), Some(Path::new("a")));
 }
+
+#[test]
+fn resumed_successors_wait_for_eof_and_consume_the_offset_only_once() {
+    for fade in [0, 2] {
+        let mut playback = Playback::new(Output::default());
+        playback.output.capabilities.gapless = true;
+        playback.output.capabilities.crossfade = true;
+        playback.set_crossfade(Duration::from_secs(fade)).unwrap();
+        playback.open("a".into()).unwrap();
+        let mut episode = Track::from_path("episode".into());
+        episode.origin = crate::domain::PlaybackOrigin::Podcast;
+        episode.queue_start = Duration::from_secs(4);
+        playback.enqueue(episode.into(), false);
+        playback.refresh_metadata(
+            &[Track::from_path("episode".into()).into()],
+            &HashMap::new(),
+        );
+        playback.output.position = Duration::from_secs(9);
+        playback.tick();
+        assert!(playback.output.queued.is_none());
+        assert_eq!(playback.output.fades, 0);
+        assert_eq!(playback.output.playing.as_deref(), Some(Path::new("a")));
+        playback.output.stop();
+        playback.tick();
+        assert_eq!(
+            playback.output.playing.as_deref(),
+            Some(Path::new("episode"))
+        );
+        assert_eq!(playback.output.position, Duration::from_secs(4));
+        assert_eq!(playback.status().listened, Duration::ZERO);
+        playback.stop();
+        playback.toggle().unwrap();
+        assert_eq!(playback.output.position, Duration::ZERO);
+    }
+}

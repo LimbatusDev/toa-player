@@ -185,3 +185,46 @@ fn a_queue_can_be_saved_before_starting_playback() {
     );
     assert!(player.status().track.is_none());
 }
+
+#[test]
+fn search_follows_a_playlist_when_renaming_a_neighbor_changes_its_index() {
+    use toa_core::ports::inbound::PlaylistEdit;
+    let dir = tempfile::tempdir().unwrap();
+    let ui = test_window();
+    let mut player = test_player(dir.path());
+    for name in ["Jazz", "Rock"] {
+        player
+            .edit_playlist("", PlaylistEdit::Create(name.into(), vec![]))
+            .unwrap();
+    }
+    let (controller, work, events) = test_controller(&ui, &player);
+    let handle = worker::start(player, work, controller.sender.clone(), |_| {});
+    let nav = ui.global::<Nav>();
+    let view = ui.global::<PlaylistState>();
+    let music = ui.global::<Music>();
+    nav.invoke_go(Screen::Search);
+    nav.set_query("rock".into());
+    music.invoke_search(nav.get_query());
+    mock_elapsed_time(Duration::from_millis(200));
+    slint::platform::update_timers_and_animations();
+    assert_eq!(music.get_search_playlists().row_data(0), Some(1));
+
+    nav.invoke_go(Screen::Playlists);
+    view.invoke_select_playlist(0);
+    view.invoke_edit_playlist(PlaylistAction::Rename, "Soul".into(), 0);
+    loop {
+        let event = events.recv_timeout(Duration::from_secs(5)).unwrap();
+        let updated = matches!(event, Event::Updated(..));
+        controller.handle(event);
+        if updated {
+            break;
+        }
+    }
+    controller.submit(Job::Shutdown);
+    handle.join().unwrap();
+    nav.invoke_go(Screen::Search);
+    assert_eq!(nav.get_query(), "rock");
+    assert_eq!(music.get_search_playlists().row_count(), 1);
+    let row = music.get_search_playlists().row_data(0).unwrap();
+    assert_eq!(view.get_playlists().row_data(row as usize).unwrap(), "Rock");
+}

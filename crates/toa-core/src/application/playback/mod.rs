@@ -73,8 +73,12 @@ impl<A: AudioOutput> Playback<A> {
         for i in 0..self.queue.tracks.len() {
             let id = &self.queue.tracks[i].id;
             if let Some(&updated) = updates.get(renamed.get(id).unwrap_or(id)) {
-                let origin = self.queue.tracks[i].origin;
-                Arc::make_mut(&mut self.queue.tracks)[i] = updated.clone().with_origin(origin);
+                let entry = &self.queue.tracks[i];
+                let mut refreshed = updated.clone().with_origin(entry.origin);
+                if !entry.queue_start.is_zero() {
+                    Arc::make_mut(&mut refreshed).queue_start = entry.queue_start;
+                }
+                Arc::make_mut(&mut self.queue.tracks)[i] = refreshed;
                 if self.queue.current == Some(i) {
                     self.info.duration = if self.info.state == PlaybackState::Stopped {
                         updated.duration

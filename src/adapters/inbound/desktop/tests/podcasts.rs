@@ -523,3 +523,120 @@ fn stopping_an_episode_preserves_its_resume_position() {
     assert!(state.get_episodes().row_data(0).unwrap().played);
     assert_eq!(state.get_podcasts().row_data(0).unwrap().unplayed_count, 0);
 }
+
+#[test]
+fn opening_podcasts_before_the_storage_reply_loads_private_feeds_on_the_first_visit() {
+    use crate::adapters::outbound::podcasts::PodcastStore;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("podcasts.sqlite3");
+    let mut db = PodcastStore::open(&path).unwrap();
+    let FeedFetch::Updated { feed, .. } = feed("Show") else {
+        unreachable!()
+    };
+    db.upsert_feed("https://example.org/rss", &feed, None, None, None, true)
+        .unwrap();
+    drop(db);
+
+    let ui = test_window();
+    let (controller, _, events) = startup_controller(&ui, &test_player(dir.path()), &path);
+    let nav = ui.global::<Nav>();
+    nav.invoke_go(Screen::Podcasts);
+    // Deliver the startup decision only after navigation, without relying on a sleep.
+    stored(&controller, &events);
+    let state = ui.global::<PodcastState>();
+    while state.get_loading() {
+        stored(&controller, &events);
+    }
+    assert_eq!(state.get_podcasts().row_count(), 1);
+    assert_eq!(state.get_current_podcast().title, "Show");
+    assert_eq!(state.get_episodes().row_count(), 1);
+}
+
+#[test]
+fn queued_episode_keeps_its_checkpoint_when_it_becomes_current() {
+    use toa_core::{domain::Track, ports::inbound::Command};
+    let dir = tempfile::tempdir().unwrap();
+    let ui = test_window();
+    let load = || {
+        Player::load(
+            crate::tests::Output::default(),
+            LocalFiles(cached_tags(dir.path().join("covers"))),
+            Database::open(&dir.path().join("music.sqlite3")).unwrap(),
+        )
+        .unwrap()
+    };
+    let mut player = load();
+    let (controller, jobs, events) =
+        test_controller_at(&ui, &player, &dir.path().join("podcasts.sqlite3"));
+    let state = ui.global::<PodcastState>();
+    subscribe(&controller, &events, "Show");
+    downloaded_episode(&controller, &events, 0, &dir.path().join("episode.mp3"));
+    let take = || {
+        let Job::Execute(command) = jobs.try_recv().unwrap() else {
+            panic!("missing episode command")
+        };
+        command
+    };
+    let render =
+        |player: &Player<_, _>| controller.podcasts.borrow_mut().playback(&player.status());
+    state.invoke_play_episode(0);
+    player.execute(take()).unwrap();
+    let checkpoint = Duration::from_secs(30);
+    player.execute(Command::Seek(checkpoint)).unwrap();
+    render(&player);
+    stored(&controller, &events);
+    player
+        .execute(Command::PlayAt {
+            track: Track::from_path(dir.path().join("song.mp3")).into(),
+            position: Duration::ZERO,
+        })
+        .unwrap();
+    render(&player);
+    state.invoke_enqueue_episode(0, true);
+    player.execute(take()).unwrap();
+    player.save_session().unwrap();
+    let mut restored = load();
+    restored.execute(Command::PlayUpcoming(0)).unwrap();
+    assert_eq!(restored.status().position, checkpoint);
+
+    player.execute(Command::Next).unwrap();
+    render(&player);
+    stored(&controller, &events);
+    assert_eq!(player.status().position, checkpoint);
+    assert_eq!(player.status().listened, Duration::ZERO);
+    state.invoke_play_episode(0);
+    assert!(matches!(take(), Command::PlayAt {position, ..} if position == checkpoint));
+}
+
+#[test]
+fn resubscribing_with_a_different_privacy_setting_keeps_one_private_feed() {
+    use crate::adapters::outbound::podcasts::PodcastStore;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("podcasts.sqlite3");
+    let url = "https://example.org/rss";
+    let download = dir.path().join("episode.mp3");
+    let FeedFetch::Updated { feed, .. } = feed("Show") else {
+        unreachable!()
+    };
+    for private_first in [false, true] {
+        let mut db = PodcastStore::open(&path).unwrap();
+        db.upsert_feed(url, &feed, None, None, None, private_first)
+            .unwrap();
+        db.set_episode_position(url, "1", 30, false).unwrap();
+        db.set_episode_local_path(url, "1", Some(&download))
+            .unwrap();
+        db.upsert_feed(url, &feed, None, None, None, !private_first)
+            .unwrap();
+        drop(db);
+
+        let db = PodcastStore::open(&path).unwrap();
+        assert_eq!(db.list_podcasts().unwrap().len(), 1);
+        assert!(db.is_private(url).unwrap());
+        let episodes = db.list_episodes(url).unwrap();
+        assert_eq!(episodes.len(), 1);
+        assert_eq!(episodes[0].position_secs, 30);
+        assert_eq!(episodes[0].local_path.as_ref(), Some(&download));
+        db.remove_podcast(url).unwrap();
+        assert!(db.list_podcasts().unwrap().is_empty());
+    }
+}

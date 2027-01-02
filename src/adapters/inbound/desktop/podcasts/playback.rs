@@ -35,7 +35,8 @@ impl Controller {
         let c = Rc::downgrade(self);
         state.on_enqueue_episode(move |index, next| {
             let Some(c) = c.upgrade() else { return };
-            if let Some((track, _)) = c.podcasts.borrow().episode_track(index) {
+            if let Some((mut track, position)) = c.podcasts.borrow().episode_track(index) {
+                track.queue_start = position;
                 c.execute(Command::Enqueue {
                     track: track.into(),
                     next,

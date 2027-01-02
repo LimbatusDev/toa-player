@@ -21,6 +21,7 @@ use toa_core::{
 
 pub struct Database {
     connection: Connection,
+    podcast_db: PathBuf,
     opened_version: i64,
     queue_version: i64,
 }
@@ -52,6 +53,7 @@ impl Database {
             .map_err(storage_error)?;
         Ok(Self {
             connection: db,
+            podcast_db: path.with_file_name("podcasts.sqlite3"),
             opened_version: version,
             queue_version: version,
         })
@@ -115,8 +117,15 @@ impl MusicStore for Database {
             .unchecked_transaction()
             .map_err(storage_error)?;
         let library = library::read(&tx).map_err(storage_error)?;
-        let session = session::read(&tx, &library.tracks).map_err(storage_error)?;
+        let mut session = session::read(&tx, &library.tracks).map_err(storage_error)?;
         tx.commit().map_err(storage_error)?;
+        let start = session.current.map_or(0, |i| i.saturating_add(1));
+        if let Some(upcoming) = session.tracks.get_mut(start..)
+            && let Err(error) =
+                super::podcasts::PodcastStore::restore_queue_starts(&self.podcast_db, upcoming)
+        {
+            eprintln!("Could not restore queued episode positions: {error}");
+        }
         Ok((library, session))
     }
 

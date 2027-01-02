@@ -51,6 +51,28 @@ fn test_controller_at(
     player: &impl PlayerView,
     podcast_db: &std::path::Path,
 ) -> (Rc<Controller>, mpsc::Receiver<Job>, mpsc::Receiver<Event>) {
+    let (controller, work, rx) = startup_controller(ui, player, podcast_db);
+    // Leave unrelated startup events (e.g. the search index) for their own tests.
+    let mut deferred = Vec::new();
+    loop {
+        let event = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        if matches!(event, Event::Podcast(_)) {
+            controller.handle(event);
+            break;
+        }
+        deferred.push(event);
+    }
+    for event in deferred {
+        controller.sender.events.send(event).unwrap();
+    }
+    (controller, work, rx)
+}
+
+fn startup_controller(
+    ui: &AppWindow,
+    player: &impl PlayerView,
+    podcast_db: &std::path::Path,
+) -> (Rc<Controller>, mpsc::Receiver<Job>, mpsc::Receiver<Event>) {
     let (events, rx) = mpsc::channel();
     let (jobs, work) = mpsc::channel();
     let sender = Sender {
@@ -67,18 +89,5 @@ fn test_controller_at(
         Default::default(),
         podcasts,
     );
-    // Leave unrelated startup events (e.g. the search index) for their own tests.
-    let mut deferred = Vec::new();
-    loop {
-        let event = rx.recv_timeout(Duration::from_secs(5)).unwrap();
-        if matches!(event, Event::Podcast(_)) {
-            controller.handle(event);
-            break;
-        }
-        deferred.push(event);
-    }
-    for event in deferred {
-        controller.sender.events.send(event).unwrap();
-    }
     (controller, work, rx)
 }

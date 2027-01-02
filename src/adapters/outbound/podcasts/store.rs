@@ -1,8 +1,14 @@
 //! Dedicated SQLite store for podcast subscriptions and episodes.
 
-use std::path::{Path, PathBuf};
+use std::{
+    collections::HashSet,
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
 
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, Transaction, params};
+use toa_core::domain::{PlaybackOrigin, Track};
 
 use super::{Episode, ParsedFeed, Podcast, PodcastError, unix_seconds};
 
@@ -92,6 +98,35 @@ impl PodcastStore {
         Ok(Self { conn })
     }
 
+    // The session owns the current position. Rehydrate only upcoming
+    // podcast entries, without opening the keyring or touching feed URLs.
+    pub(crate) fn restore_queue_starts(
+        path: &Path,
+        upcoming: &mut [Arc<Track>],
+    ) -> rusqlite::Result<()> {
+        let mut entries = upcoming
+            .iter_mut()
+            .filter(|t| t.origin == PlaybackOrigin::Podcast)
+            .peekable();
+        if entries.peek().is_none() || !path.is_file() {
+            return Ok(());
+        }
+        let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        let mut query = db.prepare(
+            "SELECT position_secs FROM podcast_episodes WHERE local_path = ?1 AND played = 0 AND position_secs > 0"
+        )?;
+        for track in entries {
+            if let Some(file) = track.local_path()
+                && let Some(seconds) = query
+                    .query_row([file.to_string_lossy()], |row| row.get::<_, i64>(0))
+                    .optional()?
+            {
+                Arc::make_mut(track).queue_start = Duration::from_secs(seconds as u64);
+            }
+        }
+        Ok(())
+    }
+
     pub fn has_private(&self) -> Result<bool, PodcastError> {
         self.conn
             .query_row(
@@ -103,6 +138,7 @@ impl PodcastStore {
     }
 
     pub fn is_private(&self, feed_url: &str) -> Result<bool, PodcastError> {
+        // Updating progress on a public download must not unlock unrelated feeds.
         let public: bool = self
             .conn
             .query_row(
@@ -111,13 +147,39 @@ impl PodcastStore {
                 |row| row.get(0),
             )
             .map_err(store_err)?;
-        if public {
+        if public || !self.has_private()? {
             return Ok(false);
         }
-        self.has_private()
+        self.conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM podcasts WHERE feed_url = seal('feed', ?1) AND private = 1)",
+                [feed_url],
+                |row| row.get(0),
+            )
+            .map_err(store_err)
     }
 
     pub fn list_podcasts(&self) -> Result<Vec<Podcast>, PodcastError> {
+        let shows = self.read_podcasts()?;
+        // Older versions could save one URL as both TEXT and BLOB. Repair
+        // those pairs only once the user has opened their private feeds.
+        let mut seen = HashSet::new();
+        let mut duplicates = shows
+            .iter()
+            .filter(|p| !seen.insert(&p.feed_url))
+            .peekable();
+        if duplicates.peek().is_none() {
+            return Ok(shows);
+        }
+        let tx = self.conn.unchecked_transaction().map_err(store_err)?;
+        for show in duplicates {
+            promote_public_feed(&tx, &show.feed_url).map_err(store_err)?;
+        }
+        tx.commit().map_err(store_err)?;
+        self.read_podcasts()
+    }
+
+    fn read_podcasts(&self) -> Result<Vec<Podcast>, PodcastError> {
         let mut stmt = self
             .conn
             .prepare(
@@ -203,7 +265,12 @@ impl PodcastStore {
     ) -> Result<(), PodcastError> {
         let now = unix_seconds();
         let cover_str = cover_path.map(|p| p.to_string_lossy().into_owned());
+        // A second subscription must never downgrade an existing private feed.
+        let private = private || self.is_private(feed_url)?;
         let tx = self.conn.transaction().map_err(store_err)?;
+        if private {
+            promote_public_feed(&tx, feed_url).map_err(store_err)?;
+        }
         let (podcast_sql, episode_sql) = if private {
             (
                 "INSERT INTO podcasts (
@@ -456,6 +523,42 @@ impl PodcastStore {
     }
 }
 
+// Move the complete archive, including episodes that have rolled off the RSS
+// feed. If both copies exist, keep the private metadata and merge local state.
+fn promote_public_feed(tx: &Transaction<'_>, url: &str) -> rusqlite::Result<()> {
+    tx.execute(
+        "INSERT INTO podcasts (feed_url, title, author, description, artwork_url, cover_path,
+                               etag, last_modified, last_checked_at, added_at, private)
+         SELECT seal('feed', feed_url), title, author, seal('description', description),
+                seal('art', artwork_url), cover_path, seal('etag', etag),
+                seal('modified', last_modified), last_checked_at, added_at, 1
+         FROM podcasts WHERE feed_url = ?1 AND private = 0
+         ON CONFLICT(feed_url) DO UPDATE SET
+             cover_path = COALESCE(podcasts.cover_path, excluded.cover_path),
+             added_at = MIN(podcasts.added_at, excluded.added_at)",
+        [url],
+    )?;
+    tx.execute(
+        "INSERT INTO podcast_episodes (podcast_url, guid, title, description, artwork_url,
+                 audio_url, published_at, published_ts, duration_secs, local_path, played, position_secs)
+         SELECT seal('feed', podcast_url), seal('guid', guid), title, seal('description', description),
+                seal('art', artwork_url), seal('audio', audio_url), published_at, published_ts,
+                duration_secs, local_path, played, position_secs
+         FROM podcast_episodes WHERE podcast_url = ?1
+         ON CONFLICT(podcast_url, guid) DO UPDATE SET
+             local_path = COALESCE(podcast_episodes.local_path, excluded.local_path),
+             played = MAX(podcast_episodes.played, excluded.played),
+             position_secs = CASE WHEN podcast_episodes.played OR excluded.played THEN 0
+                             ELSE MAX(podcast_episodes.position_secs, excluded.position_secs) END",
+        [url],
+    )?;
+    tx.execute(
+        "DELETE FROM podcasts WHERE feed_url = ?1 AND private = 0",
+        [url],
+    )?;
+    Ok(())
+}
+
 fn store_err(error: rusqlite::Error) -> PodcastError {
     PodcastError::Storage(error.to_string())
 }
@@ -464,6 +567,44 @@ fn store_err(error: rusqlite::Error) -> PodcastError {
 mod tests {
     use super::*;
     use crate::adapters::outbound::podcasts::ParsedEpisode;
+
+    #[test]
+    fn listing_legacy_duplicates_merges_the_archive_and_checkpoints_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("podcasts.sqlite3");
+        let store = PodcastStore::open(&path).unwrap();
+        // Mimic the two primary keys produced by pre-fix subscriptions.
+        store
+            .conn
+            .execute_batch(
+                "INSERT INTO podcasts(feed_url,title,added_at,private)
+              VALUES ('rss','Public',1,0), (seal('feed','rss'),'Private',2,1);
+             INSERT INTO podcast_episodes(podcast_url,guid,title,audio_url,position_secs,local_path)
+              VALUES ('rss','1','Original','audio',45,'local.mp3'),
+                     ('rss','2','Archive','old',15,NULL),
+                     (seal('feed','rss'),seal('guid','1'),'Updated',seal('audio','new'),10,NULL);",
+            )
+            .unwrap();
+        drop(store);
+        for _ in 0..2 {
+            let store = PodcastStore::open(&path).unwrap();
+            let shows = store.list_podcasts().unwrap();
+            assert_eq!(shows.len(), 1);
+            assert_eq!(shows[0].title, "Private");
+            assert_eq!(shows[0].episode_count, 2);
+            assert!(store.is_private("rss").unwrap());
+            let episodes = store.list_episodes("rss").unwrap();
+            let first = episodes.iter().find(|e| e.guid == "1").unwrap();
+            assert_eq!(first.audio_url, "new");
+            assert_eq!(first.position_secs, 45);
+            assert_eq!(first.local_path.as_deref(), Some(Path::new("local.mp3")));
+            assert!(
+                episodes
+                    .iter()
+                    .any(|e| e.guid == "2" && e.position_secs == 15)
+            );
+        }
+    }
 
     #[test]
     fn migrating_private_links_preserves_progress_and_removes_plaintext() {

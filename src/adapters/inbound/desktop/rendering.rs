@@ -129,6 +129,7 @@ impl Controller {
                 update.select_playlist,
                 rebuild,
             );
+            super::browse::refresh_search_extras(ui);
             if changed && screen == Screen::Playlists && !ui.global::<Nav>().get_player_open() {
                 ui.global::<Selection>().invoke_clear();
             }

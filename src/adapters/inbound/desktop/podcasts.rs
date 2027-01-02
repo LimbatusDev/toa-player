@@ -65,6 +65,12 @@ pub(super) enum PodcastEvent {
     },
 }
 
+enum FeedLoad {
+    Pending,
+    Deferred,
+    Loaded,
+}
+
 pub(super) struct Podcasts {
     storage: Storage,
     covers_dir: PathBuf,
@@ -80,7 +86,7 @@ pub(super) struct Podcasts {
     downloading: Vec<ActiveDownload>,
     refreshing: Option<HashSet<String>>,
     subscribing: bool,
-    deferred: bool,
+    feed_load: FeedLoad,
     keep_selection: bool,
     search_generation: u64,
     detail_generation: u64,
@@ -117,7 +123,7 @@ impl Podcasts {
             downloading: Vec::new(),
             refreshing: None,
             subscribing: false,
-            deferred: false,
+            feed_load: FeedLoad::Pending,
             keep_selection: false,
             search_generation: 0,
             detail_generation: 0,
@@ -146,8 +152,8 @@ fn adjust_unplayed_count(show: &mut Podcast, played: bool) {
 impl Controller {
     pub(in crate::adapters::inbound::desktop) fn load_podcasts_if_needed(&self) {
         let mut pod = self.podcasts.borrow_mut();
-        if pod.deferred {
-            pod.deferred = false;
+        if matches!(pod.feed_load, FeedLoad::Deferred) {
+            pod.feed_load = FeedLoad::Pending;
             self.ui().global::<PodcastState>().set_loading(true);
             pod.storage.submit(Job::Load);
         }
@@ -164,7 +170,7 @@ impl Controller {
             ui.global::<Music>().set_search_episodes(Default::default());
             return;
         }
-        let include_private = !pod.deferred;
+        let include_private = matches!(pod.feed_load, FeedLoad::Loaded);
         pod.storage
             .submit(Job::SearchEpisodes(generation, normalized, include_private));
     }
@@ -267,11 +273,16 @@ impl Controller {
         let mut pod = self.podcasts.borrow_mut();
         match update {
             Update::Deferred => {
-                pod.deferred = true;
-                state.set_loading(false);
+                pod.feed_load = FeedLoad::Deferred;
+                // Navigation may have won the race with the storage thread.
+                if ui.global::<Nav>().get_screen() == Screen::Podcasts {
+                    drop(pod);
+                    self.load_podcasts_if_needed();
+                } else {
+                    state.set_loading(false);
+                }
             }
             Update::Initial(result) => {
-                pod.deferred = false;
                 state.set_loading(false);
                 match result {
                     Ok(shows) => {
@@ -288,7 +299,10 @@ impl Controller {
                         drop(pod);
                         self.check_podcast_auto_refresh();
                     }
-                    Err(error) => state.set_status_message(error.to_string().into()),
+                    Err(error) => {
+                        pod.feed_load = FeedLoad::Deferred;
+                        state.set_status_message(error.to_string().into());
+                    }
                 }
             }
             Update::Selected(request, result) => {
@@ -330,7 +344,6 @@ impl Controller {
                     .set_search_episodes(catalog::model(rows));
             }
             Update::Subscribed(url, result) => {
-                pod.deferred = false;
                 pod.subscribed(ui, url, result);
             }
             Update::Refreshed(result, silent) => pod.finish_refresh(ui, result, silent),
