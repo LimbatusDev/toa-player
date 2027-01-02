@@ -22,6 +22,7 @@ mod selection;
 mod settings;
 mod sources;
 mod spectrum;
+mod statistics;
 #[cfg(test)]
 mod tests;
 mod tray;
@@ -70,6 +71,10 @@ enum Event {
         u64,
         Result<toa_core::application::HistoryPage, toa_core::domain::StorageError>,
     ),
+    Statistics(
+        u64,
+        Result<toa_core::application::ListeningStats, toa_core::domain::StorageError>,
+    ),
     HistoryPicks(Result<toa_core::application::HistoryPicks, toa_core::domain::StorageError>),
     Indexed(SearchIndex),
     Podcast(podcasts::PodcastEvent),
@@ -97,6 +102,7 @@ struct Controller {
     drops: linux::Drops,
     catalog: RefCell<Catalog>,
     history: RefCell<history::HistoryView>,
+    statistics: statistics::StatisticsView,
     discovery_day: Cell<Option<i32>>,
     playlists: RefCell<playlists::Playlists>,
     podcasts: RefCell<podcasts::Podcasts>,
@@ -124,6 +130,7 @@ impl Controller {
             drops: linux::Drops::default(),
             catalog: RefCell::new(Catalog::default()),
             history: RefCell::default(),
+            statistics: Default::default(),
             discovery_day: Cell::default(),
             playlists: RefCell::default(),
             podcasts: RefCell::new(podcasts),
@@ -189,6 +196,7 @@ impl Controller {
                 }
             }
             Event::History(request, result) => self.show_history(request, result),
+            Event::Statistics(request, result) => self.show_statistics(request, result),
             Event::HistoryPicks(result) => {
                 let picks = result.unwrap_or_else(|error| {
                     eprintln!("Could not load music discovery: {error}");

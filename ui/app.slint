@@ -12,6 +12,8 @@ import { PlayerBar } from "components/player-bar.slint";
 import { ListenView } from "views/listen.slint";
 import { HistoryView, HistoryState, ClearHistoryDialog } from "views/history.slint";
 export { HistoryState, HistoryRow } from "views/history.slint";
+import { StatisticsState, StatisticsView } from "views/statistics.slint";
+export { StatisticsState, RankingRow } from "views/statistics.slint";
 import { SearchView } from "views/search.slint";
 import { LibraryView } from "views/library.slint";
 import { PlaylistsView } from "views/playlists.slint";
@@ -159,6 +161,16 @@ export component AppWindow inherits Window {
         running: root.listen-visible;
         triggered => { root.refresh-discovery(); }
     }
+    out property <bool> statistics-visible: root.content-visible && !Music.compact
+        && Nav.screen == Screen.statistics && !Nav.player-open && Nav.onboarding-step < 0;
+    changed statistics-visible => {
+        if root.statistics-visible { StatisticsState.refresh(); }
+    }
+    Timer {
+        interval: 60s;
+        running: root.statistics-visible;
+        triggered => { StatisticsState.refresh(); }
+    }
     // Calendar rules must roll over even when playback is paused.
     property <bool> check-calendar: root.content-visible && PlaylistState.uses-calendar;
     changed check-calendar => {
@@ -257,6 +269,11 @@ export component AppWindow inherits Window {
                 return reject;
             }
             if TextInputInterface.text-input-focused && !Nav.player-open && !Music.compact { return reject; }
+            if Nav.screen == Screen.statistics && !Nav.player-open && !Music.compact
+                && (event.text == Key.PageDown || event.text == Key.PageUp) {
+                StatisticsState.page-step = event.text == Key.PageDown ? 1 : -1;
+                return accept;
+            }
             if event.text == Key.Space { Music.toggle-playback(); }
             else if event.text == Key.LeftArrow { Music.skip(-5); }
             else if event.text == Key.RightArrow { Music.skip(5); }
@@ -288,6 +305,7 @@ export component AppWindow inherits Window {
                     }
                     if Nav.screen == Screen.listen: ListenView { }
                     if Nav.screen == Screen.history: HistoryView { }
+                    if Nav.screen == Screen.statistics: StatisticsView { }
                     if Nav.screen == Screen.search: SearchView { }
                     if Nav.screen == Screen.library: LibraryView { }
                     if Nav.screen == Screen.playlists: PlaylistsView { }

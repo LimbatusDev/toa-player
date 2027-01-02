@@ -62,10 +62,15 @@ export component ListenView inherits Rectangle {
 
     pane := ScrollPane {
         HorizontalLayout {
+            spacing: 12px;
             Heading {
                 text: @tr("Listen");
                 horizontal-stretch: 1;
                 vertical-alignment: center;
+            }
+            PillButton {
+                text: @tr("StatisticsView" => "Statistics");
+                clicked => { Nav.open-statistics(); }
             }
             PillButton {
                 text: @tr("HistoryView" => "Listening history");

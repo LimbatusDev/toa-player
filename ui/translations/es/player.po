@@ -1,0 +1,181 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Toa\n"
+"PO-Revision-Date: 2026-12-22 15:34-0300\n"
+"Last-Translator: OpenAI\n"
+"Language-Team: Spanish\n"
+"Language: es\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgctxt "PlayerBar"
+msgid "Nothing playing"
+msgstr "Nada en reproducción"
+
+msgctxt "PlayerBar"
+msgid "Full player"
+msgstr "Reproductor completo"
+
+msgctxt "PlayerBar"
+msgid "Repeat track"
+msgstr "Repetir pista"
+
+msgctxt "PlayerBar"
+msgid "Repeat queue"
+msgstr "Repetir cola"
+
+msgctxt "PlayerBar"
+msgid "Compact player"
+msgstr "Reproductor compacto"
+
+msgctxt "PlayerBar"
+msgid "Player"
+msgstr "Reproductor"
+
+msgctxt "PlayerBar"
+msgid "Shuffle"
+msgstr "Orden aleatorio"
+
+msgctxt "PlayerBar"
+msgid "Previous"
+msgstr "Anterior"
+
+msgctxt "PlayerBar"
+msgid "Next"
+msgstr "Siguiente"
+
+msgctxt "PlayerBar"
+msgid "Repeat"
+msgstr "Repetir la canción"
+
+msgctxt "PlayerBar"
+msgid "Show what's playing"
+msgstr "Ver lo que suena"
+
+msgctxt "PlayerBar"
+msgid "Like"
+msgstr "Me gusta"
+
+msgctxt "PlayerBar"
+msgid "{} of {}"
+msgstr "{} de {}"
+
+msgctxt "PlayerBar"
+msgid "Show lyrics"
+msgstr "Ver la letra"
+
+msgctxt "PlayerBar"
+msgid "Show queue"
+msgstr "Ver la cola"
+
+msgctxt "PlayerBar"
+msgid "Mute"
+msgstr "Silenciar"
+
+msgctxt "PlayerBar"
+msgid "Unmute"
+msgstr "Activar sonido"
+
+msgctxt "NowPlayingView"
+msgid "Nothing playing"
+msgstr "Nada en reproducción"
+
+msgctxt "NowPlayingView"
+msgid "The queue is empty."
+msgstr "La cola está vacía."
+
+msgctxt "NowPlayingView"
+msgid "Move up"
+msgstr "Subir"
+
+msgctxt "NowPlayingView"
+msgid "Move down"
+msgstr "Bajar"
+
+msgctxt "NowPlayingView"
+msgid "Remove from queue"
+msgstr "Quitar de la cola"
+
+msgctxt "NowPlayingView"
+msgid "Now playing"
+msgstr "Sonando ahora"
+
+msgctxt "NowPlayingView"
+msgid "Album cover"
+msgstr "Portada del disco"
+
+msgctxt "NowPlayingView"
+msgid "Up next"
+msgstr "Después suena"
+
+msgctxt "NowPlayingView"
+msgid "Start radio"
+msgstr "Iniciar radio"
+
+msgctxt "NowPlayingView"
+msgid "No songs outside the queue match this artist or genre."
+msgstr "No hay canciones fuera de la cola con este artista o género."
+
+msgctxt "NowPlayingView"
+msgid "Added {n} song to the queue."
+msgid_plural "Added {n} songs to the queue."
+msgstr[0] "Se añadió {n} canción a la cola."
+msgstr[1] "Se añadieron {n} canciones a la cola."
+
+msgctxt "NowPlayingView"
+msgid "Queue"
+msgstr "Cola"
+
+msgctxt "NowPlayingView"
+msgid "Lyrics"
+msgstr "Letra"
+
+msgctxt "NowPlayingView"
+msgid "Spectrum"
+msgstr "Espectro"
+
+msgctxt "NowPlayingView"
+msgid "Close"
+msgstr "Cerrar"
+
+msgctxt "EmptyLyrics"
+msgid "No lyrics yet"
+msgstr "Aún no hay letra"
+
+msgctxt "EmptyLyrics"
+msgid "Play a song to see lyrics"
+msgstr "Reproduce una canción para ver la letra"
+
+msgctxt "EmptyLyrics"
+msgid "Search lyrics online"
+msgstr "Buscar letra en línea"
+
+msgctxt "EmptyLyrics"
+msgid "Save lyrics as “{}”"
+msgstr "Guarda la letra como «{}»"
+
+msgctxt "EmptyLyrics"
+msgid "Open song folder"
+msgstr "Abrir carpeta"
+
+msgctxt "LyricsInfoButton"
+msgid "About online lyrics search"
+msgstr "Acerca de la búsqueda de letras en línea"
+
+msgctxt "LyricsInfoButton"
+msgid "Searching sends the title and artist to LRCLIB, plus album and duration if available."
+msgstr "Al buscar, se envían a LRCLIB el título y el artista, además del álbum y la duración si están disponibles."
+
+msgctxt "LyricsInfoButton"
+msgid "Toa saves synced lyrics beside the song when possible."
+msgstr "Toa guarda la letra sincronizada junto a la canción cuando es posible."
+
+msgctxt "SeekWave"
+msgid "Position in the song"
+msgstr "Posición en la canción"
+
+msgctxt "Spectrum"
+msgid "Audio spectrum"
+msgstr "Espectro de audio"

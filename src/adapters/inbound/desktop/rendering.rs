@@ -32,6 +32,7 @@ impl Controller {
         let previous = self.playback.replace(&snapshot.playback, update.tick);
         self.podcasts.borrow_mut().playback(&status);
         self.update_history(&ui, &status, &update);
+        self.update_statistics(&ui, &status, &update);
         // End of queue can stop the device without changing the revision.
         // Only uninterrupted playback can skip the transport and catalog.
         if update.tick

@@ -1,0 +1,371 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Toa\n"
+"PO-Revision-Date: 2026-12-22 15:34-0300\n"
+"Last-Translator: OpenAI\n"
+"Language-Team: Spanish\n"
+"Language: es\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgctxt "AppWindow"
+msgid "Open audio file"
+msgstr "Abrir archivo de audio"
+
+msgctxt "AppWindow"
+msgid "Only local songs can be exported to a file playlist."
+msgstr "Solo se pueden exportar canciones locales a un archivo de lista de reproducción."
+
+msgctxt "AppWindow"
+msgid "Enter a playlist name."
+msgstr "Introduce un nombre para la lista."
+
+msgctxt "AppWindow"
+msgid "Choose at least one rule."
+msgstr "Elige al menos una regla."
+
+msgctxt "AppWindow"
+msgid "Enter both years from 1 to 9999, earliest first."
+msgstr "Introduce ambos años del 1 al 9999, del más antiguo al más reciente."
+
+msgctxt "AppWindow"
+msgid "A playlist with this name already exists."
+msgstr "Ya existe una lista con este nombre."
+
+msgctxt "AppWindow"
+msgid "Playlist no longer exists."
+msgstr "La lista de reproducción ya no existe."
+
+msgctxt "AppWindow"
+msgid "This music source is unavailable."
+msgstr "Esta fuente de música no está disponible."
+
+msgctxt "AppWindow"
+msgid "This music source is already registered."
+msgstr "Esta fuente de música ya está registrada."
+
+msgctxt "AppWindow"
+msgid "Sign in to access this music source."
+msgstr "Inicia sesión para acceder a esta fuente de música."
+
+msgctxt "AppWindow"
+msgid "Too many requests. Try again later."
+msgstr "Demasiadas solicitudes. Vuelve a intentarlo más tarde."
+
+msgctxt "AppWindow"
+msgid "The source returned an invalid catalog."
+msgstr "La fuente devolvió un catálogo no válido."
+
+msgctxt "AppWindow"
+msgid "Unsupported playback feature: {}"
+msgstr "Función de reproducción no compatible: {}"
+
+msgctxt "AppWindow"
+msgid "Could not seek: {}"
+msgstr "No se pudo cambiar la posición: {}"
+
+msgctxt "AppWindow"
+msgid "No lyrics found online for this song."
+msgstr "No se encontró la letra en línea para esta canción."
+
+msgctxt "AppWindow"
+msgid "Add title and artist tags to search for lyrics online."
+msgstr "Añade las etiquetas de título y artista para buscar la letra en línea."
+
+msgctxt "AppWindow"
+msgid "Could not reach the lyrics service. Check your connection and try again."
+msgstr "No se pudo conectar con el servicio de letras. Revisa tu conexión e inténtalo de nuevo."
+
+msgctxt "AppWindow"
+msgid "Audio files"
+msgstr "Archivos de audio"
+
+msgctxt "AppWindow"
+msgid "Could not open the file: {}"
+msgstr "No se pudo abrir el archivo: {}"
+
+msgctxt "AppWindow"
+msgid "Could not decode audio: {}"
+msgstr "No se pudo decodificar el audio: {}"
+
+msgctxt "AppWindow"
+msgid "Could not open an audio output: {}"
+msgstr "No se pudo abrir la salida de audio: {}"
+
+msgctxt "AppWindow"
+msgid "Open file…"
+msgstr "Abrir archivo…"
+
+msgctxt "AppWindow"
+msgid "Language"
+msgstr "Idioma"
+
+msgctxt "AppWindow"
+msgid "Pause"
+msgstr "Pausar"
+
+msgctxt "AppWindow"
+msgid "Play"
+msgstr "Reproducir"
+
+msgctxt "AppWindow"
+msgid "Volume"
+msgstr "Volumen"
+
+msgctxt "Sidebar"
+msgid "Open folder…"
+msgstr "Abrir carpeta…"
+
+msgctxt "Sidebar"
+msgid "Sections"
+msgstr "Secciones"
+
+msgctxt "Sidebar"
+msgid "Listen"
+msgstr "Escuchar"
+
+msgctxt "Sidebar"
+msgid "Search"
+msgstr "Buscar"
+
+msgctxt "Sidebar"
+msgid "Library"
+msgstr "Biblioteca"
+
+msgctxt "Sidebar"
+msgid "Favorites"
+msgstr "Favoritos"
+
+msgctxt "Sidebar"
+msgid "About Toa"
+msgstr "Acerca de Toa"
+
+msgctxt "Sidebar"
+msgid "Settings"
+msgstr "Ajustes"
+
+msgctxt "Sidebar"
+msgid "Playlists"
+msgstr "Listas"
+
+msgctxt "Sidebar"
+msgid "Podcasts"
+msgstr "Podcasts"
+
+msgctxt "TextField"
+msgid "Undo"
+msgstr "Deshacer"
+
+msgctxt "TextField"
+msgid "Redo"
+msgstr "Rehacer"
+
+msgctxt "TextField"
+msgid "Cut"
+msgstr "Cortar"
+
+msgctxt "TextField"
+msgid "Copy"
+msgstr "Copiar"
+
+msgctxt "TextField"
+msgid "Paste"
+msgstr "Pegar"
+
+msgctxt "TextField"
+msgid "Select all"
+msgstr "Seleccionar todo"
+
+msgctxt "TextField"
+msgid "Show value"
+msgstr "Mostrar valor"
+
+msgctxt "TextField"
+msgid "Hide value"
+msgstr "Ocultar valor"
+
+msgctxt "OnboardingView"
+msgid "Choose a folder"
+msgstr "Elige una carpeta"
+
+msgctxt "OnboardingView"
+msgid "No songs found"
+msgstr "No se encontraron canciones"
+
+msgctxt "OnboardingView"
+msgid "Welcome"
+msgstr "Bienvenida"
+
+msgctxt "OnboardingView"
+msgid "Get started"
+msgstr "Empezar"
+
+msgctxt "OnboardingView"
+msgid "Skip"
+msgstr "Saltar"
+
+msgctxt "OnboardingView"
+msgid "Where does your music come from?"
+msgstr "¿De dónde sale tu música?"
+
+msgctxt "OnboardingView"
+msgid "This computer"
+msgstr "Esta computadora"
+
+msgctxt "OnboardingView"
+msgid "Change"
+msgstr "Cambiar"
+
+msgctxt "OnboardingView"
+msgid "Change folder"
+msgstr "Cambiar de carpeta"
+
+msgctxt "OnboardingView"
+msgid "Continue"
+msgstr "Continuar"
+
+msgctxt "OnboardingView"
+msgid "Back"
+msgstr "Atrás"
+
+msgctxt "OnboardingView"
+msgid "Your music is here"
+msgstr "Tu música ya está aquí"
+
+msgctxt "OnboardingView"
+msgid "Finding your music"
+msgstr "Buscando tu música"
+
+msgctxt "OnboardingView"
+msgid "Keep going while it searches"
+msgstr "Seguir mientras busca"
+
+msgctxt "OnboardingView"
+msgid "Night or day?"
+msgstr "¿De noche o de día?"
+
+msgctxt "OnboardingView"
+msgid "Start listening"
+msgstr "Empezar a escuchar"
+
+msgctxt "OnboardingView"
+msgid "Theme"
+msgstr "Tema"
+
+msgctxt "OnboardingView"
+msgid "Ink"
+msgstr "Tinta"
+
+msgctxt "OnboardingView"
+msgid "Night blue"
+msgstr "Azul de noche"
+
+msgctxt "OnboardingView"
+msgid "Light"
+msgstr "Claro"
+
+msgctxt "OnboardingView"
+msgid "Warm white"
+msgstr "Blanco cálido"
+
+msgctxt "OnboardingView"
+msgid "Automatic"
+msgstr "Automático"
+
+msgctxt "OnboardingView"
+msgid "Like your system"
+msgstr "Como tu sistema"
+
+msgctxt "OnboardingView"
+msgid "Step {} of 5"
+msgstr "Paso {} de 5"
+
+msgctxt "OnboardingView"
+msgid "Choose later"
+msgstr "Elegir más tarde"
+
+msgctxt "OnboardingView"
+msgid "Optional services"
+msgstr "Servicios opcionales"
+
+msgctxt "OnboardingView"
+msgid "Offline plays won't sync."
+msgstr "Las escuchas sin conexión no se sincronizan."
+
+msgctxt "OnboardingView"
+msgid "{n} song"
+msgid_plural "{n} songs"
+msgstr[0] "{n} canción"
+msgstr[1] "{n} canciones"
+
+msgctxt "OnboardingView"
+msgid "{n} album"
+msgid_plural "{n} albums"
+msgstr[0] "{n} disco"
+msgstr[1] "{n} discos"
+
+msgctxt "AboutDialog"
+msgid "Third-party notices"
+msgstr "Licencias de terceros"
+
+msgctxt "AboutDialog"
+msgid "Privacy"
+msgstr "Privacidad"
+
+msgctxt "AboutDialog"
+msgid "About Toa"
+msgstr "Acerca de Toa"
+
+msgctxt "AboutDialog"
+msgid "Toa is a river in eastern Cuba, the one that carries the most water on the island. It comes down from the mountains and reaches the sea near Baracoa. Its name is an Indigenous word that means frog."
+msgstr "Toa es un río del oriente de Cuba, el más caudaloso de la isla. Baja de las montañas y llega al mar cerca de Baracoa. Su nombre es una voz indígena que significa rana."
+
+msgctxt "AboutDialog"
+msgid "The player's wave is that river: it lights up wherever the song is."
+msgstr "La onda del reproductor es ese río: se ilumina por donde va la canción."
+
+msgctxt "AboutDialog"
+msgid "Version"
+msgstr "Versión"
+
+msgctxt "AboutDialog"
+msgid "Made by"
+msgstr "Hecho por"
+
+msgctxt "AboutDialog"
+msgid "Development"
+msgstr "Desarrollo"
+
+msgctxt "AboutDialog"
+msgid "and"
+msgstr "y"
+
+msgctxt "AboutDialog"
+msgid "Open source"
+msgstr "Código abierto"
+
+msgctxt "AboutDialog"
+msgid "View on GitHub"
+msgstr "Ver en GitHub"
+
+msgctxt "AboutDialog"
+msgid "Close"
+msgstr "Cerrar"
+
+msgctxt "AboutDialog"
+msgid "Show the welcome again"
+msgstr "Ver la bienvenida"
+
+msgctxt "AboutMark"
+msgid "Replay logo animation"
+msgstr "Repetir la animación del logo"
+
+msgctxt "Frog"
+msgid "Make the frog jump"
+msgstr "Hacer saltar a la rana"
+
+msgctxt "Frog"
+msgid "Send the frog back to the palms"
+msgstr "Devolver la rana a las palmeras"

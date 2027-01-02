@@ -88,6 +88,7 @@ fn another_instance_cannot_restore_cleared_plays_or_overwrite_new_durations() {
     let mut first = load(output);
     first.execute(play("old")).unwrap();
     first.save_session().unwrap();
+    let pending_stats = first.prepare_statistics(i64::MIN..i64::MAX).unwrap();
     clock.set(Duration::from_secs(18));
     first.execute(play("pending")).unwrap();
 
@@ -95,6 +96,10 @@ fn another_instance_cannot_restore_cleared_plays_or_overwrite_new_durations() {
     other.clear_history().unwrap();
     other.execute(play("new")).unwrap();
     other.save_session().unwrap();
+    // The new play can reuse the old row ID before the background read starts.
+    let stats = pending_stats().unwrap();
+    assert_eq!(stats.songs[0].title, "new");
+    assert_eq!(stats.active, None);
     first.save_session().unwrap();
     let mut restored = load(Output::default());
     let page = restored.listening_history(&Default::default()).unwrap();
@@ -118,6 +123,81 @@ fn another_instance_cannot_restore_cleared_plays_or_overwrite_new_durations() {
 }
 
 #[test]
+fn statistics_trim_unicode_whitespace_in_existing_artist_tags() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("music.sqlite3");
+    let mut player = local_player(Output::default(), dir.path().into(), &file);
+    let db = rusqlite::Connection::open(&file).unwrap();
+    for artist in ["Ana", "\tANA\u{a0}", "\t\u{2003}"] {
+        db.execute(
+            "INSERT INTO listening_history
+             (path, from_podcasts, title, artist, title_search, artist_search, started_at, listened_ms)
+             VALUES (x'01', 0, 'Dawn', ?1, 'dawn', lower(?1), 1, 1000)",
+            [artist],
+        )
+        .unwrap();
+    }
+    let stats = player.listening_stats(0..2).unwrap();
+    assert_eq!(stats.plays, 3);
+    assert_eq!(stats.songs[0].plays, 3);
+    assert_eq!(stats.artists.len(), 1);
+    assert_eq!(stats.artists[0].name, "ANA");
+    assert_eq!(stats.artists[0].plays, 2);
+}
+
+#[test]
+fn history_checkpoints_can_commit_during_a_statistics_snapshot() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("music.sqlite3");
+    let mut player = local_player(Output::default(), dir.path().into(), &file);
+    let db =
+        rusqlite::Connection::open_with_flags(&file, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .unwrap();
+    let snapshot = db.unchecked_transaction().unwrap();
+    let count = || {
+        snapshot
+            .query_row("SELECT count(*) FROM listening_history", [], |r| {
+                r.get::<_, i64>(0)
+            })
+            .unwrap()
+    };
+    assert_eq!(count(), 0);
+    player.execute(play("one")).unwrap();
+    player.save_session().unwrap();
+    assert_eq!(count(), 0);
+    assert_eq!(player.listening_stats(i64::MIN..i64::MAX).unwrap().plays, 1);
+}
+
+#[test]
+fn delayed_statistics_use_newer_checkpoints_and_retire_the_previous_play() {
+    let dir = tempfile::tempdir().unwrap();
+    let output = Output::default();
+    let clock = output.position.clone();
+    let mut player = local_player(output, dir.path().into(), &dir.path().join("music.sqlite3"));
+    let all = i64::MIN..i64::MAX;
+    player.execute(play("first.mp3")).unwrap();
+    clock.set(Duration::from_secs(10));
+    player.tick().unwrap();
+    let during_play = player.prepare_statistics(all.clone()).unwrap();
+    let after_switch = player.prepare_statistics(all).unwrap();
+
+    clock.set(Duration::from_secs(65));
+    player.tick().unwrap();
+    player.save_session().unwrap();
+    let stats = during_play().unwrap();
+    assert_eq!(stats.active, Some(Duration::from_secs(65)));
+    assert_eq!(stats.listened(), Duration::from_secs(65));
+
+    clock.set(Duration::from_secs(75));
+    player.execute(play("second.mp3")).unwrap();
+    player.save_session().unwrap();
+    let stats = after_switch().unwrap();
+    assert_eq!(stats.plays, 2);
+    assert_eq!(stats.listened(), Duration::from_secs(75));
+    assert_eq!(stats.active, None);
+}
+
+#[test]
 fn repeats_keep_independent_clocks_across_checkpoints_and_restarts() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("music.sqlite3");
@@ -136,6 +216,13 @@ fn repeats_keep_independent_clocks_across_checkpoints_and_restarts() {
     player.execute(Command::Play).unwrap();
     clock.set(ms(42_750));
     player.execute(Command::Seek(ms(500))).unwrap();
+    // The first history read saved 1250 ms. The live clock replaces that
+    // checkpoint, and neither the seek nor the pause adds another play.
+    let stats = player.listening_stats(i64::MIN..i64::MAX).unwrap();
+    assert_eq!(stats.plays, 1);
+    assert_eq!(stats.listened(), ms(4000));
+    assert_eq!(stats.active, Some(ms(4000)));
+    assert_eq!(player.listening_stats(0..1).unwrap().active, None);
     player.save_session().unwrap();
     let offline = TrackId::Remote {
         source: SourceId("offline".into()),
@@ -151,11 +238,18 @@ fn repeats_keep_independent_clocks_across_checkpoints_and_restarts() {
     );
     clock.set(ms(875));
     player.execute(play("one.mp3")).unwrap();
+    let stats = player.listening_stats(i64::MIN..i64::MAX).unwrap();
+    assert_eq!(stats.songs[0].plays, 2);
+    assert_eq!(stats.listened(), ms(4375));
     clock.set(ms(1100));
     player.shutdown().unwrap();
     drop(player);
 
     let mut player = load(Output::default());
+    let stats = player.listening_stats(i64::MIN..i64::MAX).unwrap();
+    assert_eq!(stats.plays, 2);
+    assert_eq!(stats.active, None);
+    assert_eq!(stats.listened(), ms(5475));
     let page = player.listening_history(&HistoryQuery::default()).unwrap();
     assert_eq!(page.active_row, None);
     assert_eq!(page.plays.len(), 2);
@@ -195,6 +289,11 @@ fn history_outlives_the_recent_list_and_filters_before_paging() {
     drop(player);
     let mut player = local_player(Output::default(), dir.path().into(), &file);
     assert_eq!(player.library().recent.len(), 100);
+    let stats = player.listening_stats(i64::MIN..i64::MAX).unwrap();
+    assert_eq!(stats.plays, HISTORY_PAGE_SIZE as u64 + 2);
+    assert_eq!(stats.songs.len(), 10);
+    assert_eq!(stats.artists.len(), 1);
+    assert_eq!(stats.artists[0].name, "Björk");
     let first = player.listening_history(&HistoryQuery::default()).unwrap();
     assert_eq!(first.plays.len(), HISTORY_PAGE_SIZE);
     assert!(first.next.is_some());
@@ -254,6 +353,10 @@ fn private_and_cleared_plays_stay_out_of_both_lists() {
     assert_eq!(page.plays.len(), 1);
     assert_eq!(page.plays[0].listened, Duration::from_secs(7));
     assert_eq!(page.active_row, None);
+    let stats = player.listening_stats(i64::MIN..i64::MAX).unwrap();
+    assert_eq!(stats.plays, 1);
+    assert_eq!(stats.listened(), Duration::from_secs(7));
+    assert_eq!(stats.active, None);
     player.execute(play("another")).unwrap();
     let id = TrackId::from("another");
     player.set_favorites(vec![id.clone()], true).unwrap();
@@ -261,6 +364,9 @@ fn private_and_cleared_plays_stay_out_of_both_lists() {
         .edit_playlist("", PlaylistEdit::Create("mix".into(), vec![id.clone()]))
         .unwrap();
     player.clear_history().unwrap();
+    let stats = player.listening_stats(i64::MIN..i64::MAX).unwrap();
+    assert_eq!(stats.plays, 0);
+    assert!(stats.listened().is_zero() && stats.artists.is_empty() && stats.songs.is_empty());
     player
         .execute(Command::Seek(Duration::from_secs(3)))
         .unwrap();

@@ -25,6 +25,7 @@ pub(super) enum Job {
     Tick,
     RefreshPosition,
     History(u64, HistoryQuery),
+    Statistics(u64, std::ops::Range<i64>),
     HistoryPicks(i32),
     RecordHistory(bool),
     ClearHistory,
@@ -237,6 +238,16 @@ impl Job {
             Job::RefreshPosition => Ok(()),
             Job::History(request, query) => {
                 sender.send(Event::History(request, player.listening_history(&query)));
+                return None;
+            }
+            Job::Statistics(request, period) => {
+                match player.prepare_statistics(period) {
+                    Ok(read) => {
+                        let sender = sender.clone();
+                        thread::spawn(move || sender.send(Event::Statistics(request, read())));
+                    }
+                    Err(error) => sender.send(Event::Statistics(request, Err(error))),
+                }
                 return None;
             }
             Job::HistoryPicks(day) => {

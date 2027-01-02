@@ -1,10 +1,11 @@
 use std::{cell::RefCell, rc::Rc};
 
-use super::{AppWindow, Controller, Music, Nav, Screen, catalog::AlbumSelection};
+use super::{AppWindow, Controller, Music, Nav, Screen, StatisticsState, catalog::AlbumSelection};
 use slint::{ComponentHandle, SharedString};
 
 enum Page {
     Section(Screen),
+    Statistics(i32),
     Album(AlbumSelection),
     Artist(SharedString),
 }
@@ -29,16 +30,24 @@ impl Controller {
                     Page::Album(selection)
                 }
                 Screen::Artist => Page::Artist(ui.global::<Music>().get_artist_name()),
+                Screen::Statistics => Page::Statistics(ui.global::<StatisticsState>().get_year()),
                 screen => Page::Section(screen),
             };
             stack.borrow_mut().push(page);
         });
+        let c = self.clone();
+        let statistics = ui.global::<StatisticsState>();
+        statistics.on_select_year(move |year| c.load_statistics(year));
+        let c = self.clone();
+        statistics.on_refresh(move || c.refresh_statistics());
         let c = self.clone();
         nav.on_entered(move |screen| {
             if screen == Screen::Podcasts {
                 c.load_podcasts_if_needed();
             } else if screen == Screen::History {
                 c.load_history(0);
+            } else if screen == Screen::Statistics {
+                c.load_statistics(0);
             }
         });
         let c = self.clone();
@@ -46,10 +55,15 @@ impl Controller {
             let ui = c.ui();
             let nav = ui.global::<Nav>();
             let music = ui.global::<Music>();
+            let mut recap = None;
             let screen = loop {
                 match history.borrow_mut().pop() {
                     None => break nav.get_section(),
                     Some(Page::Section(screen)) => break screen,
+                    Some(Page::Statistics(year)) => {
+                        recap = Some(year);
+                        break Screen::Statistics;
+                    }
                     Some(Page::Album(selection)) => {
                         let Some(index) = c.catalog.borrow().album_index(&selection) else {
                             continue;
@@ -66,7 +80,11 @@ impl Controller {
             };
             nav.set_screen(screen);
             nav.set_visit(nav.get_visit() + 1);
-            nav.invoke_entered(screen);
+            if let Some(year) = recap {
+                c.load_statistics(year);
+            } else {
+                nav.invoke_entered(screen);
+            }
         });
     }
 }

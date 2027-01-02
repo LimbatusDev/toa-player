@@ -10,9 +10,9 @@ Toa no guarda las escuchas sin conexión para enviarlas después. Si vuelves a c
 
 ## Historial de escucha local
 
-Por defecto, Toa guarda cada reproducción en `music.sqlite3`, con la ruta o el identificador de la pista, el título, el artista, la hora de inicio y el tiempo de escucha. Funciona sin conexión. Toa nunca envía este historial a servicios externos.
+Por defecto, Toa guarda cada reproducción en `music.sqlite3`, con la ruta o el identificador de la pista, el título, el artista, la hora de inicio y el tiempo de escucha. Toa calcula las estadísticas y los resúmenes anuales a partir de este historial en tu equipo, incluso sin conexión. Nunca envía el historial ni las estadísticas a servicios externos.
 
-En **Escuchar → Historial de escucha** puedes desactivar el registro o borrar el historial y los discos recientes. Al desactivarlo se conservan las reproducciones anteriores. Si vuelves a activarlo, el registro se reanuda con la siguiente reproducción. Estos controles mantienen la cola, el progreso de los episodios y los ajustes para compartir actividad.
+En **Escuchar → Historial de escucha** puedes desactivar el registro o borrar el historial, las estadísticas y los discos recientes. Al desactivarlo se conservan las reproducciones anteriores. Si vuelves a activarlo, el registro se reanuda con la siguiente reproducción. Estos controles mantienen la cola, el progreso de los episodios y los ajustes para compartir actividad.
 
 ## Compartir actividad
 

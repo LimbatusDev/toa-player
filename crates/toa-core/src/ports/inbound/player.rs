@@ -7,7 +7,7 @@ use std::{
 use crate::{
     application::{
         BackupSummary, CatalogOptions, HistoryPage, HistoryPicks, HistoryQuery, Library,
-        PlaybackSnapshot, ScanJob, ScanResult, SmartRules,
+        ListeningStats, PlaybackSnapshot, ScanJob, ScanResult, SmartRules, StatisticsJob,
     },
     domain::{
         Equalizer, PlaybackError, PlaybackStatus, PlaylistError, ProviderError, SourceId,
@@ -108,6 +108,18 @@ pub trait PlayerControls: PlayerView {
     fn restore_library(&mut self) -> Result<(), StorageError>;
     fn reconnect_folder(&mut self, old: &Path, new: &Path) -> Result<(), StorageError>;
     fn listening_history(&mut self, query: &HistoryQuery) -> Result<HistoryPage, StorageError>;
+    /// Checkpoint pending plays and capture the live clock before handing off the read.
+    fn prepare_statistics(
+        &mut self,
+        period: std::ops::Range<i64>,
+    ) -> Result<StatisticsJob, StorageError>;
+    /// Music plays starting in the given half-open range of Unix seconds.
+    fn listening_stats(
+        &mut self,
+        period: std::ops::Range<i64>,
+    ) -> Result<ListeningStats, StorageError> {
+        self.prepare_statistics(period)?()
+    }
     /// Use the listener's local calendar day to rotate Rediscover.
     fn history_picks(&mut self, day: i32) -> Result<HistoryPicks, StorageError>;
     fn set_history_recording(&mut self, enabled: bool) -> Result<(), StorageError>;

@@ -22,6 +22,9 @@ and logs. [Report security vulnerabilities privately](SECURITY.md).
    [build instructions](docs/development.md#run-from-source) to run Toa locally.
 3. Keep the change focused. For a bug fix, add a regression test when practical.
    If you change UI text, update the [Spanish translations](ui/translations/es/).
+   Edit the `.po` file for that feature, keeping each Slint `msgctxt` together.
+   Cargo combines `ui/translations/<language>/*.po` into one catalog for Slint
+   and rejects duplicate `(msgctxt, msgid)` pairs.
    If you change dependencies, run `make notices` and commit the updated
    `THIRD-PARTY-NOTICES`.
 
