@@ -1,0 +1,51 @@
+name: Microsoft Store MSIX
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Published Toa version without v (blank for latest)
+        type: string
+  pull_request:
+    paths:
+      - '.github/workflows/msix.yml'
+      - 'packaging/windows/msix/**'
+      - 'assets/branding/toa-icon.png'
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download both Windows ZIPs from the same release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $tag = if ($env:VERSION) { "v$env:VERSION" } else { gh release view --json tagName --jq .tagName }
+          if ($tag -cnotmatch '^v([0-9]+\.[0-9]+\.[0-9]+)$') { throw "Invalid release tag: $tag" }
+          $version = $Matches[1]
+          gh release download $tag --dir dist --pattern SHA256SUMS --pattern "Toa-$version-windows-*.zip"
+          "TOA_VERSION=$version" >> $env:GITHUB_ENV
+      - name: Verify release files and build the Store bundle
+        shell: pwsh
+        run: ./packaging/windows/msix/package.ps1 -Version $env:TOA_VERSION
+      - name: Save the unsigned bundle for manual submission
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: dist/*.msixbundle
+          archive: false
+          if-no-files-found: error

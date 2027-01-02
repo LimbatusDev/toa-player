@@ -198,6 +198,39 @@ from PowerShell 7 with Rustup, the Windows SDK, MSVC tools for the target
 CPU and Inno Setup 6.7 installed. The per-user installer and ZIP include
 the same unsigned executable, license and third-party notices.
 
+#### Package Toa Player for the Microsoft Store
+
+After a Windows release, **Distribute desktop packages** runs
+[Microsoft Store MSIX](../.github/workflows/msix.yml). To rebuild just the
+bundle, run **Microsoft Store MSIX** on `main` with a published version
+(e.g. `0.1.2`) or leave it blank for the latest release. Pull requests changing
+the MSIX workflow, scripts or icon test the same process against the latest
+published ZIPs. These checks exercise packaging, not unreleased Rust code.
+
+To reproduce locally on x64 Windows with PowerShell 7.4+, the Windows SDK
+and GitHub CLI, start at the repository root with an empty `dist` directory.
+
+```powershell
+$version = '0.1.2'
+gh release download "v$version" --dir dist --pattern SHA256SUMS --pattern "Toa-$version-windows-*.zip"
+./packaging/windows/msix/package.ps1 -Version $version
+```
+
+The script verifies the release hashes, PE architectures and executable
+versions, then uses MakeAppx to pack and verify one x64/ARM64 bundle.
+The Store requires a positive major and reserves the last field, so
+`M.m.p` maps to `(M+1).m.p.0` (e.g. `0.1.2` becomes `1.1.2.0`).
+The executable keeps its original version.
+
+Download `Toa-<version>-windows.msixbundle` from the Actions run for manual
+upload to [Toa Player in Partner Center](https://partner.microsoft.com/en-US/dashboard/products/9NHTNNFH66LM/overview).
+The manifest matches the reserved identity `Limbatus.ToaPlayer`.
+The existing Win32 desktop executable uses `runFullTrust` to run at the
+signed-in user's privileges and play music from user-selected folders.
+The Store signs the bundle during publication. This unsigned artifact is
+for submission only. No Store credentials, automatic submission or changes
+to GitHub release assets are involved.
+
 #### Set up Apple signing
 
 Restrict the `macos-signing` environment to `v*` tags. In Keychain Access,
