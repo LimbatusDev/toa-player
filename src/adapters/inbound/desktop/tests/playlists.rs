@@ -19,23 +19,8 @@ fn smart_playlist_dialog() {
     ui.window().set_size(slint::LogicalSize::new(960., 640.));
     ui.window()
         .dispatch_event(WindowEvent::WindowActiveChanged(true));
-    let snapshot = |name: &str| {
-        ui.window().take_snapshot().unwrap();
-        mock_elapsed_time(Duration::from_millis(500));
-        slint::platform::update_timers_and_animations();
-        let frame = ui.window().take_snapshot().unwrap();
-        image::save_buffer(
-            std::env::temp_dir()
-                .join("opencode")
-                .join(format!("toa-ui-{name}.png")),
-            frame.as_bytes(),
-            frame.width(),
-            frame.height(),
-            image::ColorType::Rgba8,
-        )
-        .unwrap();
-    };
     let click = |x, y| {
+        ui.window().take_snapshot().unwrap();
         let position = slint::LogicalPosition::new(x, y);
         ui.window()
             .dispatch_event(WindowEvent::PointerMoved { position });
@@ -48,9 +33,8 @@ fn smart_playlist_dialog() {
             button: Left,
         });
     };
-    snapshot("empty");
-    click(661., 58.);
-    snapshot("dialog");
+    click(661., 58.); // New smart playlist
+    ui.window().take_snapshot().unwrap();
     for c in "Favoritas".chars() {
         let text: SharedString = c.to_string().into();
         ui.window()
@@ -58,15 +42,13 @@ fn smart_playlist_dialog() {
         ui.window()
             .dispatch_event(WindowEvent::KeyReleased { text });
     }
-    click(790., 342.);
-    snapshot("toggled");
-    click(755., 422.);
+    click(790., 354.); // Added to favorites last month also enables In favorites
+    click(755., 430.); // Create
     controller.submit(Job::Shutdown);
     handle.join().unwrap();
     for event in rx.try_iter() {
         controller.handle(event);
     }
-    snapshot("saved");
     let draft = ui.global::<PlaylistState>().invoke_smart_draft();
     assert_eq!(draft.name, "Favoritas");
     assert!(draft.favorites_only && draft.last_month);
@@ -204,6 +186,15 @@ fn smart_playlist_edits_refresh_matches_and_leave_queued_tracks_and_manual_lists
             .iter()
             .all(|track| track.id == tracks[1].id)
     );
+    // Removed tracks disappear from smart results even if a queue reference survives.
+    view.invoke_select_playlist(1);
+    controller.submit(Job::RemoveTracks {
+        tracks: vec![tracks[2].id.clone()],
+        exclude: true,
+    });
+    receive();
+    assert_eq!(view.get_playlist_songs().row_count(), 2);
+    assert_eq!(view.get_playlist_counts().row_data(1), Some(2));
     controller.submit(Job::Shutdown);
     handle.join().unwrap();
 }
