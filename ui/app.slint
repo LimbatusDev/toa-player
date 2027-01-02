@@ -215,6 +215,9 @@ export component AppWindow inherits Window {
         }
         key-pressed(event) => {
             if !self.enabled { return reject; }
+            // Slint maps macOS Command to control and physical Control to meta.
+            // Leave Control combinations (including Fn+Control) to macOS.
+            if Settings.is-macos && event.modifiers.meta { return reject; }
             if event.text == Key.Escape {
                 if Selection.songs.length > 0 { Selection.clear(); }
                 else if Nav.player-open { Nav.player-open = false; }

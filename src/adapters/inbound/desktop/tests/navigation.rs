@@ -291,6 +291,43 @@ fn spectrum_updates_only_during_visible_playback() {
 }
 
 #[test]
+fn macos_reserves_control_for_window_shortcuts_and_command_for_toa() {
+    let (ui, _) = keyboard_window();
+    ui.global::<Settings>().set_is_macos(true);
+    let nav = ui.global::<Nav>();
+    let music = ui.global::<Music>();
+    let action = Rc::new(Cell::new(None));
+    let last = action.clone();
+    music.on_action(move |command, _| last.set(Some(command)));
+    music.on_skip(|_| panic!("Control+arrow must not seek"));
+    ui.on_volume_changed(|_| panic!("Control+arrow must not change volume"));
+
+    // Slint's macOS backend maps physical Control to Meta and Command to Control.
+    ui.window().dispatch_event(WindowEvent::KeyPressed {
+        text: Key::Meta.into(),
+    });
+    press(&ui, "f");
+    assert_eq!(nav.get_screen(), Screen::Listen);
+    press(&ui, Key::RightArrow);
+    press(&ui, Key::UpArrow);
+    assert_eq!(action.get(), None);
+    ui.window().dispatch_event(WindowEvent::KeyReleased {
+        text: Key::Meta.into(),
+    });
+
+    ui.window().dispatch_event(WindowEvent::KeyPressed {
+        text: Key::Control.into(),
+    });
+    press(&ui, Key::RightArrow);
+    assert_eq!(action.get(), Some(Action::Next));
+    press(&ui, "f");
+    assert_eq!(nav.get_screen(), Screen::Search);
+    ui.window().dispatch_event(WindowEvent::KeyReleased {
+        text: Key::Control.into(),
+    });
+}
+
+#[test]
 fn typing_in_search_does_not_trigger_playback_shortcuts() {
     let (ui, toggles) = keyboard_window();
     let nav = ui.global::<Nav>();
