@@ -64,6 +64,9 @@ pub struct RankedSong {
     pub plays: u64,
 }
 
+/// An owned history read that can run without borrowing the player or its store.
+pub type StatisticsJob = Box<dyn FnOnce() -> Result<ListeningStats, StorageError> + Send>;
+
 pub struct ListeningStats {
     pub plays: u64,
     pub artists: Vec<RankedArtist>,

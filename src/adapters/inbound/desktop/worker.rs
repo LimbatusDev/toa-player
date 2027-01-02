@@ -241,7 +241,13 @@ impl Job {
                 return None;
             }
             Job::Statistics(request, period) => {
-                sender.send(Event::Statistics(request, player.listening_stats(period)));
+                match player.prepare_statistics(period) {
+                    Ok(read) => {
+                        let sender = sender.clone();
+                        thread::spawn(move || sender.send(Event::Statistics(request, read())));
+                    }
+                    Err(error) => sender.send(Event::Statistics(request, Err(error))),
+                }
                 return None;
             }
             Job::HistoryPicks(day) => {

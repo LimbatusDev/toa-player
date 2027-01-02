@@ -9,8 +9,8 @@ use std::{
 };
 
 use super::{
-    BackupSummary, CatalogOptions, HistoryPage, HistoryPicks, HistoryQuery, Library,
-    ListeningStats, Playback, PlaybackSnapshot, SmartRules, SourceRegistry, history::History,
+    BackupSummary, CatalogOptions, HistoryPage, HistoryPicks, HistoryQuery, Library, Playback,
+    PlaybackSnapshot, SmartRules, SourceRegistry, StatisticsJob, history::History,
 };
 use crate::{
     domain::{
@@ -324,19 +324,16 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
         Ok(self.history.page(self.store.listens(query)?))
     }
 
-    fn listening_stats(
+    fn prepare_statistics(
         &mut self,
         period: std::ops::Range<i64>,
-    ) -> Result<ListeningStats, StorageError> {
+    ) -> Result<StatisticsJob, StorageError> {
         self.prepare_history_read()?;
-        let current = self.history.current();
-        let mut stats = self
-            .store
-            .listening_stats(period, current.and_then(|p| p.id))?;
-        if let (Some(active), Some(play)) = (&mut stats.active, current) {
-            *active = play.listened;
-        }
-        Ok(stats)
+        let active = self
+            .history
+            .current()
+            .and_then(|p| Some((p.id?, p.listened)));
+        Ok(self.store.statistics_job(period, active))
     }
 
     fn history_picks(&mut self, day: i32) -> Result<HistoryPicks, StorageError> {

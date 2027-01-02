@@ -10,7 +10,7 @@ mod sources;
 pub use discovery::{HistoryPicks, SongPlays};
 pub use history::{
     HISTORY_PAGE_SIZE, HistoryCursor, HistoryPage, HistoryQuery, Listen, ListeningStats,
-    RankedArtist, RankedSong,
+    RankedArtist, RankedSong, StatisticsJob,
 };
 pub use library::{BackupSummary, Library, LibraryTracks, RestoredLibrary, SmartRules};
 pub use playback::{Playback, PlaybackSnapshot};

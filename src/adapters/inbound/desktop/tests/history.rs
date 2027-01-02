@@ -36,6 +36,7 @@ fn statistics_rank_music_by_local_start_year_and_discard_stale_results() {
     let receive = || controller.handle(rx.recv_timeout(Duration::from_secs(5)).unwrap());
     let nav = ui.global::<Nav>();
     nav.set_onboarding_step(-1);
+    ui.set_window_shown(true);
     nav.invoke_open_statistics();
     let state = ui.global::<StatisticsState>();
     receive();
@@ -60,6 +61,14 @@ fn statistics_rank_music_by_local_start_year_and_discard_stale_results() {
     assert_eq!(songs.row_data(0).unwrap().plays, 2);
     assert_eq!(songs.row_data(1).unwrap().artist, "Luz");
 
+    nav.set_player_open(true);
+    nav.invoke_open_artist("Ana".into());
+    nav.invoke_back();
+    assert_eq!(nav.get_screen(), Screen::Statistics);
+    assert_eq!(state.get_year(), 2024);
+    receive();
+    assert_eq!(state.get_plays(), 3);
+
     state.invoke_select_year(2023);
     receive();
     assert_eq!(state.get_plays(), 1);
@@ -82,6 +91,40 @@ fn statistics_rank_music_by_local_start_year_and_discard_stale_results() {
     assert_eq!(state.get_artists().row_count(), 0);
     controller.submit(Job::Shutdown);
     handle.join().unwrap();
+}
+
+#[test]
+fn statistics_wait_for_visibility_and_only_query_the_latest_pending_year() {
+    use toa_core::domain::StorageError;
+
+    let ui = test_window();
+    let dir = tempfile::tempdir().unwrap();
+    let (controller, work, _rx) = test_controller(&ui, &test_player(dir.path()));
+    let nav = ui.global::<Nav>();
+    let state = ui.global::<StatisticsState>();
+    nav.set_onboarding_step(-1);
+    ui.set_window_shown(true);
+    nav.invoke_open_statistics();
+    let Job::Statistics(first, _) = work.try_recv().unwrap() else {
+        panic!("expected an all-time query");
+    };
+    state.invoke_select_year(2025);
+    state.invoke_select_year(2024);
+    assert!(work.try_recv().is_err());
+
+    nav.set_player_open(true);
+    slint::platform::update_timers_and_animations();
+    controller.handle(Event::Statistics(first, Err(StorageError("stale".into()))));
+    assert!(state.get_loading() && !state.get_failed());
+    assert!(work.try_recv().is_err());
+    nav.set_player_open(false);
+    slint::platform::update_timers_and_animations();
+    let Job::Statistics(latest, period) = work.try_recv().unwrap() else {
+        panic!("expected the pending recap");
+    };
+    assert!(latest > first);
+    assert!(period.contains(&1_720_000_000)); // July 2024
+    assert!(work.try_recv().is_err());
 }
 
 #[test]

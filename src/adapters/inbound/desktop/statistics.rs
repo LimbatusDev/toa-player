@@ -15,6 +15,7 @@ use super::{
 #[derive(Default)]
 pub(super) struct StatisticsView {
     request: Cell<u64>,
+    in_flight: Cell<bool>,
     // Only a recorded music play within the visible period can advance the total.
     live_base: Cell<Option<Duration>>,
 }
@@ -34,14 +35,9 @@ impl Controller {
         let state = ui.global::<StatisticsState>();
         let current = Local::now().year();
         let year = year.clamp(0, current);
-        let period = if year == 0 {
-            i64::MIN..i64::MAX
-        } else {
-            let start = |y| calendar_boundary(NaiveDate::from_ymd_opt(y, 1, 1).unwrap());
-            start(year)..start(year + 1)
-        };
-        let request = self.statistics.request.get() + 1;
-        self.statistics.request.set(request);
+        self.statistics
+            .request
+            .set(self.statistics.request.get() + 1);
         self.statistics.live_base.set(None);
         if year != state.get_year() {
             reset(&state);
@@ -50,7 +46,25 @@ impl Controller {
         state.set_year(year);
         state.set_failed(false);
         state.set_loading(true);
-        self.submit(Job::Statistics(request, period));
+        self.dispatch_statistics();
+    }
+
+    // Keep only the most recent selection while a read is running or the view is hidden.
+    pub(super) fn dispatch_statistics(&self) {
+        let ui = self.ui();
+        let state = ui.global::<StatisticsState>();
+        if !ui.get_statistics_visible() || !state.get_loading() || self.statistics.in_flight.get() {
+            return;
+        }
+        let year = state.get_year();
+        let period = if year == 0 {
+            i64::MIN..i64::MAX
+        } else {
+            let start = |y| calendar_boundary(NaiveDate::from_ymd_opt(y, 1, 1).unwrap());
+            start(year)..start(year + 1)
+        };
+        self.statistics.in_flight.set(true);
+        self.submit(Job::Statistics(self.statistics.request.get(), period));
     }
 
     pub(super) fn show_statistics(
@@ -58,7 +72,9 @@ impl Controller {
         request: u64,
         result: Result<ListeningStats, StorageError>,
     ) {
+        self.statistics.in_flight.set(false);
         if request != self.statistics.request.get() {
+            self.dispatch_statistics();
             return;
         }
         let ui = self.ui();
@@ -76,7 +92,12 @@ impl Controller {
         self.statistics
             .live_base
             .set(stats.active.map(|_| stats.completed));
-        state.set_minutes((stats.listened().as_secs() / 60) as i32);
+        // Playback may have advanced or paused while the rankings were computed.
+        let listened = match (stats.active, self.playback.visible()) {
+            (Some(_), Some(playback)) => stats.completed + playback.status().listened,
+            _ => stats.listened(),
+        };
+        state.set_minutes((listened.as_secs() / 60) as i32);
         state.set_plays(stats.plays as i32);
         state.set_artists(model(
             stats

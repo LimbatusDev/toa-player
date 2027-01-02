@@ -118,6 +118,52 @@ fn another_instance_cannot_restore_cleared_plays_or_overwrite_new_durations() {
 }
 
 #[test]
+fn statistics_trim_unicode_whitespace_in_existing_artist_tags() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("music.sqlite3");
+    let mut player = local_player(Output::default(), dir.path().into(), &file);
+    let db = rusqlite::Connection::open(&file).unwrap();
+    for artist in ["Ana", "\tANA\u{a0}", "\t\u{2003}"] {
+        db.execute(
+            "INSERT INTO listening_history
+             (path, from_podcasts, title, artist, title_search, artist_search, started_at, listened_ms)
+             VALUES (x'01', 0, 'Dawn', ?1, 'dawn', lower(?1), 1, 1000)",
+            [artist],
+        )
+        .unwrap();
+    }
+    let stats = player.listening_stats(0..2).unwrap();
+    assert_eq!(stats.plays, 3);
+    assert_eq!(stats.songs[0].plays, 3);
+    assert_eq!(stats.artists.len(), 1);
+    assert_eq!(stats.artists[0].name, "ANA");
+    assert_eq!(stats.artists[0].plays, 2);
+}
+
+#[test]
+fn history_checkpoints_can_commit_during_a_statistics_snapshot() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("music.sqlite3");
+    let mut player = local_player(Output::default(), dir.path().into(), &file);
+    let db =
+        rusqlite::Connection::open_with_flags(&file, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .unwrap();
+    let snapshot = db.unchecked_transaction().unwrap();
+    let count = || {
+        snapshot
+            .query_row("SELECT count(*) FROM listening_history", [], |r| {
+                r.get::<_, i64>(0)
+            })
+            .unwrap()
+    };
+    assert_eq!(count(), 0);
+    player.execute(play("one")).unwrap();
+    player.save_session().unwrap();
+    assert_eq!(count(), 0);
+    assert_eq!(player.listening_stats(i64::MIN..i64::MAX).unwrap().plays, 1);
+}
+
+#[test]
 fn repeats_keep_independent_clocks_across_checkpoints_and_restarts() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("music.sqlite3");

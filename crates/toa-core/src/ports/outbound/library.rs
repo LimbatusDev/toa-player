@@ -10,8 +10,8 @@ use std::{
 
 use crate::{
     application::{
-        BackupSummary, CatalogOptions, Checkpoint, HistoryQuery, Library, Listen, ListeningStats,
-        RestoredLibrary, Session, SmartRules, SongPlays,
+        BackupSummary, CatalogOptions, Checkpoint, HistoryQuery, Library, Listen, RestoredLibrary,
+        Session, SmartRules, SongPlays, StatisticsJob,
     },
     domain::{FileStamp, PlaybackError, ProviderError, SourceId, StorageError, Track, TrackId},
 };
@@ -238,11 +238,12 @@ pub trait HistoryStore {
     /// Newest first, including one extra row to detect another page.
     fn listens(&self, query: &HistoryQuery) -> Result<Vec<Listen>, StorageError>;
     /// Count music starts and rank the top ten artists and tracks in one snapshot.
-    fn listening_stats(
+    /// Use the live duration only if the active row belongs to that snapshot and period.
+    fn statistics_job(
         &self,
         period: std::ops::Range<i64>,
-        active_id: Option<i64>,
-    ) -> Result<ListeningStats, StorageError>;
+        active: Option<(i64, Duration)>,
+    ) -> StatisticsJob;
     /// All recorded music starts, grouped by track across history pages.
     fn song_plays(&self) -> Result<HashMap<TrackId, SongPlays>, StorageError>;
 }

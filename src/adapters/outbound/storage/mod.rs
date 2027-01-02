@@ -26,7 +26,7 @@ use toa_core::{
 pub struct Database {
     connection: Connection,
     pending_restore: Option<Connection>,
-    podcast_db: PathBuf,
+    path: PathBuf,
     opened_version: i64,
     queue_version: i64,
     history_revision: i64,
@@ -53,6 +53,9 @@ impl Database {
         db.pragma_update(None, "foreign_keys", "ON")
             .map_err(storage_error)?;
         migrations::migrate(&mut db)?;
+        // Let the player commit checkpoints while a statistics reader holds a snapshot.
+        db.pragma_update(None, "journal_mode", "WAL")
+            .map_err(storage_error)?;
         // data_version changes only for commits from other connections.
         let version = db
             .pragma_query_value(None, "data_version", |row| row.get(0))
@@ -61,7 +64,7 @@ impl Database {
             history_revision: history::settings(&db).map_err(storage_error)?.0,
             connection: db,
             pending_restore: None,
-            podcast_db: path.with_file_name("podcasts.sqlite3"),
+            path: path.to_owned(),
             opened_version: version,
             queue_version: version,
         })
@@ -151,8 +154,10 @@ impl MusicStore for Database {
         tx.commit().map_err(storage_error)?;
         let start = session.current.map_or(0, |i| i.saturating_add(1));
         if let Some(upcoming) = session.tracks.get_mut(start..)
-            && let Err(error) =
-                super::podcasts::PodcastStore::restore_queue_starts(&self.podcast_db, upcoming)
+            && let Err(error) = super::podcasts::PodcastStore::restore_queue_starts(
+                &self.path.with_file_name("podcasts.sqlite3"),
+                upcoming,
+            )
         {
             eprintln!("Could not restore queued episode positions: {error}");
         }
