@@ -21,6 +21,7 @@ export global StatisticsState {
     in property <bool> loading;
     in property <bool> failed;
     in-out property <int> page-step;
+    callback refresh();
     callback select-year(int);
 }
 
@@ -169,7 +170,10 @@ export component StatisticsView inherits Rectangle {
             TabButton {
                 text: @tr("Yearly recap");
                 selected: root.year > 0;
-                clicked => { StatisticsState.select-year(StatisticsState.current-year); }
+                clicked => {
+                    StatisticsState.refresh();
+                    StatisticsState.select-year(StatisticsState.current-year);
+                }
             }
         }
 

@@ -111,7 +111,6 @@ export component AppWindow inherits Window {
     callback tick();
     callback refresh-position();
     callback refresh-discovery();
-    callback refresh-statistics();
     callback spectrum-frame(bool);
     callback pump();
     callback drag-window();
@@ -165,7 +164,12 @@ export component AppWindow inherits Window {
     out property <bool> statistics-visible: root.content-visible && !Music.compact
         && Nav.screen == Screen.statistics && !Nav.player-open && Nav.onboarding-step < 0;
     changed statistics-visible => {
-        if root.statistics-visible { root.refresh-statistics(); }
+        if root.statistics-visible { StatisticsState.refresh(); }
+    }
+    Timer {
+        interval: 60s;
+        running: root.statistics-visible;
+        triggered => { StatisticsState.refresh(); }
     }
     // Calendar rules must roll over even when playback is paused.
     property <bool> check-calendar: root.content-visible && PlaylistState.uses-calendar;

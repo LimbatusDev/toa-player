@@ -1,16 +1,15 @@
 //! Dedicated SQLite store for podcast subscriptions and episodes.
 
-use std::{
-    collections::HashSet,
-    path::{Path, PathBuf},
-    sync::Arc,
-    time::Duration,
-};
+mod episodes;
+mod subscriptions;
+#[cfg(test)]
+mod tests;
 
-use rusqlite::{Connection, OpenFlags, OptionalExtension, Transaction, params};
-use toa_core::domain::{PlaybackOrigin, Track};
+use std::path::Path;
 
-use super::{Episode, ParsedFeed, Podcast, PodcastError, unix_seconds};
+use rusqlite::Connection;
+
+use super::PodcastError;
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS podcasts (
@@ -98,7 +97,6 @@ impl PodcastStore {
         Ok(Self { conn })
     }
 
-
     pub fn has_private(&self) -> Result<bool, PodcastError> {
         self.conn
             .query_row(
@@ -130,17 +128,8 @@ impl PodcastStore {
             )
             .map_err(store_err)
     }
-
-
-
-
 }
-
 
 fn store_err(error: rusqlite::Error) -> PodcastError {
     PodcastError::Storage(error.to_string())
-}
-
-#[cfg(test)]
-mod tests {
 }

@@ -8,8 +8,8 @@ use toa_core::domain::Track;
 
 use super::super::{Browse, GroupRow, LibraryTab, Nav};
 use super::{
-    AppWindow, Catalog, GroupInfo, Music, album_model, folder_model, index::search::Field, model,
-    normalize, song_model,
+    AppWindow, Catalog, Music, album_model, folder_model, index::search::Field, model, normalize,
+    song_model,
 };
 
 struct Filter {
@@ -124,15 +124,7 @@ impl Catalog {
         ui.global::<Browse>().set_groups(model(
             self.groups
                 .iter()
-                .map(|(name, albums)| GroupInfo {
-                    name: name.as_str().into(),
-                    cover_album: albums[0] as i32,
-                    albums: albums.len() as i32,
-                    songs: albums
-                        .iter()
-                        .map(|&i| self.index.albums[i].rows.len())
-                        .sum::<usize>() as i32,
-                })
+                .map(|(name, albums)| self.group_info(name, albums))
                 .collect(),
         ));
         self.select_group(ui, selected as i32);

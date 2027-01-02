@@ -169,6 +169,35 @@ fn history_checkpoints_can_commit_during_a_statistics_snapshot() {
 }
 
 #[test]
+fn delayed_statistics_use_newer_checkpoints_and_retire_the_previous_play() {
+    let dir = tempfile::tempdir().unwrap();
+    let output = Output::default();
+    let clock = output.position.clone();
+    let mut player = local_player(output, dir.path().into(), &dir.path().join("music.sqlite3"));
+    let all = i64::MIN..i64::MAX;
+    player.execute(play("first.mp3")).unwrap();
+    clock.set(Duration::from_secs(10));
+    player.tick().unwrap();
+    let during_play = player.prepare_statistics(all.clone()).unwrap();
+    let after_switch = player.prepare_statistics(all).unwrap();
+
+    clock.set(Duration::from_secs(65));
+    player.tick().unwrap();
+    player.save_session().unwrap();
+    let stats = during_play().unwrap();
+    assert_eq!(stats.active, Some(Duration::from_secs(65)));
+    assert_eq!(stats.listened(), Duration::from_secs(65));
+
+    clock.set(Duration::from_secs(75));
+    player.execute(play("second.mp3")).unwrap();
+    player.save_session().unwrap();
+    let stats = after_switch().unwrap();
+    assert_eq!(stats.plays, 2);
+    assert_eq!(stats.listened(), Duration::from_secs(75));
+    assert_eq!(stats.active, None);
+}
+
+#[test]
 fn repeats_keep_independent_clocks_across_checkpoints_and_restarts() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("music.sqlite3");

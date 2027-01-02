@@ -49,8 +49,16 @@ impl Controller {
         self.dispatch_statistics();
     }
 
+    pub(super) fn refresh_statistics(&self) {
+        // Keep the selected recap in place when a new year becomes available.
+        self.ui()
+            .global::<StatisticsState>()
+            .set_current_year(Local::now().year());
+        self.dispatch_statistics();
+    }
+
     // Keep only the most recent selection while a read is running or the view is hidden.
-    pub(super) fn dispatch_statistics(&self) {
+    fn dispatch_statistics(&self) {
         let ui = self.ui();
         let state = ui.global::<StatisticsState>();
         if !ui.get_statistics_visible() || !state.get_loading() || self.statistics.in_flight.get() {
@@ -94,7 +102,9 @@ impl Controller {
             .set(stats.active.map(|_| stats.completed));
         // Playback may have advanced or paused while the rankings were computed.
         let listened = match (stats.active, self.playback.visible()) {
-            (Some(_), Some(playback)) => stats.completed + playback.status().listened,
+            (Some(active), Some(playback)) => {
+                stats.completed + active.max(playback.status().listened)
+            }
             _ => stats.listened(),
         };
         state.set_minutes((listened.as_secs() / 60) as i32);

@@ -1,5 +1,5 @@
 use super::*;
-use crate::adapters::outbound::podcasts::ParsedEpisode;
+use crate::adapters::outbound::podcasts::{ParsedEpisode, ParsedFeed};
 
 #[test]
 fn listing_legacy_duplicates_merges_the_archive_and_checkpoints_once() {
@@ -46,7 +46,11 @@ fn migrating_private_links_preserves_progress_and_removes_plaintext() {
     let db = Connection::open(&path).unwrap();
     db.execute_batch(SCHEMA).unwrap();
     let secret = "https://example.org/private-token";
-    db.execute("INSERT INTO podcasts(feed_url,title,added_at,artwork_url,etag) VALUES (?1,'A',0,?1,?1)", [secret]).unwrap();
+    db.execute(
+        "INSERT INTO podcasts(feed_url,title,added_at,artwork_url,etag) VALUES (?1,'A',0,?1,?1)",
+        [secret],
+    )
+    .unwrap();
     db.execute("INSERT INTO podcast_episodes(podcast_url,guid,title,audio_url,description,local_path,position_secs)
                 VALUES (?1,?1,'One',?1,?1,'one.mp3',42)", [secret]).unwrap();
     drop(db);
@@ -69,12 +73,9 @@ fn migrating_private_links_preserves_progress_and_removes_plaintext() {
     assert!(!bytes.windows(secret.len()).any(|w| w == secret.as_bytes()));
 }
 
-#[test]
-fn stores_updates_and_deletes_podcasts_preserving_episode_state() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut store = PodcastStore::open(&dir.path().join("podcasts.sqlite3")).unwrap();
-    let feed = ParsedFeed {
-        title: "Tech Talk".into(),
+fn sample_feed(title: &str, audio: &str) -> ParsedFeed {
+    ParsedFeed {
+        title: title.into(),
         author: "Host".into(),
         description: "Weekly show".into(),
         artwork_url: "https://localhost/art.jpg".into(),
@@ -83,69 +84,84 @@ fn stores_updates_and_deletes_podcasts_preserving_episode_state() {
             title: "First".into(),
             description: "Intro".into(),
             artwork_url: String::new(),
-            audio_url: "https://localhost/ep1.mp3".into(),
+            audio_url: audio.into(),
             published_at: "2025-12-20".into(),
             published_ts: 1_766_188_800,
             duration_secs: Some(600),
         }],
-    };
+    }
+}
 
+#[test]
+fn stores_updates_and_deletes_podcasts_preserving_episode_state() {
+    let feed = sample_feed("Tech Talk", "https://localhost/ep1.mp3");
+    let url = "https://localhost/feed.xml";
+    let path = Path::new("ep1.mp3");
+    for private in [false, true] {
+        let mut store = PodcastStore::open(Path::new(":memory:")).unwrap();
+        store
+            .upsert_feed(url, &feed, None, Some("e1"), None, private)
+            .unwrap();
+        store
+            .set_episode_local_path(url, "ep-1", Some(path))
+            .unwrap();
+        store.set_episode_position(url, "ep-1", 120, false).unwrap();
+
+        // Refreshing the feed preserves downloaded file path and resume position.
+        store
+            .upsert_feed(url, &feed, None, Some("e2"), None, private)
+            .unwrap();
+        let cover = Path::new("cover.jpg");
+        store.touch_checked(url, Some(cover)).unwrap();
+        let podcasts = store.list_podcasts().unwrap();
+        assert_eq!(podcasts.len(), 1);
+        assert_eq!(store.is_private(url).unwrap(), private);
+        assert_eq!(podcasts[0].etag.as_deref(), Some("e2"));
+        assert_eq!(podcasts[0].cover_path.as_deref(), Some(cover));
+        assert_eq!(podcasts[0].episode_count, 1);
+        assert_eq!(podcasts[0].unplayed_count, 1);
+
+        let episodes = store.list_episodes(url).unwrap();
+        assert_eq!(episodes[0].local_path.as_deref(), Some(path));
+        assert_eq!(episodes[0].position_secs, 120);
+        assert!(store.toggle_episode_played(url, "ep-1").unwrap());
+        assert!(!store.toggle_episode_played(url, "ep-1").unwrap());
+        assert_eq!(store.list_episodes(url).unwrap()[0].position_secs, 0);
+
+        store.mark_all_played(url).unwrap();
+        assert_eq!(store.list_podcasts().unwrap()[0].unplayed_count, 0);
+        store.remove_podcast(url).unwrap();
+        assert!(store.list_podcasts().unwrap().is_empty());
+    }
+}
+
+#[test]
+fn public_updates_do_not_unlock_unrelated_private_feeds() {
+    use rusqlite::functions::FunctionFlags;
+
+    let mut store = PodcastStore::open(Path::new(":memory:")).unwrap();
+    let feed = sample_feed("Show", "https://localhost/episode.mp3");
     store
-        .upsert_feed(
-            "https://localhost/feed.xml",
-            &feed,
-            None,
-            Some("e1"),
-            None,
-            false,
-        )
+        .upsert_feed("public", &feed, None, None, None, false)
         .unwrap();
     store
-        .set_episode_local_path(
-            "https://localhost/feed.xml",
-            "ep-1",
-            Some(Path::new("/tmp/ep1.mp3")),
-        )
+        .upsert_feed("private", &feed, None, None, None, true)
+        .unwrap();
+    // Any attempt to seal a value now fails, as it would with a locked keyring.
+    store
+        .conn
+        .create_scalar_function("seal", 2, FunctionFlags::SQLITE_UTF8, |_| {
+            Err::<Vec<u8>, _>(rusqlite::Error::InvalidQuery)
+        })
         .unwrap();
     store
-        .set_episode_position("https://localhost/feed.xml", "ep-1", 120, false)
+        .upsert_feed("public", &feed, None, None, None, false)
         .unwrap();
-
-    // Refreshing the feed preserves downloaded file path and resume position.
     store
-        .upsert_feed(
-            "https://localhost/feed.xml",
-            &feed,
-            None,
-            Some("e2"),
-            None,
-            false,
-        )
+        .set_episode_position("public", "ep-1", 45, false)
         .unwrap();
-    let podcasts = store.list_podcasts().unwrap();
-    assert_eq!(podcasts.len(), 1);
-    assert!(!store.is_private("https://localhost/feed.xml").unwrap());
-    assert_eq!(podcasts[0].episode_count, 1);
-    assert_eq!(podcasts[0].unplayed_count, 1);
-
-    let episodes = store.list_episodes("https://localhost/feed.xml").unwrap();
-    assert_eq!(
-        episodes[0].local_path.as_deref(),
-        Some(Path::new("/tmp/ep1.mp3"))
-    );
-    assert_eq!(episodes[0].position_secs, 120);
-
-    let toggle = || store.toggle_episode_played("https://localhost/feed.xml", "ep-1");
-    assert!(toggle().unwrap());
-    assert!(!toggle().unwrap());
-    let episodes = store.list_episodes("https://localhost/feed.xml").unwrap();
-    assert_eq!(episodes[0].position_secs, 0);
-
-    store.mark_all_played("https://localhost/feed.xml").unwrap();
-    assert_eq!(store.list_podcasts().unwrap()[0].unplayed_count, 0);
-
-    store.remove_podcast("https://localhost/feed.xml").unwrap();
-    assert!(store.list_podcasts().unwrap().is_empty());
+    assert_eq!(store.list_episodes("public").unwrap()[0].position_secs, 45);
+    assert!(store.list_episodes("private").is_err());
 }
 
 #[test]
@@ -155,27 +171,11 @@ fn public_feeds_stay_plaintext_while_private_feeds_are_encrypted() {
     let mut store = PodcastStore::open(&path).unwrap();
     let public_url = "https://localhost/public-feed.xml";
     let private_url = "https://localhost/secret-token-feed.xml";
-    let feed = |title: &str, audio: &str| ParsedFeed {
-        title: title.into(),
-        author: "Host".into(),
-        description: "Show".into(),
-        artwork_url: "https://localhost/art.jpg".into(),
-        episodes: vec![ParsedEpisode {
-            guid: format!("{title}-1"),
-            title: "First".into(),
-            description: "Intro".into(),
-            artwork_url: String::new(),
-            audio_url: audio.into(),
-            published_at: "2025-12-20".into(),
-            published_ts: 1_766_188_800,
-            duration_secs: Some(600),
-        }],
-    };
 
     store
         .upsert_feed(
             public_url,
-            &feed("Public", "https://localhost/pub.mp3"),
+            &sample_feed("Public", "https://localhost/pub.mp3"),
             None,
             None,
             None,
@@ -185,7 +185,7 @@ fn public_feeds_stay_plaintext_while_private_feeds_are_encrypted() {
     store
         .upsert_feed(
             private_url,
-            &feed("Private", "https://localhost/priv.mp3"),
+            &sample_feed("Private", "https://localhost/priv.mp3"),
             None,
             None,
             None,
@@ -236,3 +236,32 @@ fn public_feeds_stay_plaintext_while_private_feeds_are_encrypted() {
     assert_eq!(store.list_episodes(private_url).unwrap().len(), 1);
 }
 
+#[test]
+fn resubscribing_with_a_different_privacy_setting_keeps_one_private_feed() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("podcasts.sqlite3");
+    let url = "https://example.org/rss";
+    let download = dir.path().join("episode.mp3");
+    let feed = sample_feed("Show", "https://example.org/one.mp3");
+    for private_first in [false, true] {
+        let mut db = PodcastStore::open(&path).unwrap();
+        db.upsert_feed(url, &feed, None, None, None, private_first)
+            .unwrap();
+        db.set_episode_position(url, "ep-1", 30, false).unwrap();
+        db.set_episode_local_path(url, "ep-1", Some(&download))
+            .unwrap();
+        db.upsert_feed(url, &feed, None, None, None, !private_first)
+            .unwrap();
+        drop(db);
+
+        let db = PodcastStore::open(&path).unwrap();
+        assert_eq!(db.list_podcasts().unwrap().len(), 1);
+        assert!(db.is_private(url).unwrap());
+        let episodes = db.list_episodes(url).unwrap();
+        assert_eq!(episodes.len(), 1);
+        assert_eq!(episodes[0].position_secs, 30);
+        assert_eq!(episodes[0].local_path.as_ref(), Some(&download));
+        db.remove_podcast(url).unwrap();
+        assert!(db.list_podcasts().unwrap().is_empty());
+    }
+}

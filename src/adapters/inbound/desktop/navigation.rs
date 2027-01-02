@@ -36,10 +36,10 @@ impl Controller {
             stack.borrow_mut().push(page);
         });
         let c = self.clone();
-        ui.global::<StatisticsState>()
-            .on_select_year(move |year| c.load_statistics(year));
+        let statistics = ui.global::<StatisticsState>();
+        statistics.on_select_year(move |year| c.load_statistics(year));
         let c = self.clone();
-        ui.on_refresh_statistics(move || c.dispatch_statistics());
+        statistics.on_refresh(move || c.refresh_statistics());
         let c = self.clone();
         nav.on_entered(move |screen| {
             if screen == Screen::Podcasts {

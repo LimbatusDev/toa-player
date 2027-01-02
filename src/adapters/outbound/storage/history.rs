@@ -1,6 +1,8 @@
 use std::{collections::HashMap, ops::Range, time::Duration};
 
-use rusqlite::{Connection, OpenFlags, Transaction, functions::FunctionFlags, params};
+use rusqlite::{
+    Connection, OpenFlags, OptionalExtension, Transaction, functions::FunctionFlags, params,
+};
 use toa_core::{
     application::{
         HISTORY_PAGE_SIZE, HistoryQuery, Listen, ListeningStats, RankedArtist, RankedSong,
@@ -71,9 +73,24 @@ fn statistics(
         |ctx| Ok(ctx.get_raw(0).as_str()?.trim().to_owned()),
     )?;
     let tx = db.unchecked_transaction()?;
-    // A clear or restore between dispatch and this snapshot can reuse row IDs.
-    let current_revision = settings(&tx)?.0;
-    let active = active.filter(|_| revision == current_revision);
+    // A clear or restore can reuse row IDs. A later checkpoint can also
+    // advance the captured clock or record a successor, even outside the period.
+    let active = if let Some((id, live)) = active
+        && revision == settings(&tx)?.0
+    {
+        tx.query_row(
+            "SELECT listened_ms FROM listening_history
+             WHERE id = ?1 AND id = (SELECT max(id) FROM listening_history)",
+            [id],
+            |row| {
+                let saved = Duration::from_millis(row.get::<_, i64>(0)? as u64);
+                Ok((id, live.max(saved)))
+            },
+        )
+        .optional()?
+    } else {
+        None
+    };
     let (plays, completed, includes_active) = tx.query_row(
         "SELECT count(*),
                 coalesce(sum(listened_ms) FILTER (WHERE id IS NOT ?3), 0),

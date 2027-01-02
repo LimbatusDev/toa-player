@@ -128,6 +128,43 @@ fn statistics_wait_for_visibility_and_only_query_the_latest_pending_year() {
 }
 
 #[test]
+fn statistics_refresh_the_year_while_idle_and_when_shown_without_reloading() {
+    use chrono::{Datelike, Local};
+
+    let ui = test_window();
+    let dir = tempfile::tempdir().unwrap();
+    let mut player = test_player(dir.path());
+    let (controller, work, _rx) = test_controller(&ui, &player);
+    let nav = ui.global::<Nav>();
+    let state = ui.global::<StatisticsState>();
+    let current = Local::now().year();
+    nav.set_onboarding_step(-1);
+    ui.set_window_shown(true);
+    nav.set_screen(Screen::Statistics);
+    state.invoke_select_year(current - 1);
+    let Job::Statistics(request, period) = work.try_recv().unwrap() else {
+        panic!("expected a recap query");
+    };
+    controller.handle(Event::Statistics(request, player.listening_stats(period)));
+    slint::platform::update_timers_and_animations();
+
+    // Simulate a window left open across New Year without any playback events.
+    state.set_current_year(current - 1);
+    mock_elapsed_time(Duration::from_secs(61));
+    slint::platform::update_timers_and_animations();
+    assert_eq!(state.get_current_year(), current);
+    assert_eq!(state.get_year(), current - 1);
+
+    nav.set_player_open(true);
+    slint::platform::update_timers_and_animations();
+    state.set_current_year(current - 1);
+    nav.set_player_open(false);
+    slint::platform::update_timers_and_animations();
+    assert_eq!(state.get_current_year(), current);
+    assert!(work.try_recv().is_err());
+}
+
+#[test]
 fn discovery_uses_library_rows_and_refreshes_after_play_remove_and_clear() {
     use slint::platform::PointerEventButton::Left;
     use std::sync::Arc;
