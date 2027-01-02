@@ -1,5 +1,5 @@
 use std::{
-    io::Seek,
+    io::{BufRead, Seek},
     path::{Path, PathBuf},
     sync::{
         Arc, OnceLock,
@@ -96,9 +96,26 @@ fn decode(path: &Path) -> Result<AudioSource, PlaybackError> {
     let probe =
         super::super::metadata::probe(path).map_err(|e| PlaybackError::OpenFile(e.to_string()))?;
     let file_type = probe.file_type();
-    let mut file = probe.into_inner().into_inner();
-    file.rewind()
-        .map_err(|e| PlaybackError::OpenFile(e.to_string()))?;
+    let mut data = probe.into_inner();
+    let open_error = |e: std::io::Error| PlaybackError::OpenFile(e.to_string());
+    // Lofty can find a false MPEG sync word inside Ogg FLAC. Ogg seeking
+    // requires a byte length even when the codec is misidentified.
+    if matches!(file_type, Some(FileType::Mpeg | FileType::Aac))
+        && !data.fill_buf().map_err(open_error)?.starts_with(b"OggS")
+    {
+        // A byte length makes Symphonia estimate the frame count from a
+        // bitrate sample. Gapless MP3 then trims real packets at that estimate
+        // and ADTS can start a fade too soon. Keep seeking and Xing/LAME
+        // timing, letting unindexed audio use the scanner's packet count.
+        let source = Decoder::builder()
+            .with_data(data)
+            .with_seekable(true)
+            .build()
+            .map_err(|e| PlaybackError::DecodeAudio(e.to_string()))?;
+        return Ok(Box::new(source));
+    }
+    let mut file = data.into_inner();
+    file.rewind().map_err(open_error)?;
     if file_type == Some(FileType::Opus) {
         let source = super::opus::OpusSource::open(file)
             .map_err(|e| PlaybackError::DecodeAudio(e.to_string()))?;
@@ -500,6 +517,50 @@ impl AudioOutput for RodioOutput {
 mod tests {
     use super::*;
     use rodio::buffer::SamplesBuffer;
+
+    // Mono 720 Hz at 24 kHz, muted from 1 to 2.75 s to vary packet sizes.
+    // FFmpeg: -f lavfi -i sine=frequency=720:duration=4:sample_rate=24000
+    // -af "volume=enable='between(t,1,2.75)':volume=0" -ac 1
+    // MP3: -q:a 5 -write_xing 0. ADTS: -c:a aac -b:a 28k.
+    #[test]
+    fn a_vbr_mp3_without_xing_keeps_the_audible_tail_and_can_seek_into_it() {
+        let path = fixture("vbr.mp3");
+        let mut source = decode(&path).unwrap();
+        let samples = source.by_ref().count();
+        assert_eq!(samples, 169 * 576);
+        let mut source = decode(&path).unwrap();
+        source.try_seek(Duration::from_millis(3500)).unwrap();
+        let tail: Vec<_> = source.collect();
+        assert_eq!(tail.len(), samples - 84_000);
+        assert!(tail.iter().any(|sample| sample.abs() > 0.02));
+    }
+
+    #[test]
+    fn a_vbr_aac_crossfade_uses_the_end_of_the_audio() {
+        use crate::adapters::outbound::metadata::cached_tags;
+        use toa_core::ports::outbound::MetadataReader;
+        let dir = tempfile::tempdir().unwrap();
+        let path = fixture("vbr.aac");
+        let track = cached_tags(dir.path().into()).read(&path).unwrap();
+        let source = decode(&path).unwrap();
+        let duration = source.total_duration().or(track.duration).unwrap();
+        let frames = source.count();
+        assert_eq!(frames, 95 * 1024);
+        let end = Duration::from_secs_f64(frames as f64 / 24_000.);
+        assert!(
+            duration.abs_diff(end) < Duration::from_millis(1),
+            "{duration:?} vs {end:?}"
+        );
+    }
+
+    #[test]
+    fn ogg_flac_seeks_even_when_the_payload_contains_an_mpeg_sync_word() {
+        // ffmpeg -f lavfi -i anullsrc=r=24000:cl=mono:d=1 -c:a flac -f ogg flac.ogg
+        let mut source = decode(&fixture("flac.ogg")).unwrap();
+        assert_eq!(source.total_duration(), Some(Duration::from_secs(1)));
+        source.try_seek(Duration::from_millis(500)).unwrap();
+        assert_eq!(source.count(), 12_000);
+    }
 
     // FFmpeg-generated 997 Hz tones. The mono Opus file has a silent middle
     // and the stereo file fits on one audio page. No device is required.

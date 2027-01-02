@@ -22,7 +22,7 @@ pub(super) struct Scans {
     active_source: Option<SourceId>,
     context: ScanContext,
     removed_during_scan: HashSet<PathBuf>,
-    trashed_during_scan: HashSet<TrackId>,
+    tracks_removed_during_scan: HashSet<TrackId>,
 }
 
 impl Scans {
@@ -44,7 +44,7 @@ impl Scans {
             active_source: None,
             context: ScanContext::default(),
             removed_during_scan: HashSet::new(),
-            trashed_during_scan: HashSet::new(),
+            tracks_removed_during_scan: HashSet::new(),
         }
     }
 
@@ -155,16 +155,17 @@ impl Scans {
         }
     }
 
-    pub fn trashed(&mut self, tracks: &HashSet<TrackId>) {
+    pub fn tracks_removed(&mut self, tracks: &HashSet<TrackId>) {
         if self.active_tracks.is_some() {
-            self.trashed_during_scan.extend(tracks.iter().cloned());
+            self.tracks_removed_during_scan
+                .extend(tracks.iter().cloned());
         }
     }
 
     pub fn complete(&mut self, mut result: ScanResult, library: &Library) -> ScanResult {
         let previous = self.active_tracks.take();
         let removed = std::mem::take(&mut self.removed_during_scan);
-        let trashed = std::mem::take(&mut self.trashed_during_scan);
+        let tracks_removed = std::mem::take(&mut self.tracks_removed_during_scan);
         self.active_source = None;
         if self.context.cancelled() {
             return ScanResult::default();
@@ -187,11 +188,12 @@ impl Scans {
                 result.play.retain(|track| keep(track));
             }
         }
-        if !library.excluded.is_empty() || !trashed.is_empty() {
-            let keep =
-                |t: &Arc<Track>| !library.excluded.contains(&t.id) && !trashed.contains(&t.id);
-            result.changed.retain(keep);
-            result.play.retain(keep);
+        if !library.excluded.is_empty() || !tracks_removed.is_empty() {
+            result
+                .changed
+                .retain(|t| !library.excluded.contains(&t.id) && !tracks_removed.contains(&t.id));
+            // A removal after the request always wins, even over an explicit open.
+            result.play.retain(|t| !tracks_removed.contains(&t.id));
         }
         if !result.renamed.is_empty() {
             let kept: HashSet<_> = result.changed.iter().map(|t| &t.id).collect();

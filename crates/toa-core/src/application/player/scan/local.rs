@@ -26,11 +26,18 @@ impl ScanJob {
         }
         let mut files = discovery.unique_files();
         if !self.excluded.is_empty() {
-            let excluded: HashSet<_> = self
+            let mut excluded: HashSet<_> = self
                 .excluded
                 .iter()
                 .filter_map(TrackId::local_path)
                 .collect();
+            // Explicitly opening a hidden file is a one-time playback request.
+            // Opening a parent directory still respects library exclusions.
+            if self.play {
+                for path in paths {
+                    excluded.remove(path.as_path());
+                }
+            }
             files.retain(|path| !excluded.contains(*path));
         }
         let total = files.len();

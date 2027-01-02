@@ -16,14 +16,17 @@ fn feed(title: &str) -> FeedFetch {
     }
 }
 
-fn stored(controller: &Controller, events: &mpsc::Receiver<Event>) {
+fn next_stored(events: &mpsc::Receiver<Event>) -> Event {
     loop {
         let event = events.recv_timeout(Duration::from_secs(10)).unwrap();
         if matches!(event, Event::Podcast(PodcastEvent::Stored(_))) {
-            controller.handle(event);
-            break;
+            return event;
         }
     }
+}
+
+fn stored(controller: &Controller, events: &mpsc::Receiver<Event>) {
+    controller.handle(next_stored(events));
 }
 
 fn subscribe(controller: &Controller, events: &mpsc::Receiver<Event>, name: &str) {
@@ -639,4 +642,46 @@ fn resubscribing_with_a_different_privacy_setting_keeps_one_private_feed() {
         db.remove_podcast(url).unwrap();
         assert!(db.list_podcasts().unwrap().is_empty());
     }
+}
+
+#[test]
+fn unsubscribing_invalidates_visible_and_pending_episode_results() {
+    let dir = tempfile::tempdir().unwrap();
+    let ui = test_window();
+    let (controller, _, events) = test_controller(&ui, &test_player(dir.path()));
+    let state = ui.global::<PodcastState>();
+    ui.global::<super::super::Settings>()
+        .set_podcasts_enabled(true);
+    subscribe(&controller, &events, "A");
+    subscribe(&controller, &events, "B");
+    let nav = ui.global::<Nav>();
+    let music = ui.global::<Music>();
+    nav.invoke_go(Screen::Search);
+    nav.set_query("episode".into());
+    controller.search_podcast_episodes("episode");
+    stored(&controller, &events);
+    assert_eq!(music.get_search_episodes().row_count(), 2);
+    controller.search_podcast_episodes("episode");
+    let delayed = next_stored(&events);
+    nav.invoke_go(Screen::Podcasts);
+    state.invoke_unsubscribe_selected();
+    stored(&controller, &events);
+    assert_eq!(state.get_podcasts().row_count(), 1);
+    controller.handle(delayed);
+    nav.invoke_go(Screen::Search);
+    assert!(
+        music
+            .get_search_episodes()
+            .iter()
+            .all(|row| row.podcast_title == "A")
+    );
+    stored(&controller, &events);
+    stored(&controller, &events);
+    let rows = music.get_search_episodes();
+    assert_eq!(rows.row_count(), 1);
+    let row = rows.row_data(0).unwrap();
+    assert_eq!(row.podcast_title, "A");
+    assert_eq!(row.podcast_index, 0);
+    music.invoke_open_search_episode(0);
+    assert_eq!(state.get_detail_episode_index(), 0);
 }

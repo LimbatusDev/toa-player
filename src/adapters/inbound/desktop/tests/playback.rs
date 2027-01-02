@@ -368,3 +368,133 @@ fn system_seeks_and_transport_commands_follow_live_playback() {
     assert_eq!(status.track.unwrap().id, TrackId::from("c.wav"));
     assert_eq!(status.position, Duration::from_secs(12));
 }
+
+fn queue_player(root: &std::path::Path) -> Player<crate::tests::Output, Database> {
+    Player::load(
+        crate::tests::Output::default(),
+        LocalFiles(cached_tags(root.join("covers"))),
+        Database::open(&root.join("music.sqlite3")).unwrap(),
+    )
+    .unwrap()
+}
+
+fn play_from_queue_menu(player: &mut impl PlayerControls, row: i32) {
+    use super::super::{PlayerPane, Selection};
+    let ui = test_window();
+    let (_controller, work, _) = test_controller(&ui, player);
+    ui.global::<Nav>().invoke_toggle_pane(PlayerPane::Queue);
+    let selection = ui.global::<Selection>();
+    let music = ui.global::<Music>();
+    selection.invoke_select(music.get_up_next(), row, false, false, true);
+    selection.invoke_play();
+    let Job::Upcoming(revision, command) = work.try_recv().unwrap() else {
+        panic!("expected a revision-checked queue action");
+    };
+    assert_eq!(revision, player.status().revision);
+    player.execute(command).unwrap();
+}
+
+#[test]
+fn queue_menu_keeps_a_podcast_private_when_the_song_has_the_same_id() {
+    use toa_core::{domain::PlaybackOrigin, ports::inbound::Command};
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("episode.opus");
+    std::fs::write(
+        &file,
+        include_bytes!("../../../../tests/fixtures/tone.opus"),
+    )
+    .unwrap();
+    let mut player = queue_player(dir.path());
+    player.request_scan(ScanRequest::Add(vec![file]));
+    let result = player.take_scan().unwrap().run(|_, _, _| {});
+    player.finish_scan(result).unwrap();
+    let song = player.library().tracks.shared(0);
+    assert!(song.shareable_tags().is_some());
+    let podcast = song.clone().with_origin(PlaybackOrigin::Podcast);
+    player
+        .execute(Command::AppendQueue(vec![song.clone(), podcast, song]))
+        .unwrap();
+    play_from_queue_menu(&mut player, 1);
+    assert!(player.status().track.unwrap().shareable_tags().is_none());
+    assert!(player.status().upcoming[0].shareable_tags().is_some());
+}
+
+#[test]
+fn queue_menu_resumes_the_selected_occurrence_once_and_keeps_the_tail() {
+    use toa_core::{
+        domain::{PlaybackOrigin, Track},
+        ports::inbound::Command,
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let mut player = queue_player(dir.path());
+    let mut episode = Track::from_path(dir.path().join("episode.mp3"));
+    episode.origin = PlaybackOrigin::Podcast;
+    let checkpoint = Duration::from_secs(30);
+    let first = episode.clone();
+    episode.queue_start = checkpoint;
+    let last = Track::from_path(dir.path().join("last.mp3"));
+    player
+        .execute(Command::AppendQueue(vec![
+            first.into(),
+            episode.into(),
+            last.into(),
+        ]))
+        .unwrap();
+    play_from_queue_menu(&mut player, 1);
+    assert_eq!(player.status().position, checkpoint);
+    assert!(player.status().track.unwrap().queue_start.is_zero());
+    assert_eq!(player.status().upcoming.len(), 1);
+    player.execute(Command::Next).unwrap();
+    player.execute(Command::Previous).unwrap();
+    assert_eq!(player.status().position, Duration::ZERO);
+}
+
+#[test]
+fn queue_menu_batches_preserve_per_entry_origin_and_checkpoint() {
+    use super::super::{PlayerPane, Selection};
+    use toa_core::{
+        domain::{PlaybackOrigin, Track},
+        ports::inbound::Command,
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let mut player = queue_player(dir.path());
+    let song = Track::from_path(dir.path().join("shared.mp3"));
+    let mut episode = song.clone();
+    let checkpoint = Duration::from_secs(30);
+    episode.origin = PlaybackOrigin::Podcast;
+    episode.queue_start = checkpoint;
+    player
+        .execute(Command::AppendQueue(vec![
+            song.clone().into(),
+            episode.into(),
+            song.into(),
+        ]))
+        .unwrap();
+    let ui = test_window();
+    let (_controller, work, _) = test_controller(&ui, &player);
+    ui.global::<Nav>().invoke_toggle_pane(PlayerPane::Queue);
+    let selection = ui.global::<Selection>();
+    let rows = ui.global::<Music>().get_up_next();
+    selection.invoke_select(rows.clone(), 1, false, false, false);
+    selection.invoke_select(rows.clone(), 2, true, false, false);
+    selection.invoke_select(rows, 1, false, false, true);
+    selection.invoke_enqueue();
+    let Job::Upcoming(_, Command::AppendQueue(tracks)) = work.try_recv().unwrap() else {
+        panic!("expected the selected queue entries");
+    };
+    assert_eq!(tracks.len(), 2);
+    assert_eq!(tracks[0].origin, PlaybackOrigin::Podcast);
+    assert_eq!(tracks[0].queue_start, checkpoint);
+    assert_eq!(tracks[1].origin, PlaybackOrigin::Music);
+    selection.invoke_play();
+    let Job::Upcoming(revision, command) = work.try_recv().unwrap() else {
+        panic!("expected a revision-checked queue action");
+    };
+    assert_eq!(revision, player.status().revision);
+    player.execute(command).unwrap();
+    let status = player.status();
+    assert_eq!(status.position, checkpoint);
+    assert!(status.track.unwrap().queue_start.is_zero());
+    assert_eq!(status.upcoming.len(), 1);
+    assert_eq!(status.upcoming[0].origin, PlaybackOrigin::Music);
+}

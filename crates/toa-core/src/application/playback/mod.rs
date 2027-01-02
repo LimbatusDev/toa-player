@@ -178,7 +178,15 @@ impl<A: AudioOutput> Playback<A> {
             queue.shuffle(true);
         }
         let path = self.resolver.resolve(&queue.tracks[start].id)?;
-        let position = resume_position(position, queue.tracks[start].duration);
+        let first = &queue.tracks[start];
+        let position = resume_position(
+            if position.is_zero() {
+                first.queue_start
+            } else {
+                position
+            },
+            first.duration,
+        );
         self.output.play(&path, self.info.volume, position)?;
         self.queue = queue;
         self.info.shuffle = shuffle;
