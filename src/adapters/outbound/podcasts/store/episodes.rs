@@ -1,4 +1,5 @@
 use std::{
+    collections::HashSet,
     path::{Path, PathBuf},
     sync::Arc,
     time::Duration,
@@ -11,31 +12,80 @@ use super::super::Episode;
 use super::{EpisodeMatch, EpisodeProgress, PodcastError, PodcastStore, store_err};
 
 impl PodcastStore {
-    // The session owns the current position. Rehydrate only upcoming
-    // podcast entries, without opening the keyring or touching feed URLs.
+    // Local playback metadata can be read without the keyring or any feed URLs.
+    pub(crate) fn downloaded_paths(path: &Path) -> rusqlite::Result<HashSet<PathBuf>> {
+        let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        db.prepare("SELECT local_path FROM podcast_episodes WHERE local_path IS NOT NULL AND local_path <> ''")?
+            .query_map([], |row| row.get::<_, String>(0).map(PathBuf::from))?
+            .collect()
+    }
+
+    pub(crate) fn reconnect_downloads(
+        tx: &rusqlite::Transaction<'_>,
+        old: &Path,
+        new: &Path,
+    ) -> rusqlite::Result<()> {
+        let mut changes = Vec::new();
+        let mut paths = tx.prepare("SELECT rowid, local_path FROM podcast_data.podcast_episodes WHERE local_path IS NOT NULL")?;
+        let mut rows = paths.query([])?;
+        while let Some(row) = rows.next()? {
+            let path = PathBuf::from(row.get::<_, String>(1)?);
+            if let Ok(relative) = path.strip_prefix(old) {
+                if relative
+                    .components()
+                    .any(|part| !matches!(part, std::path::Component::Normal(_)))
+                {
+                    return Err(rusqlite::Error::InvalidPath(path));
+                }
+                changes.push((row.get::<_, i64>(0)?, new.join(relative)));
+            }
+        }
+        let mut update = tx.prepare(
+            "UPDATE podcast_data.podcast_episodes SET local_path = ?1 WHERE rowid = ?2
+             AND NOT EXISTS (SELECT 1 FROM podcast_data.podcast_episodes WHERE local_path = ?1 AND rowid <> ?2)",
+        )?;
+        for (row, path) in changes {
+            let Some(file) = path.to_str() else {
+                return Err(rusqlite::Error::InvalidPath(path));
+            };
+            if update.execute(params![file, row])? != 1 {
+                return Err(rusqlite::Error::InvalidPath(path));
+            }
+        }
+        Ok(())
+    }
+
+    // Preserve explicit offsets supplied by the Podcasts view.
     pub(crate) fn restore_queue_starts(
         path: &Path,
         upcoming: &mut [Arc<Track>],
     ) -> rusqlite::Result<()> {
-        let mut entries = upcoming
+        let entries = upcoming
             .iter_mut()
-            .filter(|t| t.origin == PlaybackOrigin::Podcast)
-            .peekable();
-        if entries.peek().is_none() || !path.is_file() {
-            return Ok(());
-        }
+            .filter(|t| t.origin == PlaybackOrigin::Podcast && t.queue_start.is_zero());
         let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
         let mut query = db.prepare(
-            "SELECT position_secs FROM podcast_episodes
-             WHERE local_path = ?1 AND played = 0 AND position_secs > 0",
+            "SELECT CASE WHEN played = 0 THEN position_secs ELSE 0 END, duration_secs
+             FROM podcast_episodes WHERE local_path = ?1",
         )?;
         for track in entries {
             if let Some(file) = track.local_path()
-                && let Some(seconds) = query
-                    .query_row([file.to_string_lossy()], |row| row.get::<_, i64>(0))
+                && let Some((seconds, duration)) = query
+                    .query_row([file.to_string_lossy()], |row| {
+                        Ok((
+                            row.get::<_, i64>(0)?.max(0) as u64,
+                            row.get::<_, Option<i64>>(1)?,
+                        ))
+                    })
                     .optional()?
             {
-                Arc::make_mut(track).queue_start = Duration::from_secs(seconds as u64);
+                let track = Arc::make_mut(track);
+                track.queue_start = Duration::from_secs(seconds);
+                if track.duration.is_none() {
+                    track.duration = duration
+                        .filter(|&secs| secs > 0)
+                        .map(|secs| Duration::from_secs(secs as u64));
+                }
             }
         }
         Ok(())

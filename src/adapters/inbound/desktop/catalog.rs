@@ -10,7 +10,7 @@ use std::{path::PathBuf, rc::Rc, sync::Arc};
 use slint::{ComponentHandle, Model, ModelExt, ModelRc, VecModel};
 use toa_core::{
     application::{HistoryPicks, Library},
-    domain::{Track, TrackId},
+    domain::{PlaybackOrigin, Track, TrackId},
 };
 
 use super::{AppWindow, Music, Nav, Screen, Selection, SongRef};
@@ -133,7 +133,9 @@ impl Catalog {
     }
 
     pub fn song(&self, track: &Track) -> Option<SongRef> {
-        self.playlist_song(&track.id)
+        let mut song = self.playlist_song(&track.id)?;
+        song.from_podcasts = track.origin == PlaybackOrigin::Podcast;
+        Some(song)
     }
 
     pub fn album_selection(&self, album: i32) -> Option<AlbumSelection> {
@@ -169,7 +171,19 @@ impl Catalog {
 
     pub fn shared_track(&self, song: SongRef) -> Option<Arc<Track>> {
         let album = self.index.albums.get(song.album as usize)?;
-        Some(album.tracks.shared(*album.rows.get(song.track as usize)?))
+        let mut track = album.tracks.shared(*album.rows.get(song.track as usize)?);
+        // The index may point at another occurrence of the same file.
+        // A one-shot offset must never be inherited from a queue placeholder.
+        let origin = if song.from_podcasts {
+            PlaybackOrigin::Podcast
+        } else {
+            PlaybackOrigin::Music
+        };
+        track = track.with_origin(origin);
+        if !track.queue_start.is_zero() {
+            Arc::make_mut(&mut track).queue_start = std::time::Duration::ZERO;
+        }
+        Some(track)
     }
 
     pub fn tracks(&self, songs: ModelRc<SongRef>) -> Vec<Arc<Track>> {

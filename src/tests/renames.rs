@@ -20,7 +20,10 @@ fn renaming_a_song_preserves_references_across_restarts() {
     player.set_favorites(vec![old_id.clone()], true).unwrap();
     let marked = player.library().favorites[&old_id];
     player
-        .edit_playlist("", PlaylistEdit::Create("Mix".into(), vec![old_id; 2]))
+        .edit_playlist(
+            "",
+            PlaylistEdit::Create("Mix".into(), vec![old_id.into(); 2]),
+        )
         .unwrap();
     player
         .execute(Command::AppendQueue(player.queue().to_vec()))
@@ -79,7 +82,7 @@ fn renaming_a_song_preserves_references_across_restarts() {
         let library = player.library();
         assert_eq!(library.tracks[0].added_at, Some(123));
         assert_eq!(library.favorites.get(&id), Some(&marked));
-        assert_eq!(*library.playlists["Mix"], vec![id.clone(); 2]);
+        assert_eq!(*library.playlists["Mix"], vec![id.clone().into(); 2]);
         assert_eq!(library.recent, std::slice::from_ref(&id));
         assert_eq!(player.queue(), vec![library.tracks.shared(0); 2]);
         assert_eq!(player.status().track.unwrap().title, "Río");
@@ -93,7 +96,7 @@ fn renaming_a_song_preserves_references_across_restarts() {
     player.finish_scan(result).unwrap();
     let id = TrackId::Local(latest.clone());
     assert_eq!(player.library().favorites.get(&id), Some(&marked));
-    assert_eq!(*load().library().playlists["Mix"], vec![id; 2]);
+    assert_eq!(*load().library().playlists["Mix"], vec![id.into(); 2]);
 
     let album = latest.parent().unwrap().join("album");
     fs::create_dir(&album).unwrap();
@@ -109,7 +112,7 @@ fn renaming_a_song_preserves_references_across_restarts() {
     assert_eq!(history.plays.len(), 3);
     assert!(history.plays.iter().all(|play| play.track == id));
     assert_eq!(load().library().favorites.get(&id), Some(&marked));
-    assert_eq!(*load().library().playlists["Mix"], vec![id; 2]);
+    assert_eq!(*load().library().playlists["Mix"], vec![id.into(); 2]);
 }
 
 #[test]

@@ -6,7 +6,7 @@ export struct TrackInfo {
     file-name: string, path: string,
 }
 export struct Album { title: string, artist: string, genre: string, year: string, tracks: [TrackInfo] }
-export struct SongRef { album: int, track: int }
+export struct SongRef { album: int, track: int, from-podcasts: bool }
 export struct FolderInfo { name: string, path: string, songs: int }
 export struct GroupInfo { name: string, cover-album: int, albums: int, songs: int }
 // Number zero is the release header, followed by one-based track numbers.

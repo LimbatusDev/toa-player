@@ -19,12 +19,44 @@ pub struct FileStamp {
     pub file_id: Option<[u8; 16]>,
 }
 
-/// The same local file can occur in a queue as both music and a podcast.
+/// The same local file can occur as both music and a podcast.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum PlaybackOrigin {
     #[default]
     Music,
     Podcast,
+}
+
+/// Persist the origin of each occurrence, independently of the file's tags.
+/// Resume positions belong to the episode store, not the playlist.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlaylistEntry {
+    pub id: TrackId,
+    pub origin: PlaybackOrigin,
+}
+
+impl From<&Track> for PlaylistEntry {
+    fn from(track: &Track) -> Self {
+        Self {
+            id: track.id.clone(),
+            origin: track.origin,
+        }
+    }
+}
+
+impl From<TrackId> for PlaylistEntry {
+    fn from(id: TrackId) -> Self {
+        Self {
+            id,
+            origin: PlaybackOrigin::Music,
+        }
+    }
+}
+
+impl From<&str> for PlaylistEntry {
+    fn from(path: &str) -> Self {
+        TrackId::from(path).into()
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

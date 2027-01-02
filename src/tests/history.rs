@@ -361,7 +361,10 @@ fn private_and_cleared_plays_stay_out_of_both_lists() {
     let id = TrackId::from("another");
     player.set_favorites(vec![id.clone()], true).unwrap();
     player
-        .edit_playlist("", PlaylistEdit::Create("mix".into(), vec![id.clone()]))
+        .edit_playlist(
+            "",
+            PlaylistEdit::Create("mix".into(), vec![id.clone().into()]),
+        )
         .unwrap();
     player.clear_history().unwrap();
     let stats = player.listening_stats(i64::MIN..i64::MAX).unwrap();
@@ -384,7 +387,7 @@ fn private_and_cleared_plays_stay_out_of_both_lists() {
     );
     assert!(player.library().recent.is_empty());
     assert!(player.library().favorites.contains_key(&id));
-    assert_eq!(player.library().playlists["mix"].as_slice(), &[id]);
+    assert_eq!(player.library().playlists["mix"].as_slice(), &[id.into()]);
     player.execute(Command::Play).unwrap();
     assert_eq!(
         player

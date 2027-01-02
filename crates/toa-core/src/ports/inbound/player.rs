@@ -10,8 +10,8 @@ use crate::{
         ListeningStats, PlaybackSnapshot, ScanJob, ScanResult, SmartRules, StatisticsJob,
     },
     domain::{
-        Equalizer, PlaybackError, PlaybackStatus, PlaylistError, ProviderError, SourceId,
-        StorageError, Track, TrackId,
+        Equalizer, PlaybackError, PlaybackStatus, PlaylistEntry, PlaylistError, ProviderError,
+        SourceId, StorageError, Track, TrackId,
     },
 };
 
@@ -63,12 +63,12 @@ pub enum Command {
 }
 
 pub enum PlaylistEdit {
-    Create(String, Vec<TrackId>),
+    Create(String, Vec<PlaylistEntry>),
     CreateSmart(String, SmartRules),
     UpdateSmart(String, SmartRules),
     Import(String, Vec<TrackId>),
     Rename(String),
-    Append(Vec<TrackId>),
+    Append(Vec<PlaylistEntry>),
     Move { from: usize, to: usize },
     Remove(usize),
     Delete,
@@ -101,6 +101,11 @@ pub trait PlayerView {
 }
 
 pub trait PlayerControls: PlayerView {
+    fn radio_tracks(
+        &self,
+        seed: &Track,
+        normalize: fn(&str) -> String,
+    ) -> Result<Vec<Arc<Track>>, StorageError>;
     fn execute(&mut self, command: Command) -> Result<(), PlaybackError>;
     fn back_up_library(&mut self, path: &Path) -> Result<(), StorageError>;
     fn preview_restore(&mut self, path: &Path) -> Result<BackupSummary, StorageError>;

@@ -82,7 +82,7 @@ fn playlist_timings() {
         let db = dir.path().join("music.sqlite3");
         let mut player = local_player(Output::default(), dir.path().into(), &db);
         let entries = (0..count)
-            .map(|i| TrackId::Local(format!("Music/{i}.flac").into()))
+            .map(|i| TrackId::Local(format!("Music/{i}.flac").into()).into())
             .collect();
         let mut title = String::from("Mix");
         player
@@ -168,7 +168,7 @@ fn independent_appenders_keep_both_entries_and_reject_stale_removals() {
     second
         .edit_playlist("Mix", Append(vec!["b".into()]))
         .unwrap();
-    let expected = ["a", "b"].map(TrackId::from);
+    let expected = ["a", "b"].map(toa_core::domain::PlaylistEntry::from);
     assert_eq!(load().library().playlists["Mix"].as_slice(), expected);
     assert_eq!(second.library().playlists["Mix"].as_slice(), expected);
     assert!(first.edit_playlist("Mix", Remove(0)).is_err());
@@ -183,7 +183,7 @@ fn appending_then_renaming_a_large_playlist_writes_only_the_new_entry() {
     let db = dir.path().join("music.sqlite3");
     let mut player = local_player(Output::default(), dir.path().join("covers"), &db);
     let tracks = (0..10_000)
-        .map(|i| TrackId::Local(format!("{i}.flac").into()))
+        .map(|i| TrackId::Local(format!("{i}.flac").into()).into())
         .collect();
     player
         .edit_playlist("", PlaylistEdit::Create("Mix".into(), tracks))
@@ -242,8 +242,8 @@ fn playlists_preserve_order_duplicates_and_empty_lists_without_replacing_the_que
             .unwrap();
     }
     for edit in [
-        Append(vec![a.id.clone(), b.id.clone()]),
-        Append(vec![a.id.clone()]),
+        Append(vec![a.id.clone().into(), b.id.clone().into()]),
+        Append(vec![a.id.clone().into()]),
         Move { from: 1, to: 2 },
         Rename("Mar".into()),
     ] {
@@ -261,7 +261,7 @@ fn playlists_preserve_order_duplicates_and_empty_lists_without_replacing_the_que
     let mut player = load();
     assert_eq!(
         &**player.library().playlists.get("Mar").unwrap(),
-        &[a.id.clone(), a.id.clone(), b.id.clone()]
+        &[a.id.clone(), a.id.clone(), b.id.clone()].map(Into::into)
     );
     assert!(player.library().playlists["Empty"].is_empty());
     assert!(!player.library().playlists.contains_key("Río"));
@@ -272,7 +272,10 @@ fn playlists_preserve_order_duplicates_and_empty_lists_without_replacing_the_que
     assert!(player.edit_playlist("Mar", Remove(0)).is_err());
     assert_eq!(player.library().playlists, load().library().playlists);
     assert_eq!(player.library().playlists.len(), 1);
-    assert_eq!(player.library().playlists["Mar"].as_slice(), &[a.id, b.id]);
+    assert_eq!(
+        player.library().playlists["Mar"].as_slice(),
+        &[a.id.into(), b.id.into()]
+    );
 }
 
 #[test]
@@ -325,6 +328,6 @@ fn repeated_discovery_is_unique_in_memory_and_sqlite_but_playlist_occurrences_su
     assert_eq!(library.tracks, player.library().tracks);
     assert_eq!(
         library.playlists["Mix (2)"].as_slice(),
-        [song.clone(), song]
+        [song.clone().into(), song.into()]
     );
 }

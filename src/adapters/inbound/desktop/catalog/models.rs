@@ -14,6 +14,7 @@ impl From<Song> for SongRef {
         Self {
             album: song.album as i32,
             track: song.track as i32,
+            from_podcasts: false,
         }
     }
 }

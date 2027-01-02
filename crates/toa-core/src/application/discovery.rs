@@ -2,6 +2,7 @@ use std::{
     cmp::Reverse,
     collections::{BinaryHeap, HashMap, HashSet},
     hash::{DefaultHasher, Hash, Hasher},
+    path::PathBuf,
     sync::Arc,
 };
 
@@ -79,6 +80,7 @@ impl LibraryTracks {
         &self,
         seed: &Track,
         queue: &[Arc<Track>],
+        downloads: &HashSet<PathBuf>,
         normalize: impl Fn(&str) -> String,
     ) -> Vec<Arc<Track>> {
         let genre = normalize(seed.genre.trim());
@@ -90,6 +92,13 @@ impl LibraryTracks {
         seen.insert(&seed.id);
         let mut picks = Section::default();
         for (row, track) in self.local_songs() {
+            // A watched folder can also contain tagged downloads indexed as songs.
+            if track
+                .local_path()
+                .is_some_and(|path| downloads.contains(path))
+            {
+                continue;
+            }
             let same_genre = !genre.is_empty() && genre == normalize(track.genre.trim());
             let same_artist = !name.is_empty() && name == normalize(artist(track));
             if !(same_genre || same_artist) || !seen.insert(&track.id) {
@@ -174,7 +183,7 @@ mod tests {
                 ..song("artist only", "", "", Some(2000))
             },
         ]);
-        let picks = tracks.radio(&seed, &[queued.into()], str::to_lowercase);
+        let picks = tracks.radio(&seed, &[queued.into()], &HashSet::new(), str::to_lowercase);
         assert_eq!(
             picks
                 .iter()
@@ -183,7 +192,11 @@ mod tests {
             ["both", "near", "genre only", "artist only"]
         );
         let untagged = song("untagged", " ", "", Some(2000));
-        assert!(tracks.radio(&untagged, &[], str::to_lowercase).is_empty());
+        assert!(
+            tracks
+                .radio(&untagged, &[], &HashSet::new(), str::to_lowercase)
+                .is_empty()
+        );
     }
 
     #[test]
@@ -197,7 +210,15 @@ mod tests {
                 .collect::<Vec<_>>(),
         );
         let mut queue = vec![tracks.shared(0)];
-        let radio = |queue: &[Arc<Track>]| tracks.radio(&tracks[0], queue, str::to_lowercase);
+        let radio = |queue: &[Arc<Track>]| {
+            tracks.radio(&tracks[0], queue, &HashSet::new(), str::to_lowercase)
+        };
+        let downloads = HashSet::from([PathBuf::from("1.wav")]);
+        let filtered = tracks.radio(&tracks[0], &queue, &downloads, str::to_lowercase);
+        assert_eq!(filtered.len(), 20);
+        assert_eq!(filtered[0], tracks.shared(2));
+        assert_eq!(filtered[19], tracks.shared(21));
+
         let first = radio(&queue);
         assert_eq!(first.len(), 20);
         queue.extend(first);

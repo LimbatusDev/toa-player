@@ -56,7 +56,10 @@ fn backup_round_trip_reconnects_offline_tracks_and_repeated_entries_after_restar
                     id.clone(),
                     sibling.clone(),
                     remote.clone(),
-                ],
+                ]
+                .into_iter()
+                .map(Into::into)
+                .collect(),
             ),
         )
         .unwrap();
@@ -146,6 +149,7 @@ fn backup_round_trip_reconnects_offline_tracks_and_repeated_entries_after_restar
                 sibling.clone(),
                 remote.clone(),
             ]
+            .map(Into::into)
         );
         assert_eq!(player.queue()[0].id, moved);
         let page = player
@@ -209,7 +213,7 @@ fn backup_rejection_cancel_and_failed_commit_keep_the_current_library_and_playba
     player.cancel_restore();
     assert!(player.restore_library().is_err());
     for damaged in [
-        good.replace("backup 1", "backup 2"),
+        good.replace("backup 2", "backup 99"),
         good.replace("Before", "Edited"),
         good[..good.len() - 6].to_owned(),
         "not a backup".into(),

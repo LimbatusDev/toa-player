@@ -139,7 +139,7 @@ impl Index {
             library
                 .playlists
                 .values()
-                .flat_map(|ids| ids.iter())
+                .flat_map(|entries| entries.iter().map(|entry| &entry.id))
                 .filter(|id| !self.by_id.contains_key(id) && seen.insert(id))
                 .cloned()
                 .map(|id| Arc::new(Track::from_id(id))),

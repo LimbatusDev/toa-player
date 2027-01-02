@@ -139,7 +139,10 @@ fn song_rows_select_ranges_and_apply_actions_in_visible_order_without_playing() 
     assert!(checked_favorites);
     let (library, session) = Database::open(&database).unwrap().load().unwrap();
     let expected = [tracks[4].id.clone(), tracks[2].id.clone()];
-    assert_eq!(library.playlists["Mix"].as_slice(), expected);
+    assert_eq!(
+        library.playlists["Mix"].as_slice(),
+        expected.clone().map(Into::into)
+    );
     assert_eq!(library.favorites.len(), expected.len());
     let marked = library.favorites[&expected[0]].unwrap();
     assert_eq!(library.favorites[&expected[1]], Some(marked));

@@ -22,7 +22,8 @@ use super::{
     mapping::{Key, StoredPath, local_key},
 };
 
-const HEADER: &[u8] = b"Toa library backup 1\n";
+const HEADER_V1: &[u8] = b"Toa library backup 1\n";
+const HEADER: &[u8] = b"Toa library backup 2\n";
 const LINE_LIMIT: u64 = 8 * 1024 * 1024;
 // Order matters for foreign keys. Row order matters for folders and recent.
 // Omit device-specific file identities, artwork, playback and private settings.
@@ -34,7 +35,7 @@ const TABLES: &[(&str, &str)] = &[
         "path,title,artist,album,album_artist,genre,year,number,duration,title_tagged,added_at",
     ),
     ("playlists", "id,name"),
-    ("playlist_entries", "playlist_id,ordinal,path"),
+    ("playlist_entries", "playlist_id,ordinal,path,from_podcasts"),
     (
         "smart_playlists",
         "playlist_id,genre,first_year,last_year,never_played,favorites_only,last_month",
@@ -223,7 +224,8 @@ fn stage(path: &Path) -> Result<Connection> {
     let mut input = BufReader::new(File::open(path)?);
     let mut line = Vec::new();
     read_line(&mut input, &mut line)?;
-    if line != HEADER {
+    let legacy = line == HEADER_V1;
+    if !legacy && line != HEADER {
         return Err("Unsupported Toa backup format or version".into());
     }
     read_line(&mut input, &mut line)?;
@@ -240,6 +242,13 @@ fn stage(path: &Path) -> Result<Connection> {
     let tx = db.transaction()?;
     read_line(&mut input, &mut line)?;
     for &(table, columns) in TABLES {
+        // Version 1 did not record an origin. Leave the column at its
+        // migration default, just as for an existing local library.
+        let columns = if legacy && table == "playlist_entries" {
+            "playlist_id,ordinal,path"
+        } else {
+            columns
+        };
         if line != format!("{table}\n").as_bytes() {
             return Err("Missing or unexpected backup section".into());
         }

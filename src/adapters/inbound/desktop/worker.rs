@@ -11,7 +11,7 @@ use std::{
 
 use toa_core::{
     application::{HistoryQuery, Library, ScanResult, SmartRules},
-    domain::{PlaybackOrigin, PlaybackState, SourceId, TrackId},
+    domain::{PlaybackOrigin, PlaybackState, PlaylistEntry, SourceId, TrackId},
     ports::inbound::{Command, PlayerControls, PlayerView, PlaylistEdit, ScanError, ScanRequest},
 };
 
@@ -30,7 +30,7 @@ pub(super) enum Job {
     RecordHistory(bool),
     ClearHistory,
     Playlist(String, PlaylistEdit),
-    VisiblePlaylist(String, Arc<Vec<TrackId>>, PlaylistEdit),
+    VisiblePlaylist(String, Arc<Vec<PlaylistEntry>>, PlaylistEdit),
     VisibleSmartPlaylist(String, SmartRules, PlaylistEdit),
     RefreshSmart,
     Favorite(TrackId),
@@ -192,11 +192,11 @@ impl Job {
                 if status.play_id != play_id {
                     return None;
                 }
-                let tracks = player.library().tracks.radio(
-                    status.current_song()?,
-                    player.queue(),
-                    crate::adapters::normalize,
-                );
+                let tracks =
+                    match player.radio_tracks(status.current_song()?, crate::adapters::normalize) {
+                        Ok(tracks) => tracks,
+                        Err(error) => return Some(Err(DesktopError::Storage(error))),
+                    };
                 update.radio_added = Some(tracks.len());
                 if tracks.is_empty() {
                     return Some(Ok(()));
@@ -345,7 +345,7 @@ impl Job {
                     sender.send(Event::Backup(Err(error)));
                     return None;
                 }
-                update.backup = Some(Outcome::Reconnected);
+                update.backup = Some(Outcome::Reconnected(old, new));
                 Ok(())
             }
             Job::RemoveFolder(folder) => {

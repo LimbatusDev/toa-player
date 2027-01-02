@@ -205,3 +205,252 @@ fn queued_episode_keeps_its_checkpoint_when_it_becomes_current() {
         matches!(next_command(&jobs), Command::PlayAt {position, ..} if position == checkpoint)
     );
 }
+
+#[test]
+fn history_play_and_enqueue_resume_a_download_without_erasing_progress() {
+    use super::super::super::HistoryState;
+    let dir = tempfile::tempdir().unwrap();
+    let ui = test_window();
+    let mut player = load_player(dir.path());
+    let path = dir.path().join("ep.mp3");
+    let dbfile = dir.path().join("podcasts.sqlite3");
+    let (controller, jobs, events) = test_controller_at(&ui, &player, &dbfile);
+    let state = ui.global::<PodcastState>();
+    subscribe(&controller, &events, "A");
+    downloaded_episode(&controller, &events, 0, &path);
+    let render = |p: &Player<_, _>| controller.podcasts.borrow_mut().playback(&p.status());
+    state.invoke_play_episode(0);
+    player.execute(next_command(&jobs)).unwrap();
+    player
+        .execute(Command::Seek(Duration::from_secs(67)))
+        .unwrap();
+    render(&player);
+    stored(&controller, &events);
+    player.execute(Command::Stop).unwrap();
+    render(&player);
+    let db = PodcastStore::open(&dbfile).unwrap();
+    let progress = || db.progress_for_path(&path).unwrap().unwrap().position_secs;
+    assert_eq!(progress(), 67);
+    let history = ui.global::<HistoryState>();
+    ui.global::<Nav>().invoke_open_history();
+    let Job::History(request, q) = jobs.try_recv().unwrap() else {
+        panic!("not in history")
+    };
+    controller.handle(Event::History(request, player.listening_history(&q)));
+    assert_eq!(history.get_rows().row_count(), 1);
+    history.invoke_play(0);
+    player.execute(next_command(&jobs)).unwrap();
+    render(&player);
+    stored(&controller, &events);
+    assert_eq!(player.status().position, Duration::from_secs(67));
+    assert_eq!(progress(), 67);
+
+    history.invoke_enqueue(0);
+    player.execute(next_command(&jobs)).unwrap();
+    assert_eq!(
+        player.status().upcoming[0].queue_start,
+        Duration::from_secs(67)
+    );
+    player.execute(Command::Next).unwrap();
+    assert_eq!(player.status().position, Duration::from_secs(67));
+    assert!(player.status().track.unwrap().queue_start.is_zero());
+}
+
+#[test]
+fn reconnect_moves_podcast_checkpoints_and_refreshes_download_paths() {
+    use super::super::super::backup::Outcome;
+    let dir = tempfile::tempdir().unwrap();
+    let old = dir.path().join("Music");
+    let new = dir.path().join("NewMusic");
+    std::fs::create_dir_all(old.join("Podcasts")).unwrap();
+    let mut player = load_player(dir.path());
+    player.request_scan(ScanRequest::Add(vec![old.clone()]));
+    let result = player.take_scan().unwrap().run(|_, _, _| {});
+    player.finish_scan(result).unwrap();
+    let ui = test_window();
+    let path = old.join("Podcasts/ep.mp3");
+    let dbfile = dir.path().join("podcasts.sqlite3");
+    let (controller, jobs, events) = test_controller_at(&ui, &player, &dbfile);
+    let state = ui.global::<PodcastState>();
+    subscribe(&controller, &events, "A");
+    downloaded_episode(&controller, &events, 0, &path);
+    state.invoke_play_episode(0);
+    player.execute(next_command(&jobs)).unwrap();
+    player
+        .execute(Command::Seek(Duration::from_secs(67)))
+        .unwrap();
+    controller.podcasts.borrow_mut().playback(&player.status());
+    stored(&controller, &events);
+    player.execute(Command::Stop).unwrap();
+    let db = PodcastStore::open(&dbfile).unwrap();
+    let settings = ui.global::<Settings>();
+    settings.set_podcast_download_dir(old.join("Podcasts").to_string_lossy().as_ref().into());
+    std::fs::rename(&old, &new).unwrap();
+    let moved = new.join("Podcasts/ep.mp3");
+
+    // A failed podcast update must roll back the music transaction as well.
+    let conn = rusqlite::Connection::open(&dbfile).unwrap();
+    conn.execute_batch(
+        "CREATE TRIGGER fail_move BEFORE UPDATE OF local_path ON podcast_episodes
+        BEGIN SELECT RAISE(ABORT, 'cannot update episode'); END;",
+    )
+    .unwrap();
+    assert!(player.reconnect_folder(&old, &new).is_err());
+    assert_eq!(
+        load_player(dir.path()).library().folders.as_slice(),
+        std::slice::from_ref(&old)
+    );
+    assert_eq!(
+        db.progress_for_path(&path).unwrap().unwrap().position_secs,
+        67
+    );
+    conn.execute_batch("DROP TRIGGER fail_move").unwrap();
+
+    player.reconnect_folder(&old, &new).unwrap();
+    controller.backup_result(Ok(Outcome::Reconnected(old, new.clone())));
+    while state.get_loading() {
+        stored(&controller, &events);
+    }
+    assert_eq!(
+        Path::new(settings.get_podcast_download_dir().as_str()),
+        new.join("Podcasts")
+    );
+    assert_eq!(player.queue()[0].local_path(), Some(moved.as_path()));
+    assert!(db.progress_for_path(&path).unwrap().is_none());
+    assert_eq!(
+        db.progress_for_path(&moved).unwrap().unwrap().position_secs,
+        67
+    );
+    state.invoke_play_episode(0);
+    player.execute(next_command(&jobs)).unwrap();
+    assert_eq!(
+        player.status().track.unwrap().local_path(),
+        Some(moved.as_path())
+    );
+    assert_eq!(player.status().position, Duration::from_secs(67));
+    player
+        .execute(Command::Seek(Duration::from_secs(80)))
+        .unwrap();
+    controller.podcasts.borrow_mut().playback(&player.status());
+    stored(&controller, &events);
+    assert_eq!(
+        db.progress_for_path(&moved).unwrap().unwrap().position_secs,
+        80
+    );
+}
+
+fn indexed_episode(root: &Path) -> Player<Output, Database> {
+    let music = root.join("Music");
+    let sub = music.join("Podcasts");
+    std::fs::create_dir_all(&sub).unwrap();
+    let file = sub.join("tagged.opus");
+    let mut player = load_player(root);
+    let ui = test_window();
+    let (controller, jobs, events) =
+        test_controller_at(&ui, &player, &root.join("podcasts.sqlite3"));
+    subscribe(&controller, &events, "Show");
+    downloaded_episode(&controller, &events, 0, &file);
+    std::fs::write(
+        &file,
+        include_bytes!("../../../../../tests/fixtures/tone.opus"),
+    )
+    .unwrap();
+    ui.global::<PodcastState>().invoke_play_episode(0);
+    player.execute(next_command(&jobs)).unwrap();
+    player.request_scan(ScanRequest::Add(vec![music]));
+    let result = player.take_scan().unwrap().run(|_, _, _| {});
+    player.finish_scan(result).unwrap();
+    assert!(player.status().track.unwrap().shareable_tags().is_none());
+    assert!(player.library().tracks[0].shareable_tags().is_some());
+    player
+}
+
+#[test]
+fn radio_skips_tagged_downloads_even_when_they_are_indexed_as_music() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut player = indexed_episode(dir.path());
+    let shared = player.library().tracks.shared(0);
+    let seed = Track {
+        artist: shared.artist.clone(),
+        title: "Favorite track".to_owned(),
+        ..Track::from_path(dir.path().join("song.mp3"))
+    };
+    // Replace the queue so its duplicate filter cannot hide the bug.
+    player
+        .execute(Command::PlayAt {
+            track: seed.clone().into(),
+            position: Duration::ZERO,
+        })
+        .unwrap();
+    assert_eq!(
+        player
+            .library()
+            .tracks
+            .radio(
+                &seed,
+                player.queue(),
+                &Default::default(),
+                crate::adapters::normalize
+            )
+            .len(),
+        1
+    );
+    assert!(
+        player
+            .radio_tracks(&seed, crate::adapters::normalize)
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn manual_playlists_preserve_mixed_origins_after_restart() {
+    use super::super::super::{PlaylistAction, Selection};
+    use toa_core::{domain::PlaybackOrigin, ports::inbound::PlaylistEdit};
+    let dir = tempfile::tempdir().unwrap();
+    let mut player = indexed_episode(dir.path());
+    let song = player.library().tracks.shared(0);
+    player
+        .execute(Command::AppendQueue(vec![song.clone()]))
+        .unwrap();
+    player
+        .edit_playlist("", PlaylistEdit::Create("Test".into(), vec![]))
+        .unwrap();
+    let ui = AppWindow::new().unwrap();
+    let (_controller, work, _events) = test_controller(&ui, &player);
+    for action in [PlaylistAction::AddCurrent, PlaylistAction::AddQueue] {
+        ui.global::<PlaylistState>()
+            .invoke_edit_playlist(action, "".into(), 0);
+        let Job::Playlist(name, edit) = work.try_recv().unwrap() else {
+            panic!()
+        };
+        player.edit_playlist(&name, edit).unwrap();
+    }
+    player.shutdown().unwrap();
+    drop(player);
+    let mut player = load_player(dir.path());
+    let restored = AppWindow::new().unwrap();
+    let (_controller, work, _events) = test_controller(&restored, &player);
+    let lists = restored.global::<PlaylistState>();
+    lists.invoke_play_playlist(0);
+    player.execute(next_command(&work)).unwrap();
+    assert!(player.queue().iter().all(|t| t.id == song.id));
+    assert_eq!(
+        player.queue().iter().map(|t| t.origin).collect::<Vec<_>>(),
+        [
+            PlaybackOrigin::Podcast,
+            PlaybackOrigin::Podcast,
+            PlaybackOrigin::Music
+        ]
+    );
+    assert!(player.status().track.unwrap().shareable_tags().is_none());
+    assert!(player.queue()[2].shareable_tags().is_some());
+
+    let selection = restored.global::<Selection>();
+    selection.invoke_select_songs(lists.get_playlist_songs());
+    selection.invoke_add_to_list("Copy".into(), true);
+    let Job::Playlist(_, PlaylistEdit::Create(_, copy)) = work.try_recv().unwrap() else {
+        panic!()
+    };
+    assert_eq!(copy, *player.library().playlists["Test"]);
+}

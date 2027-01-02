@@ -15,13 +15,16 @@ fn backup_validates_playlist_positions_even_when_the_checksum_is_correct() {
     db.connection
         .execute_batch(
             "INSERT INTO playlists VALUES (1, 'Mix');
-         INSERT INTO playlist_entries VALUES (1, 2, x'61');",
+         INSERT INTO playlist_entries(playlist_id,ordinal,path) VALUES (1, 2, x'61');",
         )
         .unwrap();
     db.back_up_library(&archive).unwrap();
     assert!(db.preview_restore(&archive).is_err());
     assert!(db.restore_library().is_err());
-    assert_eq!(*db.load().unwrap().0.playlists["Mix"], [TrackId::from("a")]);
+    assert_eq!(
+        *db.load().unwrap().0.playlists["Mix"],
+        [PlaylistEntry::from("a")]
+    );
 }
 
 #[cfg(unix)]
@@ -73,7 +76,7 @@ fn removing_library_tracks_preserves_remaining_playlist_occurrences_after_append
                 "",
                 PlaylistEdit::Create(
                     name.into(),
-                    entries.into_iter().map(TrackId::from).collect(),
+                    entries.into_iter().map(PlaylistEntry::from).collect(),
                 ),
             )
             .unwrap();
@@ -87,11 +90,11 @@ fn removing_library_tracks_preserves_remaining_playlist_occurrences_after_append
     let expected = player.library().playlists.clone();
     assert_eq!(
         expected["Mix"].as_slice(),
-        ["a", "c", "d"].map(TrackId::from)
+        ["a", "c", "d"].map(PlaylistEntry::from)
     );
     assert_eq!(
         expected["Repeats"].as_slice(),
-        ["c", "c", "d"].map(TrackId::from)
+        ["c", "c", "d"].map(PlaylistEntry::from)
     );
     drop(player);
     assert_eq!(
@@ -131,7 +134,7 @@ fn equivalent_local_keys_merge_without_collapsing_queue_or_playlist_occurrences(
     assert_eq!(lib.tracks[0].added_at, Some(100));
     assert_eq!(lib.folders, [PathBuf::from("Music")]);
     assert_eq!(lib.recent, std::slice::from_ref(&id));
-    assert_eq!(*lib.playlists["Mix"], vec![id.clone(); 2]);
+    assert_eq!(*lib.playlists["Mix"], vec![id.clone().into(); 2]);
     assert_eq!(session.tracks, vec![lib.tracks.shared(0); 2]);
     assert!(std::ptr::eq(session.tracks[0].as_ref(), &lib.tracks[0]));
     assert_eq!(lib.favorites[&id], Some(123));
@@ -377,10 +380,7 @@ fn legacy_non_utf8_paths_survive_migration_and_reopen() {
         assert_eq!(track.stamp, None);
         assert_eq!(library.favorites[&id], Some(123));
         assert_eq!(library.recent, std::slice::from_ref(&id));
-        assert_eq!(
-            library.playlists["Mix"].as_slice(),
-            std::slice::from_ref(&id)
-        );
+        assert_eq!(library.playlists["Mix"].as_slice(), [id.clone().into()]);
         assert!(library.playlists["Empty"].is_empty());
         assert_eq!(session.tracks, [track.clone().into(), track.clone().into()]);
         assert_eq!(session.original_order, [1, 0]);
@@ -449,7 +449,10 @@ fn source_scoped_keys_survive_restarts_and_selective_removal_across_all_lists() 
     let mut queue = tracks.clone();
     queue.push(queue[1].clone());
     queue.push(Track::from_id(remote("音楽", "unindexed/\"\0")).into());
-    let playlist: Vec<_> = queue.iter().map(|t| t.id.clone()).collect();
+    let playlist: Vec<_> = queue
+        .iter()
+        .map(|t| PlaylistEntry::from(t.as_ref()))
+        .collect();
     let mut db = Database::open(&file).unwrap();
     db.update_library(&[], &tracks, &HashSet::new(), &HashMap::new())
         .unwrap();

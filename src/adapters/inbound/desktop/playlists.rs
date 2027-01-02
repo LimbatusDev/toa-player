@@ -3,7 +3,7 @@ use std::{cell::RefCell, collections::BTreeMap, rc::Rc, sync::Arc};
 use slint::{ComponentHandle, SharedString};
 use toa_core::{
     application::{Library, LibraryTracks, SmartRules},
-    domain::TrackId,
+    domain::{PlaybackOrigin, PlaylistEntry, TrackId},
     ports::inbound::{Command, PlaylistEdit, ScanRequest},
 };
 
@@ -16,7 +16,7 @@ use crate::adapters::{FileActions, ImportedPlaylist};
 #[derive(Default)]
 pub(super) struct Playlists {
     names: Vec<String>,
-    manual: Arc<BTreeMap<String, Arc<Vec<TrackId>>>>,
+    manual: Arc<BTreeMap<String, Arc<Vec<PlaylistEntry>>>>,
     smart: Arc<BTreeMap<String, SmartRules>>,
     matches: BTreeMap<String, Vec<usize>>,
     tracks: LibraryTracks,
@@ -33,21 +33,24 @@ impl Playlists {
                     || self.manual.values().any(|old| Arc::ptr_eq(old, ids)),
                     |old| Arc::ptr_eq(old, ids),
                 );
-                !unchanged && ids.iter().any(|id| catalog.playlist_song(id).is_none())
+                !unchanged
+                    && ids
+                        .iter()
+                        .any(|entry| catalog.playlist_song(&entry.id).is_none())
             })
     }
 
-    fn selected_ids(&self) -> impl Iterator<Item = &TrackId> {
+    fn selected_entries(&self) -> impl Iterator<Item = (&TrackId, PlaybackOrigin)> {
         self.manual
             .get(&self.selected)
             .into_iter()
-            .flat_map(|ids| ids.iter())
+            .flat_map(|entries| entries.iter().map(|entry| (&entry.id, entry.origin)))
             .chain(
                 self.matches
                     .get(&self.selected)
                     .into_iter()
                     .flatten()
-                    .map(|&row| &self.tracks[row].id),
+                    .map(|&row| (&self.tracks[row].id, PlaybackOrigin::Music)),
             )
     }
 
@@ -127,8 +130,12 @@ impl Playlists {
         self.selected = name.clone();
         view.set_playlist_index(index as i32);
         view.set_playlist_songs(model(
-            self.selected_ids()
-                .filter_map(|path| catalog.playlist_song(path))
+            self.selected_entries()
+                .filter_map(|(path, origin)| {
+                    let mut song = catalog.playlist_song(path)?;
+                    song.from_podcasts = origin == PlaybackOrigin::Podcast;
+                    Some(song)
+                })
                 .collect(),
         ));
     }
@@ -264,8 +271,8 @@ impl Controller {
             }
             let filename = lists.selected.replace(['/', '\\'], "_");
             let paths = lists
-                .selected_ids()
-                .map(|id| id.local_path().map(ToOwned::to_owned))
+                .selected_entries()
+                .map(|(id, _)| id.local_path().map(ToOwned::to_owned))
                 .collect::<Option<Vec<_>>>();
             drop(lists);
             let Some(paths) = paths else {
@@ -314,10 +321,13 @@ impl Controller {
                 PlaylistAction::Rename => PlaylistEdit::Rename(title.to_string()),
                 PlaylistAction::DeleteList => PlaylistEdit::Delete,
                 PlaylistAction::AddCurrent => {
-                    let Some(id) = c.playback.visible_track() else {
+                    let Some(playback) = c.playback.visible() else {
                         return;
                     };
-                    PlaylistEdit::Append(vec![id])
+                    let Some(track) = playback.status().track else {
+                        return;
+                    };
+                    PlaylistEdit::Append(vec![track.into()])
                 }
                 PlaylistAction::AddQueue => {
                     let Some(playback) = c.playback.visible() else {
@@ -327,7 +337,7 @@ impl Controller {
                     if queue.is_empty() {
                         return;
                     }
-                    PlaylistEdit::Append(queue.iter().map(|track| track.id.clone()).collect())
+                    PlaylistEdit::Append(queue.iter().map(|track| track.as_ref().into()).collect())
                 }
                 PlaylistAction::MoveUp | PlaylistAction::MoveDown => PlaylistEdit::Move {
                     from,
