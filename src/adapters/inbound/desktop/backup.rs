@@ -1,4 +1,4 @@
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, path::PathBuf, rc::Rc};
 
 use rfd::FileDialog;
 use slint::ComponentHandle;
@@ -10,7 +10,7 @@ pub(super) enum Outcome {
     Saved,
     Preview(BackupSummary),
     Restored,
-    Reconnected,
+    Reconnected(PathBuf, PathBuf),
 }
 
 fn dialog(title: &str) -> FileDialog {
@@ -117,7 +117,12 @@ impl Controller {
                 backup.set_step(BackupStep::Confirming);
             }
             Ok(Outcome::Saved) => backup.set_step(BackupStep::Saved),
-            Ok(Outcome::Reconnected) => backup.set_step(BackupStep::Reconnected),
+            Ok(Outcome::Reconnected(old, new)) => {
+                self.podcasts
+                    .borrow_mut()
+                    .reconnect_downloads(&ui, &old, &new);
+                backup.set_step(BackupStep::Reconnected);
+            }
             Ok(Outcome::Restored) => {
                 backup.set_step(BackupStep::Restored);
                 let nav = ui.global::<Nav>();

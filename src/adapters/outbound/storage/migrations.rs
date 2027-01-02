@@ -6,7 +6,7 @@ use super::{
     storage_error,
 };
 
-const VERSION: i32 = 12;
+const VERSION: i32 = 13;
 
 fn version(db: &Connection) -> Result<i32, StorageError> {
     db.pragma_query_value(None, "user_version", |row| row.get(0))
@@ -24,7 +24,7 @@ pub(super) fn migrate(db: &mut Connection) -> Result<(), StorageError> {
     let prior = version(&tx)?;
     match prior {
         0 => upgrade_unversioned(&tx).map_err(storage_error)?,
-        1..=11 => {}
+        1..=12 => {}
         VERSION => return Ok(()),
         other => {
             return Err(StorageError(format!(
@@ -56,6 +56,14 @@ pub(super) fn migrate(db: &mut Connection) -> Result<(), StorageError> {
     .map_err(storage_error)?;
     if prior < 9 {
         assign_playlist_ids(&tx).map_err(storage_error)?;
+    }
+    if !tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('playlist_entries') WHERE name='from_podcasts')",
+        [], |row| row.get::<_, bool>(0),
+    ).map_err(storage_error)? {
+        tx.execute_batch(
+            "ALTER TABLE playlist_entries ADD COLUMN from_podcasts INTEGER NOT NULL DEFAULT 0;",
+        ).map_err(storage_error)?;
     }
     // Share the unique name and deletion lifecycle with regular playlists.
     // Matching songs are derived from the current library, never stored here.

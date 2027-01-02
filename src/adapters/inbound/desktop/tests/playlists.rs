@@ -89,7 +89,7 @@ fn smart_playlist_edits_refresh_matches_and_leave_queued_tracks_and_manual_lists
         store,
     )
     .unwrap();
-    let manual = vec![tracks[1].id.clone(); 2];
+    let manual = vec![tracks[1].id.clone().into(); 2];
     player
         .edit_playlist("", PlaylistEdit::Create("Mix".into(), manual.clone()))
         .unwrap();
@@ -393,7 +393,7 @@ fn a_queue_can_be_saved_before_starting_playback() {
     let player = test_player(dir.path());
     assert_eq!(
         player.library().playlists["Mix"].as_slice(),
-        &[toa_core::domain::TrackId::Local(path)]
+        &[toa_core::domain::TrackId::Local(path).into()]
     );
     assert!(player.status().track.is_none());
 }

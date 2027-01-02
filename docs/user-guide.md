@@ -115,7 +115,9 @@ subscriptions and history recording preference stay on this computer.
 
 If music has moved, choose **Reconnect** beside the old folder and select its
 new location. Do this before adding the new folder as a separate source.
-Choose **Rescan** to refresh tags and artwork.
+If you moved a podcast download folder with it, Toa updates its location
+and keeps episode progress on this computer. Choose **Rescan** to refresh
+tags and artwork.
 
 ## Find and select songs
 
@@ -185,8 +187,9 @@ can reorder or remove upcoming songs. Drag the wave to seek.
 
 Choose **Start radio** next to **Up next** to add up to 20 local songs after
 the songs already in your queue. Toa matches the current song’s genre or
-artist and favors nearby release years. It skips songs already in the queue,
-including the current song. Radio works offline and leaves playback alone.
+artist and favors nearby release years. It skips songs already in the queue
+and podcast downloads, even in watched music folders. Radio works offline
+and leaves playback alone.
 
 Use the heart to save the current song to **Favorites**. Choose **Follow** on
 an artist's page to find them under **Favorites → Artists**.
@@ -255,7 +258,10 @@ then choose **Subscribe**. Unlock your system keyring if prompted. Toa uses
 it to protect subscription links. On Linux this requires Secret Service.
 
 Choose **Download** on an episode to listen offline. Toa remembers where you
-stopped. Unsubscribing leaves downloaded files on your computer.
+stopped, including when you play an episode from **History** or add it to a
+Toa playlist from the queue. Podcast entries stay private when played from
+that list. M3U files only carry paths, so imported entries play as music.
+Unsubscribing leaves downloaded files on your computer.
 
 Toa checks for new episodes hourly while running. To check only when you
 choose **Refresh**, set **Settings → Podcasts → Check for new episodes** to

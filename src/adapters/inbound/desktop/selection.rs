@@ -56,7 +56,15 @@ impl Controller {
         });
         let c = self.clone();
         selection.on_add_to_list(move |name, create| {
-            let paths = c.selected_ids();
+            let catalog = c.catalog.borrow();
+            let paths = c
+                .ui()
+                .global::<Selection>()
+                .get_songs()
+                .iter()
+                .filter_map(|song| catalog.shared_track(song))
+                .map(|track| track.as_ref().into())
+                .collect();
             let edit = if create {
                 PlaylistEdit::Create(name.to_string(), paths)
             } else {

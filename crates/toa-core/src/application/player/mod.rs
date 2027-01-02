@@ -247,7 +247,36 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
         Ok(())
     }
 
-    fn execute(&mut self, command: Command) -> Result<(), PlaybackError> {
+    fn radio_tracks(
+        &self,
+        seed: &Track,
+        normalize: fn(&str) -> String,
+    ) -> Result<Vec<Arc<Track>>, StorageError> {
+        let downloads = self.store.podcast_downloads()?;
+        Ok(self
+            .library
+            .tracks
+            .radio(seed, self.queue(), &downloads, normalize))
+    }
+
+    fn execute(&mut self, mut command: Command) -> Result<(), PlaybackError> {
+        // History and playlists carry an origin, but no durable playback offset.
+        // Only resolve new entries. Advancing or repeating consumes an offset once.
+        let incoming: &mut [Arc<Track>] = match &mut command {
+            Command::PlayAt { track, position } if position.is_zero() => {
+                std::slice::from_mut(track)
+            }
+            Command::Enqueue { track, .. } => std::slice::from_mut(track),
+            Command::PlayTracks { tracks, .. }
+            | Command::ShuffleTracks(tracks)
+            | Command::AppendQueue(tracks) => tracks,
+            _ => &mut [],
+        };
+        if !incoming.is_empty() {
+            self.store
+                .prepare_podcasts(incoming)
+                .map_err(|error| PlaybackError::OpenFile(error.0))?;
+        }
         if matches!(
             command,
             Command::Stop

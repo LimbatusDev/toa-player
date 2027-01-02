@@ -36,7 +36,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         })
         .collect::<Vec<_>>();
     let rows = (0..tracks.len() as i32)
-        .map(|track| SongRef { album: 0, track })
+        .map(|track| SongRef {
+            album: 0,
+            track,
+            from_podcasts: false,
+        })
         .collect::<Vec<_>>();
     music.set_albums(ModelRc::new(VecModel::from(vec![Album {
         title: "Album".into(),

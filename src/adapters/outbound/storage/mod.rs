@@ -19,7 +19,7 @@ use toa_core::{
     application::{
         BackupSummary, CatalogOptions, Checkpoint, Library, RestoredLibrary, Session, SmartRules,
     },
-    domain::{SourceId, StorageError, Track, TrackId},
+    domain::{PlaylistEntry, SourceId, StorageError, Track, TrackId},
     ports::outbound::{HistorySave, MusicStore, PlaylistStore, PreferenceStore, SessionStore},
 };
 
@@ -68,6 +68,17 @@ impl Database {
             opened_version: version,
             queue_version: version,
         })
+    }
+
+    fn podcast_path(&self) -> Result<Option<PathBuf>, StorageError> {
+        if self.path == Path::new(":memory:") {
+            return Ok(None);
+        }
+        let path = self.path.with_file_name("podcasts.sqlite3");
+        Ok(path
+            .try_exists()
+            .map_err(|e| StorageError(e.to_string()))?
+            .then_some(path))
     }
 
     fn write<T>(
@@ -123,7 +134,26 @@ impl MusicStore for Database {
         if !new.is_dir() || old == new {
             return Err(StorageError("Choose a different, accessible folder".into()));
         }
-        self.write(|tx| library::reconnect(tx, old, new))
+        let Some(path) = self.podcast_path()? else {
+            return self.write(|tx| library::reconnect(tx, old, new));
+        };
+        // Keep both path maps in the same SQLite transaction, including on
+        // validation errors or when another writer has the podcast store busy.
+        let file = path
+            .to_str()
+            .ok_or_else(|| StorageError("Invalid podcast database path".into()))?;
+        self.connection
+            .execute("ATTACH DATABASE ? AS podcast_data", [file])
+            .map_err(storage_error)?;
+        let result = self.write(|tx| {
+            let renamed = library::reconnect(tx, old, new)?;
+            super::podcasts::PodcastStore::reconnect_downloads(tx, old, new)?;
+            Ok(renamed)
+        });
+        self.connection
+            .execute("DETACH DATABASE podcast_data", [])
+            .map_err(storage_error)?;
+        result
     }
 
     fn catalog_settings(&self) -> Result<HashMap<SourceId, Option<CatalogOptions>>, StorageError> {
@@ -143,6 +173,24 @@ impl MusicStore for Database {
         })
     }
 
+    fn podcast_downloads(&self) -> Result<HashSet<PathBuf>, StorageError> {
+        let Some(path) = self.podcast_path()? else {
+            return Ok(HashSet::new());
+        };
+        super::podcasts::PodcastStore::downloaded_paths(&path).map_err(storage_error)
+    }
+
+    fn prepare_podcasts(&self, tracks: &mut [Arc<Track>]) -> Result<(), StorageError> {
+        if tracks.iter().any(|t| {
+            t.origin == toa_core::domain::PlaybackOrigin::Podcast && t.queue_start.is_zero()
+        }) && let Some(path) = self.podcast_path()?
+        {
+            super::podcasts::PodcastStore::restore_queue_starts(&path, tracks)
+                .map_err(storage_error)?;
+        }
+        Ok(())
+    }
+
     fn load(&self) -> Result<(Library, Session), StorageError> {
         // Resolve queue metadata against the same snapshot as the library.
         let tx = self
@@ -154,10 +202,7 @@ impl MusicStore for Database {
         tx.commit().map_err(storage_error)?;
         let start = session.current.map_or(0, |i| i.saturating_add(1));
         if let Some(upcoming) = session.tracks.get_mut(start..)
-            && let Err(error) = super::podcasts::PodcastStore::restore_queue_starts(
-                &self.path.with_file_name("podcasts.sqlite3"),
-                upcoming,
-            )
+            && let Err(error) = self.prepare_podcasts(upcoming)
         {
             eprintln!("Could not restore queued episode positions: {error}");
         }
@@ -202,9 +247,9 @@ impl PlaylistStore for Database {
 
     fn write_playlist(
         &mut self,
-        previous: Option<(&str, &[TrackId])>,
-        replacement: Option<(&str, &[TrackId])>,
-    ) -> Result<Option<Vec<TrackId>>, StorageError> {
+        previous: Option<(&str, &[PlaylistEntry])>,
+        replacement: Option<(&str, &[PlaylistEntry])>,
+    ) -> Result<Option<Vec<PlaylistEntry>>, StorageError> {
         let tx = self
             .connection
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)

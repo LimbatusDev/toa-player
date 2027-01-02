@@ -29,7 +29,7 @@ pub(super) struct ActiveDownload {
     pub(super) progress: f32,
 }
 
-fn download_dir(ui: &AppWindow) -> PathBuf {
+pub(super) fn download_dir(ui: &AppWindow) -> PathBuf {
     let dir = ui.global::<Settings>().get_podcast_download_dir();
     if dir.is_empty() {
         preferences::PodcastSettings::default_download_dir()

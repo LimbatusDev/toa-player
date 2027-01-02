@@ -13,7 +13,10 @@ use crate::{
         BackupSummary, CatalogOptions, Checkpoint, HistoryQuery, Library, Listen, RestoredLibrary,
         Session, SmartRules, SongPlays, StatisticsJob,
     },
-    domain::{FileStamp, PlaybackError, ProviderError, SourceId, StorageError, Track, TrackId},
+    domain::{
+        FileStamp, PlaybackError, PlaylistEntry, ProviderError, SourceId, StorageError, Track,
+        TrackId,
+    },
 };
 
 /// Shared with the running provider. Bound each blocking operation by the
@@ -177,6 +180,8 @@ impl PlaybackResolver for LocalResolver {
 /// Implementations load a consistent library and playback session together.
 pub trait MusicStore: PlaylistStore + PreferenceStore + SessionStore + HistoryStore {
     fn load(&self) -> Result<(Library, Session), StorageError>;
+    fn prepare_podcasts(&self, tracks: &mut [Arc<Track>]) -> Result<(), StorageError>;
+    fn podcast_downloads(&self) -> Result<HashSet<PathBuf>, StorageError>;
     fn back_up_library(&self, path: &Path) -> Result<(), StorageError>;
     fn preview_restore(&mut self, path: &Path) -> Result<BackupSummary, StorageError>;
     fn cancel_restore(&mut self);
@@ -260,9 +265,9 @@ pub trait PlaylistStore {
     /// entries if an append was rebased on a newer version.
     fn write_playlist(
         &mut self,
-        previous: Option<(&str, &[TrackId])>,
-        replacement: Option<(&str, &[TrackId])>,
-    ) -> Result<Option<Vec<TrackId>>, StorageError>;
+        previous: Option<(&str, &[PlaylistEntry])>,
+        replacement: Option<(&str, &[PlaylistEntry])>,
+    ) -> Result<Option<Vec<PlaylistEntry>>, StorageError>;
 }
 
 pub trait PreferenceStore {

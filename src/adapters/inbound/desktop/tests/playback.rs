@@ -191,11 +191,11 @@ fn before_render(
 
 #[test]
 fn playlist_edits_require_the_visible_rows_of_only_the_target_playlist() {
-    use toa_core::{domain::TrackId, ports::inbound::PlaylistEdit};
+    use toa_core::{domain::PlaylistEntry, ports::inbound::PlaylistEdit};
 
     let dir = tempfile::tempdir().unwrap();
     let mut player = test_player(dir.path());
-    let [a, b, c] = ["a.wav", "b.wav", "c.wav"].map(TrackId::from);
+    let [a, b, c] = ["a.wav", "b.wav", "c.wav"].map(PlaylistEntry::from);
     let mix = vec![a.clone(), b.clone(), c.clone()];
     let repeats = vec![a, b.clone(), b.clone(), c.clone()];
     for (name, rows) in [("Mix", mix), ("Repeats", repeats)] {
@@ -402,7 +402,7 @@ fn favorites_and_playlist_additions_use_the_visible_track_and_queue() {
     assert!(snapshot.library.favorites.contains_key(&a));
     assert_eq!(
         snapshot.library.playlists["Mix"].as_slice(),
-        [a.clone(), a.clone(), b, a]
+        [a.clone(), a.clone(), b, a].map(Into::into)
     );
 }
 

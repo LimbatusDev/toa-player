@@ -150,6 +150,24 @@ impl Podcasts {
             .submit(Job::SearchEpisodes(generation, normalized, include_private));
     }
 
+    pub(super) fn reconnect_downloads(&mut self, ui: &AppWindow, old: &Path, new: &Path) {
+        if let Ok(relative) = downloads::download_dir(ui).strip_prefix(old) {
+            let settings = ui.global::<Settings>();
+            settings.set_podcast_download_dir(new.join(relative).to_string_lossy().as_ref().into());
+            settings.invoke_podcasts_settings_changed();
+        }
+
+        // Replace any outstanding selection that could still carry pre-move paths.
+        let selection = self
+            .pending
+            .as_ref()
+            .map(|r| (r.feed_url.clone(), r.reset))
+            .or_else(|| self.selected_podcast().map(|p| (p.feed_url.clone(), false)));
+        if let Some((feed, reset)) = selection {
+            self.select(&ui.global::<PodcastState>(), feed, reset, false);
+        }
+    }
+
     fn selected_podcast(&self) -> Option<&Podcast> {
         self.selected_index.and_then(|i| self.podcasts.get(i))
     }

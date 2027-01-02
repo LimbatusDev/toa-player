@@ -1,7 +1,10 @@
 use std::{collections::BTreeMap, sync::Arc};
 
 use rusqlite::{Connection, Result, Transaction, params};
-use toa_core::{application::SmartRules, domain::TrackId};
+use toa_core::{
+    application::SmartRules,
+    domain::{PlaybackOrigin, PlaylistEntry},
+};
 
 use super::mapping::Key;
 
@@ -25,9 +28,17 @@ pub(super) fn compact(tx: &Transaction<'_>, ids: impl IntoIterator<Item = i64>) 
     Ok(())
 }
 
-pub(super) fn read_one(db: &Connection, name: &str) -> Result<Option<Vec<TrackId>>> {
+fn origin(podcast: bool) -> PlaybackOrigin {
+    if podcast {
+        PlaybackOrigin::Podcast
+    } else {
+        PlaybackOrigin::Music
+    }
+}
+
+pub(super) fn read_one(db: &Connection, name: &str) -> Result<Option<Vec<PlaylistEntry>>> {
     let mut statement = db.prepare(
-        "SELECT path FROM playlists LEFT JOIN playlist_entries ON id = playlist_id
+        "SELECT path, from_podcasts FROM playlists LEFT JOIN playlist_entries ON id = playlist_id
          WHERE name=? AND id NOT IN (SELECT playlist_id FROM smart_playlists)
          ORDER BY ordinal",
     )?;
@@ -36,16 +47,19 @@ pub(super) fn read_one(db: &Connection, name: &str) -> Result<Option<Vec<TrackId
     while let Some(row) = rows.next()? {
         let entries = list.get_or_insert_with(Vec::new);
         if let Some(Key(id)) = row.get::<_, Option<Key>>(0)? {
-            entries.push(id);
+            entries.push(PlaylistEntry {
+                id,
+                origin: origin(row.get(1)?),
+            });
         }
     }
     Ok(list)
 }
 
-pub(super) fn read(db: &Connection) -> Result<BTreeMap<String, Arc<Vec<TrackId>>>> {
+pub(super) fn read(db: &Connection) -> Result<BTreeMap<String, Arc<Vec<PlaylistEntry>>>> {
     let mut playlists = BTreeMap::new();
     let mut statement = db.prepare(
-        "SELECT name, path FROM playlists LEFT JOIN playlist_entries ON id = playlist_id
+        "SELECT name, path, from_podcasts FROM playlists LEFT JOIN playlist_entries ON id = playlist_id
          WHERE id NOT IN (SELECT playlist_id FROM smart_playlists)
          ORDER BY name, ordinal",
     )?;
@@ -54,7 +68,10 @@ pub(super) fn read(db: &Connection) -> Result<BTreeMap<String, Arc<Vec<TrackId>>
         let name: String = row.get(0)?;
         let tracks = playlists.entry(name).or_insert_with(Vec::new);
         if let Some(Key(id)) = row.get::<_, Option<Key>>(1)? {
-            tracks.push(id);
+            tracks.push(PlaylistEntry {
+                id,
+                origin: origin(row.get(2)?),
+            });
         }
     }
     Ok(playlists.into_iter().map(|(k, v)| (k, v.into())).collect())
@@ -139,8 +156,8 @@ pub(super) fn write_smart(
 
 pub(super) fn write(
     tx: &Transaction<'_>,
-    previous: Option<(&str, &[TrackId])>,
-    replacement: Option<(&str, &[TrackId])>,
+    previous: Option<(&str, &[PlaylistEntry])>,
+    replacement: Option<(&str, &[PlaylistEntry])>,
 ) -> Result<()> {
     let Some((name, tracks)) = replacement else {
         if let Some((old, _)) = previous {
@@ -148,7 +165,7 @@ pub(super) fn write(
         }
         return Ok(());
     };
-    let (playlist_id, before): (i64, &[TrackId]) = if let Some((old, before)) = previous {
+    let (playlist_id, before): (i64, &[PlaylistEntry]) = if let Some((old, before)) = previous {
         if old != name {
             tx.execute("UPDATE playlists SET name = ? WHERE name = ?", [name, old])?;
         }
@@ -173,12 +190,18 @@ pub(super) fn write(
     };
     // Compare by position, since the same song can occur more than once.
     let mut upsert = tx.prepare(
-        "INSERT INTO playlist_entries(playlist_id, ordinal, path) VALUES (?,?,?)
-         ON CONFLICT(playlist_id, ordinal) DO UPDATE SET path = excluded.path",
+        "INSERT INTO playlist_entries(playlist_id, ordinal, path, from_podcasts) VALUES (?,?,?,?)
+         ON CONFLICT(playlist_id, ordinal) DO UPDATE SET path = excluded.path,
+             from_podcasts = excluded.from_podcasts",
     )?;
-    for (i, id) in tracks.iter().enumerate() {
-        if before.get(i) != Some(id) {
-            upsert.execute(params![playlist_id, i as i64, Key(id)])?;
+    for (i, entry) in tracks.iter().enumerate() {
+        if before.get(i) != Some(entry) {
+            upsert.execute(params![
+                playlist_id,
+                i as i64,
+                Key(&entry.id),
+                entry.origin == PlaybackOrigin::Podcast
+            ])?;
         }
     }
     Ok(())

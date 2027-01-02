@@ -141,13 +141,7 @@ impl Controller {
         if let Some(song) = catalog.playlist_song(&play.track)
             && let Some(track) = catalog.shared_track(song)
         {
-            // A queue-only catalog entry may carry another occurrence's
-            // one-shot podcast resume position.
-            let mut track = track.with_origin(play.origin);
-            if !track.queue_start.is_zero() {
-                Arc::make_mut(&mut track).queue_start = Duration::ZERO;
-            }
-            return Some(track);
+            return Some(track.with_origin(play.origin));
         }
         // A directly opened file may no longer be in the queue or library.
         // Historical display strings are not verified tags for sharing.

@@ -83,7 +83,7 @@ fn v8_playlists_keep_empty_lists_and_ordered_local_and_remote_repeats() {
     let tracks = &playlists["A"];
     assert_eq!(
         tracks.as_slice(),
-        ["a".into(), remote("home", "42"), "a".into()]
+        ["a".into(), remote("home", "42").into(), "a".into()]
     );
     assert!(playlists["Empty"].is_empty());
     let id = |db: &Database, name| {
@@ -125,8 +125,69 @@ fn reopening_v6_compacts_existing_gaps_before_appending() {
     drop(db);
     let mut db = Database::open(&file).unwrap();
     let previous = db.load().unwrap().0.playlists;
-    let tracks = ["a", "a", "b"].map(TrackId::from);
+    let tracks = ["a", "a", "b"].map(PlaylistEntry::from);
     db.write_playlist(Some(("Mix", &previous["Mix"])), Some(("Mix", &tracks)))
         .unwrap();
     assert_eq!(db.load().unwrap().0.playlists["Mix"].as_slice(), tracks);
+}
+
+#[test]
+fn upgrading_v12_keeps_duplicate_playlist_rows_as_music() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("music.sqlite3");
+    let db = Database::open(&file).unwrap();
+    db.connection
+        .execute_batch(
+            "ALTER TABLE playlist_entries DROP COLUMN from_podcasts;
+         INSERT INTO playlists VALUES (1, 'Mix');
+         INSERT INTO playlist_entries VALUES (1, 0, x'61'), (1, 1, x'61');
+         PRAGMA user_version = 12;",
+        )
+        .unwrap();
+    drop(db);
+    let db = Database::open(&file).unwrap();
+    assert_eq!(
+        *db.load().unwrap().0.playlists["Mix"],
+        vec![PlaylistEntry::from("a"); 2]
+    );
+}
+
+#[test]
+fn backup_preserves_playlist_origins_and_reads_v1_rows() {
+    use toa_core::domain::PlaybackOrigin;
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("mix.toa-backup");
+    let mut db = Database::open(Path::new(":memory:")).unwrap();
+    let song = PlaylistEntry::from("a");
+    let episode = PlaylistEntry {
+        origin: PlaybackOrigin::Podcast,
+        ..song.clone()
+    };
+    let entries = [episode, song.clone()];
+    db.write_playlist(None, Some(("Mix", &entries))).unwrap();
+    db.back_up_library(&file).unwrap();
+    db.preview_restore(&file).unwrap();
+    assert_eq!(
+        *db.restore_library().unwrap().library.playlists["Mix"],
+        entries
+    );
+
+    // A v1 playlist row ended with the file ID, before the per-entry flag.
+    let contents = std::fs::read_to_string(&file).unwrap();
+    let (_, body) = contents.split_once('\n').unwrap();
+    let (body, _) = body.rsplit_once("end ").unwrap();
+    let body = body
+        .replace(r#"{"path":"a"},1]"#, r#"{"path":"a"}]"#)
+        .replace(r#"{"path":"a"},0]"#, r#"{"path":"a"}]"#);
+    let checksum = crc32fast::hash(body.as_bytes());
+    std::fs::write(
+        &file,
+        format!("Toa library backup 1\n{body}end {checksum:08x}\n"),
+    )
+    .unwrap();
+    db.preview_restore(&file).unwrap();
+    assert_eq!(
+        *db.restore_library().unwrap().library.playlists["Mix"],
+        [song.clone(), song]
+    );
 }

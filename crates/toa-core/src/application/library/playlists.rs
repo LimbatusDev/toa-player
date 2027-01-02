@@ -94,7 +94,11 @@ impl Library {
                     candidate = format!("{base} ({n})");
                     n += 1;
                 }
-                (None, candidate, Arc::new(entries))
+                (
+                    None,
+                    candidate,
+                    Arc::new(entries.into_iter().map(Into::into).collect()),
+                )
             }
             PlaylistEdit::Rename(title) => {
                 let entries = lists.get(name).ok_or(PlaylistError::NotFound)?;

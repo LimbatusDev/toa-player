@@ -11,7 +11,7 @@ use std::{
     sync::Arc,
 };
 
-use crate::domain::{SourceId, Track, TrackId};
+use crate::domain::{PlaylistEntry, SourceId, Track, TrackId};
 
 /// Counts from the validated snapshot held by the store until confirmation.
 #[derive(Debug, PartialEq, Eq)]
@@ -86,7 +86,7 @@ pub struct Library {
     pub folders: Vec<PathBuf>,
     pub tracks: LibraryTracks,
     pub recent: Vec<TrackId>,
-    pub playlists: Arc<BTreeMap<String, Arc<Vec<TrackId>>>>,
+    pub playlists: Arc<BTreeMap<String, Arc<Vec<PlaylistEntry>>>>,
     pub smart_playlists: Arc<BTreeMap<String, SmartRules>>,
     /// Unix seconds when marked as a favorite. Older favorites have no known date.
     pub favorites: Arc<HashMap<TrackId, Option<i64>>>,
@@ -115,8 +115,8 @@ impl Library {
         }
         self.recent.retain(|id| !removed.contains(id));
         for list in Arc::make_mut(&mut self.playlists).values_mut() {
-            if list.iter().any(|id| removed.contains(id)) {
-                Arc::make_mut(list).retain(|id| !removed.contains(id));
+            if list.iter().any(|entry| removed.contains(&entry.id)) {
+                Arc::make_mut(list).retain(|entry| !removed.contains(&entry.id));
             }
         }
         if exclude {
@@ -168,8 +168,10 @@ impl Library {
             }
         };
         for list in Arc::make_mut(&mut self.playlists).values_mut() {
-            if list.iter().any(|id| renamed.contains_key(id)) {
-                Arc::make_mut(list).iter_mut().for_each(replace);
+            if list.iter().any(|entry| renamed.contains_key(&entry.id)) {
+                Arc::make_mut(list)
+                    .iter_mut()
+                    .for_each(|entry| replace(&mut entry.id));
             }
         }
         let mut seen = HashSet::new();
