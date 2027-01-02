@@ -65,10 +65,6 @@ impl Controller {
             c.submit(Job::Playlist(name.to_string(), edit));
         });
         let c = self.clone();
-        selection.on_play(move || c.play_selection(false));
-        let c = self.clone();
-        selection.on_enqueue(move || c.play_selection(true));
-        let c = self.clone();
         selection.on_reveal(move |song| {
             let catalog = c.catalog.borrow();
             let Some(path) = catalog.track(song).and_then(|track| track.local_path()) else {
@@ -125,7 +121,7 @@ impl Controller {
         });
     }
 
-    fn play_selection(&self, enqueue: bool) {
+    pub(super) fn play_selection(&self, enqueue: bool) {
         let ui = self.ui();
         let selection = ui.global::<Selection>();
         let nav = ui.global::<Nav>();
