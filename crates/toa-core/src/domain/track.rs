@@ -31,6 +31,8 @@ pub enum PlaybackOrigin {
 pub struct Track {
     pub id: TrackId,
     pub origin: PlaybackOrigin,
+    /// One-shot offset for this queue occurrence. Never part of library metadata.
+    pub queue_start: Duration,
     /// Unix seconds when this track joined the library. Unknown for older entries.
     pub added_at: Option<i64>,
     pub title: String,

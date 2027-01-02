@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use super::{Playback, PlaybackSnapshot, Preparation};
 use crate::{
@@ -56,10 +56,9 @@ impl<A: AudioOutput> Playback<A> {
                 .as_ref()
                 .or(self.prepared.as_ref())
                 .filter(|p| p.gapless && p.path.as_deref() == Some(started))?;
-            let next = self
-                .candidates(true)
-                .next()
-                .filter(|&i| prepared.id == self.queue.tracks[i].id)?;
+            let next = self.candidates(true).next().filter(|&i| {
+                prepared.id == self.queue.tracks[i].id && self.queue.tracks[i].queue_start.is_zero()
+            })?;
             self.begin_play(next, Duration::ZERO);
             return Some(self.output.position());
         }
@@ -99,10 +98,20 @@ impl<A: AudioOutput> Playback<A> {
     ) -> Result<(), PlaybackError> {
         if let Some(track) = self.queue.tracks.get(index) {
             let path = self.resolver.resolve(&track.id)?;
+            let position = if position.is_zero() {
+                super::resume_position(track.queue_start, track.duration)
+            } else {
+                position
+            };
             if fade.is_zero() || !position.is_zero() {
                 self.output.play(&path, self.info.volume, position)?;
             } else {
                 self.output.crossfade(&path, self.info.volume, fade)?;
+            }
+            // A failed open can be retried. A repeat starts at the beginning.
+            if !track.queue_start.is_zero() {
+                let tracks = Arc::make_mut(&mut self.queue.tracks);
+                Arc::make_mut(&mut tracks[index]).queue_start = Duration::ZERO;
             }
             self.begin_play(index, position);
             self.info.state = PlaybackState::Playing;
@@ -156,6 +165,12 @@ impl<A: AudioOutput> Playback<A> {
             self.cancel_preparation();
             return;
         };
+        // Prequeued decoders and fades start at zero. Let the current track
+        // finish, then open a resumed successor directly at its checkpoint.
+        if !self.queue.tracks[next].queue_start.is_zero() {
+            self.cancel_preparation();
+            return;
+        }
         let gapless = fade.is_zero() && self.output.capabilities().gapless;
         if self
             .prepared
@@ -229,6 +244,7 @@ impl<A: AudioOutput> Playback<A> {
                 && self.info.position > Duration::from_millis(500)
                 && remaining <= fade
                 && let Some(next) = self.candidates(true).next()
+                && self.queue.tracks[next].queue_start.is_zero()
             {
                 // This sample can cross a listening threshold. A successful
                 // start resets both the play ID and the listening clock.

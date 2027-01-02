@@ -143,6 +143,15 @@ impl Controller {
     }
 }
 
+// These results are indices into sorted models. A rename or refresh can
+// move the matching row even while Search is off screen.
+pub(super) fn refresh_search_extras(ui: &AppWindow) {
+    let query = ui.global::<Nav>().get_query();
+    if !query.is_empty() {
+        search_extras(ui, &query);
+    }
+}
+
 fn search_extras(ui: &AppWindow, query: &str) {
     let music = ui.global::<Music>();
     let query = catalog::normalize(query.trim());

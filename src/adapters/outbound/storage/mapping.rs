@@ -134,6 +134,7 @@ fn track(row: &Row<'_>) -> Result<Track> {
     Ok(Track {
         id: row.get::<_, Key>(0)?.0,
         origin: PlaybackOrigin::Music,
+        queue_start: Duration::ZERO,
         added_at: row.get(14)?,
         title: row.get(1)?,
         title_tagged: tagged.unwrap_or(false),

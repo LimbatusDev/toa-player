@@ -118,6 +118,7 @@ impl Podcasts {
         self.selected_index = self
             .selected_podcast()
             .and_then(|old| shows.iter().position(|show| show.feed_url == old.feed_url));
+        self.feed_load = super::FeedLoad::Loaded;
         self.podcasts = shows;
         let state = ui.global::<PodcastState>();
         if self.selected_index.is_none() {
@@ -143,6 +144,7 @@ impl Podcasts {
         state.set_refreshing(self.refreshing.is_some());
         state.set_subscribing(self.subscribing);
         self.sync_search_results_ui(&state);
+        super::super::browse::refresh_search_extras(ui);
     }
 
     pub(super) fn sync_podcast_rows(&self, state: &PodcastState<'_>) {
