@@ -296,7 +296,9 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
     fn listening_history(&mut self, query: &HistoryQuery) -> Result<HistoryPage, StorageError> {
         // Flush new and completed plays once. Subsequent searches can use
         // the live clock without writing a checkpoint for each keystroke.
-        if !self.history.pending.is_empty() && self.history.current().and_then(|play| play.id).is_none() {
+        if !self.history.pending.is_empty()
+            && self.history.current().and_then(|play| play.id).is_none()
+        {
             self.save()?;
         }
         let mut plays = self.store.listens(query)?;

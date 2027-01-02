@@ -77,7 +77,10 @@ impl History {
     }
 
     pub fn progress(&mut self, status: &PlaybackStatus<'_>) {
-        if self.active && status.play_id == self.seen && let Some(play) = self.pending.last_mut() {
+        if self.active
+            && status.play_id == self.seen
+            && let Some(play) = self.pending.last_mut()
+        {
             play.listened = status.listened;
         }
     }
