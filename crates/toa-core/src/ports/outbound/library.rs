@@ -9,7 +9,7 @@ use std::{
 };
 
 use crate::{
-    application::{CatalogOptions, Checkpoint, Library, Session},
+    application::{CatalogOptions, Checkpoint, HistoryQuery, Library, Listen, Session},
     domain::{FileStamp, PlaybackError, ProviderError, SourceId, StorageError, Track, TrackId},
 };
 
@@ -172,7 +172,7 @@ impl PlaybackResolver for LocalResolver {
 }
 
 /// Implementations load a consistent library and playback session together.
-pub trait MusicStore: PlaylistStore + PreferenceStore + SessionStore {
+pub trait MusicStore: PlaylistStore + PreferenceStore + SessionStore + HistoryStore {
     fn load(&self) -> Result<(Library, Session), StorageError>;
     /// None marks an explicitly removed instance, including after a restart.
     fn catalog_settings(&self) -> Result<HashMap<SourceId, Option<CatalogOptions>>, StorageError>;
@@ -203,8 +203,18 @@ pub trait MusicStore: PlaylistStore + PreferenceStore + SessionStore {
 }
 
 pub trait SessionStore {
-    /// Session, recent tracks and queue changes commit or roll back together.
-    fn save_session(&mut self, checkpoint: Checkpoint<'_>) -> Result<(), StorageError>;
+    /// Session, recent tracks, listens and queue changes commit together.
+    /// Return the last listen's persistent ID, or None for an empty batch.
+    fn save_session(&mut self, checkpoint: Checkpoint<'_>) -> Result<Option<i64>, StorageError>;
+}
+
+pub trait HistoryStore {
+    fn history_recording(&self) -> Result<bool, StorageError>;
+    fn set_history_recording(&mut self, enabled: bool) -> Result<(), StorageError>;
+    /// Delete both the per-play log and the distinct recent list atomically.
+    fn clear_history(&mut self) -> Result<(), StorageError>;
+    /// Newest first, including one extra row to detect another page.
+    fn listens(&self, query: &HistoryQuery) -> Result<Vec<Listen>, StorageError>;
 }
 
 pub trait PlaylistStore {

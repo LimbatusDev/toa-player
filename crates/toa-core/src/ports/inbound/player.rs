@@ -5,7 +5,9 @@ use std::{
 };
 
 use crate::{
-    application::{CatalogOptions, Library, PlaybackSnapshot, ScanJob, ScanResult},
+    application::{
+        CatalogOptions, HistoryPage, HistoryQuery, Library, PlaybackSnapshot, ScanJob, ScanResult,
+    },
     domain::{
         Equalizer, PlaybackError, PlaybackStatus, PlaylistError, ProviderError, SourceId,
         StorageError, Track, TrackId,
@@ -80,6 +82,7 @@ pub enum ScanRequest {
 
 pub trait PlayerView {
     fn status(&self) -> PlaybackStatus<'_>;
+    fn history_recording(&self) -> bool;
     fn library(&self) -> &Library;
     fn catalog_settings(&self) -> Vec<(SourceId, CatalogOptions)>;
     fn catalogs(&self) -> Vec<(SourceId, String)> {
@@ -94,6 +97,9 @@ pub trait PlayerView {
 
 pub trait PlayerControls: PlayerView {
     fn execute(&mut self, command: Command) -> Result<(), PlaybackError>;
+    fn listening_history(&mut self, query: &HistoryQuery) -> Result<HistoryPage, StorageError>;
+    fn set_history_recording(&mut self, enabled: bool) -> Result<(), StorageError>;
+    fn clear_history(&mut self) -> Result<(), StorageError>;
     fn edit_playlist(
         &mut self,
         name: &str,

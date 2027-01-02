@@ -1,4 +1,5 @@
 mod catalogs;
+mod history;
 mod imports;
 mod playback;
 mod playlists;

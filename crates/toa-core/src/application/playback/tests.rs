@@ -212,7 +212,7 @@ fn final_progress_checkpoints_the_started_successor_without_reopening_it() {
     playback.output.started = true;
     assert!(playback.sync_progress());
     assert!(!playback.sync_progress());
-    let saved = playback.checkpoint(None);
+    let saved = playback.checkpoint(None, &[]);
     assert_eq!(saved.current, Some(1));
     assert_eq!(saved.position, Duration::from_millis(35));
     assert_eq!(cache.lookups.load(Ordering::Relaxed), 1);

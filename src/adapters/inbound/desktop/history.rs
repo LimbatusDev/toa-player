@@ -1,0 +1,217 @@
+use std::{rc::Rc, sync::Arc, time::Duration};
+
+use chrono::{Local, NaiveDate, TimeZone};
+use slint::ComponentHandle;
+use toa_core::{
+    application::{HISTORY_PAGE_SIZE, HistoryPage, HistoryQuery, Listen},
+    domain::{PlaybackStatus, StorageError, Track},
+    ports::inbound::Command,
+};
+
+use super::{
+    AppWindow, Controller, HistoryRow, HistoryState, Job, Nav, Screen, Update, catalog::model,
+    format_time, show_error,
+};
+
+#[derive(Default)]
+pub(super) struct HistoryView {
+    request: u64,
+    plays: Vec<Listen>,
+    filter_timer: slint::Timer,
+}
+
+// Build the two local midnights separately: a calendar day can be 23 or
+// 25 hours long, and some zones even move the clock forward at midnight.
+fn day_boundary(value: &str, after: bool) -> Result<Option<i64>, ()> {
+    let value = value.trim();
+    if value.is_empty() {
+        return Ok(None);
+    }
+    let mut date = NaiveDate::parse_from_str(value, "%Y-%m-%d").map_err(|_| ())?;
+    if after {
+        date = date.succ_opt().ok_or(())?;
+    }
+    (0..24)
+        .find_map(|hour| {
+            Local
+                .from_local_datetime(&date.and_hms_opt(hour, 0, 0)?)
+                .earliest()
+        })
+        .map(|time| Some(time.timestamp()))
+        .ok_or(())
+}
+
+fn query(state: &HistoryState, page: i32) -> Result<HistoryQuery, ()> {
+    let start = day_boundary(&state.get_from_date(), false)?;
+    let end = day_boundary(&state.get_to_date(), true)?;
+    if matches!((start, end), (Some(a), Some(b)) if a >= b) {
+        return Err(());
+    }
+    Ok(HistoryQuery {
+        title: state.get_title().into(),
+        artist: state.get_artist().into(),
+        start,
+        end,
+        offset: page as usize * HISTORY_PAGE_SIZE,
+    })
+}
+
+impl Controller {
+    pub(super) fn bind_history(self: &Rc<Self>, ui: &AppWindow, recording: bool) {
+        let state = ui.global::<HistoryState>();
+        state.set_recording(recording);
+        let c = self.clone();
+        state.on_load(move |page| c.load_history(page));
+        let c = self.clone();
+        state.on_filter(move || {
+            let weak = Rc::downgrade(&c);
+            c.history.borrow().filter_timer.start(
+                slint::TimerMode::SingleShot,
+                Duration::from_millis(180),
+                move || {
+                    if let Some(c) = weak.upgrade() {
+                        c.load_history(0);
+                    }
+                },
+            );
+        });
+        let c = self.clone();
+        state.on_record(move |enabled| c.submit(Job::RecordHistory(enabled)));
+        let c = self.clone();
+        state.on_clear(move || c.submit(Job::ClearHistory));
+        let c = self.clone();
+        state.on_play(move |index| {
+            if let Some(track) = c.history_track(index) {
+                c.execute(Command::PlayAt {
+                    track,
+                    position: Duration::ZERO,
+                });
+            }
+        });
+        let c = self.clone();
+        state.on_enqueue(move |index| {
+            if let Some(track) = c.history_track(index) {
+                c.execute(Command::Enqueue { track, next: false });
+            }
+        });
+    }
+
+    fn history_track(&self, index: i32) -> Option<Arc<Track>> {
+        let history = self.history.borrow();
+        let play = history.plays.get(index as usize)?;
+        let catalog = self.catalog.borrow();
+        if let Some(song) = catalog.playlist_song(&play.track)
+            && let Some(track) = catalog.shared_track(song)
+        {
+            return Some(track.with_origin(play.origin));
+        }
+        // A directly opened file may no longer be in the queue or library.
+        // Historical display strings are not verified tags for sharing.
+        Some(Arc::new(Track {
+            origin: play.origin,
+            title: play.title.clone(),
+            artist: play.artist.clone(),
+            ..Track::from_id(play.track.clone())
+        }))
+    }
+
+    pub(super) fn load_history(&self, page: i32) {
+        let ui = self.ui();
+        if ui.global::<Nav>().get_screen() != Screen::History {
+            return;
+        }
+        let state = ui.global::<HistoryState>();
+        let mut history = self.history.borrow_mut();
+        history.filter_timer.stop();
+        history.request += 1;
+        let page = page.max(0);
+        state.set_page(page);
+        state.set_active_row(-1);
+        let result = query(&state, page);
+        state.set_invalid_dates(result.is_err());
+        state.set_loading(result.is_ok());
+        if let Ok(query) = result {
+            self.submit(Job::History(history.request, query));
+        } else {
+            history.plays.clear();
+            state.set_rows(Default::default());
+            state.set_more(false);
+        }
+    }
+
+    pub(super) fn show_history(&self, request: u64, result: Result<HistoryPage, StorageError>) {
+        let ui = self.ui();
+        let state = ui.global::<HistoryState>();
+        let mut history = self.history.borrow_mut();
+        if request != history.request {
+            return;
+        }
+        state.set_loading(false);
+        let page = match result {
+            Ok(page) => page,
+            Err(error) => {
+                drop(history);
+                show_error(error.to_string());
+                return;
+            }
+        };
+        let mut previous = None;
+        let rows = page
+            .plays
+            .iter()
+            .map(|play| {
+                let local = Local.timestamp_opt(play.started_at, 0).single();
+                let date = local.map(|t| t.date_naive());
+                let day = if date == previous {
+                    Default::default()
+                } else {
+                    previous = date;
+                    date.map(|d| d.to_string()).unwrap_or_default()
+                };
+                HistoryRow {
+                    day: day.into(),
+                    time: local
+                        .map(|t| t.format("%H:%M:%S").to_string())
+                        .unwrap_or_default()
+                        .into(),
+                    title: play.title.as_str().into(),
+                    artist: play.artist.as_str().into(),
+                    listened: format_time(play.listened).into(),
+                }
+            })
+            .collect();
+        if let Some(index) = page.active_row {
+            state.set_live_duration(format_time(page.plays[index].listened).into());
+        }
+        history.plays = page.plays;
+        state.set_rows(model(rows));
+        state.set_active_row(page.active_row.map_or(-1, |i| i as i32));
+        state.set_more(page.more);
+    }
+
+    pub(super) fn update_history(&self, ui: &AppWindow, status: &PlaybackStatus, update: &Update) {
+        let state = ui.global::<HistoryState>();
+        if let Some(enabled) = update.history_recording {
+            state.set_recording(enabled);
+            state.set_saving(false);
+        }
+        if update.history_cleared {
+            let mut history = self.history.borrow_mut();
+            history.request += 1;
+            history.plays.clear();
+            state.set_active_row(-1);
+            state.set_loading(false);
+            state.set_rows(Default::default());
+            state.set_page(0);
+            state.set_more(false);
+        }
+        if ui.global::<Nav>().get_screen() != Screen::History {
+            return;
+        }
+        if update.history_changed || update.history_recording.is_some() {
+            self.load_history(state.get_page());
+        } else if state.get_active_row() >= 0 {
+            state.set_live_duration(format_time(status.listened).into());
+        }
+    }
+}

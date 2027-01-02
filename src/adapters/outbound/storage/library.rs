@@ -70,7 +70,14 @@ pub(super) fn update(
                 insert.execute(params![Key(old), Key(new)])?;
             }
         }
-        for table in ["tracks", "favorites", "playlist_entries", "queue", "recent"] {
+        for table in [
+            "tracks",
+            "favorites",
+            "playlist_entries",
+            "queue",
+            "recent",
+            "listening_history",
+        ] {
             tx.execute(
                 &format!(
                     "UPDATE OR REPLACE {table} SET path = renames.new

@@ -678,6 +678,94 @@ msgctxt "ListenView"
 msgid "Played recently"
 msgstr "Sonó hace poco"
 
+msgctxt "HistoryView"
+msgid "Listening history"
+msgstr "Historial de escucha"
+
+msgctxt "HistoryView"
+msgid "Record listening history"
+msgstr "Guardar historial de escucha"
+
+msgctxt "PlaybackSettings"
+msgid "Save plays and recently played albums on this device. Recording resumes with the next play."
+msgstr "Guarda las reproducciones y los discos recientes en este equipo. Al volver a activarlo, el historial se reanuda con la siguiente reproducción."
+
+msgctxt "HistoryView"
+msgid "Saved on this device."
+msgstr "Se guarda en este equipo."
+
+msgctxt "HistoryView"
+msgid "Off. Turn on to record the next play."
+msgstr "Desactivado. Actívalo para guardar la próxima reproducción."
+
+msgctxt "HistoryView"
+msgid "Clear history"
+msgstr "Borrar historial"
+
+msgctxt "ClearHistoryDialog"
+msgid "Clear listening history?"
+msgstr "¿Borrar el historial de escucha?"
+
+msgctxt "ClearHistoryDialog"
+msgid "All plays and recently played albums"
+msgstr "Todas las reproducciones y los discos recientes"
+
+msgctxt "ClearHistoryDialog"
+msgid "This cannot be undone. Your files, favorites and playlists will stay as they are."
+msgstr "Esta acción no se puede deshacer. Se conservarán tus archivos, favoritos y listas."
+
+msgctxt "HistoryView"
+msgid "Reset filters"
+msgstr "Quitar filtros"
+
+msgctxt "HistoryView"
+msgid "From (YYYY-MM-DD)"
+msgstr "Desde (AAAA-MM-DD)"
+
+msgctxt "HistoryView"
+msgid "To (YYYY-MM-DD)"
+msgstr "Hasta (AAAA-MM-DD)"
+
+msgctxt "HistoryView"
+msgid "Enter valid dates in YYYY-MM-DD order, with the start on or before the end."
+msgstr "Usa el formato AAAA-MM-DD. La fecha de inicio debe ser anterior o igual a la fecha final."
+
+msgctxt "HistoryView"
+msgid "No plays match these filters."
+msgstr "Ninguna reproducción coincide con estos filtros."
+
+msgctxt "HistoryView"
+msgid "No listening history yet."
+msgstr "Aún no hay reproducciones en el historial."
+
+msgctxt "HistoryView"
+msgid "Newer"
+msgstr "Más recientes"
+
+msgctxt "HistoryView"
+msgid "Older"
+msgstr "Anteriores"
+
+msgctxt "HistoryView"
+msgid "Page {}"
+msgstr "Página {}"
+
+msgctxt "PlayRow"
+msgid "Unknown artist"
+msgstr "Artista desconocido"
+
+msgctxt "PlayRow"
+msgid "Listened: {}"
+msgstr "Tiempo de escucha: {}"
+
+msgctxt "PlayRow"
+msgid "Play {}"
+msgstr "Reproducir {}"
+
+msgctxt "PlayRow"
+msgid "Add {} to queue"
+msgstr "Añadir {} a la cola"
+
 msgctxt "NowPlayingView"
 msgid "Now playing"
 msgstr "Sonando ahora"

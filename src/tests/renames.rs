@@ -97,6 +97,9 @@ fn renaming_a_song_preserves_references_across_restarts() {
         player.finish_scan(result).unwrap();
     }
     let id = TrackId::Local(moved);
+    let history = player.listening_history(&Default::default()).unwrap();
+    assert_eq!(history.plays.len(), 3);
+    assert!(history.plays.iter().all(|play| play.track == id));
     assert_eq!(load().library().favorites.get(&id), Some(&marked));
     assert_eq!(*load().library().playlists["Mix"], vec![id; 2]);
 }

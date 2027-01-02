@@ -6,7 +6,7 @@ use super::{
     storage_error,
 };
 
-const VERSION: i32 = 9;
+const VERSION: i32 = 10;
 
 fn version(db: &Connection) -> Result<i32, StorageError> {
     db.pragma_query_value(None, "user_version", |row| row.get(0))
@@ -24,7 +24,7 @@ pub(super) fn migrate(db: &mut Connection) -> Result<(), StorageError> {
     let prior = version(&tx)?;
     match prior {
         0 => upgrade_unversioned(&tx).map_err(storage_error)?,
-        1..=8 => {}
+        1..=9 => {}
         VERSION => return Ok(()),
         other => {
             return Err(StorageError(format!(
@@ -68,6 +68,21 @@ pub(super) fn migrate(db: &mut Connection) -> Result<(), StorageError> {
         )
         .map_err(storage_error)?;
     }
+    // `recent` has no timestamps or play counts. Keep it intact without
+    // inventing plays from the library's addition or favorite dates.
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS listening_history(
+             id INTEGER PRIMARY KEY, path BLOB NOT NULL, from_podcasts INTEGER NOT NULL,
+             title TEXT NOT NULL, artist TEXT NOT NULL, title_search TEXT NOT NULL,
+             artist_search TEXT NOT NULL, started_at INTEGER NOT NULL,
+             listened_ms INTEGER NOT NULL CHECK(listened_ms >= 0));
+         CREATE INDEX IF NOT EXISTS listening_history_start ON listening_history(started_at, id);
+         CREATE INDEX IF NOT EXISTS listening_history_path ON listening_history(path);
+         CREATE TABLE IF NOT EXISTS history_settings(
+             id INTEGER PRIMARY KEY CHECK(id = 1), enabled INTEGER NOT NULL);
+         INSERT OR IGNORE INTO history_settings VALUES (1, 1);",
+    )
+    .map_err(storage_error)?;
     tx.pragma_update(None, "user_version", VERSION)
         .map_err(storage_error)?;
     tx.commit().map_err(storage_error)

@@ -6,6 +6,46 @@ use toa_core::domain::{Cover, FileStamp, Repeat, SourceId};
 use super::*;
 
 #[test]
+fn upgrading_v9_keeps_recent_tracks_undated_and_clear_rolls_back_both_lists() {
+    use toa_core::ports::outbound::HistoryStore;
+
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("music.sqlite3");
+    let db = Database::open(&file).unwrap();
+    db.connection
+        .execute_batch(
+            "DROP TABLE listening_history;
+         DROP TABLE history_settings;
+         INSERT INTO recent VALUES (x'61');
+         INSERT INTO favorites VALUES (x'61', 123);
+         PRAGMA user_version = 9;",
+        )
+        .unwrap();
+    drop(db);
+    let mut db = Database::open(&file).unwrap();
+    assert!(db.listens(&Default::default()).unwrap().is_empty());
+    assert_eq!(db.load().unwrap().0.recent, [TrackId::from("a")]);
+    db.connection
+        .execute_batch(
+            "INSERT INTO listening_history VALUES (1, x'61', 0, 'A', 'B', 'a', 'b', 42, 2500);
+         CREATE TRIGGER fail_clear BEFORE DELETE ON recent
+         BEGIN SELECT RAISE(ABORT, 'disk full'); END;",
+        )
+        .unwrap();
+    assert!(db.clear_history().is_err());
+    assert_eq!(db.listens(&Default::default()).unwrap().len(), 1);
+    assert_eq!(db.load().unwrap().0.recent.len(), 1);
+    db.connection
+        .execute_batch("DROP TRIGGER fail_clear")
+        .unwrap();
+    db.clear_history().unwrap();
+    let (lib, _) = db.load().unwrap();
+    assert_eq!(lib.favorites[&TrackId::from("a")], Some(123));
+    assert!(lib.recent.is_empty());
+    assert!(db.listens(&Default::default()).unwrap().is_empty());
+}
+
+#[test]
 fn v8_playlists_keep_empty_lists_and_ordered_local_and_remote_repeats() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("music.sqlite3");
@@ -324,6 +364,7 @@ fn reopen_preserves_metadata_and_the_order_of_duplicate_queue_entries() {
         repeat: session.repeat,
         queue: None,
         recent: None,
+        listens: &[],
     };
     db.save_session(Checkpoint {
         queue: Some(QueueCheckpoint {
@@ -494,6 +535,7 @@ fn source_scoped_keys_survive_restarts_and_selective_removal_across_all_lists() 
             original_order: &[4, 1, 0, 2, 3, 5],
         }),
         recent: Some(&ids),
+        listens: &[],
     })
     .unwrap();
     drop(db);

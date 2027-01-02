@@ -1,3 +1,4 @@
+mod history;
 mod library;
 mod mapping;
 mod migrations;
@@ -211,9 +212,13 @@ impl PreferenceStore for Database {
 }
 
 impl SessionStore for Database {
-    fn save_session(&mut self, checkpoint: Checkpoint<'_>) -> Result<(), StorageError> {
+    fn save_session(&mut self, checkpoint: Checkpoint<'_>) -> Result<Option<i64>, StorageError> {
         let version = self.queue_version;
-        self.queue_version = self.write(|tx| session::write(tx, checkpoint, version))?;
-        Ok(())
+        let (version, last_id) = self.write(|tx| {
+            let last_id = history::write(tx, checkpoint.listens)?;
+            Ok((session::write(tx, checkpoint, version)?, last_id))
+        })?;
+        self.queue_version = version;
+        Ok(last_id)
     }
 }

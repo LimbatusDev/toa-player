@@ -7,7 +7,10 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-use super::{CatalogOptions, Library, Playback, PlaybackSnapshot, SourceRegistry};
+use super::{
+    CatalogOptions, HISTORY_PAGE_SIZE, HistoryPage, HistoryQuery, Library, Playback,
+    PlaybackSnapshot, SourceRegistry, history::History,
+};
 use crate::{
     domain::{
         PlaybackError, PlaybackState, PlaybackStatus, PlaylistError, ProviderError, Repeat,
@@ -29,7 +32,7 @@ pub use scan::{ScanJob, ScanResult};
 
 const SAVE_INTERVAL: Duration = Duration::from_secs(15);
 
-fn unix_seconds() -> i64 {
+pub(super) fn unix_seconds() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
@@ -38,6 +41,7 @@ fn unix_seconds() -> i64 {
 
 pub struct Player<A, S> {
     playback: Playback<A>,
+    history: History,
     library: Library,
     scans: Scans,
     store: S,
@@ -76,6 +80,7 @@ impl<A: AudioOutput, S: MusicStore> Player<A, S> {
         playback.set_resolver(sources.clone());
         Ok(Self {
             playback,
+            history: History::new(store.history_recording()?),
             library,
             scans: Scans::new(sources),
             store,
@@ -150,16 +155,15 @@ impl<A: AudioOutput, S: MusicStore> Player<A, S> {
         {
             self.publish(&last);
         }
-        if status.state != PlaybackState::Stopped
-            && let Some(track) = status.track
-        {
-            self.recent_dirty |= self.library.played(&track.id);
+        if let Some(id) = self.history.observe(&status) {
+            self.recent_dirty |= self.library.played(id);
         }
         self.publish(&self.playback.snapshot());
     }
 
     fn capture_progress(&mut self) {
         if let Some(last) = self.playback.capture_progress() {
+            self.history.progress(&last.status());
             self.pending_progress = Some(last);
         }
     }
@@ -180,7 +184,10 @@ impl<A: AudioOutput, S: MusicStore> Player<A, S> {
         // Also throttle retries if storage is unavailable.
         self.last_save = Instant::now();
         let recent = self.recent_dirty.then_some(self.library.recent.as_slice());
-        self.store.save_session(self.playback.checkpoint(recent))?;
+        let last_id = self
+            .store
+            .save_session(self.playback.checkpoint(recent, &self.history.pending))?;
+        self.history.saved(last_id);
         self.playback.saved();
         self.recent_dirty = false;
         Ok(())
@@ -188,6 +195,10 @@ impl<A: AudioOutput, S: MusicStore> Player<A, S> {
 }
 
 impl<A: AudioOutput, S: MusicStore> PlayerView for Player<A, S> {
+    fn history_recording(&self) -> bool {
+        self.history.enabled
+    }
+
     fn status(&self) -> PlaybackStatus<'_> {
         self.playback.status()
     }
@@ -282,6 +293,46 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
         result
     }
 
+    fn listening_history(&mut self, query: &HistoryQuery) -> Result<HistoryPage, StorageError> {
+        // Flush new and completed plays once. Subsequent searches can use
+        // the live clock without writing a checkpoint for each keystroke.
+        if !self.history.pending.is_empty() && self.history.current().and_then(|play| play.id).is_none() {
+            self.save()?;
+        }
+        let mut plays = self.store.listens(query)?;
+        let more = plays.len() > HISTORY_PAGE_SIZE;
+        plays.truncate(HISTORY_PAGE_SIZE);
+        let active_row = self.history.current().and_then(|current| {
+            let index = plays.iter().position(|play| play.id == current.id)?;
+            plays[index].listened = current.listened;
+            Some(index)
+        });
+        Ok(HistoryPage {
+            plays,
+            more,
+            active_row,
+        })
+    }
+
+    fn set_history_recording(&mut self, enabled: bool) -> Result<(), StorageError> {
+        if enabled != self.history.enabled {
+            if self.playback.sync_progress() {
+                self.playback_updated();
+            }
+            self.store.set_history_recording(enabled)?;
+            self.history.set_enabled(enabled);
+        }
+        Ok(())
+    }
+
+    fn clear_history(&mut self) -> Result<(), StorageError> {
+        self.store.clear_history()?;
+        self.history.clear();
+        self.library.recent.clear();
+        self.recent_dirty = false;
+        Ok(())
+    }
+
     fn edit_playlist(
         &mut self,
         name: &str,
@@ -352,12 +403,16 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
         let before = published(&self.playback);
         let listened = self.playback.status().listened;
         if let Some(outgoing) = self.playback.tick_with_outgoing() {
+            self.history.progress(&outgoing.status());
             self.pending_progress = Some(outgoing);
         }
         if before != published(&self.playback) {
             self.playback_updated();
-        } else if !self.now_playing.is_empty() && self.playback.status().listened > listened {
-            self.pending_progress = Some(self.playback.snapshot());
+        } else if self.playback.status().listened > listened {
+            self.history.progress(&self.playback.status());
+            if !self.now_playing.is_empty() {
+                self.pending_progress = Some(self.playback.snapshot());
+            }
         }
         if self.last_save.elapsed() >= SAVE_INTERVAL {
             self.save()?;
@@ -415,6 +470,7 @@ impl<A: AudioOutput, S: MusicStore> PlayerControls for Player<A, S> {
                 self.library.add_folder(folder);
             }
             self.library.rename_references(&renamed);
+            self.history.rename(&renamed);
             self.playback.refresh_metadata(&changed, &renamed);
             self.library.apply(changed, removed);
             self.playback_updated();

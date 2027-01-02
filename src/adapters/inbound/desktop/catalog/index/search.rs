@@ -1,21 +1,11 @@
 use std::borrow::Cow;
 
-use icu_normalizer::DecomposingNormalizerBorrowed;
 use toa_core::{application::LibraryTracks, domain::Track};
 
 use super::{AlbumGroup, Index, Song};
 use crate::adapters::inbound::desktop::format_time;
 
-pub fn normalize(text: &str) -> String {
-    if text.is_ascii() {
-        return text.to_ascii_lowercase();
-    }
-    DecomposingNormalizerBorrowed::new_nfd()
-        .normalize_iter(text.chars())
-        .filter(|c| !matches!(c, '\u{0300}'..='\u{036f}'))
-        .flat_map(char::to_lowercase)
-        .collect()
-}
+pub use crate::adapters::normalize;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Field {

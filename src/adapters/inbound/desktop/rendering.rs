@@ -31,6 +31,7 @@ impl Controller {
         let status = snapshot.playback.status();
         let previous = self.playback.replace(&snapshot.playback, update.tick);
         self.podcasts.borrow_mut().playback(&status);
+        self.update_history(&ui, &status, &update);
         // End of queue can stop the device without changing the revision.
         // Only uninterrupted playback can skip the transport and catalog.
         if update.tick
@@ -55,6 +56,7 @@ impl Controller {
             std::mem::take(&mut update.change)
         };
         let library = snapshot.library.as_ref();
+        let cleared = update.history_cleared;
         self.render_collections(&ui, library, update, rebuild);
         self.lyrics.borrow_mut().update(
             &ui.global::<super::LyricsState>(),
@@ -74,6 +76,8 @@ impl Controller {
             self.playback
                 .render_queue(&ui, &snapshot.playback, &catalog, change, rebuild);
             catalog.recent(&music, library);
+        } else if cleared {
+            self.catalog.borrow().recent(&music, library);
         }
     }
 

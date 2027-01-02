@@ -2,7 +2,7 @@ use std::{sync::Arc, time::Duration};
 
 use super::{Playback, PlaybackInfo};
 use crate::{
-    application::{Checkpoint, QueueCheckpoint, Session, queue::Queue},
+    application::{Checkpoint, Listen, QueueCheckpoint, Session, queue::Queue},
     domain::{PlaybackState, TrackId},
     ports::outbound::{AudioOutput, LocalResolver},
 };
@@ -57,6 +57,7 @@ impl<A: AudioOutput> Playback<A> {
     pub(in crate::application) fn checkpoint<'a>(
         &'a self,
         recent: Option<&'a [TrackId]>,
+        listens: &'a [Listen],
     ) -> Checkpoint<'a> {
         Checkpoint {
             current: self.queue.current,
@@ -74,6 +75,7 @@ impl<A: AudioOutput> Playback<A> {
                 },
             }),
             recent,
+            listens,
         }
     }
 

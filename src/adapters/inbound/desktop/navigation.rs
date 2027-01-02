@@ -37,6 +37,8 @@ impl Controller {
         nav.on_entered(move |screen| {
             if screen == Screen::Podcasts {
                 c.load_podcasts_if_needed();
+            } else if screen == Screen::History {
+                c.load_history(0);
             }
         });
         let c = self.clone();

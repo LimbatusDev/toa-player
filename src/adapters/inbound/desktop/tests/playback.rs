@@ -188,6 +188,67 @@ fn playing_queue(names: &[&str]) -> Player<EndedOutput, Database> {
 }
 
 #[test]
+fn listening_history_filters_and_replays_the_selected_occurrence() {
+    use super::super::HistoryState;
+    use toa_core::ports::inbound::Command;
+
+    let ui = test_window();
+    let mut player = playing_queue(&["Río.wav", "Cielo.wav", "Río.wav"]);
+    player.execute(Command::Next).unwrap();
+    player.execute(Command::Next).unwrap();
+    let (controller, work, rx) = test_controller(&ui, &player);
+    let handle = worker::start(player, work, controller.sender.clone(), |_| {});
+    let nav = ui.global::<Nav>();
+    nav.set_onboarding_step(-1);
+    nav.invoke_open_history();
+    let history = ui.global::<HistoryState>();
+    let receive = || controller.handle(rx.recv_timeout(Duration::from_secs(5)).unwrap());
+    receive();
+    assert_eq!(history.get_rows().row_count(), 3);
+    assert_eq!(history.get_active_row(), 0);
+    assert_eq!(history.get_rows().row_data(1).unwrap().title, "Cielo");
+    let day = history.get_rows().row_data(0).unwrap().day;
+    assert!(!day.is_empty());
+    history.set_from_date(day.clone());
+    history.set_to_date(day);
+    history.set_title("rio".into());
+    history.invoke_load(0);
+    receive();
+    assert_eq!(history.get_rows().row_count(), 2);
+    assert!(history.get_rows().row_data(1).unwrap().day.is_empty());
+
+    history.set_to_date("2026-02-30".into());
+    history.invoke_load(0);
+    assert!(history.get_invalid_dates());
+    assert_eq!(history.get_rows().row_count(), 0);
+    history.set_from_date("".into());
+    history.set_to_date("".into());
+    history.set_title("cielo".into());
+    history.invoke_filter();
+    mock_elapsed_time(Duration::from_millis(200));
+    slint::platform::update_timers_and_animations();
+    receive();
+    assert_eq!(history.get_active_row(), -1);
+    history.invoke_enqueue(0);
+    receive();
+    let queue = controller.playback.visible().unwrap();
+    assert_eq!(queue.status().upcoming.last().unwrap().title, "Cielo");
+    history.invoke_play(0);
+    receive();
+    receive();
+    assert_eq!(history.get_active_row(), 0);
+    assert_eq!(history.get_rows().row_count(), 2);
+    history.invoke_clear();
+    receive();
+    assert_eq!(history.get_rows().row_count(), 0);
+    assert_eq!(history.get_active_row(), -1);
+    nav.invoke_back();
+    assert_eq!(nav.get_screen(), Screen::Listen);
+    controller.submit(Job::Shutdown);
+    handle.join().unwrap();
+}
+
+#[test]
 fn covered_ticks_keep_lyrics_and_end_detection_live_and_publish_the_final_stop() {
     use std::sync::Arc;
     use toa_core::ports::inbound::Command;

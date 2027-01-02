@@ -1,5 +1,6 @@
 use std::{sync::Arc, time::Duration};
 
+use super::Listen;
 use crate::domain::{Repeat, Track, TrackId};
 
 /// A checkpoint borrows the queue and history only when they change.
@@ -12,6 +13,7 @@ pub struct Checkpoint<'a> {
     pub repeat: Repeat,
     pub queue: Option<QueueCheckpoint<'a>>,
     pub recent: Option<&'a [TrackId]>,
+    pub listens: &'a [Listen],
 }
 
 pub struct QueueCheckpoint<'a> {

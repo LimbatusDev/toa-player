@@ -45,6 +45,9 @@ fn crossfade_publishes_the_last_listened_time_before_the_next_play() {
     clock.set(seconds(174));
     player.tick().unwrap();
     player.shutdown().unwrap();
+    let history = player.listening_history(&Default::default()).unwrap();
+    assert_eq!(history.plays.len(), 2);
+    assert_eq!(history.plays[1].listened, seconds(90));
     assert_eq!(
         rx.into_iter().collect::<Vec<_>>(),
         [
@@ -108,6 +111,12 @@ fn ending_a_play_flushes_progress_measured_within_the_last_second() {
             End::Shutdown => {}
         }
         player.shutdown().unwrap();
+        let history = player.listening_history(&Default::default()).unwrap();
+        assert_eq!(
+            history.plays.last().unwrap().listened,
+            ms(90_000),
+            "{end:?}"
+        );
         let mut expected = vec![(id, ms(89_500)), (id, ms(90_000))];
         if matches!(end, End::Natural | End::Next) {
             expected.push((id + 1, Duration::ZERO));

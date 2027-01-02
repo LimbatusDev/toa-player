@@ -1,0 +1,185 @@
+use super::*;
+use toa_core::{
+    application::{HISTORY_PAGE_SIZE, HistoryQuery},
+    domain::{SourceId, Track},
+    ports::inbound::PlaylistEdit,
+};
+
+fn play(name: &str) -> Command {
+    Command::PlayTracks {
+        tracks: vec![Track::from_path(name.into()).into()],
+        start: 0,
+    }
+}
+
+#[test]
+fn repeats_keep_independent_clocks_across_checkpoints_and_restarts() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("music.sqlite3");
+    let load = |output| local_player(output, dir.path().into(), &file);
+    let output = Output::default();
+    let clock = output.position.clone();
+    let mut player = load(output);
+    let ms = Duration::from_millis;
+    player.execute(play("one.mp3")).unwrap();
+    clock.set(ms(1250));
+    player.execute(Command::Pause).unwrap();
+    let first = player.listening_history(&HistoryQuery::default()).unwrap();
+    assert_eq!(first.active_row, Some(0));
+    assert_eq!(first.plays[0].listened, ms(1250));
+    player.execute(Command::Seek(ms(40_000))).unwrap();
+    player.execute(Command::Play).unwrap();
+    clock.set(ms(42_750));
+    player.execute(Command::Seek(ms(500))).unwrap();
+    player.save_session().unwrap();
+    let offline = TrackId::Remote {
+        source: SourceId("offline".into()),
+        item: "missing".into(),
+    };
+    assert!(
+        player
+            .execute(Command::PlayAt {
+                track: Track::from_id(offline).into(),
+                position: Duration::ZERO,
+            })
+            .is_err()
+    );
+    clock.set(ms(875));
+    player.execute(play("one.mp3")).unwrap();
+    clock.set(ms(1100));
+    player.shutdown().unwrap();
+    drop(player);
+
+    let mut player = load(Output::default());
+    let page = player.listening_history(&HistoryQuery::default()).unwrap();
+    assert_eq!(page.active_row, None);
+    assert_eq!(page.plays.len(), 2);
+    assert_eq!(page.plays[1].id, first.plays[0].id);
+    assert_eq!(page.plays[1].started_at, first.plays[0].started_at);
+    assert_eq!(page.plays[1].listened, ms(4375));
+    assert_eq!(page.plays[0].listened, ms(1100));
+    assert_eq!(player.library().recent.len(), 1);
+    player.execute(Command::Play).unwrap();
+    let page = player.listening_history(&HistoryQuery::default()).unwrap();
+    assert_eq!(page.plays.len(), 3);
+    assert_eq!(page.plays[0].listened, Duration::ZERO);
+}
+
+#[test]
+fn history_outlives_the_recent_list_and_filters_before_paging() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("music.sqlite3");
+    let mut player = local_player(Output::default(), dir.path().into(), &file);
+    player
+        .execute(Command::PlayTracks {
+            tracks: vec![
+                Track {
+                    title: "Río_100%".into(),
+                    artist: "Björk".into(),
+                    ..Track::from_path("first.mp3".into())
+                }
+                .into(),
+            ],
+            start: 0,
+        })
+        .unwrap();
+    for i in 0..HISTORY_PAGE_SIZE + 1 {
+        player.execute(play(&format!("{i}.mp3"))).unwrap();
+    }
+    player.shutdown().unwrap();
+    drop(player);
+    let mut player = local_player(Output::default(), dir.path().into(), &file);
+    assert_eq!(player.library().recent.len(), 100);
+    let first = player.listening_history(&HistoryQuery::default()).unwrap();
+    assert_eq!(first.plays.len(), HISTORY_PAGE_SIZE);
+    assert!(first.more);
+    let second = player
+        .listening_history(&HistoryQuery {
+            offset: HISTORY_PAGE_SIZE,
+            ..Default::default()
+        })
+        .unwrap();
+    assert!(!second.more);
+    assert_eq!(second.plays.len(), 2);
+    let start = second.plays[1].started_at;
+    let mut query = HistoryQuery {
+        title: "rio_100%".into(),
+        artist: "BJORK".into(),
+        start: Some(start),
+        end: Some(start + 1),
+        offset: 0,
+    };
+    let filtered = player.listening_history(&query).unwrap();
+    assert_eq!(filtered.plays.len(), 1);
+    assert_eq!(filtered.plays[0].track, TrackId::from("first.mp3"));
+    query.end = Some(start);
+    assert!(player.listening_history(&query).unwrap().plays.is_empty());
+    query.end = None;
+    query.artist = "other".into();
+    assert!(player.listening_history(&query).unwrap().plays.is_empty());
+}
+
+#[test]
+fn private_and_cleared_plays_stay_out_of_both_lists() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("music.sqlite3");
+    let load = |output| local_player(output, dir.path().into(), &file);
+    let output = Output::default();
+    let clock = output.position.clone();
+    let mut player = load(output);
+    assert!(player.history_recording());
+    player.execute(play("public")).unwrap();
+    clock.set(Duration::from_secs(7));
+    player.set_history_recording(false).unwrap();
+    clock.set(Duration::from_secs(35));
+    player.tick().unwrap();
+    player.execute(play("private")).unwrap();
+    player.shutdown().unwrap();
+    drop(player);
+
+    let mut player = load(Output::default());
+    assert!(!player.history_recording());
+    assert_eq!(player.library().recent, [TrackId::from("public")]);
+    player.execute(Command::Play).unwrap();
+    player.set_history_recording(true).unwrap();
+    player.execute(Command::Pause).unwrap();
+    player.execute(Command::Play).unwrap();
+    let page = player.listening_history(&HistoryQuery::default()).unwrap();
+    assert_eq!(page.plays.len(), 1);
+    assert_eq!(page.plays[0].listened, Duration::from_secs(7));
+    assert_eq!(page.active_row, None);
+    player.execute(play("another")).unwrap();
+    let id = TrackId::from("another");
+    player.set_favorites(vec![id.clone()], true).unwrap();
+    player
+        .edit_playlist("", PlaylistEdit::Create("mix".into(), vec![id.clone()]))
+        .unwrap();
+    player.clear_history().unwrap();
+    player
+        .execute(Command::Seek(Duration::from_secs(3)))
+        .unwrap();
+    player.shutdown().unwrap();
+    drop(player);
+
+    let mut player = load(Output::default());
+    assert!(player.history_recording());
+    assert!(
+        player
+            .listening_history(&HistoryQuery::default())
+            .unwrap()
+            .plays
+            .is_empty()
+    );
+    assert!(player.library().recent.is_empty());
+    assert!(player.library().favorites.contains_key(&id));
+    assert_eq!(player.library().playlists["mix"].as_slice(), &[id]);
+    player.execute(Command::Play).unwrap();
+    assert_eq!(
+        player
+            .listening_history(&HistoryQuery::default())
+            .unwrap()
+            .plays
+            .len(),
+        1
+    );
+}

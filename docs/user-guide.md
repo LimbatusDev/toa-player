@@ -115,6 +115,18 @@ individual songs or Shift-click to select a range. Right-click the selection
 to play it, queue it, add it to a playlist or update favorites. For one song,
 **Properties** shows its tags and path. **Show in folder** opens its location.
 
+## Find something you played
+
+Open **Listen → Listening history** to see each play, including repeats, grouped
+by local start date. Filter by song, artist or both. Enter dates as `YYYY-MM-DD`;
+both dates are included. Use **Play** or **+** to listen again or add a result
+to the queue. Listening time excludes pauses and sections skipped by seeking.
+
+Recording is on by default and works offline. Turn off **Record listening
+history** to pause updates to history and **Played recently**. Turning it back
+on starts with the next play. **Clear history** asks for confirmation and
+removes both lists. It keeps your music files, favorites and playlists.
+
 ## Manage the queue and favorites
 
 Choose **Play next** to put a song first in line or **Add to queue** to put

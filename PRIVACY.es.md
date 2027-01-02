@@ -8,6 +8,12 @@ Ajustes → General → Modo sin conexión pausa las solicitudes de internet de 
 
 Toa no guarda las escuchas sin conexión para enviarlas después. Si vuelves a conectarte durante una reproducción privada, el envío se reanuda con la siguiente pista. Se pueden reintentar envíos pendientes anteriores. Los controles locales, el llavero y las carpetas montadas son independientes. Una unidad de red u otra aplicación puede seguir usando la red.
 
+## Historial de escucha local
+
+Por defecto, Toa guarda cada reproducción en `music.sqlite3`, con la ruta o el identificador de la pista, el título, el artista, la hora de inicio y el tiempo de escucha. Funciona sin conexión. Toa nunca envía este historial a servicios externos.
+
+En **Escuchar → Historial de escucha** puedes desactivar el registro o borrar el historial y los discos recientes. Al desactivarlo se conservan las reproducciones anteriores. Si vuelves a activarlo, el registro se reanuda con la siguiente reproducción. Estos controles mantienen la cola, el progreso de los episodios y los ajustes para compartir actividad.
+
 ## Compartir actividad
 
 Last.fm, ListenBrainz y Discord están desconectados al principio. Puedes conectarlos por separado durante la bienvenida o en Ajustes → Integraciones. Solo se comparten canciones con etiquetas de título y artista. Se excluyen los episodios reproducidos desde Podcasts. Un archivo etiquetado que abras por separado se tratará como música.

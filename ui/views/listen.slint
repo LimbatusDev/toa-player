@@ -10,8 +10,16 @@ export component ListenView inherits Rectangle {
     property <Album> featured: Music.albums[index];
 
     pane := ScrollPane {
-        Heading {
-            text: @tr("Listen");
+        HorizontalLayout {
+            Heading {
+                text: @tr("Listen");
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+            }
+            PillButton {
+                text: @tr("HistoryView" => "Listening history");
+                clicked => { Nav.open-history(); }
+            }
         }
 
         if Music.library-albums.length == 0: VerticalLayout {

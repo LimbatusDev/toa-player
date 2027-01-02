@@ -8,6 +8,12 @@ Settings → General → Offline mode pauses Toa's internet requests, external w
 
 Toa does not queue offline listening for later submission. If you go online during a private play, sharing resumes with the next track. Earlier pending listens may be retried. Local desktop controls, system keyrings and access to mounted folders are separate. A network drive or another application can still use the network.
 
+## Local listening history
+
+By default, Toa saves each play in `music.sqlite3`, including the track identifier or path, title, artist, start time and time listened. This works offline. Toa never uploads this log.
+
+Go to **Listen → Listening history** to turn recording off or clear the log and recently played albums. Turning recording off keeps earlier plays. Turning it back on starts with the next play. These controls leave your queue, episode progress and optional sharing settings unchanged.
+
 ## Optional sharing
 
 Last.fm, ListenBrainz and Discord start disconnected. You can connect each one separately during setup or in Settings → Integrations. Only songs with title and artist tags qualify. Episodes played from Podcasts are excluded. A tagged audio file opened separately is treated as music.

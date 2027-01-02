@@ -226,7 +226,11 @@ fn shutdown_and_relative_seeks_use_the_audible_successor_before_the_next_tick() 
             assert_eq!(player.status().track.unwrap().id, TrackId::from("b"));
         }
         player.shutdown().unwrap();
-        let saved = load(Output::default());
+        let mut saved = load(Output::default());
+        let history = saved.listening_history(&Default::default()).unwrap();
+        assert_eq!(history.plays.len(), 2);
+        assert_eq!(history.plays[0].listened, Duration::from_millis(35));
+        assert_eq!(history.plays[1].listened, Duration::from_millis(19_999));
         assert_eq!(saved.status().track.unwrap().id, TrackId::from("b"));
         assert_eq!(saved.status().position, Duration::from_millis(expected_ms));
         assert_eq!(saved.library().recent.first(), Some(&TrackId::from("b")));
@@ -257,7 +261,15 @@ fn failed_checkpoint_retries_queue_and_history_together() {
     assert_eq!(recent, 0);
     db.execute_batch("DROP TRIGGER fail_save").unwrap();
     player.shutdown().unwrap();
-    let restored = local_player(RodioOutput::default(), dir.path().join("covers"), &database);
+    let mut restored = local_player(RodioOutput::default(), dir.path().join("covers"), &database);
+    assert_eq!(
+        restored
+            .listening_history(&Default::default())
+            .unwrap()
+            .plays
+            .len(),
+        1
+    );
     assert_eq!(restored.library().recent, [TrackId::Local(file)]);
     assert_eq!(restored.queue(), player.queue());
 }

@@ -6,7 +6,7 @@ use std::{
 };
 
 use toa_core::{
-    application::{CatalogOptions, Library, PlaybackSnapshot, ScanResult},
+    application::{CatalogOptions, HistoryQuery, Library, PlaybackSnapshot, ScanResult},
     domain::{PlaybackOrigin, PlaybackState, SourceId, TrackId},
     ports::inbound::{Command, PlayerControls, PlayerView, PlaylistEdit, ScanError, ScanRequest},
 };
@@ -19,6 +19,9 @@ pub(super) enum Job {
     SelectOutput(Option<String>),
     Tick,
     RefreshPosition,
+    History(u64, HistoryQuery),
+    RecordHistory(bool),
+    ClearHistory,
     Playlist(String, PlaylistEdit),
     VisiblePlaylist(String, Arc<Vec<TrackId>>, PlaylistEdit),
     Favorite(TrackId),
@@ -59,6 +62,9 @@ pub(super) struct Update {
     pub playlists: bool,
     pub select_playlist: Option<String>,
     pub tick: bool,
+    pub history_recording: Option<bool>,
+    pub history_cleared: bool,
+    pub history_changed: bool,
 }
 
 impl Update {
@@ -158,9 +164,14 @@ pub(super) fn start(
                 break;
             }
             let mut update = Update::default();
+            let play = player.status().play_id;
+            let was_stopped = player.status().state == PlaybackState::Stopped;
             let Some(result) = job.apply(&mut player, &sender, &mut schedule, &mut update) else {
                 continue;
             };
+            update.history_changed = play != player.status().play_id
+                || (!was_stopped && player.status().state == PlaybackState::Stopped)
+                || !library.tracks.same_snapshot(&player.library().tracks);
             if !update.tick && library.folders != player.library().folders {
                 watch(&player.library().folders);
             }
@@ -222,6 +233,22 @@ impl Job {
                 .map_err(DesktopError::Playback),
             // Return a fresh snapshot without polling the device for end-of-track.
             Job::RefreshPosition => Ok(()),
+            Job::History(request, query) => {
+                sender.send(Event::History(request, player.listening_history(&query)));
+                return None;
+            }
+            Job::RecordHistory(enabled) => {
+                let result = player.set_history_recording(enabled);
+                update.history_recording = Some(player.history_recording());
+                schedule.after_playback(player);
+                result.map_err(DesktopError::Storage)
+            }
+            Job::ClearHistory => player
+                .clear_history()
+                .map(|()| {
+                    update.history_cleared = true;
+                })
+                .map_err(DesktopError::Storage),
             Job::Tick => {
                 update.tick = true;
                 update.change = QueueChange::Cursor;

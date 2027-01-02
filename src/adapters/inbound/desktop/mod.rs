@@ -5,6 +5,7 @@ mod browse;
 mod catalog;
 mod controls;
 mod errors;
+mod history;
 mod integrations;
 mod language;
 #[cfg(target_os = "linux")]
@@ -63,6 +64,10 @@ enum Event {
     Outputs(Vec<String>),
     OutputSelected(Option<String>),
     Updated(Snapshot, Update),
+    History(
+        u64,
+        Result<toa_core::application::HistoryPage, toa_core::domain::StorageError>,
+    ),
     Indexed(SearchIndex),
     Podcast(podcasts::PodcastEvent),
     Error(DesktopError),
@@ -88,6 +93,7 @@ struct Controller {
     #[cfg(target_os = "linux")]
     drops: linux::Drops,
     catalog: RefCell<Catalog>,
+    history: RefCell<history::HistoryView>,
     playlists: RefCell<playlists::Playlists>,
     podcasts: RefCell<podcasts::Podcasts>,
     lyrics: RefCell<lyrics::Lyrics>,
@@ -113,6 +119,7 @@ impl Controller {
             #[cfg(target_os = "linux")]
             drops: linux::Drops::default(),
             catalog: RefCell::new(Catalog::default()),
+            history: RefCell::default(),
             playlists: RefCell::default(),
             podcasts: RefCell::new(podcasts),
             lyrics: RefCell::new(lyrics),
@@ -142,6 +149,7 @@ impl Controller {
         Self::show_catalogs(ui, player.catalog_settings());
         controller.bind_catalogs(ui);
         controller.bind_navigation(ui);
+        controller.bind_history(ui, player.history_recording());
         controller
     }
 
@@ -166,6 +174,7 @@ impl Controller {
             Event::Imported(list) => self.imported(list),
             Event::Scan(scan) => self.scanned(scan),
             Event::Updated(snapshot, update) => self.render(snapshot, update),
+            Event::History(request, result) => self.show_history(request, result),
             Event::Indexed(index) => self.catalog.borrow_mut().indexed(&self.ui(), index),
             Event::Podcast(event) => self.handle_podcast_event(event),
             Event::Error(error) => show_error(error.message(&self.ui())),

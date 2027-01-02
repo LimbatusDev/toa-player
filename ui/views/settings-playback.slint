@@ -2,6 +2,7 @@ import { Theme } from "../theme.slint";
 import { Settings } from "../settings.slint";
 import { Dropdown } from "../components/controls.slint";
 import { Divider, SettingRow, ToggleSwitch } from "../components/settings-controls.slint";
+import { RecordingSwitch } from "history.slint";
 
 component CrossfadePreview inherits VerticalLayout {
     in property <int> seconds;
@@ -196,6 +197,12 @@ export component PlaybackSettings inherits VerticalLayout {
             checked <=> Settings.resume-on-start;
             toggled(_) => { Settings.playback-changed(); }
         }
+    }
+
+    SettingRow {
+        title: @tr("HistoryView" => "Record listening history");
+        subtitle: @tr("Save plays and recently played albums on this device. Recording resumes with the next play.");
+        RecordingSwitch { }
     }
 
     if Settings.supports-device-selection: SettingRow {

@@ -7,6 +7,18 @@ use std::{
 };
 use toa_core::{domain::Track, ports::outbound::Lyrics};
 
+/// The library and persisted listening history share the same search rules.
+pub fn normalize(text: &str) -> String {
+    if text.is_ascii() {
+        return text.to_ascii_lowercase();
+    }
+    icu_normalizer::DecomposingNormalizerBorrowed::new_nfd()
+        .normalize_iter(text.chars())
+        .filter(|c| !matches!(c, '\u{0300}'..='\u{036f}'))
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
 pub enum LyricsText {
     Synced(Lyrics),
     Plain(Vec<String>),
