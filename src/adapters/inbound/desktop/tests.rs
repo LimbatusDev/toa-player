@@ -1,4 +1,5 @@
 mod audio;
+mod history;
 mod navigation;
 mod playback;
 mod playlists;

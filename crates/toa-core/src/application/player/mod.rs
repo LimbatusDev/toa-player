@@ -23,8 +23,7 @@ use crate::{
             ScanRequest,
         },
         outbound::{
-            AudioOutput, CatalogProvider, HistorySave, MusicSource, MusicStore,
-            PlaybackResolver,
+            AudioOutput, CatalogProvider, HistorySave, MusicSource, MusicStore, PlaybackResolver,
         },
     },
 };

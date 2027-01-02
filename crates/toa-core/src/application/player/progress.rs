@@ -1,7 +1,10 @@
 use super::{Observer, Playback, PlaybackSnapshot, Player};
 use crate::{
     domain::PlaybackState,
-    ports::{inbound::PlaybackControls, outbound::{AudioOutput, NowPlaying}},
+    ports::{
+        inbound::PlaybackControls,
+        outbound::{AudioOutput, NowPlaying},
+    },
 };
 
 impl<A: AudioOutput, S> Player<A, S> {
@@ -45,7 +48,11 @@ impl<A: AudioOutput, S> Player<A, S> {
         let listened = self.playback.status().listened;
         if let Some(outgoing) = self.playback.tick_with_outgoing() {
             // A very short gapless successor can be a whole new play.
-            if self.pending_progress.as_ref().is_some_and(|p| p.status().play_id != outgoing.status().play_id) {
+            if self
+                .pending_progress
+                .as_ref()
+                .is_some_and(|p| p.status().play_id != outgoing.status().play_id)
+            {
                 self.flush_progress();
             }
             self.history.observe(&outgoing.status(), &mut self.library);
